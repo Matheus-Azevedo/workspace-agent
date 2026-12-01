@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pastas — workspace-agent</title>
+    <link rel="stylesheet" href="base.css" />
+  </head>
+  <body>
+    <main class="sheet">
+      <nav class="mocknav" aria-label="Telas">
+        <a href="index.html">Índice</a><a class="on" href="pastas.html">Pastas</a
+        ><a href="chave.html">Chave</a><a href="celular.html">Celular</a
+        ><a href="tunel.html">Túnel</a>
+      </nav>
+      <h1>Pastas desta máquina</h1>
+      <p class="lead">
+        Este arquivo abre no navegador, com barra e abas. No produto, a mesma página abre numa
+        janela só dele, sem barra de endereço e sem abas.
+      </p>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Com pastas</h2>
+          <p>Nome, caminho e retirada.</p>
+        </header>
+        <div class="screen">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a class="on" href="pastas.html">Pastas</a><a href="chave.html">Chave</a
+              ><a href="celular.html">Celular</a><a href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <p class="phrase">
+              Escolha um diretório deste computador. O celular passa a ver o nome na lista.
+            </p>
+            <div class="item">
+              <div>
+                <div class="name">Neoron Direct</div>
+                <div class="path">/home/ana/dev/Neoron/neoron-direct</div>
+              </div>
+              <button class="btn danger" type="button">Retirar</button>
+            </div>
+            <div class="item">
+              <div>
+                <div class="name">Farmácia digital</div>
+                <div class="path">/home/ana/dev/Inova/farmacia_digital_do_brasil</div>
+              </div>
+              <button class="btn danger" type="button">Retirar</button>
+            </div>
+            <button class="btn primary" type="button">Escolher pasta</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Vazia</h2>
+          <p>Nada cadastrado.</p>
+        </header>
+        <div class="screen">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a class="on" href="pastas.html">Pastas</a><a href="chave.html">Chave</a
+              ><a href="celular.html">Celular</a><a href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <p class="phrase">
+              Escolha um diretório deste computador. O celular passa a ver o nome na lista.
+            </p>
+            <p class="path">Nenhuma pasta ainda.</p>
+            <button class="btn primary" type="button">Escolher pasta</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Depois de escolher</h2>
+          <p>O caminho veio do seletor. O nome sugere o diretório e pode ser editado.</p>
+        </header>
+        <div class="screen scrim">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a class="on" href="pastas.html">Pastas</a><a href="chave.html">Chave</a
+              ><a href="celular.html">Celular</a><a href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <div class="item">
+              <div>
+                <div class="name">Neoron Direct</div>
+                <div class="path">/home/ana/dev/Neoron/neoron-direct</div>
+              </div>
+              <button class="btn danger" type="button">Retirar</button>
+            </div>
+          </div>
+          <div class="mask">
+            <form class="dialog">
+              <h2>Cadastrar pasta</h2>
+              <div class="field">
+                <label for="nome">Nome</label><input id="nome" class="input" value="Neoron Core" />
+                <div class="help">Único nesta máquina.</div>
+              </div>
+              <div class="field">
+                <label for="caminho">Caminho</label
+                ><input
+                  id="caminho"
+                  class="input path"
+                  value="/home/ana/dev/Neoron/neoron-core"
+                  readonly
+                />
+                <div class="help">Escolhido no computador.</div>
+              </div>
+              <button class="btn" type="button">Escolher outra</button>
+              <button class="btn primary" type="button">Cadastrar</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Gravando</h2>
+          <p>O botão guarda a largura.</p>
+        </header>
+        <div class="screen">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a class="on" href="pastas.html">Pastas</a><a href="chave.html">Chave</a
+              ><a href="celular.html">Celular</a><a href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <button class="btn primary busy block" type="button" disabled>Cadastrar</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Recusa</h2>
+          <p>Caminho que sumiu depois da escolha, ou nome já usado. Nada é gravado.</p>
+        </header>
+        <div class="screen">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a class="on" href="pastas.html">Pastas</a><a href="chave.html">Chave</a
+              ><a href="celular.html">Celular</a><a href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <div class="field">
+              <label>Nome</label><input class="input err" value="Neoron Direct" />
+              <div class="help err">Já existe uma pasta com esse nome.</div>
+            </div>
+            <button class="btn primary" type="button">Cadastrar</button>
+          </div>
+          <div class="notice">Nada foi gravado.</div>
+        </div>
+      </section>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Retirar</h2>
+          <p>O diretório no disco continua.</p>
+        </header>
+        <div class="screen scrim">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a class="on" href="pastas.html">Pastas</a><a href="chave.html">Chave</a
+              ><a href="celular.html">Celular</a><a href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <div class="item">
+              <div>
+                <div class="name">Neoron Direct</div>
+                <div class="path">/home/ana/dev/Neoron/neoron-direct</div>
+              </div>
+              <button class="btn danger" type="button">Retirar</button>
+            </div>
+          </div>
+          <div class="mask">
+            <div class="dialog">
+              <h2>Retirar Neoron Direct?</h2>
+              <p>O celular deixa de ver essa pasta. Os arquivos ficam neste computador.</p>
+              <button class="btn" type="button">Cancelar</button>
+              <button class="btn danger" type="button">Retirar</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

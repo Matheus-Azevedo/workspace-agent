@@ -1,0 +1,57 @@
+schema: spec-driven
+
+context: |
+  Projeto: workspace-agent. Processo Python, irmão de cloud-agent.
+  Abre run nova do cursor-sdk com runtime local e cwd numa pasta cadastrada.
+  A janela, sem barra de endereço, configura pastas, chave, segredo e túnel.
+  A chave fica neste processo. A bridge escuta em 127.0.0.1.
+  O app autentica com o segredo da página Celular.
+  Em casa usa o endereço da rede local. Fora de casa, com o túnel ligado, usa o endereço do túnel.
+  A conversa já aberta no editor fica de fora. Sem Remote Control.
+
+  Repositório público, Apache-2.0. Caderno em docs/. Código futuro em
+  src/workspace_agent/. Ainda não há código. Pacote workspace_agent.
+  A fundacao não espera a fundacao de ../cloud-agent.
+
+  Fonte da verdade, nesta ordem:
+    - AGENTS.md
+    - docs/CONVENCOES-APP.md
+    - docs/adr/ADR-001-processo-python-sdk.md
+    - docs/adr/ADR-002-rede-e-segredo.md
+    - docs/adr/ADR-003-tunel-de-saida.md
+    - docs/01-visao-e-escopo.md, 02-requisitos.md, 03-arquitetura-e-stack.md
+
+  Idioma dos artifacts: português.
+  Commits: Conventional Commits, em português. Husky na raiz: pre-commit com Prettier,
+  gancho da mensagem no mesmo padrão. Push de src/ e tests/ só se o usuário pedir.
+  Uma change por vez. Não instalar biblioteca por se.
+
+  Forma da spec (docs/CONVENCOES-APP.md):
+    openspec/changes/<nome>/proposal.md
+    openspec/changes/<nome>/design.md
+    openspec/changes/<nome>/specs/<capacidade>/spec.md
+    openspec/changes/<nome>/tasks.md
+    openspec/changes/<nome>/code-spec.md antes de implementar
+  Issue: Matheus-Azevedo/workspace-agent. Checklist = tasks.md.
+  testar roda pytest. prosseguir commita e arquiva.
+  Falha do gh não bloqueia.
+
+rules:
+  proposal:
+    - Manter a proposta curta e incluir Non-goals
+    - Citar RF/RNF de docs/02-requisitos.md quando houver rastreio
+  specs:
+    - Um requisito por comportamento, com SHALL
+    - Cada requisito tem cenário WHEN/THEN que dá para virar teste
+    - A chave e o segredo não aparecem em log, teste commitado nem constante
+  code-spec:
+    - Preencher docs/TEMPLATE-CODE-SPEC.md antes do apply
+    - Só citar caminho lido nesta sessão. Sem evidência, TBD
+    - Cada cenário WHEN/THEN tem um teste nomeado aqui
+  design:
+    - Respeitar ADR-001, ADR-002 e ADR-003. Desvio pede outro ADR
+    - Domínio sem SDK, sem rede e sem segredo
+  tasks:
+    - Tarefas pequenas e em sequência
+    - Mudança em código inclui teste
+    - Archive espera o review, a menos que a pessoa dispense

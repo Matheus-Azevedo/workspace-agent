@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chave — workspace-agent</title>
+    <link rel="stylesheet" href="base.css" />
+  </head>
+  <body>
+    <main class="sheet">
+      <nav class="mocknav" aria-label="Telas">
+        <a href="index.html">Índice</a><a href="pastas.html">Pastas</a
+        ><a class="on" href="chave.html">Chave</a><a href="celular.html">Celular</a
+        ><a href="tunel.html">Túnel</a>
+      </nav>
+      <h1>Chave desta máquina</h1>
+      <p class="lead">
+        A pessoa grava a chave da plataforma nesta janela. Depois de aceita, o campo esvazia e a
+        chave não volta a aparecer. O celular não a recebe. Dados fictícios.
+      </p>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Sem chave</h2>
+          <p>Nada gravado. Uma run local não começa.</p>
+        </header>
+        <div class="screen">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a href="pastas.html">Pastas</a><a class="on" href="chave.html">Chave</a
+              ><a href="celular.html">Celular</a><a href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <p class="phrase">
+              A chave é da sua conta e fica neste computador. O celular usa outro segredo, na página
+              Celular.
+            </p>
+            <div class="field">
+              <label for="chave">Chave</label
+              ><input
+                id="chave"
+                class="input mono"
+                type="password"
+                placeholder="crsr_…"
+                autocomplete="off"
+              />
+            </div>
+            <button class="btn primary" type="button">Validar e gravar</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Validando</h2>
+          <p>O botão guarda a largura. A chave ainda não foi gravada.</p>
+        </header>
+        <div class="screen">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a href="pastas.html">Pastas</a><a class="on" href="chave.html">Chave</a
+              ><a href="celular.html">Celular</a><a href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <div class="field">
+              <label>Chave</label
+              ><input class="input mono" type="password" value="gravando" readonly />
+            </div>
+            <button class="btn primary busy block" type="button" disabled>Validar e gravar</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Gravada</h2>
+          <p>Nome e e-mail quando a plataforma devolve. A chave em si não aparece.</p>
+        </header>
+        <div class="screen">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a href="pastas.html">Pastas</a><a class="on" href="chave.html">Chave</a
+              ><a href="celular.html">Celular</a><a href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <p class="phrase">Chave gravada neste computador.</p>
+            <div class="item">
+              <div>
+                <div class="name">Ana</div>
+                <div class="path">ana@example.com</div>
+              </div>
+            </div>
+            <div class="row">
+              <button class="btn" type="button">Trocar</button
+              ><button class="btn danger" type="button">Apagar</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Recusada</h2>
+          <p>A plataforma não aceitou. Nada é gravado.</p>
+        </header>
+        <div class="screen">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a href="pastas.html">Pastas</a><a class="on" href="chave.html">Chave</a
+              ><a href="celular.html">Celular</a><a href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <div class="field">
+              <label>Chave</label><input class="input mono err" type="password" value="recusada" />
+              <div class="help err">Essa chave não serve.</div>
+            </div>
+            <button class="btn primary" type="button">Validar e gravar</button>
+          </div>
+          <div class="notice">Nada foi gravado.</div>
+        </div>
+      </section>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Sem permissão</h2>
+          <p>A chave existe e não pode usar esta API.</p>
+        </header>
+        <div class="screen">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a href="pastas.html">Pastas</a><a class="on" href="chave.html">Chave</a
+              ><a href="celular.html">Celular</a><a href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <div class="field">
+              <label>Chave</label
+              ><input class="input mono err" type="password" value="sem-permissao" />
+              <div class="help err">Essa chave não tem permissão para agentes.</div>
+            </div>
+            <button class="btn primary" type="button">Validar e gravar</button>
+          </div>
+          <div class="notice">Nada foi gravado.</div>
+        </div>
+      </section>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Sem rede</h2>
+          <p>A confirmação não chegou. A chave anterior, se havia, continua.</p>
+        </header>
+        <div class="screen">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a href="pastas.html">Pastas</a><a class="on" href="chave.html">Chave</a
+              ><a href="celular.html">Celular</a><a href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <div class="field">
+              <label>Chave</label><input class="input mono" type="password" value="sem-rede" />
+              <div class="help err">Sem rede para confirmar a chave.</div>
+            </div>
+            <button class="btn primary" type="button">Validar e gravar</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Trocar</h2>
+          <p>A nova só substitui a antiga depois de aceita.</p>
+        </header>
+        <div class="screen scrim">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a href="pastas.html">Pastas</a><a class="on" href="chave.html">Chave</a
+              ><a href="celular.html">Celular</a><a href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <div class="item">
+              <div>
+                <div class="name">Ana</div>
+                <div class="path">ana@example.com</div>
+              </div>
+            </div>
+          </div>
+          <div class="mask">
+            <form class="dialog">
+              <h2>Trocar a chave</h2>
+              <p>A chave atual continua até a nova ser aceita.</p>
+              <div class="field">
+                <label for="nova">Nova chave</label
+                ><input
+                  id="nova"
+                  class="input mono"
+                  type="password"
+                  placeholder="crsr_…"
+                  autocomplete="off"
+                />
+              </div>
+              <button class="btn" type="button">Cancelar</button>
+              <button class="btn primary" type="button">Validar e gravar</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Apagar</h2>
+          <p>Sem chave gravada, a run local não começa.</p>
+        </header>
+        <div class="screen scrim">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a href="pastas.html">Pastas</a><a class="on" href="chave.html">Chave</a
+              ><a href="celular.html">Celular</a><a href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <div class="item">
+              <div>
+                <div class="name">Ana</div>
+                <div class="path">ana@example.com</div>
+              </div>
+            </div>
+          </div>
+          <div class="mask">
+            <div class="dialog">
+              <h2>Apagar a chave?</h2>
+              <p>
+                Ela sai deste computador. O celular continua com o segredo da página Celular, e uma
+                run local só volta quando houver outra chave.
+              </p>
+              <button class="btn" type="button">Cancelar</button>
+              <button class="btn danger" type="button">Apagar</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

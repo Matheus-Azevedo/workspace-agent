@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Túnel — workspace-agent</title>
+    <link rel="stylesheet" href="base.css" />
+  </head>
+  <body>
+    <main class="sheet">
+      <nav class="mocknav" aria-label="Telas">
+        <a href="index.html">Índice</a><a href="pastas.html">Pastas</a><a href="chave.html">Chave</a
+        ><a href="celular.html">Celular</a><a class="on" href="tunel.html">Túnel</a>
+      </nav>
+      <h1>Túnel</h1>
+      <p class="lead">
+        A pessoa liga o caminho de fora nesta janela. O processo abre a ligação e segura. O celular,
+        no 5G, usa o endereço que aparecer. O endereço de exemplo é fictício.
+      </p>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Desligado</h2>
+          <p>
+            Fora de casa o celular não alcança esta máquina. Em casa, o endereço da página Celular
+            continua.
+          </p>
+        </header>
+        <div class="screen">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a href="pastas.html">Pastas</a><a href="chave.html">Chave</a
+              ><a href="celular.html">Celular</a><a class="on" href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <p class="phrase">
+              Ligar abre um caminho a partir deste computador. O celular na rua passa a falar com
+              esta máquina. A chave da plataforma continua aqui.
+            </p>
+            <button class="btn primary" type="button">Ligar túnel</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Ligando</h2>
+          <p>A ligação de saída ainda não ficou pronta. O botão guarda a largura.</p>
+        </header>
+        <div class="screen">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a href="pastas.html">Pastas</a><a href="chave.html">Chave</a
+              ><a href="celular.html">Celular</a><a class="on" href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <button class="btn primary busy" type="button" disabled>Ligar túnel</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Ligado</h2>
+          <p>O endereço vale de qualquer rede. O segredo é o da página Celular.</p>
+        </header>
+        <div class="screen">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a href="pastas.html">Pastas</a><a href="chave.html">Chave</a
+              ><a href="celular.html">Celular</a><a class="on" href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <p class="phrase">
+              No app, use este endereço quando estiver fora de casa. O segredo é o mesmo da página
+              Celular. O computador precisa continuar ligado.
+            </p>
+            <div class="field">
+              <label>Endereço fora de casa</label
+              ><input class="input mono fg" value="casa-ana.acesso.exemplo" readonly />
+            </div>
+            <div class="row">
+              <button class="btn" type="button">Copiar endereço</button
+              ><button class="btn danger" type="button">Desligar</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Caiu</h2>
+          <p>A ligação de saída fechou. O endereço de fora deixou de valer.</p>
+        </header>
+        <div class="screen">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a href="pastas.html">Pastas</a><a href="chave.html">Chave</a
+              ><a href="celular.html">Celular</a><a class="on" href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <p class="phrase">
+              O caminho de fora caiu. Em casa, o endereço da página Celular segue. Na rua, o celular
+              volta a alcançar esta máquina quando o túnel ligar de novo.
+            </p>
+            <button class="btn primary" type="button">Ligar túnel</button>
+          </div>
+          <div class="notice">O endereço de fora deixou de valer.</div>
+        </div>
+      </section>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Desligar</h2>
+          <p>O celular na rua para na hora. Em casa, a página Celular continua.</p>
+        </header>
+        <div class="screen scrim">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a href="pastas.html">Pastas</a><a href="chave.html">Chave</a
+              ><a href="celular.html">Celular</a><a class="on" href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <div class="field">
+              <label>Endereço fora de casa</label
+              ><input class="input mono fg" value="casa-ana.acesso.exemplo" readonly />
+            </div>
+          </div>
+          <div class="mask">
+            <div class="dialog">
+              <h2>Desligar o túnel?</h2>
+              <p>
+                O celular fora de casa para de falar com esta máquina. As pastas, a chave e o
+                segredo continuam.
+              </p>
+              <button class="btn" type="button">Cancelar</button>
+              <button class="btn danger" type="button">Desligar</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

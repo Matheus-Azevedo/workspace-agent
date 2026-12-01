@@ -1,0 +1,52 @@
+# Visão e escopo
+
+**Data:** 2026-12-01  
+**Estado:** aceite para o primeiro corte
+
+## Por que o processo existe
+
+O app no celular dirige agentes de nuvem. A pasta que está nesta máquina, com arquivo modificado e ainda não commitado, pede outro executor. Este processo é esse executor. O app irmão fala com ele. Os dois projetos andam juntos.
+
+## Quem usa
+
+A pessoa que roda o processo no próprio computador e abre o app no próprio celular. A chave da plataforma é a dela e é gravada nesta janela. Não há chave do projeto nem conta compartilhada.
+
+## O que a solução faz
+
+- Sobe um processo com `cursor-sdk` em runtime local. A janela abre sem barra de endereço e sem abas.
+- Guarda as pastas cadastradas nessa janela, por exemplo um repositório da Neoron ou um projeto da Inova. A pessoa escolhe o diretório neste computador.
+- Recebe a chave da plataforma nessa janela, confirma com a conta e guarda aqui. O celular não a recebe.
+- Mostra o endereço desta máquina na rede da casa e o segredo gerado aqui, para o celular autenticar.
+- Liga um túnel de saída, a partir desta janela, para o celular alcançar esta máquina fora de casa.
+- Cria um agente novo com `cwd` numa pasta cadastrada.
+- Recebe prompt, devolve texto e ferramenta, aceita continuação e cancelamento. A run é dirigida no app.
+
+## Primeiro corte
+
+- Subir e encerrar o processo.
+- Página Pastas para listar, escolher, cadastrar e retirar pasta. O caminho que não existe nesta máquina não entra.
+- Página Chave para validar, gravar, trocar e apagar a chave da plataforma.
+- Página Celular para mostrar o endereço da casa e o segredo, copiar e gerar outro.
+- Página Túnel para ligar e desligar o caminho de fora. O celular no 5G usa o endereço que a página mostrar.
+- Criar agente local, mandar prompt, acompanhar, continuar e cancelar, a partir do app.
+- Recusar chamada sem o segredo.
+- Manter a chave, o segredo e o token da bridge fora da resposta e do log.
+
+## Fora do primeiro corte
+
+- Tela para dirigir a run. A run continua no app.
+- Retomar a conversa já aberta no editor do Grok Build.
+- Remote Control, pareamento do app de iOS e `/remote`.
+- Escolher pasta fora da lista cadastrada.
+- Enviar a chave da plataforma ao celular.
+- Cloud runtime do SDK. A nuvem continua no app, pela Cloud Agents API.
+
+## Glossário
+
+| Termo        | Significado                                                                     |
+| ------------ | ------------------------------------------------------------------------------- |
+| Pasta        | Diretório já existente nesta máquina. O `cwd` do agente local                   |
+| Agente local | Handle do SDK com id `agent-…`, criado por este processo                        |
+| Segredo      | Credencial deste processo para o celular. Não é a chave da plataforma           |
+| Bridge       | Processo do SDK em `127.0.0.1`. O celular não fala com ela                      |
+| Túnel        | Ligação de saída que este processo segura. O celular fora de casa entra por ela |

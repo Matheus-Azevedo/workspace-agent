@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Celular — workspace-agent</title>
+    <link rel="stylesheet" href="base.css" />
+  </head>
+  <body>
+    <main class="sheet">
+      <nav class="mocknav" aria-label="Telas">
+        <a href="index.html">Índice</a><a href="pastas.html">Pastas</a><a href="chave.html">Chave</a
+        ><a class="on" href="celular.html">Celular</a><a href="tunel.html">Túnel</a>
+      </nav>
+      <h1>Celular</h1>
+      <p class="lead">
+        O processo gera o segredo e mostra o endereço em que o celular alcança esta máquina. A
+        pessoa não inventa o segredo. O endereço de exemplo é fictício.
+      </p>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Pronto para o celular</h2>
+          <p>Endereço da rede da casa e o segredo gerado aqui.</p>
+        </header>
+        <div class="screen">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a href="pastas.html">Pastas</a><a href="chave.html">Chave</a
+              ><a class="on" href="celular.html">Celular</a><a href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <p class="phrase">
+              Em casa, informe este endereço no app. Fora de casa, ligue o túnel e use o endereço de
+              lá. O segredo é este. Ele não é a chave da plataforma.
+            </p>
+            <div class="field">
+              <label>Endereço para o celular</label
+              ><input class="input mono" value="192.168.0.20" readonly />
+            </div>
+            <div class="field">
+              <label>Segredo</label
+              ><input class="input mono fg" value="wsa_7f3a-9c21-4b80" readonly />
+            </div>
+            <div class="row">
+              <button class="btn" type="button">Copiar segredo</button
+              ><button class="btn danger" type="button">Gerar outro</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Gerar outro</h2>
+          <p>O segredo atual deixa de valer na hora.</p>
+        </header>
+        <div class="screen scrim">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a href="pastas.html">Pastas</a><a href="chave.html">Chave</a
+              ><a class="on" href="celular.html">Celular</a><a href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <div class="field">
+              <label>Segredo</label
+              ><input class="input mono fg" value="wsa_7f3a-9c21-4b80" readonly />
+            </div>
+          </div>
+          <div class="mask">
+            <div class="dialog">
+              <h2>Gerar outro segredo?</h2>
+              <p>
+                O celular para de falar com esta máquina até receber o novo. As pastas e a chave
+                continuam.
+              </p>
+              <button class="btn" type="button">Cancelar</button>
+              <button class="btn danger" type="button">Gerar outro</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="variant">
+        <header class="vhead">
+          <h2>Gerando</h2>
+          <p>O botão guarda a largura.</p>
+        </header>
+        <div class="screen">
+          <div class="topbar">
+            <a class="brand" href="index.html"><span class="logo"></span>workspace-agent</a>
+            <nav class="tabs">
+              <a href="pastas.html">Pastas</a><a href="chave.html">Chave</a
+              ><a class="on" href="celular.html">Celular</a><a href="tunel.html">Túnel</a>
+            </nav>
+          </div>
+          <div class="body">
+            <button class="btn danger busy" type="button" disabled>Gerar outro</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
