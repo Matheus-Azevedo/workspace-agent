@@ -1,0 +1,17 @@
+# Caderno do Remote-Agent Máquina
+
+Documentos de produto. Decisão já tomada não se reinventa no meio de uma tarefa. Mudança de fundo atualiza o arquivo correspondente e, se for stack ou canal, um ADR.
+
+Ordem de leitura:
+
+1. [Visão e escopo](01-visao-e-escopo.md)
+2. [Requisitos](02-requisitos.md)
+3. [Arquitetura e stack](03-arquitetura-e-stack.md)
+4. [Convenções](CONVENCOES-APP.md)
+5. [Modelo da spec de código](TEMPLATE-CODE-SPEC.md)
+6. [ADR-001 — processo Python e SDK](adr/ADR-001-processo-python-sdk.md)
+7. [ADR-002 — rede e segredo](adr/ADR-002-rede-e-segredo.md)
+8. [ADR-003 — túnel de saída](adr/ADR-003-tunel-de-saida.md)
+9. [Janela](design/README.md)
+
+O app irmão está em [`../../cloud-agent`](../../cloud-agent/README.md).

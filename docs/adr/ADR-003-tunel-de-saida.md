@@ -1,0 +1,32 @@
+# ADR-003 — Túnel de saída
+
+**Estado:** aceite  
+**Data:** 2026-12-01
+
+## Contexto
+
+O computador ligado à internet alcança a internet. A porta que o processo abre fica atrás do roteador, num endereço privado. O celular no 5G, fora de casa, não chega nesse endereço. Abrir porta no roteador não resolve quando o provedor filtra a entrada.
+
+A run local precisa continuar neste disco, com arquivo ainda não commitado. A nuvem do app segue outro caminho e não substitui isso.
+
+## Decisão
+
+1. A pessoa liga e desliga o túnel na página Túnel. Ele começa desligado.
+2. Ao ligar, este processo abre uma ligação para fora e a mantém. O celular alcança o processo pelo endereço que a página passa a mostrar, de qualquer rede, inclusive o 5G.
+3. A pessoa não cria conta e não abre porta no roteador. Ligar basta para o endereço aparecer.
+4. O ponto do meio só carrega a ligação. Quem confere o segredo é este processo. A chave da plataforma não entra no túnel, no log nem no celular.
+5. A página Celular continua com o endereço da rede da casa. Fora de casa, o app usa o endereço do túnel. O segredo é o mesmo.
+6. Desligar o túnel, ou encerrar o processo, fecha o caminho de fora. Em casa, o endereço da rede local segue enquanto o processo estiver no ar.
+7. Se a ligação de saída cair, a página mostra a falha e o endereço de fora deixa de valer até a pessoa ligar de novo.
+8. A ferramenta concreta do ponto do meio entra na change `fundacao`, obedecendo a estes pontos.
+
+## Consequências
+
+- Fora de casa, a pasta desta máquina só responde com o túnel ligado e o computador acordado.
+- O arquivo modificado e ainda não commitado entra na run, porque o `cwd` continua sendo o disco daqui.
+- Uma credencial da ferramenta, se ela exigir, fica nesta máquina. Não entra no git, no log nem no celular.
+
+## Referências
+
+- [02 — requisitos](../02-requisitos.md) (RF-008, RNF-002)
+- [ADR-002](ADR-002-rede-e-segredo.md)

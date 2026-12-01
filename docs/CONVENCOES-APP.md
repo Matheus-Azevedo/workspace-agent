@@ -1,0 +1,49 @@
+# Convenções
+
+**Data:** 2026-12-01  
+**Estado:** aceite
+
+Decisões já tomadas. Mudança de fundo atualiza este arquivo e, se alterar stack ou canal, um ADR.
+
+Fonte: [visão](01-visao-e-escopo.md), [requisitos](02-requisitos.md), [arquitetura](03-arquitetura-e-stack.md).
+
+## Repositório
+
+- Este repositório é o `workspace-agent`. O app irmão é `../cloud-agent`. Os dois têm git próprio.
+- Licença Apache-2.0. Público.
+- Código em `src/workspace_agent/`. Teste em `tests/`.
+- Nunca commitar `CURSOR_API_KEY`, o segredo do processo, credencial do túnel, `.env` nem token da bridge.
+- Commit em `main` é permitido. Push de `src/` e `tests/` só se for pedido. Push de `docs/` e `openspec/` faz parte do fluxo, quando o remoto existir.
+- Mensagens em português, Conventional Commits.
+- O Husky já está na raiz. O pre-commit roda o Prettier nos arquivos staged. O gancho da mensagem recusa commit fora desse padrão.
+
+## Stack
+
+- Python e `cursor-sdk`. A janela configura pastas, chave, segredo e túnel. Sem outro SDK. A run não aparece nessa janela.
+- A bridge permanece em `127.0.0.1`.
+- Não instalar biblioteca por se.
+
+## Specs
+
+Uma change por vez. Pasta: `openspec/changes/<nome>/`
+
+- `proposal.md`, `design.md`, `specs/<capacidade>/spec.md`, `tasks.md`
+- `code-spec.md` antes de implementar. Modelo em [TEMPLATE-CODE-SPEC.md](TEMPLATE-CODE-SPEC.md). Sem caminho lido, `TBD`, e a implementação não começa.
+
+Issue no repositório público `Matheus-Azevedo/workspace-agent`. A ponte no `tasks.md`: `<!-- github-issue: Matheus-Azevedo/workspace-agent#N -->`.
+
+O comando é `/opsx-issues`. Falha do `gh` não bloqueia.
+
+## Código
+
+- Domínio sem SDK, sem socket e sem segredo.
+- Um caso de uso por ação.
+- Identificadores em inglês. Docs e commits em português.
+- Mudança em código inclui teste.
+- Não implementar Remote Control.
+
+## Testes
+
+- pytest, SDK falso, sem rede.
+- Cada cenário WHEN/THEN tem um teste nomeado no `code-spec.md`.
+- `testar` roda `pytest`. `prosseguir` commita e arquiva. O push do código não faz parte do fluxo.
