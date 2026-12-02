@@ -62,6 +62,7 @@ def _up(tmp_path: Path, pick=None):
         profile_dir=tmp_path / "profile",
         folders_path=tmp_path / "folders.json",
         pick=pick if pick is not None else (lambda: None),
+        key_path=tmp_path / "platform-key.json",
     )
 
 

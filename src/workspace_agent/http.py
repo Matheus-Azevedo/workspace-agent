@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from workspace_agent.folders import Folders
+from workspace_agent.keys import Confirm, PlatformKeys
 
 Pick = Callable[[], str | None]
 
@@ -118,10 +119,117 @@ def render_page(folders: Folders, confirm: str | None = None) -> bytes:
     return html.encode("utf-8")
 
 
+_KEY_HELP = {
+    "rejected": "Essa chave não serve.",
+    "forbidden": "Essa chave não tem permissão para agentes.",
+    "offline": "Sem rede para confirmar a chave.",
+    "unconfirmed": "Não foi possível confirmar a chave.",
+    "empty": "Informe a chave.",
+}
+
+_KEY_SCRIPT = """
+<script>
+document.querySelectorAll("form").forEach(function (form) {
+  form.addEventListener("submit", function () {
+    var button = form.querySelector("button.primary");
+    if (!button) return;
+    button.disabled = true;
+    button.classList.add("busy", "block");
+  });
+});
+</script>
+"""
+
+
+def render_key_page(keys: PlatformKeys) -> bytes:
+    record = keys.gate.record
+    help_text = _KEY_HELP.get(keys.reason or "", "")
+    help_html = f'<div class="help err">{escape(help_text)}</div>' if help_text else ""
+    notice = f'<div class="notice">{escape(keys.notice)}</div>' if keys.notice else ""
+    field_class = "input mono err" if keys.reason else "input mono"
+    mask = ""
+    if record is not None and keys.dialog == "apagar":
+        mask = (
+            '<div class="mask"><div class="dialog">'
+            "<h2>Apagar a chave?</h2>"
+            "<p>Ela sai deste computador. O celular continua com o segredo da página "
+            "Celular, e uma run local só volta quando houver outra chave.</p>"
+            '<a class="btn" href="/chave">Cancelar</a>'
+            '<form class="flat" method="post" action="/chave/apagar">'
+            '<button class="btn danger" type="submit">Apagar</button>'
+            "</form></div></div>"
+        )
+    elif record is not None and keys.dialog == "trocar":
+        mask = (
+            '<div class="mask"><form class="dialog" method="post" action="/chave">'
+            "<h2>Trocar a chave</h2>"
+            "<p>A chave atual continua até a nova ser aceita.</p>"
+            '<div class="field"><label for="chave">Nova chave</label>'
+            f'<input id="chave" name="chave" class="{field_class}" type="password" '
+            'autocomplete="off" placeholder="crsr_…">'
+            f"{help_html}</div>"
+            '<a class="btn" href="/chave">Cancelar</a>'
+            '<button class="btn primary" type="submit">Validar e gravar</button>'
+            "</form></div>"
+        )
+    if record is None:
+        body = (
+            '<p class="phrase">A chave é da sua conta e fica neste computador. '
+            "O celular usa outro segredo, na página Celular. "
+            "Sem chave gravada, uma run local não começa.</p>"
+            '<form class="flat" method="post" action="/chave">'
+            '<div class="field"><label for="chave">Chave</label>'
+            f'<input id="chave" name="chave" class="{field_class}" type="password" '
+            'autocomplete="off" placeholder="crsr_…">'
+            f"{help_html}</div>"
+            '<button class="btn primary" type="submit">Validar e gravar</button>'
+            "</form>"
+        )
+    else:
+        email = (
+            f'<div class="path">{escape(record.email)}</div>' if record.email else ""
+        )
+        body = (
+            '<p class="phrase">Chave gravada neste computador.</p>'
+            '<div class="item"><div>'
+            f'<div class="name">{escape(record.name)}</div>'
+            f"{email}</div></div>"
+            '<div class="row">'
+            '<a class="btn" href="/chave?acao=trocar">Trocar</a>'
+            '<a class="btn danger" href="/chave?acao=apagar">Apagar</a>'
+            "</div>"
+        )
+    screen = "screen scrim" if mask else "screen"
+    html = (
+        "<!DOCTYPE html>"
+        '<html lang="pt">'
+        "<head><meta charset=\"utf-8\">"
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        "<title>Chave — workspace-agent</title>"
+        '<link rel="stylesheet" href="/base.css"></head>'
+        "<body>"
+        f'<div class="{screen}">'
+        '<div class="topbar">'
+        '<a class="brand" href="/"><span class="logo"></span>workspace-agent</a>'
+        '<nav class="tabs">'
+        '<a href="/">Pastas</a>'
+        '<a class="on" href="/chave">Chave</a>'
+        '<a href="/celular">Celular</a>'
+        '<a href="/tunel">Túnel</a>'
+        "</nav></div>"
+        f'<div class="body">{body}</div>'
+        f"{notice}{mask}{_KEY_SCRIPT}"
+        "</div></body></html>"
+    )
+    return html.encode("utf-8")
+
+
 class Listener:
-    def __init__(self, folders: Folders, pick: Pick) -> None:
+    def __init__(self, folders: Folders, pick: Pick, keys: PlatformKeys, confirm: Confirm) -> None:
         self.folders = folders
         self.pick = pick
+        self.keys = keys
+        self.confirm = confirm
         self._lock = threading.Lock()
         self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self._thread: threading.Thread | None = None
@@ -141,6 +249,19 @@ class Listener:
                     name = query.get("nome", [""])[0]
                     with listener._lock:
                         body = render_page(listener.folders, confirm=name)
+                    self._send(body)
+                    return
+                if parsed.path == "/chave":
+                    query = parse_qs(parsed.query)
+                    action = query.get("acao", [""])[0]
+                    with listener._lock:
+                        if action:
+                            listener.keys.ask(action)
+                        else:
+                            listener.keys.dialog = None
+                            listener.keys.reason = None
+                            listener.keys.notice = None
+                        body = render_key_page(listener.keys)
                     self._send(body)
                     return
                 if parsed.path != "/":
@@ -163,10 +284,17 @@ class Listener:
                         )
                     elif parsed.path == "/pastas/retirar":
                         listener.folders.remove(form.get("nome", ""))
+                    elif parsed.path == "/chave":
+                        listener.keys.save(form.get("chave", ""), listener.confirm)
+                    elif parsed.path == "/chave/apagar":
+                        listener.keys.delete()
                     else:
                         self.send_error(404)
                         return
-                    body = render_page(listener.folders)
+                    if parsed.path in {"/chave", "/chave/apagar"}:
+                        body = render_key_page(listener.keys)
+                    else:
+                        body = render_page(listener.folders)
                 self._send(body)
 
             def _form(self) -> dict[str, str]:

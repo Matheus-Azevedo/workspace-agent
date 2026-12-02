@@ -11,6 +11,7 @@ from pathlib import Path
 from workspace_agent.domain import Process, mark_process_up
 from workspace_agent.folders import Folders, Pick, default_folders_path, default_pick, load_catalog
 from workspace_agent.http import Listener
+from workspace_agent.keys import Confirm, confirm_account, default_key_path, load_gate, PlatformKeys
 from workspace_agent.window import Launch, Which, default_profile_dir, open_window
 
 
@@ -28,12 +29,21 @@ def start(
     profile_dir: Path | None = None,
     folders_path: Path | None = None,
     pick: Pick | None = None,
+    key_path: Path | None = None,
+    confirm: Confirm | None = None,
 ) -> Running:
     process = Process()
     mark_process_up(process)
     stored = folders_path if folders_path is not None else default_folders_path()
     folders = Folders(load_catalog(stored), stored)
-    listener = Listener(folders, pick if pick is not None else default_pick)
+    stored_key = key_path if key_path is not None else default_key_path()
+    keys = PlatformKeys(load_gate(stored_key), stored_key)
+    listener = Listener(
+        folders,
+        pick if pick is not None else default_pick,
+        keys,
+        confirm if confirm is not None else confirm_account,
+    )
     listener.serve()
     window_open = open_window(
         listener.url,
