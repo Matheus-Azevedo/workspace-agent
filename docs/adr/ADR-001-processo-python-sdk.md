@@ -1,7 +1,8 @@
 # ADR-001 — Processo Python e SDK local
 
 **Estado:** aceite  
-**Data:** 2026-12-01
+**Data:** 2026-12-01  
+**Atualizado:** 2026-12-02
 
 ## Contexto
 
@@ -10,7 +11,7 @@ A run na pasta desta máquina precisa do runtime local do SDK oficial. O cliente
 ## Decisão
 
 1. Este repositório é o `workspace-agent`: um processo Python com `cursor-sdk`.
-2. Quem dirige a run é o app. Este processo abre uma janela para o que se configura aqui: pastas, chave da plataforma, segredo do celular e túnel de saída. Ao subir, a janela aparece sem barra de endereço e sem abas. O motor é o Chrome ou o Edge, em modo aplicativo, na origem `127.0.0.1`. A janela não mostra a run.
+2. Quem dirige a run é o app. Este processo abre uma janela para o que se configura aqui. A janela tem a aba Configurações, com chave, celular, túnel e, por último, a lista de pastas, e a aba Logs, com cada ação e cada falha. Ao subir, a janela aparece sem barra de endereço e sem abas do navegador. O motor é o Chrome ou o Edge, em modo aplicativo, na origem `127.0.0.1`. A janela não mostra a run. A chave, o segredo, a URL do túnel e o prompt não entram no log.
 3. O agente nasce com runtime `local` e `cwd` numa pasta cadastrada.
 4. A change `fundacao` deste repositório não espera a do app.
 

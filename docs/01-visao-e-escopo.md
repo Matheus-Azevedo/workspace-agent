@@ -13,7 +13,7 @@ A pessoa que roda o processo no próprio computador e abre o app no próprio cel
 
 ## O que a solução faz
 
-- Sobe um processo com `cursor-sdk` em runtime local. A janela abre sem barra de endereço e sem abas.
+- Sobe um processo com `cursor-sdk` em runtime local. A janela abre sem barra de endereço e sem abas do navegador. Dentro dela há Configurações e Logs.
 - Guarda as pastas cadastradas nessa janela, por exemplo um repositório da Neoron ou um projeto da Inova. A pessoa escolhe o diretório neste computador.
 - Recebe a chave da plataforma nessa janela, confirma com a conta e guarda aqui. O celular não a recebe.
 - Mostra o endereço desta máquina na rede da casa e o segredo gerado aqui, para o celular autenticar.
@@ -24,10 +24,8 @@ A pessoa que roda o processo no próprio computador e abre o app no próprio cel
 ## Primeiro corte
 
 - Subir e encerrar o processo.
-- Página Pastas para listar, escolher, cadastrar e retirar pasta. O caminho que não existe nesta máquina não entra.
-- Página Chave para validar, gravar, trocar e apagar a chave da plataforma.
-- Página Celular para mostrar o endereço da casa e o segredo, copiar e gerar outro.
-- Página Túnel para ligar e desligar o caminho de fora. O celular no 5G usa o endereço que a página mostrar.
+- Aba Configurações para a chave, o celular, o túnel e, por último, a lista de pastas. O caminho que não existe nesta máquina não entra.
+- Aba Logs para cada ação e cada falha. A chave, o segredo, a URL do túnel e o prompt ficam fora dessa lista.
 - Criar agente local, mandar prompt, acompanhar, continuar e cancelar, a partir do app.
 - Recusar chamada sem o segredo.
 - Manter a chave, o segredo e o token da bridge fora da resposta e do log.
