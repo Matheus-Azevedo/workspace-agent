@@ -90,7 +90,7 @@ A lista gravada SHALL voltar quando o processo sobe de novo com o mesmo arquivo.
 
 ### Requirement: Página usa a tela do desenho
 
-A página em `127.0.0.1` SHALL usar a tela Pastas do desenho, com barra, frase, lista e botão de escolher, e SHALL linkar a folha `/base.css`. SHALL NOT oferecer chave, segredo ou túnel.
+A página em `127.0.0.1` SHALL usar a tela Pastas do desenho, com barra, as abas Pastas, Chave, Celular e Túnel, frase, lista e botão de escolher, e SHALL linkar a folha `/base.css`. SHALL NOT ter campo de chave da plataforma nem de segredo.
 
 #### Scenario: Leitura da raiz com a tela
 
@@ -98,7 +98,8 @@ A página em `127.0.0.1` SHALL usar a tela Pastas do desenho, com barra, frase, 
 - **THEN** o corpo contém `class="screen"`, `class="topbar"` e `workspace-agent`
 - **THEN** o corpo linka `/base.css`
 - **THEN** o corpo contém `Nenhuma pasta ainda.` e `Escolher pasta`
-- **THEN** o corpo não tem chave, segredo nem túnel
+- **THEN** o corpo contém as abas `Chave`, `Celular` e `Túnel`
+- **THEN** o corpo não tem campo de segredo
 
 ### Requirement: Folha é a do desenho
 

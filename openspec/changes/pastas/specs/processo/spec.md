@@ -2,7 +2,7 @@
 
 ### Requirement: Página identifica o processo
 
-A página em `127.0.0.1` SHALL identificar o processo como `workspace-agent`, SHALL oferecer listar, escolher, cadastrar e retirar pasta, e SHALL NOT oferecer chave, segredo ou túnel.
+A página em `127.0.0.1` SHALL identificar o processo como `workspace-agent`, SHALL oferecer listar, escolher, cadastrar e retirar pasta, e SHALL mostrar as abas Pastas, Chave, Celular e Túnel. SHALL NOT ter campo de chave da plataforma nem de segredo.
 
 #### Scenario: Leitura da raiz
 
