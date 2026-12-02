@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, urlparse
 from workspace_agent.folders import Folders
 from workspace_agent.keys import Confirm, PlatformKeys
 from workspace_agent.phone import Phone
+from workspace_agent.tunnel import Tunnel
 
 HOME_PORT = 8765
 
@@ -351,6 +352,113 @@ def render_phone_page(phone: Phone, address: str | None) -> bytes:
     return html.encode("utf-8")
 
 
+_TUNNEL_SCRIPT = """
+<script>
+var copy = document.getElementById("copiar");
+if (copy) {
+  copy.addEventListener("click", function () {
+    var field = document.getElementById("endereco");
+    if (field && navigator.clipboard) navigator.clipboard.writeText(field.value);
+  });
+}
+document.querySelectorAll("form").forEach(function (form) {
+  form.addEventListener("submit", function () {
+    var button = form.querySelector("button.primary") || form.querySelector("button.danger");
+    if (!button) return;
+    button.disabled = true;
+    button.classList.add("busy");
+  });
+});
+</script>
+"""
+
+
+def render_tunnel_page(tunnel: Tunnel) -> bytes:
+    state = tunnel.view()
+    forms: list[str] = []
+    notice = ""
+    if state.dialog and state.address:
+        forms.append('<form id="cancelar" method="get" action="/tunel" hidden></form>')
+        mask = (
+            '<div class="mask"><form class="dialog" method="post" action="/tunel/desligar">'
+            "<h2>Desligar o túnel?</h2>"
+            "<p>O celular fora de casa para de falar com esta máquina. As pastas, a chave e o "
+            "segredo continuam.</p>"
+            '<button class="btn" type="submit" form="cancelar">Cancelar</button>'
+            '<button class="btn danger" type="submit">Desligar</button>'
+            "</form></div>"
+        )
+        body = (
+            '<div class="body">'
+            '<div class="field"><label for="endereco">Endereço fora de casa</label>'
+            f'<input id="endereco" class="input mono fg" value="{escape(state.address, quote=True)}" '
+            "readonly></div></div>"
+        )
+    elif state.address:
+        forms.append(
+            '<form id="desligar" method="get" action="/tunel" hidden>'
+            '<input type="hidden" name="acao" value="desligar">'
+            "</form>"
+        )
+        mask = ""
+        body = (
+            '<div class="body">'
+            '<p class="phrase">No app, use este endereço quando estiver fora de casa. '
+            "O segredo é o mesmo da página Celular. O computador precisa continuar ligado.</p>"
+            '<div class="field"><label for="endereco">Endereço fora de casa</label>'
+            f'<input id="endereco" class="input mono fg" value="{escape(state.address, quote=True)}" '
+            "readonly></div>"
+            '<div class="row">'
+            '<button id="copiar" class="btn" type="button">Copiar endereço</button>'
+            '<button class="btn danger" type="submit" form="desligar">Desligar</button>'
+            "</div></div>"
+        )
+    elif state.down:
+        mask = ""
+        notice = '<div class="notice">O endereço de fora deixou de valer.</div>'
+        body = (
+            '<div class="body">'
+            '<p class="phrase">O caminho de fora caiu. Em casa, o endereço da página Celular segue. '
+            "Na rua, o celular volta a alcançar esta máquina quando o túnel ligar de novo.</p>"
+            '<form method="post" action="/tunel/ligar">'
+            '<button class="btn primary" type="submit">Ligar túnel</button>'
+            "</form></div>"
+        )
+    else:
+        mask = ""
+        body = (
+            '<div class="body">'
+            '<p class="phrase">Ligar abre um caminho a partir deste computador. '
+            "O celular na rua passa a falar com esta máquina. A chave da plataforma continua aqui. "
+            "Em casa, o endereço da página Celular continua.</p>"
+            '<form method="post" action="/tunel/ligar">'
+            '<button class="btn primary" type="submit">Ligar túnel</button>'
+            "</form></div>"
+        )
+    screen = "screen scrim" if mask else "screen"
+    html = (
+        "<!DOCTYPE html>"
+        '<html lang="pt">'
+        "<head><meta charset=\"utf-8\">"
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        "<title>Túnel — workspace-agent</title>"
+        '<link rel="stylesheet" href="/base.css"></head>'
+        "<body>"
+        f'<div class="{screen}">'
+        '<div class="topbar">'
+        '<a class="brand" href="/"><span class="logo"></span>workspace-agent</a>'
+        '<nav class="tabs">'
+        '<a href="/">Pastas</a>'
+        '<a href="/chave">Chave</a>'
+        '<a href="/celular">Celular</a>'
+        '<a class="on" href="/tunel">Túnel</a>'
+        "</nav></div>"
+        f"{body}{notice}{mask}{''.join(forms)}{_TUNNEL_SCRIPT}"
+        "</div></body></html>"
+    )
+    return html.encode("utf-8")
+
+
 class HomeListener:
     def __init__(self, phone: Phone, bind: tuple[str, int]) -> None:
         self.phone = phone
@@ -423,6 +531,8 @@ class Listener:
         confirm: Confirm,
         phone: Phone,
         address: str | None,
+        tunnel: Tunnel,
+        home_port: int | None,
     ) -> None:
         self.folders = folders
         self.pick = pick
@@ -430,6 +540,8 @@ class Listener:
         self.confirm = confirm
         self.phone = phone
         self.address = address
+        self.tunnel = tunnel
+        self.home_port = home_port
         self._lock = threading.Lock()
         self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self._thread: threading.Thread | None = None
@@ -473,6 +585,17 @@ class Listener:
                         body = render_phone_page(listener.phone, listener.address)
                     self._send(body)
                     return
+                if parsed.path == "/tunel":
+                    query = parse_qs(parsed.query)
+                    action = query.get("acao", [""])[0]
+                    with listener._lock:
+                        if action == "desligar":
+                            listener.tunnel.ask()
+                        else:
+                            listener.tunnel.cancel()
+                        body = render_tunnel_page(listener.tunnel)
+                    self._send(body)
+                    return
                 if parsed.path != "/":
                     self.send_error(404)
                     return
@@ -499,6 +622,10 @@ class Listener:
                         listener.keys.delete()
                     elif parsed.path == "/celular/gerar":
                         listener.phone.replace()
+                    elif parsed.path == "/tunel/ligar":
+                        listener.tunnel.connect(listener.home_port)
+                    elif parsed.path == "/tunel/desligar":
+                        listener.tunnel.disconnect()
                     else:
                         self.send_error(404)
                         return
@@ -506,6 +633,8 @@ class Listener:
                         body = render_key_page(listener.keys)
                     elif parsed.path == "/celular/gerar":
                         body = render_phone_page(listener.phone, listener.address)
+                    elif parsed.path in {"/tunel/ligar", "/tunel/desligar"}:
+                        body = render_tunnel_page(listener.tunnel)
                     else:
                         body = render_page(listener.folders)
                 self._send(body)

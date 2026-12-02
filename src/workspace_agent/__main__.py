@@ -14,6 +14,7 @@ from workspace_agent.folders import Folders, Pick, default_folders_path, default
 from workspace_agent.http import HOME_PORT, HomeListener, Listener, lan_ipv4
 from workspace_agent.keys import Confirm, confirm_account, default_key_path, load_gate, PlatformKeys
 from workspace_agent.phone import default_phone_path, load_phone
+from workspace_agent.tunnel import Opener, Tunnel, open_cloudflared
 from workspace_agent.window import Launch, Which, default_profile_dir, open_window
 
 Lan = Callable[[], str | None]
@@ -25,6 +26,7 @@ class Running:
     listener: Listener
     window_open: bool
     home: HomeListener | None
+    tunnel: Tunnel
 
 
 def start(
@@ -39,6 +41,7 @@ def start(
     phone_path: Path | None = None,
     home: tuple[str, int] | None = None,
     lan: Lan | None = None,
+    open_tunnel: Opener | None = None,
 ) -> Running:
     process = Process()
     mark_process_up(process)
@@ -63,6 +66,7 @@ def start(
         except OSError:
             host = None
     address = f"{host}:{home_listener.port}" if home_listener is not None and host else None
+    tunnel = Tunnel(open_tunnel if open_tunnel is not None else open_cloudflared)
     listener = Listener(
         folders,
         pick if pick is not None else default_pick,
@@ -70,6 +74,8 @@ def start(
         confirm if confirm is not None else confirm_account,
         phone,
         address,
+        tunnel,
+        home_listener.port if home_listener is not None else None,
     )
     listener.serve()
     window_open = open_window(
@@ -83,10 +89,12 @@ def start(
         listener=listener,
         window_open=window_open,
         home=home_listener,
+        tunnel=tunnel,
     )
 
 
 def stop(running: Running) -> None:
+    running.tunnel.disconnect()
     running.listener.close()
     if running.home is not None:
         running.home.close()
