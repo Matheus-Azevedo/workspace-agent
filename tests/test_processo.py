@@ -99,6 +99,7 @@ def test_root_names_process_without_product_fields(tmp_path) -> None:
         "api_key",
         "cursor_api_key",
         "password",
+        "prompt",
     ):
         assert forbidden not in text
 

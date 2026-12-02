@@ -1,0 +1,530 @@
+import json
+import socket
+import sys
+from pathlib import Path
+
+import pytest
+
+from workspace_agent.__main__ import start, stop
+from workspace_agent.domain import Catalog, Folder, KeyGate, KeyRecord
+from workspace_agent.keys import write_key
+from workspace_agent.runs import Opened, RunRequest, Runs
+from workspace_agent.sdk_run import lines_from_message
+from workspace_agent.domain import RunLine
+
+
+def _token(prefix: str) -> str:
+    return prefix + "".join(chr(97 + index) for index in range(8))
+
+
+class _Port:
+    def __init__(self) -> None:
+        self.opened: list[RunRequest] = []
+        self.sent: list[tuple[str, str]] = []
+        self.cancelled: list[tuple[str, str]] = []
+        self.events: list[RunLine] = []
+        self._count = 0
+
+    def open(self, request: RunRequest) -> Opened:
+        self.opened.append(request)
+        self._count += 1
+        return Opened("agent-local", f"run-{self._count}")
+
+    def send(self, agent_id: str, prompt: str) -> str:
+        self.sent.append((agent_id, prompt))
+        self._count += 1
+        return f"run-{self._count}"
+
+    def pull(self, _agent_id: str, _run_id: str) -> list[RunLine]:
+        return list(self.events)
+
+    def cancel(self, agent_id: str, run_id: str) -> None:
+        self.cancelled.append((agent_id, run_id))
+
+    def close(self) -> None:
+        return None
+
+
+def _recorder():
+    def launch(_args: list[str]) -> None:
+        return None
+
+    return launch
+
+
+def _exchange(host: str, port: int, raw: bytes) -> tuple[int, str]:
+    with socket.create_connection((host, port), timeout=2) as conn:
+        conn.sendall(raw)
+        data = b""
+        while True:
+            chunk = conn.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+    head, _, body = data.partition(b"\r\n\r\n")
+    status = int(head.split(b" ", 2)[1])
+    return status, body.decode("utf-8")
+
+
+def _home(host: str, port: int, method: str, path: str, presented: str | None, payload: dict[str, str] | None = None) -> tuple[int, str]:
+    body = b"" if payload is None else json.dumps(payload).encode("utf-8")
+    header = f"Authorization: Bearer {presented}\r\n" if presented is not None else ""
+    length = f"Content-Length: {len(body)}\r\n" if payload is not None else ""
+    raw = (
+        f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n{header}{length}"
+        "Connection: close\r\n\r\n"
+    ).encode() + body
+    return _exchange(host, port, raw)
+
+
+def _up(
+    tmp_path: Path,
+    port: _Port,
+    *,
+    listed: bool = True,
+    key: str | None = None,
+    missing_dir: bool = False,
+):
+    folder = tmp_path / ("ausente" if missing_dir else "repo")
+    if listed and not missing_dir:
+        folder.mkdir()
+    if listed or missing_dir:
+        payload = {"folders": [{"name": "repo", "path": str(folder)}]}
+        (tmp_path / "folders.json").write_text(json.dumps(payload), encoding="utf-8")
+    if key is not None:
+        write_key(tmp_path / "platform-key.json", key, "Ana", None)
+    return start(
+        launch=_recorder(),
+        which=lambda _name: None,
+        profile_dir=tmp_path / "profile",
+        folders_path=tmp_path / "folders.json",
+        pick=lambda: None,
+        key_path=tmp_path / "platform-key.json",
+        phone_path=tmp_path / "phone-secret.json",
+        home=("127.0.0.1", 0),
+        lan=lambda: "10.1.2.3",
+        run_port=port,
+    )
+
+
+def test_domain_records_run_without_sdk(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse_socket(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("o domínio abriu um socket")
+
+    monkeypatch.setattr(socket, "socket", refuse_socket)
+    key = _token("lida-")
+    port = _Port()
+    runs = Runs(
+        Catalog((Folder("repo", "/tmp/repo"),)),
+        KeyGate(KeyRecord("Ana", None)),
+        lambda: key,
+        lambda _path: True,
+        port,
+    )
+
+    outcome = runs.create("repo", "um prompt")
+    stored = runs.board.get("agent-local", "run-1")
+
+    assert outcome.status == 201
+    assert stored is not None
+    assert "cursor_sdk" not in sys.modules
+    assert key not in outcome.body
+    assert key not in repr(stored.__dict__)
+
+
+def test_post_runs_without_key(tmp_path: Path) -> None:
+    port = _Port()
+    running = _up(tmp_path, port)
+    try:
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        status, body = _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs",
+            secret,
+            {"folder": "repo", "prompt": "um prompt"},
+        )
+    finally:
+        stop(running)
+
+    assert status == 409
+    assert "Sem chave gravada, uma run local não começa." in body
+    assert port.opened == []
+
+
+def test_post_runs_blank_prompt(tmp_path: Path) -> None:
+    port = _Port()
+    running = _up(tmp_path, port, key=_token("lida-"))
+    try:
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        status, body = _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs",
+            secret,
+            {"folder": "repo", "prompt": "  "},
+        )
+    finally:
+        stop(running)
+
+    assert status == 400
+    assert "Informe o prompt." in body
+    assert port.opened == []
+
+
+def test_post_runs_unknown_folder(tmp_path: Path) -> None:
+    port = _Port()
+    running = _up(tmp_path, port, key=_token("lida-"))
+    try:
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        status, body = _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs",
+            secret,
+            {"folder": "outra", "prompt": "um prompt"},
+        )
+        listed, names = _home(running.home.host, running.home.port, "GET", "/pastas", secret)
+    finally:
+        stop(running)
+
+    assert status == 404
+    assert "Essa pasta não está na lista." in body
+    assert port.opened == []
+    assert listed == 200
+    assert "outra" not in names
+    assert "repo" in names
+
+
+def test_post_runs_missing_directory(tmp_path: Path) -> None:
+    port = _Port()
+    running = _up(tmp_path, port, key=_token("lida-"), missing_dir=True)
+    try:
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        status, body = _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs",
+            secret,
+            {"folder": "repo", "prompt": "um prompt"},
+        )
+    finally:
+        stop(running)
+
+    assert status == 404
+    assert "Essa pasta não existe." in body
+    assert port.opened == []
+
+
+def test_post_runs_creates_local_agent(tmp_path: Path) -> None:
+    key = _token("lida-")
+    port = _Port()
+    running = _up(tmp_path, port, key=key)
+    try:
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        status, body = _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs",
+            secret,
+            {"folder": "repo", "prompt": "um prompt"},
+        )
+    finally:
+        stop(running)
+
+    assert status == 201
+    assert json.loads(body) == {"agentId": "agent-local", "runId": "run-1", "status": "running"}
+    assert port.opened[0].cwd == str(tmp_path / "repo")
+    assert port.opened[0].prompt == "um prompt"
+    assert port.opened[0].model == "auto"
+    assert port.opened[0].cloud is None
+    assert port.opened[0].api_key == key
+    assert key not in body
+    assert secret not in body
+
+
+def test_get_pastas_lists_folder(tmp_path: Path) -> None:
+    port = _Port()
+    running = _up(tmp_path, port)
+    try:
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        status, body = _home(running.home.host, running.home.port, "GET", "/pastas", secret)
+    finally:
+        stop(running)
+
+    assert status == 200
+    assert json.loads(body) == {
+        "folders": [{"name": "repo", "path": str(tmp_path / "repo")}]
+    }
+    assert secret not in body
+
+
+def test_get_run_lines_and_log(tmp_path: Path) -> None:
+    port = _Port()
+    port.events = [
+        RunLine("assistant", text="texto-visto"),
+        RunLine("tool", name="read", state="completed"),
+        RunLine("status", state="finished"),
+    ]
+    running = _up(tmp_path, port, key=_token("lida-"))
+    try:
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        created, _body = _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs",
+            secret,
+            {"folder": "repo", "prompt": "prompt-unico"},
+        )
+        status, body = _home(
+            running.home.host,
+            running.home.port,
+            "GET",
+            "/runs/agent-local/run-1",
+            secret,
+        )
+        log = list(running.home.log)
+    finally:
+        stop(running)
+
+    lines = body.strip().split("\n")
+    assert created == 201
+    assert status == 200
+    assert json.loads(lines[0]) == {"kind": "assistant", "text": "texto-visto"}
+    assert json.loads(lines[1]) == {"kind": "tool", "name": "read", "state": "completed"}
+    assert json.loads(lines[2]) == {"kind": "status", "state": "finished"}
+    assert log[-1] == "GET /runs/agent-local/run-1 200"
+    assert all("prompt-unico" not in line and secret not in line for line in log)
+
+
+def test_post_follow_up_same_agent(tmp_path: Path) -> None:
+    port = _Port()
+    port.events = [RunLine("status", state="finished")]
+    running = _up(tmp_path, port, key=_token("lida-"))
+    try:
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs",
+            secret,
+            {"folder": "repo", "prompt": "um prompt"},
+        )
+        _home(running.home.host, running.home.port, "GET", "/runs/agent-local/run-1", secret)
+        status, body = _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs/agent-local",
+            secret,
+            {"prompt": "outro prompt"},
+        )
+    finally:
+        stop(running)
+
+    assert status == 201
+    assert json.loads(body) == {"agentId": "agent-local", "runId": "run-2", "status": "running"}
+
+
+def test_post_follow_up_while_running(tmp_path: Path) -> None:
+    port = _Port()
+    running = _up(tmp_path, port, key=_token("lida-"))
+    try:
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs",
+            secret,
+            {"folder": "repo", "prompt": "um prompt"},
+        )
+        status, body = _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs/agent-local",
+            secret,
+            {"prompt": "outro prompt"},
+        )
+    finally:
+        stop(running)
+
+    assert status == 409
+    assert "Já existe uma run." in body
+    assert port.sent == []
+
+
+def test_cancel_run(tmp_path: Path) -> None:
+    port = _Port()
+    running = _up(tmp_path, port, key=_token("lida-"))
+    try:
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs",
+            secret,
+            {"folder": "repo", "prompt": "um prompt"},
+        )
+        status, body = _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs/agent-local/run-1/cancel",
+            secret,
+            {},
+        )
+        opened = len(port.opened)
+        again, follow = _home(
+            running.home.host,
+            running.home.port,
+            "GET",
+            "/runs/agent-local/run-1",
+            secret,
+        )
+    finally:
+        stop(running)
+
+    assert status == 200
+    assert json.loads(body) == {"status": "cancelled"}
+    assert again == 200
+    assert json.loads(follow.strip()) == {"kind": "status", "state": "cancelled"}
+    assert opened == 1
+    assert len(port.opened) == 1
+
+
+def test_follow_up_after_cancel(tmp_path: Path) -> None:
+    port = _Port()
+    running = _up(tmp_path, port, key=_token("lida-"))
+    try:
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs",
+            secret,
+            {"folder": "repo", "prompt": "um prompt"},
+        )
+        _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs/agent-local/run-1/cancel",
+            secret,
+            {},
+        )
+        status, body = _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs/agent-local",
+            secret,
+            {"prompt": "outro prompt"},
+        )
+    finally:
+        stop(running)
+
+    assert status == 201
+    assert json.loads(body)["agentId"] == "agent-local"
+    assert json.loads(body)["runId"] == "run-2"
+
+
+def test_cancel_finished_run(tmp_path: Path) -> None:
+    port = _Port()
+    port.events = [RunLine("status", state="finished")]
+    running = _up(tmp_path, port, key=_token("lida-"))
+    try:
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs",
+            secret,
+            {"folder": "repo", "prompt": "um prompt"},
+        )
+        _home(running.home.host, running.home.port, "GET", "/runs/agent-local/run-1", secret)
+        status, body = _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs/agent-local/run-1/cancel",
+            secret,
+            {},
+        )
+    finally:
+        stop(running)
+
+    assert status == 409
+    assert "Essa run já não pode ser cancelada." in body
+    assert port.cancelled == []
+
+
+def test_post_runs_without_secret(tmp_path: Path) -> None:
+    port = _Port()
+    running = _up(tmp_path, port, key=_token("lida-"))
+    try:
+        assert running.home is not None
+        status, _body = _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs",
+            None,
+            {"folder": "repo", "prompt": "um prompt"},
+        )
+    finally:
+        stop(running)
+
+    assert status == 401
+    assert port.opened == []
+
+
+def test_tool_line_omits_arguments() -> None:
+    class _Block:
+        type = "text"
+        text = "texto-visto"
+
+    class _Inner:
+        content = (_Block(),)
+
+    class _Assistant:
+        type = "assistant"
+        message = _Inner()
+
+    class _Tool:
+        type = "tool_call"
+        name = "read"
+        status = "completed"
+        args = {"segredo": "nao-entra"}
+        result = "nao-entra"
+
+    assistant = lines_from_message(_Assistant())
+    tool = lines_from_message(_Tool())
+    rendered = json.dumps({"name": tool[0].name, "state": tool[0].state})
+
+    assert assistant[0].text == "texto-visto"
+    assert tool[0].kind == "tool"
+    assert "nao-entra" not in rendered

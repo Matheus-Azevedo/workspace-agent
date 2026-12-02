@@ -88,7 +88,7 @@ def _field(body: str, field_id: str) -> str:
     return match.group(1)
 
 
-def _up(tmp_path: Path, fake: _Fake, *, home: tuple[str, int] = ("127.0.0.1", 0)):
+def _up(tmp_path: Path, fake: _Fake, *, home: tuple[str, int] = ("127.0.0.1", 0), run_port: object | None = None):
     return start(
         launch=_recorder(),
         which=_no_browser,
@@ -100,6 +100,7 @@ def _up(tmp_path: Path, fake: _Fake, *, home: tuple[str, int] = ("127.0.0.1", 0)
         home=home,
         lan=lambda: "10.1.2.3",
         open_tunnel=fake.open,
+        run_port=run_port,
     )
 
 
@@ -283,8 +284,16 @@ def test_confirm_desligar_closes_link_only(tmp_path: Path) -> None:
 
 
 def test_stop_closes_tunnel_and_both_listeners(tmp_path: Path) -> None:
+    class _RunPort:
+        def __init__(self) -> None:
+            self.closed = 0
+
+        def close(self) -> None:
+            self.closed += 1
+
+    run_port = _RunPort()
     fake = _Fake(PUBLIC)
-    running = _up(tmp_path, fake)
+    running = _up(tmp_path, fake, run_port=run_port)
     assert running.home is not None
     _post(running.listener.host, running.listener.port, "/tunel/ligar")
     host, port = running.listener.host, running.listener.port
@@ -292,6 +301,7 @@ def test_stop_closes_tunnel_and_both_listeners(tmp_path: Path) -> None:
     stop(running)
 
     assert fake.closed == 1
+    assert run_port.closed == 1
     with pytest.raises(OSError):
         socket.create_connection((host, port), timeout=1)
     with pytest.raises(OSError):

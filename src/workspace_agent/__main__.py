@@ -12,8 +12,10 @@ from pathlib import Path
 from workspace_agent.domain import Process, mark_process_up
 from workspace_agent.folders import Folders, Pick, default_folders_path, default_pick, load_catalog
 from workspace_agent.http import HOME_PORT, HomeListener, Listener, lan_ipv4
-from workspace_agent.keys import Confirm, confirm_account, default_key_path, load_gate, PlatformKeys
+from workspace_agent.keys import Confirm, confirm_account, default_key_path, load_gate, PlatformKeys, read_platform_key
 from workspace_agent.phone import default_phone_path, load_phone
+from workspace_agent.runs import Runs
+from workspace_agent.sdk_run import SdkPort
 from workspace_agent.tunnel import Opener, Tunnel, open_cloudflared
 from workspace_agent.window import Launch, Which, default_profile_dir, open_window
 
@@ -27,6 +29,7 @@ class Running:
     window_open: bool
     home: HomeListener | None
     tunnel: Tunnel
+    runs: Runs
 
 
 def start(
@@ -42,6 +45,7 @@ def start(
     home: tuple[str, int] | None = None,
     lan: Lan | None = None,
     open_tunnel: Opener | None = None,
+    run_port: object | None = None,
 ) -> Running:
     process = Process()
     mark_process_up(process)
@@ -53,8 +57,15 @@ def start(
     phone = load_phone(stored_phone)
     phone.ensure()
     bind = home if home is not None else ("0.0.0.0", HOME_PORT)
+    runs = Runs(
+        folders.catalog,
+        keys.gate,
+        lambda: read_platform_key(keys.path),
+        folders.is_dir,
+        run_port if run_port is not None else SdkPort(),
+    )
     try:
-        home_listener: HomeListener | None = HomeListener(phone, bind)
+        home_listener: HomeListener | None = HomeListener(phone, bind, runs)
     except OSError:
         home_listener = None
     else:
@@ -90,10 +101,12 @@ def start(
         window_open=window_open,
         home=home_listener,
         tunnel=tunnel,
+        runs=runs,
     )
 
 
 def stop(running: Running) -> None:
+    running.runs.close()
     running.tunnel.disconnect()
     running.listener.close()
     if running.home is not None:
