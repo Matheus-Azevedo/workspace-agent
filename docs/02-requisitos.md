@@ -47,7 +47,7 @@ A pessoa liga e desliga o túnel na página Túnel. Ele começa desligado. Ao li
 
 Desligar fecha o caminho de fora. Encerrar o processo também. Em casa, o endereço da página Celular segue enquanto o processo estiver no ar. Se a ligação de saída cair, a página diz isso e o endereço de fora deixa de valer.
 
-A pessoa não cria conta e não abre porta no roteador. A ferramenta do ponto do meio obedece ao [ADR-003](adr/ADR-003-tunel-de-saida.md). A run continua neste disco.
+A pessoa não cria conta e não abre porta no roteador. A página Túnel confere se o `cloudflared` está instalado. Se não estiver, pergunta e, com confirmação, instala o binário oficial em `~/.local/bin`. A ferramenta do ponto do meio obedece ao [ADR-003](adr/ADR-003-tunel-de-saida.md). A run continua neste disco.
 
 ## Não funcionais
 
