@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import re
 import socket
 import threading
 from collections.abc import Callable
@@ -13,6 +15,7 @@ from urllib.parse import parse_qs, urlparse
 from workspace_agent.folders import Folders
 from workspace_agent.keys import Confirm, PlatformKeys
 from workspace_agent.phone import Phone
+from workspace_agent.runs import Runs
 from workspace_agent.tunnel import Tunnel
 
 HOME_PORT = 8765
@@ -459,13 +462,52 @@ def render_tunnel_page(tunnel: Tunnel) -> bytes:
     return html.encode("utf-8")
 
 
+_RUN = re.compile(r"^/runs/([^/]+)/([^/]+)$")
+_RUN_CANCEL = re.compile(r"^/runs/([^/]+)/([^/]+)/cancel$")
+_AGENT = re.compile(r"^/runs/([^/]+)$")
+
+
+def _json_fields(raw: bytes) -> tuple[str, str]:
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError):
+        return "", ""
+    if not isinstance(payload, dict):
+        return "", ""
+    folder = payload.get("folder", "")
+    prompt = payload.get("prompt", "")
+    return (folder if isinstance(folder, str) else "", prompt if isinstance(prompt, str) else "")
+
+
 class HomeListener:
-    def __init__(self, phone: Phone, bind: tuple[str, int]) -> None:
+    def __init__(self, phone: Phone, bind: tuple[str, int], runs: Runs | None = None) -> None:
         self.phone = phone
+        self.runs = runs
         self.log: list[str] = []
         self._lock = threading.Lock()
         self._httpd = ThreadingHTTPServer(bind, self._handler())
         self._thread: threading.Thread | None = None
+
+    def route(self, method: str, path: str, raw: bytes) -> tuple[int, str, str] | None:
+        runs = self.runs
+        if runs is None:
+            return None
+        with self._lock:
+            if method == "GET" and path == "/pastas":
+                outcome = runs.list_folders()
+            elif method == "POST" and path == "/runs":
+                folder, prompt = _json_fields(raw)
+                outcome = runs.create(folder, prompt)
+            elif method == "GET" and (match := _RUN.fullmatch(path)):
+                outcome = runs.follow(match.group(1), match.group(2))
+            elif method == "POST" and (match := _RUN_CANCEL.fullmatch(path)):
+                outcome = runs.cancel(match.group(1), match.group(2))
+            elif method == "POST" and (match := _AGENT.fullmatch(path)):
+                _folder, prompt = _json_fields(raw)
+                outcome = runs.send(match.group(1), prompt)
+            else:
+                return None
+        return outcome.status, outcome.body, outcome.content_type
 
     def _handler(self) -> type[BaseHTTPRequestHandler]:
         home = self
@@ -482,12 +524,33 @@ class HomeListener:
                 header = self.headers.get("Authorization", "")
                 presented = header[7:] if header.startswith("Bearer ") else ""
                 accepted = presented != "" and home.phone.accepts(presented)
-                status = 204 if accepted else 401
-                body = b"" if accepted else "Pedido recusado.".encode("utf-8")
+                if not accepted:
+                    self._finish(parsed.path, 401, "Pedido recusado.".encode("utf-8"))
+                    return
+                routed = home.route(self.command, parsed.path, self._body())
+                if routed is None:
+                    self._finish(parsed.path, 204, b"")
+                    return
+                status, text, content_type = routed
+                self._finish(parsed.path, status, text.encode("utf-8"), content_type)
+
+            def _body(self) -> bytes:
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                if length <= 0:
+                    return b""
+                return self.rfile.read(length)
+
+            def _finish(
+                self,
+                path: str,
+                status: int,
+                body: bytes,
+                content_type: str = "text/plain; charset=utf-8",
+            ) -> None:
                 with home._lock:
-                    home.log.append(f"{self.command} {parsed.path} {status}")
+                    home.log.append(f"{self.command} {path} {status}")
                 self.send_response(status)
-                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 if body:

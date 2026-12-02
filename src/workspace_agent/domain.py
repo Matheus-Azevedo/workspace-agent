@@ -78,3 +78,50 @@ class Catalog:
                 del self._folders[index]
                 return None
         return "missing_name"
+
+
+class RunLine:
+    def __init__(self, kind: str, text: str = "", name: str = "", state: str = "") -> None:
+        self.kind = kind
+        self.text = text
+        self.name = name
+        self.state = state
+
+
+class LocalRun:
+    def __init__(self, agent_id: str, run_id: str, status: str) -> None:
+        self.agent_id = agent_id
+        self.run_id = run_id
+        self.status = status
+        self.lines: list[RunLine] = []
+
+
+class RunBoard:
+    """Agente, run, estado e linhas. Sem SDK, sem socket e sem segredo."""
+
+    def __init__(self) -> None:
+        self._runs: dict[tuple[str, str], LocalRun] = {}
+        self._active: dict[str, str] = {}
+
+    def record(self, agent_id: str, run_id: str, status: str) -> LocalRun:
+        item = LocalRun(agent_id, run_id, status)
+        self._runs[(agent_id, run_id)] = item
+        if status == "running":
+            self._active[agent_id] = run_id
+        return item
+
+    def get(self, agent_id: str, run_id: str) -> LocalRun | None:
+        return self._runs.get((agent_id, run_id))
+
+    def active(self, agent_id: str) -> LocalRun | None:
+        run_id = self._active.get(agent_id)
+        if run_id is None:
+            return None
+        return self._runs.get((agent_id, run_id))
+
+    def knows(self, agent_id: str) -> bool:
+        return any(key[0] == agent_id for key in self._runs)
+
+    def release(self, agent_id: str, run_id: str) -> None:
+        if self._active.get(agent_id) == run_id:
+            del self._active[agent_id]

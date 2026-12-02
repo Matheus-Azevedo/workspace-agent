@@ -54,6 +54,21 @@ def load_gate(path: Path) -> KeyGate:
     return KeyGate(KeyRecord(name.strip(), email))
 
 
+def read_platform_key(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    key = data.get("key")
+    if not isinstance(key, str) or key.strip() == "":
+        return None
+    return key
+
+
 def write_key(path: Path, secret: str, name: str, email: str | None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {"name": name, "email": email, "key": secret}
