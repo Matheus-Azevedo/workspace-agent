@@ -376,6 +376,15 @@ document.querySelectorAll("form").forEach(function (form) {
 """
 
 
+def _verify_form() -> str:
+    return (
+        '<form method="get" action="/tunel">'
+        '<input type="hidden" name="acao" value="verificar">'
+        '<button class="btn" type="submit">Verificar cloudflared</button>'
+        "</form>"
+    )
+
+
 def render_tunnel_page(tunnel: Tunnel) -> bytes:
     state = tunnel.view()
     forms: list[str] = []
@@ -425,7 +434,9 @@ def render_tunnel_page(tunnel: Tunnel) -> bytes:
             "Na rua, o celular volta a alcançar esta máquina quando o túnel ligar de novo.</p>"
             '<form method="post" action="/tunel/ligar">'
             '<button class="btn primary" type="submit">Ligar túnel</button>'
-            "</form></div>"
+            "</form>"
+            f"{_verify_form()}"
+            "</div>"
         )
     else:
         mask = ""
@@ -436,8 +447,25 @@ def render_tunnel_page(tunnel: Tunnel) -> bytes:
             "Em casa, o endereço da página Celular continua.</p>"
             '<form method="post" action="/tunel/ligar">'
             '<button class="btn primary" type="submit">Ligar túnel</button>'
+            "</form>"
+            f"{_verify_form()}"
+            "</div>"
+        )
+    if state.confirm_install and not mask:
+        forms.append('<form id="cancelar" method="get" action="/tunel" hidden></form>')
+        mask = (
+            '<div class="mask"><form class="dialog" method="post" action="/tunel/instalar">'
+            "<h2>Instalar o cloudflared?</h2>"
+            "<p>Ele não está neste computador. Instalar baixa o programa oficial. "
+            "Não cria conta.</p>"
+            '<button class="btn" type="submit" form="cancelar">Cancelar</button>'
+            '<button class="btn primary" type="submit">Instalar</button>'
             "</form></div>"
         )
+    if state.installed:
+        notice += '<div class="notice">O cloudflared está instalado.</div>'
+    elif state.install_failed:
+        notice += '<div class="notice">Não foi possível instalar o cloudflared.</div>'
     screen = "screen scrim" if mask else "screen"
     html = (
         "<!DOCTYPE html>"
@@ -654,6 +682,8 @@ class Listener:
                     with listener._lock:
                         if action == "desligar":
                             listener.tunnel.ask()
+                        elif action == "verificar":
+                            listener.tunnel.check()
                         else:
                             listener.tunnel.cancel()
                         body = render_tunnel_page(listener.tunnel)
@@ -689,6 +719,8 @@ class Listener:
                         listener.tunnel.connect(listener.home_port)
                     elif parsed.path == "/tunel/desligar":
                         listener.tunnel.disconnect()
+                    elif parsed.path == "/tunel/instalar":
+                        listener.tunnel.perform_install()
                     else:
                         self.send_error(404)
                         return
@@ -696,7 +728,7 @@ class Listener:
                         body = render_key_page(listener.keys)
                     elif parsed.path == "/celular/gerar":
                         body = render_phone_page(listener.phone, listener.address)
-                    elif parsed.path in {"/tunel/ligar", "/tunel/desligar"}:
+                    elif parsed.path in {"/tunel/ligar", "/tunel/desligar", "/tunel/instalar"}:
                         body = render_tunnel_page(listener.tunnel)
                     else:
                         body = render_page(listener.folders)

@@ -2,18 +2,30 @@
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
 import subprocess
 import threading
+import urllib.error
+import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 PUBLIC_URL = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+RELEASE = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-"
+_ARCH = {"x86_64": "amd64", "aarch64": "arm64"}
+
+Which = Callable[[str], str | None]
+OpenUrl = Callable[..., object]
+Install = Callable[[], str | None]
+Locate = Callable[[], str | None]
 
 
-def cloudflared_command(port: int) -> list[str]:
+def cloudflared_command(port: int, binary: str = "cloudflared") -> list[str]:
     return [
-        "cloudflared",
+        binary,
         "tunnel",
         "--url",
         f"http://127.0.0.1:{port}",
@@ -21,11 +33,53 @@ def cloudflared_command(port: int) -> list[str]:
     ]
 
 
+def locate_cloudflared(which: Which = shutil.which, root: Path | None = None) -> str | None:
+    found = which("cloudflared")
+    if found:
+        return found
+    candidate = (root or Path.home()) / ".local" / "bin" / "cloudflared"
+    if candidate.is_file() and os.access(candidate, os.X_OK):
+        return str(candidate)
+    return None
+
+
+def install_cloudflared(
+    dest: Path | None = None,
+    machine: str | None = None,
+    urlopen: OpenUrl | None = None,
+) -> str | None:
+    import platform
+
+    arch = _ARCH.get(machine if machine is not None else platform.machine())
+    if arch is None:
+        return None
+    target = dest or Path.home() / ".local" / "bin" / "cloudflared"
+    opener = urlopen or urllib.request.urlopen
+    try:
+        with opener(RELEASE + arch, timeout=60) as response:
+            status = int(getattr(response, "status", 200))
+            payload = response.read()
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return None
+    if status != 200 or not isinstance(payload, (bytes, bytearray)) or not payload:
+        return None
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(target.name + ".tmp")
+    temporary.write_bytes(payload)
+    os.chmod(temporary, 0o755)
+    temporary.replace(target)
+    os.chmod(target, 0o755)
+    return str(target)
+
+
 @dataclass(frozen=True)
 class TunnelView:
     address: str | None
     down: bool
     dialog: bool
+    installed: bool | None = None
+    confirm_install: bool = False
+    install_failed: bool = False
 
 
 @dataclass
@@ -40,9 +94,10 @@ Opener = Callable[[int, Drop], Link]
 
 
 def open_cloudflared(port: int, on_drop: Drop) -> Link:
+    binary = locate_cloudflared() or "cloudflared"
     try:
         proc = subprocess.Popen(
-            cloudflared_command(port),
+            cloudflared_command(port, binary),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -94,18 +149,56 @@ def open_cloudflared(port: int, on_drop: Drop) -> Link:
 
 
 class Tunnel:
-    def __init__(self, open_link: Opener) -> None:
+    def __init__(
+        self,
+        open_link: Opener,
+        locate: Locate | None = None,
+        install: Install | None = None,
+    ) -> None:
         self.open_link = open_link
+        self.locate = locate if locate is not None else locate_cloudflared
+        self.install = install if install is not None else install_cloudflared
         self.address: str | None = None
         self.down = False
         self.dialog = False
+        self.installed: bool | None = None
+        self.confirm_install = False
+        self.install_failed = False
         self._epoch = 0
         self._close: Callable[[], None] | None = None
         self._lock = threading.Lock()
 
     def view(self) -> TunnelView:
         with self._lock:
-            return TunnelView(self.address, self.down, self.dialog)
+            return TunnelView(
+                self.address,
+                self.down,
+                self.dialog,
+                self.installed,
+                self.confirm_install,
+                self.install_failed,
+            )
+
+    def check(self) -> None:
+        with self._lock:
+            self.dialog = False
+            self.install_failed = False
+            found = self.locate()
+            self.installed = found is not None
+            self.confirm_install = found is None
+
+    def perform_install(self) -> None:
+        with self._lock:
+            if not self.confirm_install:
+                return
+            installed = self.install()
+            self.confirm_install = False
+            if installed:
+                self.installed = True
+                self.install_failed = False
+            else:
+                self.installed = False
+                self.install_failed = True
 
     def connect(self, port: int | None) -> None:
         with self._lock:
@@ -155,10 +248,12 @@ class Tunnel:
     def ask(self) -> None:
         with self._lock:
             self.dialog = self.address is not None
+            self.confirm_install = False
 
     def cancel(self) -> None:
         with self._lock:
             self.dialog = False
+            self.confirm_install = False
 
     def disconnect(self) -> None:
         with self._lock:

@@ -1,5 +1,6 @@
 import re
 import socket
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
@@ -7,7 +8,13 @@ import pytest
 
 from workspace_agent.__main__ import start, stop
 from workspace_agent.domain import Catalog, KeyGate, Process
-from workspace_agent.tunnel import Link, Tunnel, cloudflared_command
+from workspace_agent.tunnel import (
+    RELEASE,
+    Link,
+    Tunnel,
+    cloudflared_command,
+    install_cloudflared,
+)
 
 PUBLIC = "https://casa.trycloudflare.com"
 
@@ -88,7 +95,15 @@ def _field(body: str, field_id: str) -> str:
     return match.group(1)
 
 
-def _up(tmp_path: Path, fake: _Fake, *, home: tuple[str, int] = ("127.0.0.1", 0), run_port: object | None = None):
+def _up(
+    tmp_path: Path,
+    fake: _Fake,
+    *,
+    home: tuple[str, int] = ("127.0.0.1", 0),
+    run_port: object | None = None,
+    locate: object | None = None,
+    install: object | None = None,
+):
     return start(
         launch=_recorder(),
         which=_no_browser,
@@ -101,6 +116,8 @@ def _up(tmp_path: Path, fake: _Fake, *, home: tuple[str, int] = ("127.0.0.1", 0)
         lan=lambda: "10.1.2.3",
         open_tunnel=fake.open,
         run_port=run_port,
+        locate=locate,
+        install=install,
     )
 
 
@@ -306,3 +323,166 @@ def test_stop_closes_tunnel_and_both_listeners(tmp_path: Path) -> None:
         socket.create_connection((host, port), timeout=1)
     with pytest.raises(OSError):
         socket.create_connection((home_host, home_port), timeout=1)
+
+
+class _Download:
+    def __init__(self, payload: bytes) -> None:
+        self.status = 200
+        self._payload = payload
+
+    def read(self) -> bytes:
+        return self._payload
+
+    def __enter__(self) -> "_Download":
+        return self
+
+    def __exit__(self, *_args: object) -> bool:
+        return False
+
+
+def test_check_finds_cloudflared_on_path(tmp_path: Path) -> None:
+    running = _up(tmp_path, _Fake(PUBLIC), locate=lambda: "/opt/cloudflared")
+    try:
+        secret = running.listener.phone.secret or ""
+        status, body = _get(running.listener.host, running.listener.port, "/tunel?acao=verificar")
+    finally:
+        stop(running)
+
+    assert status == 200
+    assert "O cloudflared está instalado." in body
+    assert secret not in body
+
+
+def test_check_missing_asks_before_download(tmp_path: Path) -> None:
+    calls: list[str] = []
+    running = _up(
+        tmp_path,
+        _Fake(PUBLIC),
+        locate=lambda: None,
+        install=lambda: calls.append("download"),
+    )
+    try:
+        status, body = _get(running.listener.host, running.listener.port, "/tunel?acao=verificar")
+    finally:
+        stop(running)
+
+    assert status == 200
+    assert "Instalar o cloudflared?" in body
+    assert calls == []
+
+
+def test_check_does_not_touch_domain(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse_socket(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("o domínio abriu um socket")
+
+    monkeypatch.setattr(socket, "socket", refuse_socket)
+    process = Process()
+    catalog = Catalog()
+    gate = KeyGate()
+    path = "/opt/cloudflared"
+    Tunnel(lambda *_args: None, locate=lambda: path).check()
+
+    assert path not in repr(process)
+    assert path not in repr(catalog)
+    assert path not in repr(gate)
+
+
+def test_confirm_install_writes_executable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    dest = tmp_path / "local" / "bin" / "cloudflared"
+    seen: list[str] = []
+    ran: list[object] = []
+    monkeypatch.setattr(subprocess, "Popen", lambda *args, **_kwargs: ran.append(args))
+
+    def urlopen(url: str, timeout: int = 0) -> _Download:
+        seen.append(url)
+        return _Download(b"elf-local")
+
+    def install() -> str | None:
+        return install_cloudflared(dest, machine="x86_64", urlopen=urlopen)
+
+    running = _up(tmp_path, _Fake(PUBLIC), locate=lambda: None, install=install)
+    try:
+        _get(running.listener.host, running.listener.port, "/tunel?acao=verificar")
+        status, body = _post(running.listener.host, running.listener.port, "/tunel/instalar")
+    finally:
+        stop(running)
+
+    arm: list[str] = []
+    install_cloudflared(
+        tmp_path / "arm" / "cloudflared",
+        machine="aarch64",
+        urlopen=lambda url, timeout=0: arm.append(url) or _Download(b"elf-arm"),
+    )
+
+    assert status == 200
+    assert dest.read_bytes() == b"elf-local"
+    assert dest.stat().st_mode & 0o111
+    assert seen == [RELEASE + "amd64"]
+    assert arm == [RELEASE + "arm64"]
+    assert ran == []
+    assert "O cloudflared está instalado." in body
+
+
+def test_cancel_install_does_not_download(tmp_path: Path) -> None:
+    calls: list[str] = []
+    running = _up(
+        tmp_path,
+        _Fake(PUBLIC),
+        locate=lambda: None,
+        install=lambda: calls.append("download"),
+    )
+    try:
+        _get(running.listener.host, running.listener.port, "/tunel?acao=verificar")
+        status, body = _get(running.listener.host, running.listener.port, "/tunel")
+    finally:
+        stop(running)
+
+    assert status == 200
+    assert calls == []
+    assert "Instalar o cloudflared?" not in body
+
+
+def test_install_failure_leaves_no_binary(tmp_path: Path) -> None:
+    dest = tmp_path / "local" / "bin" / "cloudflared"
+
+    def urlopen(_url: str, timeout: int = 0) -> _Download:
+        raise OSError("sem rede")
+
+    def install() -> str | None:
+        return install_cloudflared(dest, machine="x86_64", urlopen=urlopen)
+
+    running = _up(tmp_path, _Fake(PUBLIC), locate=lambda: None, install=install)
+    try:
+        _get(running.listener.host, running.listener.port, "/tunel?acao=verificar")
+        status, body = _post(running.listener.host, running.listener.port, "/tunel/instalar")
+    finally:
+        stop(running)
+
+    assert status == 200
+    assert not dest.exists()
+    assert "Não foi possível instalar o cloudflared." in body
+
+
+def test_install_unknown_arch_skips_download(tmp_path: Path) -> None:
+    dest = tmp_path / "cloudflared"
+    seen: list[str] = []
+
+    def urlopen(url: str, timeout: int = 0) -> _Download:
+        seen.append(url)
+        raise AssertionError("download")
+
+    def install() -> str | None:
+        return install_cloudflared(dest, machine="i686", urlopen=urlopen)
+
+    running = _up(tmp_path, _Fake(PUBLIC), locate=lambda: None, install=install)
+    try:
+        _get(running.listener.host, running.listener.port, "/tunel?acao=verificar")
+        status, body = _post(running.listener.host, running.listener.port, "/tunel/instalar")
+    finally:
+        stop(running)
+
+    assert status == 200
+    assert seen == []
+    assert not dest.exists()
+    assert "Não foi possível instalar o cloudflared." in body
+

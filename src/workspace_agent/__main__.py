@@ -46,6 +46,8 @@ def start(
     lan: Lan | None = None,
     open_tunnel: Opener | None = None,
     run_port: object | None = None,
+    locate: object | None = None,
+    install: object | None = None,
 ) -> Running:
     process = Process()
     mark_process_up(process)
@@ -77,7 +79,11 @@ def start(
         except OSError:
             host = None
     address = f"{host}:{home_listener.port}" if home_listener is not None and host else None
-    tunnel = Tunnel(open_tunnel if open_tunnel is not None else open_cloudflared)
+    tunnel = Tunnel(
+        open_tunnel if open_tunnel is not None else open_cloudflared,
+        locate if locate is not None else None,
+        install if install is not None else None,
+    )
     listener = Listener(
         folders,
         pick if pick is not None else default_pick,
