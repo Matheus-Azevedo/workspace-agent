@@ -34,18 +34,19 @@ Rastreio: RF-001, RF-009 / tasks `1.1`, `2.1`, `3.1`
 
 ## 4. Testes
 
-| Task | Setup            | Ação         | Esperado                                                               |
-| ---- | ---------------- | ------------ | ---------------------------------------------------------------------- |
-| 1.1  | processo no ar   | `GET /`      | 200, `workspace-agent`, abas Configurações e Logs, sem prompt          |
-| 1.1  | lista vazia      | `GET /`      | tela, `Nenhuma pasta ainda.`, `Escolher pasta`, Pastas depois de Túnel |
-| 1.1  | túnel desligado  | `GET /tunel` | oferece ligar, sem `https`, segredo só fora da seção Túnel             |
-| 2.1  | nada feito       | `GET /logs`  | `Processo no ar.` e `Nada além da subida.`                             |
-| 2.1  | pasta cadastrada | `GET /logs`  | a linha da pasta vem antes da subida                                   |
-| 2.1  | nome repetido    | `GET /logs`  | `Nada foi gravado.` em `logline err`                                   |
-| 2.1  | segredo novo     | `GET /logs`  | diz que gerou e não mostra o valor                                     |
-| 2.1  | túnel com URL    | `GET /logs`  | `Túnel ligado.` e a URL ausente                                        |
-| 2.1  | run sem chave    | `GET /logs`  | a frase da recusa, sem o prompt                                        |
-| 2.1  | journal grava    | domínio      | o texto não entra no domínio e não abre socket                         |
+| Task | Setup            | Ação         | Esperado                                                                |
+| ---- | ---------------- | ------------ | ----------------------------------------------------------------------- |
+| 1.1  | processo no ar   | `GET /`      | 200, `workspace-agent`, abas Configurações e Logs, sem prompt           |
+| 1.1  | lista vazia      | `GET /`      | tela, `Nenhuma pasta ainda.`, `Escolher pasta`, Pastas depois de Túnel  |
+| 1.1  | túnel desligado  | `GET /tunel` | oferece ligar, sem `https`, segredo só fora da seção Túnel              |
+| 2.1  | nada feito       | `GET /logs`  | `Processo no ar.` e `Nada além da subida.`                              |
+| 2.1  | pasta cadastrada | `GET /logs`  | a linha da pasta vem antes da subida                                    |
+| 2.1  | nome repetido    | `GET /logs`  | `Nada foi gravado.` em `logline err`                                    |
+| 2.1  | segredo novo     | `GET /logs`  | diz que gerou e não mostra o valor                                      |
+| 2.1  | túnel com URL    | `GET /logs`  | `Túnel ligado.` e a URL ausente                                         |
+| 2.1  | run sem chave    | `GET /logs`  | a frase da recusa, `Retorno 409`, sem o prompt                          |
+| 2.1  | run com resposta | `GET /logs`  | `Retorno 201`, a resposta e a ferramenta, uma vez, sem prompt nem chave |
+| 2.1  | journal grava    | domínio      | o texto não entra no domínio e não abre socket                          |
 
 ## 5. Riscos
 

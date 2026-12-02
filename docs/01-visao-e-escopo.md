@@ -25,7 +25,7 @@ A pessoa que roda o processo no próprio computador e abre o app no próprio cel
 
 - Subir e encerrar o processo.
 - Aba Configurações para a chave, o celular, o túnel e, por último, a lista de pastas. O caminho que não existe nesta máquina não entra.
-- Aba Logs para cada ação e cada falha. A chave, o segredo, a URL do túnel e o prompt ficam fora dessa lista.
+- Aba Logs para cada ação, cada falha, o retorno e a resposta da run. A chave, o segredo, a URL do túnel e o prompt ficam fora dessa lista.
 - Criar agente local, mandar prompt, acompanhar, continuar e cancelar, a partir do app.
 - Recusar chamada sem o segredo.
 - Manter a chave, o segredo e o token da bridge fora da resposta e do log.
