@@ -91,14 +91,11 @@ def test_root_names_process_without_product_fields(tmp_path) -> None:
     assert _status_code(head) == b"200"
     assert "workspace-agent" in text
     assert "escolher pasta" in text
-    assert "chave" in text
-    assert "túnel" in text
+    assert "configurações" in text
+    assert "logs" in text
     for forbidden in (
-        "segredo",
-        "secret",
         "api_key",
         "cursor_api_key",
-        "password",
         "prompt",
     ):
         assert forbidden not in text

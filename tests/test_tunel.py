@@ -232,9 +232,10 @@ def test_get_tunel_starts_off_without_secret(tmp_path: Path) -> None:
     assert "Ligar túnel" in body
     assert "https://" not in body
     assert "Em casa, o endereço da página Celular continua." in body
-    assert secret not in body
-    assert 'name="chave"' not in body
-    assert 'type="password"' not in body
+    tunnel = body.split('id="secao-tunel"', 1)[1].split("</section>", 1)[0]
+    assert secret not in tunnel
+    assert 'name="chave"' not in tunnel
+    assert 'id="segredo"' in body
 
 
 def test_ligar_button_is_marked_busy_on_submit(tmp_path: Path) -> None:
@@ -350,7 +351,8 @@ def test_check_finds_cloudflared_on_path(tmp_path: Path) -> None:
 
     assert status == 200
     assert "O cloudflared está instalado." in body
-    assert secret not in body
+    tunnel = body.split('id="secao-tunel"', 1)[1].split("</section>", 1)[0]
+    assert secret not in tunnel
 
 
 def test_check_missing_asks_before_download(tmp_path: Path) -> None:

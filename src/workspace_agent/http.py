@@ -13,6 +13,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from workspace_agent.folders import Folders
+from workspace_agent.journal import Journal
+from workspace_agent.shortcut import default_desktop, install_shortcut, repo_script
 from workspace_agent.keys import Confirm, PlatformKeys
 from workspace_agent.phone import Phone
 from workspace_agent.runs import Runs
@@ -34,7 +36,67 @@ def design_stylesheet() -> bytes:
     return source.read_bytes() + _WINDOW_CSS.encode("utf-8")
 
 
-def render_page(folders: Folders, confirm: str | None = None) -> bytes:
+class _Piece:
+    def __init__(self, section: str, mask: str, forms: list[str]) -> None:
+        self.section = section
+        self.mask = mask
+        self.forms = forms
+
+
+_PAGE_SCRIPT = """
+<script>
+function bindCopy(buttonId, fieldId) {
+  var copy = document.getElementById(buttonId);
+  if (!copy) return;
+  copy.addEventListener("click", function () {
+    var field = document.getElementById(fieldId);
+    if (field && navigator.clipboard) navigator.clipboard.writeText(field.value);
+  });
+}
+bindCopy("copiar-segredo", "segredo");
+bindCopy("copiar-tunel", "endereco");
+document.querySelectorAll("form").forEach(function (form) {
+  form.addEventListener("submit", function () {
+    var button = form.querySelector("button.primary") || form.querySelector("button.danger");
+    if (!button) return;
+    button.disabled = true;
+    button.classList.add("busy");
+  });
+});
+</script>
+"""
+
+
+def _shell(active: str, pieces: list[_Piece]) -> bytes:
+    mask = next((piece.mask for piece in pieces if piece.mask), "")
+    forms = "".join(form for piece in pieces for form in piece.forms)
+    sections = "".join(piece.section for piece in pieces)
+    screen = "screen scrim" if mask else "screen"
+    config = ' class="on"' if active == "config" else ""
+    logs = ' class="on"' if active == "logs" else ""
+    html = (
+        "<!DOCTYPE html>"
+        '<html lang="pt">'
+        "<head><meta charset=\"utf-8\">"
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        "<title>workspace-agent</title>"
+        '<link rel="stylesheet" href="/base.css"></head>'
+        "<body>"
+        f'<div class="{screen}">'
+        '<div class="topbar">'
+        '<a class="brand" href="/"><span class="logo"></span>workspace-agent</a>'
+        '<nav class="tabs">'
+        f'<a{config} href="/">Configurações</a>'
+        f'<a{logs} href="/logs">Logs</a>'
+        "</nav></div>"
+        f'<div class="body">{sections}</div>'
+        f"{mask}{forms}{_PAGE_SCRIPT}"
+        "</div></body></html>"
+    )
+    return html.encode("utf-8")
+
+
+def render_page(folders: Folders, confirm: str | None = None) -> _Piece:
     items: list[str] = []
     forms: list[str] = [
         '<form id="escolher" method="post" action="/pastas/escolher" hidden></form>'
@@ -67,7 +129,7 @@ def render_page(folders: Folders, confirm: str | None = None) -> bytes:
         name_help = '<div class="help">Único nesta máquina.</div>'
     mask = ""
     if confirm and confirm in names:
-        forms.append('<form id="cancelar" method="get" action="/" hidden></form>')
+        forms.append('<form id="cancelar-pastas" method="get" action="/" hidden></form>')
         forms.append(
             '<form id="confirmar-retirada" method="post" action="/pastas/retirar" hidden>'
             f'<input type="hidden" name="nome" value="{escape(confirm, quote=True)}">'
@@ -77,7 +139,7 @@ def render_page(folders: Folders, confirm: str | None = None) -> bytes:
             '<div class="mask"><div class="dialog">'
             f"<h2>Retirar {escape(confirm)}?</h2>"
             "<p>O celular deixa de ver essa pasta. Os arquivos ficam neste computador.</p>"
-            '<button class="btn" type="submit" form="cancelar">Cancelar</button>'
+            '<button class="btn" type="submit" form="cancelar-pastas">Cancelar</button>'
             '<button class="btn danger" type="submit" form="confirmar-retirada">Retirar</button>'
             "</div></div>"
         )
@@ -99,35 +161,15 @@ def render_page(folders: Folders, confirm: str | None = None) -> bytes:
             '<button class="btn primary" type="submit">Cadastrar</button>'
             "</form></div>"
         )
-    screen = "screen scrim" if mask else "screen"
-    html = (
-        "<!DOCTYPE html>"
-        '<html lang="pt">'
-        "<head><meta charset=\"utf-8\">"
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        "<title>workspace-agent</title>"
-        '<link rel="stylesheet" href="/base.css"></head>'
-        "<body>"
-        f'<div class="{screen}">'
-        '<div class="topbar">'
-        '<a class="brand" href="/"><span class="logo"></span>workspace-agent</a>'
-        '<nav class="tabs">'
-        '<a class="on" href="/">Pastas</a>'
-        '<a href="/chave">Chave</a>'
-        '<a href="/celular">Celular</a>'
-        '<a href="/tunel">Túnel</a>'
-        "</nav>"
-        "</div>"
-        '<div class="body">'
+    body = (
+        '<section class="panel"><h2>Pastas</h2><div class="stack">'
         '<p class="phrase">Escolha um diretório deste computador. '
         "O celular passa a ver o nome na lista.</p>"
         f"{''.join(items)}{empty}"
         '<button class="btn primary" type="submit" form="escolher">Escolher pasta</button>'
-        "</div>"
-        f"{notice}{mask}{''.join(forms)}"
-        "</div></body></html>"
+        f"{notice}</div></section>"
     )
-    return html.encode("utf-8")
+    return _Piece(body, mask, forms)
 
 
 _KEY_HELP = {
@@ -152,7 +194,7 @@ document.querySelectorAll("form").forEach(function (form) {
 """
 
 
-def render_key_page(keys: PlatformKeys) -> bytes:
+def render_key_page(keys: PlatformKeys) -> _Piece:
     record = keys.gate.record
     help_text = _KEY_HELP.get(keys.reason or "", "")
     help_html = f'<div class="help err">{escape(help_text)}</div>' if help_text else ""
@@ -188,7 +230,7 @@ def render_key_page(keys: PlatformKeys) -> bytes:
         )
     if record is None:
         body = (
-            '<form class="body" method="post" action="/chave">'
+            '<form class="stack" method="post" action="/chave">'
             '<p class="phrase">A chave é da sua conta e fica neste computador. '
             "O celular usa outro segredo, na página Celular. "
             "Sem chave gravada, uma run local não começa.</p>"
@@ -220,36 +262,18 @@ def render_key_page(keys: PlatformKeys) -> bytes:
                 "</div>"
             )
         body = (
-            '<div class="body">'
+            '<div class="stack">'
             '<p class="phrase">Chave gravada neste computador.</p>'
             '<div class="item"><div>'
             f'<div class="name">{escape(record.name)}</div>'
             f"{email}</div></div>"
             f"{row}</div>"
         )
-    screen = "screen scrim" if mask else "screen"
-    html = (
-        "<!DOCTYPE html>"
-        '<html lang="pt">'
-        "<head><meta charset=\"utf-8\">"
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        "<title>Chave — workspace-agent</title>"
-        '<link rel="stylesheet" href="/base.css"></head>'
-        "<body>"
-        f'<div class="{screen}">'
-        '<div class="topbar">'
-        '<a class="brand" href="/"><span class="logo"></span>workspace-agent</a>'
-        '<nav class="tabs">'
-        '<a href="/">Pastas</a>'
-        '<a class="on" href="/chave">Chave</a>'
-        '<a href="/celular">Celular</a>'
-        '<a href="/tunel">Túnel</a>'
-        "</nav></div>"
-        f"{body}"
-        f"{notice}{mask}{''.join(forms)}{_KEY_SCRIPT}"
-        "</div></body></html>"
+    return _Piece(
+        f'<section class="panel"><h2>Chave</h2>{body}{notice}</section>',
+        mask,
+        forms,
     )
-    return html.encode("utf-8")
 
 
 _PHONE_SCRIPT = """
@@ -287,29 +311,31 @@ def lan_ipv4() -> str | None:
     return host
 
 
-def render_phone_page(phone: Phone, address: str | None) -> bytes:
+def render_phone_page(phone: Phone, address: str | None) -> _Piece:
     phone.ensure()
     secret = phone.secret or ""
     if address:
         address_field = (
-            f'<input id="endereco" class="input mono" value="{escape(address, quote=True)}" readonly>'
+            f'<input id="endereco-casa" class="input mono" value="{escape(address, quote=True)}" readonly>'
         )
     else:
         address_field = (
-            '<input id="endereco" class="input mono" value="" readonly>'
+            '<input id="endereco-casa" class="input mono" value="" readonly>'
             '<div class="help err">O endereço da casa não está disponível.</div>'
         )
-    forms = ['<form id="gerar" method="get" action="/celular" hidden>'
-             '<input type="hidden" name="acao" value="gerar"></form>']
+    forms = [
+        '<form id="gerar" method="get" action="/celular" hidden>'
+        '<input type="hidden" name="acao" value="gerar"></form>'
+    ]
     mask = ""
     if phone.dialog:
-        forms.append('<form id="cancelar" method="get" action="/celular" hidden></form>')
+        forms.append('<form id="cancelar-celular" method="get" action="/celular" hidden></form>')
         mask = (
             '<div class="mask"><form class="dialog" method="post" action="/celular/gerar">'
             "<h2>Gerar outro segredo?</h2>"
             "<p>O celular para de falar com esta máquina até receber o novo. "
             "As pastas e a chave continuam.</p>"
-            '<button class="btn" type="submit" form="cancelar">Cancelar</button>'
+            '<button class="btn" type="submit" form="cancelar-celular">Cancelar</button>'
             '<button class="btn danger" type="submit">Gerar outro</button>'
             "</form></div>"
         )
@@ -317,42 +343,23 @@ def render_phone_page(phone: Phone, address: str | None) -> bytes:
     if not phone.dialog:
         row = (
             '<div class="row">'
-            '<button id="copiar" class="btn" type="button">Copiar segredo</button>'
+            '<button id="copiar-segredo" class="btn" type="button">Copiar segredo</button>'
             '<button class="btn danger" type="submit" form="gerar">Gerar outro</button>'
             "</div>"
         )
-    screen = "screen scrim" if mask else "screen"
-    html = (
-        "<!DOCTYPE html>"
-        '<html lang="pt">'
-        "<head><meta charset=\"utf-8\">"
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        "<title>Celular — workspace-agent</title>"
-        '<link rel="stylesheet" href="/base.css"></head>'
-        "<body>"
-        f'<div class="{screen}">'
-        '<div class="topbar">'
-        '<a class="brand" href="/"><span class="logo"></span>workspace-agent</a>'
-        '<nav class="tabs">'
-        '<a href="/">Pastas</a>'
-        '<a href="/chave">Chave</a>'
-        '<a class="on" href="/celular">Celular</a>'
-        '<a href="/tunel">Túnel</a>'
-        "</nav></div>"
-        '<div class="body">'
+    section = (
+        '<section class="panel"><h2>Celular</h2><div class="stack">'
         '<p class="phrase">Em casa, informe este endereço no app. '
         "Fora de casa, ligue o túnel e use o endereço de lá. "
         "O segredo é este. Ele não é a chave da plataforma.</p>"
-        '<div class="field"><label for="endereco">Endereço para o celular</label>'
+        '<div class="field"><label for="endereco-casa">Endereço para o celular</label>'
         f"{address_field}</div>"
         '<div class="field"><label for="segredo">Segredo</label>'
         f'<input id="segredo" class="input mono fg" value="{escape(secret, quote=True)}" readonly>'
         "</div>"
-        f"{row}</div>"
-        f"{mask}{''.join(forms)}{_PHONE_SCRIPT}"
-        "</div></body></html>"
+        f"{row}</div></section>"
     )
-    return html.encode("utf-8")
+    return _Piece(section, mask, forms)
 
 
 _TUNNEL_SCRIPT = """
@@ -385,23 +392,34 @@ def _verify_form() -> str:
     )
 
 
-def render_tunnel_page(tunnel: Tunnel) -> bytes:
+def _tunnel_actions() -> str:
+    return (
+        '<div class="row">'
+        '<form method="post" action="/tunel/ligar">'
+        '<button class="btn primary" type="submit">Ligar túnel</button>'
+        "</form>"
+        f"{_verify_form()}"
+        "</div>"
+    )
+
+
+def render_tunnel_page(tunnel: Tunnel) -> _Piece:
     state = tunnel.view()
     forms: list[str] = []
     notice = ""
     if state.dialog and state.address:
-        forms.append('<form id="cancelar" method="get" action="/tunel" hidden></form>')
+        forms.append('<form id="cancelar-tunel" method="get" action="/tunel" hidden></form>')
         mask = (
             '<div class="mask"><form class="dialog" method="post" action="/tunel/desligar">'
             "<h2>Desligar o túnel?</h2>"
             "<p>O celular fora de casa para de falar com esta máquina. As pastas, a chave e o "
             "segredo continuam.</p>"
-            '<button class="btn" type="submit" form="cancelar">Cancelar</button>'
+            '<button class="btn" type="submit" form="cancelar-tunel">Cancelar</button>'
             '<button class="btn danger" type="submit">Desligar</button>'
             "</form></div>"
         )
         body = (
-            '<div class="body">'
+            '<div class="stack">'
             '<div class="field"><label for="endereco">Endereço fora de casa</label>'
             f'<input id="endereco" class="input mono fg" value="{escape(state.address, quote=True)}" '
             "readonly></div></div>"
@@ -414,14 +432,14 @@ def render_tunnel_page(tunnel: Tunnel) -> bytes:
         )
         mask = ""
         body = (
-            '<div class="body">'
+            '<div class="stack">'
             '<p class="phrase">No app, use este endereço quando estiver fora de casa. '
             "O segredo é o mesmo da página Celular. O computador precisa continuar ligado.</p>"
             '<div class="field"><label for="endereco">Endereço fora de casa</label>'
             f'<input id="endereco" class="input mono fg" value="{escape(state.address, quote=True)}" '
             "readonly></div>"
             '<div class="row">'
-            '<button id="copiar" class="btn" type="button">Copiar endereço</button>'
+            '<button id="copiar-tunel" class="btn" type="button">Copiar endereço</button>'
             '<button class="btn danger" type="submit" form="desligar">Desligar</button>'
             "</div></div>"
         )
@@ -429,70 +447,160 @@ def render_tunnel_page(tunnel: Tunnel) -> bytes:
         mask = ""
         notice = '<div class="notice">O endereço de fora deixou de valer.</div>'
         body = (
-            '<div class="body">'
+            '<div class="stack">'
             '<p class="phrase">O caminho de fora caiu. Em casa, o endereço da página Celular segue. '
             "Na rua, o celular volta a alcançar esta máquina quando o túnel ligar de novo.</p>"
-            '<form method="post" action="/tunel/ligar">'
-            '<button class="btn primary" type="submit">Ligar túnel</button>'
-            "</form>"
-            f"{_verify_form()}"
+            f"{_tunnel_actions()}"
             "</div>"
         )
     else:
         mask = ""
         body = (
-            '<div class="body">'
+            '<div class="stack">'
             '<p class="phrase">Ligar abre um caminho a partir deste computador. '
             "O celular na rua passa a falar com esta máquina. A chave da plataforma continua aqui. "
             "Em casa, o endereço da página Celular continua.</p>"
-            '<form method="post" action="/tunel/ligar">'
-            '<button class="btn primary" type="submit">Ligar túnel</button>'
-            "</form>"
-            f"{_verify_form()}"
+            f"{_tunnel_actions()}"
             "</div>"
         )
     if state.confirm_install and not mask:
-        forms.append('<form id="cancelar" method="get" action="/tunel" hidden></form>')
+        forms.append('<form id="cancelar-tunel" method="get" action="/tunel" hidden></form>')
         mask = (
             '<div class="mask"><form class="dialog" method="post" action="/tunel/instalar">'
             "<h2>Instalar o cloudflared?</h2>"
             "<p>Ele não está neste computador. Instalar baixa o programa oficial. "
             "Não cria conta.</p>"
-            '<button class="btn" type="submit" form="cancelar">Cancelar</button>'
+            '<button class="btn" type="submit" form="cancelar-tunel">Cancelar</button>'
             '<button class="btn primary" type="submit">Instalar</button>'
             "</form></div>"
         )
     if state.installed:
-        notice += '<div class="notice">O cloudflared está instalado.</div>'
+        notice += '<div class="notice ok">O cloudflared está instalado.</div>'
     elif state.install_failed:
         notice += '<div class="notice">Não foi possível instalar o cloudflared.</div>'
-    screen = "screen scrim" if mask else "screen"
-    html = (
-        "<!DOCTYPE html>"
-        '<html lang="pt">'
-        "<head><meta charset=\"utf-8\">"
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        "<title>Túnel — workspace-agent</title>"
-        '<link rel="stylesheet" href="/base.css"></head>'
-        "<body>"
-        f'<div class="{screen}">'
-        '<div class="topbar">'
-        '<a class="brand" href="/"><span class="logo"></span>workspace-agent</a>'
-        '<nav class="tabs">'
-        '<a href="/">Pastas</a>'
-        '<a href="/chave">Chave</a>'
-        '<a href="/celular">Celular</a>'
-        '<a class="on" href="/tunel">Túnel</a>'
-        "</nav></div>"
-        f"{body}{notice}{mask}{''.join(forms)}{_TUNNEL_SCRIPT}"
-        "</div></body></html>"
-    )
-    return html.encode("utf-8")
+    if notice and body.endswith("</div>"):
+        body = body[: -len("</div>")] + notice + "</div>"
+    section = f'<section class="panel" id="secao-tunel"><h2>Túnel</h2>{body}</section>'
+    return _Piece(section, mask, forms)
 
+
+def render_shortcut(notice: str | None, failed: bool) -> _Piece:
+    shown = ""
+    if notice:
+        kind = "notice" if failed else "notice ok"
+        shown = f'<div class="{kind}">{escape(notice)}</div>'
+    section = (
+        '<section class="panel" id="secao-atalho"><h2>Área de trabalho</h2>'
+        '<div class="stack">'
+        "<p class=\"phrase\">Cria um atalho nesta área de trabalho. "
+        "Ele abre esta cópia do projeto, então uma alteração no código vale no próximo clique.</p>"
+        '<form method="post" action="/atalho">'
+        '<button class="btn primary" type="submit">Criar atalho</button>'
+        "</form>"
+        f"{shown}</div></section>"
+    )
+    return _Piece(section, "", [])
+
+
+def render_settings(
+    folders: Folders,
+    keys: PlatformKeys,
+    phone: Phone,
+    address: str | None,
+    tunnel: Tunnel,
+    confirm: str | None = None,
+    shortcut_notice: str | None = None,
+    shortcut_failed: bool = False,
+) -> bytes:
+    return _shell(
+        "config",
+        [
+            render_key_page(keys),
+            render_phone_page(phone, address),
+            render_tunnel_page(tunnel),
+            render_shortcut(shortcut_notice, shortcut_failed),
+            render_page(folders, confirm),
+        ],
+    )
+
+
+def render_logs(journal: Journal) -> bytes:
+    notes = journal.entries()
+    if not notes:
+        rows = '<p class="path">Nenhum registro ainda.</p>'
+    else:
+        rows = "".join(
+            '<div class="logline{err}">'
+            '<div class="logmeta">{when} · {part}</div>'
+            "<div>{text}</div></div>".format(
+                err=" err" if note.error else "",
+                when=escape(note.when),
+                part=escape(note.part),
+                text=escape(note.text),
+            )
+            for note in notes
+        )
+        if len(notes) == 1 and notes[0].part == "Processo":
+            rows += '<p class="path">Nada além da subida.</p>'
+    section = f'<section class="panel"><h2>Registros</h2><div class="stack">{rows}</div></section>'
+    return _shell("logs", [_Piece(section, "", [])])
 
 _RUN = re.compile(r"^/runs/([^/]+)/([^/]+)$")
 _RUN_CANCEL = re.compile(r"^/runs/([^/]+)/([^/]+)/cancel$")
 _AGENT = re.compile(r"^/runs/([^/]+)$")
+
+_FOLDER_WHY = {
+    "duplicate_name": "já existe uma pasta com esse nome",
+    "empty_name": "o nome está vazio",
+    "missing_path": "esse caminho não existe neste computador",
+    "relative_path": "o caminho precisa ser absoluto",
+    "missing_name": "essa pasta não está na lista",
+}
+
+
+def _folder_why(error: str) -> str:
+    return _FOLDER_WHY.get(error, "a lista não mudou")
+
+
+_TUNNEL_URL = re.compile(r"https://[^\s\"']*trycloudflare\.com[^\s\"']*")
+
+
+def _hide(text: str, hidden: list[str]) -> str:
+    cleaned = _TUNNEL_URL.sub("[endereço de fora]", text)
+    for secret in hidden:
+        if len(secret) >= 8:
+            cleaned = cleaned.replace(secret, "")
+    return cleaned.strip()
+
+
+def _follow_note(raw: str, hidden: list[str]) -> tuple[str, bool] | None:
+    try:
+        item = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(item, dict):
+        return None
+    kind = item.get("kind")
+    if kind == "assistant":
+        answer = item.get("text")
+        if not isinstance(answer, str) or not answer.strip():
+            return None
+        shown = _hide(answer, hidden)
+        if not shown:
+            return None
+        return f"Resposta da run:\n{shown}", False
+    if kind == "tool":
+        name = item.get("name") if isinstance(item.get("name"), str) else ""
+        state = item.get("state") if isinstance(item.get("state"), str) else ""
+        return (
+            f"Retorno da ferramenta {name or 'sem nome'}: {state or 'sem estado'}.",
+            False,
+        )
+    if kind == "status":
+        state = item.get("state") if isinstance(item.get("state"), str) else ""
+        failed = state in {"error", "failed", "cancelled"}
+        return f"Retorno da run: {state or 'sem estado'}.", failed
+    return None
 
 
 def _json_fields(raw: bytes) -> tuple[str, str]:
@@ -508,10 +616,20 @@ def _json_fields(raw: bytes) -> tuple[str, str]:
 
 
 class HomeListener:
-    def __init__(self, phone: Phone, bind: tuple[str, int], runs: Runs | None = None) -> None:
+    def __init__(
+        self,
+        phone: Phone,
+        bind: tuple[str, int],
+        runs: Runs | None = None,
+        journal: Journal | None = None,
+    ) -> None:
         self.phone = phone
         self.runs = runs
+        self.journal = journal
         self.log: list[str] = []
+        self._logged_lines: dict[str, int] = {}
+        self._logged_body: dict[str, str] = {}
+        self._hidden: list[str] = []
         self._lock = threading.Lock()
         self._httpd = ThreadingHTTPServer(bind, self._handler())
         self._thread: threading.Thread | None = None
@@ -521,6 +639,8 @@ class HomeListener:
         if runs is None:
             return None
         with self._lock:
+            folder = ""
+            prompt = ""
             if method == "GET" and path == "/pastas":
                 outcome = runs.list_folders()
             elif method == "POST" and path == "/runs":
@@ -535,7 +655,55 @@ class HomeListener:
                 outcome = runs.send(match.group(1), prompt)
             else:
                 return None
+            if prompt.strip():
+                self._hidden.append(prompt.strip())
+            self._note_run(method, path, outcome.status, outcome.body, folder)
         return outcome.status, outcome.body, outcome.content_type
+
+    def _note_run(self, method: str, path: str, status: int, text: str, folder: str = "") -> None:
+        journal = self.journal
+        if journal is None or status == 401:
+            return
+        secret = self.phone.secret or ""
+        hidden = [*self._hidden, secret] if secret else list(self._hidden)
+        if method == "GET" and _RUN.fullmatch(path) and status == 200:
+            lines = text.splitlines()
+            start = self._logged_lines.get(path, 0)
+            for raw in lines[start:]:
+                noted = _follow_note(raw, hidden)
+                if noted is None:
+                    continue
+                message, failed = noted
+                journal.record(message, error=failed, part="Run")
+            self._logged_lines[path] = len(lines)
+            return
+        shown = _hide(text, hidden)
+        where = f" na pasta {folder.strip()}" if folder.strip() else ""
+        if status >= 400:
+            if shown and "\n" not in shown:
+                journal.record(
+                    f"Run{where} recusada. Retorno {status}: {shown}",
+                    error=True,
+                    part="Run",
+                )
+            return
+        if method == "POST" and path == "/runs" and status == 201:
+            journal.record(
+                f"Run aberta{where}. O prompt não entra neste log. Retorno {status}: {shown}",
+                part="Run",
+            )
+        elif method == "POST" and _AGENT.fullmatch(path) and status == 201:
+            journal.record(
+                f"Run continuada no mesmo agente. O prompt não entra neste log. Retorno {status}: {shown}",
+                part="Run",
+            )
+        elif method == "POST" and _RUN_CANCEL.fullmatch(path) and status == 200:
+            journal.record(f"Run cancelada. Retorno {status}: {shown}", part="Run")
+        elif method == "GET" and path == "/pastas" and status == 200:
+            if self._logged_body.get(path) == shown:
+                return
+            self._logged_body[path] = shown
+            journal.record(f"Lista de pastas. Retorno {status}: {shown}", part="Pastas")
 
     def _handler(self) -> type[BaseHTTPRequestHandler]:
         home = self
@@ -577,6 +745,12 @@ class HomeListener:
             ) -> None:
                 with home._lock:
                     home.log.append(f"{self.command} {path} {status}")
+                    if status == 401 and home.journal is not None:
+                        home.journal.record(
+                            "Pedido recusado. O valor apresentado não é o segredo atual e não entra neste log.",
+                            error=True,
+                            part="Casa",
+                        )
                 self.send_response(status)
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(body)))
@@ -624,6 +798,9 @@ class Listener:
         address: str | None,
         tunnel: Tunnel,
         home_port: int | None,
+        journal: Journal | None = None,
+        desktop: Path | None = None,
+        shortcut_script: Path | None = None,
     ) -> None:
         self.folders = folders
         self.pick = pick
@@ -633,9 +810,29 @@ class Listener:
         self.address = address
         self.tunnel = tunnel
         self.home_port = home_port
+        self.journal = journal if journal is not None else Journal()
+        self.desktop = desktop
+        self.shortcut_script = shortcut_script
+        self.shortcut_notice: str | None = None
+        self.shortcut_failed = False
         self._lock = threading.Lock()
         self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self._thread: threading.Thread | None = None
+
+    def _view(self, confirm: str | None = None) -> bytes:
+        return render_settings(
+            self.folders,
+            self.keys,
+            self.phone,
+            self.address,
+            self.tunnel,
+            confirm,
+            self.shortcut_notice,
+            self.shortcut_failed,
+        )
+
+    def _remember(self, text: str, error: bool = False, part: str = "Processo") -> None:
+        self.journal.record(text, error=error, part=part)
 
     def _handler(self) -> type[BaseHTTPRequestHandler]:
         listener = self
@@ -651,7 +848,12 @@ class Listener:
                     query = parse_qs(parsed.query)
                     name = query.get("nome", [""])[0]
                     with listener._lock:
-                        body = render_page(listener.folders, confirm=name)
+                        body = listener._view(confirm=name)
+                    self._send(body)
+                    return
+                if parsed.path == "/logs":
+                    with listener._lock:
+                        body = render_logs(listener.journal)
                     self._send(body)
                     return
                 if parsed.path == "/chave":
@@ -664,7 +866,7 @@ class Listener:
                             listener.keys.dialog = None
                             listener.keys.reason = None
                             listener.keys.notice = None
-                        body = render_key_page(listener.keys)
+                        body = listener._view()
                     self._send(body)
                     return
                 if parsed.path == "/celular":
@@ -673,7 +875,7 @@ class Listener:
                     with listener._lock:
                         listener.phone.dialog = action == "gerar"
                         listener.phone.ensure()
-                        body = render_phone_page(listener.phone, listener.address)
+                        body = listener._view()
                     self._send(body)
                     return
                 if parsed.path == "/tunel":
@@ -684,16 +886,28 @@ class Listener:
                             listener.tunnel.ask()
                         elif action == "verificar":
                             listener.tunnel.check()
+                            state = listener.tunnel.view()
+                            if state.installed:
+                                listener._remember(
+                                    "O cloudflared está instalado. A conferência achou o binário no PATH ou em ~/.local/bin.",
+                                    part="Túnel",
+                                )
+                            else:
+                                listener._remember(
+                                    "O cloudflared não está instalado. Nenhum download começou; a página espera confirmação.",
+                                    error=True,
+                                    part="Túnel",
+                                )
                         else:
                             listener.tunnel.cancel()
-                        body = render_tunnel_page(listener.tunnel)
+                        body = listener._view()
                     self._send(body)
                     return
                 if parsed.path != "/":
                     self.send_error(404)
                     return
                 with listener._lock:
-                    body = render_page(listener.folders)
+                    body = listener._view()
                 self._send(body)
 
             def do_POST(self) -> None:
@@ -701,37 +915,126 @@ class Listener:
                 form = self._form()
                 with listener._lock:
                     if parsed.path == "/pastas/escolher":
-                        listener.folders.choose(listener.pick)
+                        chosen = listener.folders.choose(listener.pick)
+                        if chosen:
+                            listener._remember(
+                                f"Diretório escolhido: {chosen}. A página pediu o nome antes de cadastrar.",
+                                part="Pastas",
+                            )
                     elif parsed.path == "/pastas":
-                        listener.folders.register(
-                            form.get("nome", ""),
-                            form.get("caminho", ""),
-                        )
+                        name = form.get("nome", "").strip()
+                        path_value = form.get("caminho", "").strip()
+                        error = listener.folders.register(name, path_value)
+                        if error:
+                            listener._remember(
+                                f"Nada foi gravado. Pasta {name or 'sem nome'} não entrou: {_folder_why(error)}.",
+                                error=True,
+                                part="Pastas",
+                            )
+                        else:
+                            listener._remember(
+                                f"Pasta {name} cadastrada em {path_value}.",
+                                part="Pastas",
+                            )
                     elif parsed.path == "/pastas/retirar":
-                        listener.folders.remove(form.get("nome", ""))
+                        name = form.get("nome", "")
+                        error = listener.folders.remove(name)
+                        if error:
+                            listener._remember(
+                                f"Nada foi gravado. Pasta {name} não saiu da lista: {_folder_why(error)}.",
+                                error=True,
+                                part="Pastas",
+                            )
+                        else:
+                            listener._remember(
+                                f"Pasta {name} retirada da lista. Os arquivos continuam neste computador.",
+                                part="Pastas",
+                            )
                     elif parsed.path == "/chave":
-                        listener.keys.save(form.get("chave", ""), listener.confirm)
+                        reason = listener.keys.save(form.get("chave", ""), listener.confirm)
+                        if reason:
+                            listener._remember(
+                                f"Chave não foi gravada. {_KEY_HELP.get(reason, 'Nada foi gravado.')}",
+                                error=True,
+                                part="Chave",
+                            )
+                        else:
+                            record = listener.keys.gate.record
+                            who = record.name if record is not None else "a conta"
+                            email = f" E-mail visível: {record.email}." if record and record.email else ""
+                            listener._remember(f"Chave gravada para {who}.{email}", part="Chave")
                     elif parsed.path == "/chave/apagar":
                         listener.keys.delete()
+                        listener._remember(
+                            "Chave apagada deste computador. Uma run local só volta com outra chave.",
+                            part="Chave",
+                        )
                     elif parsed.path == "/celular/gerar":
                         listener.phone.replace()
+                        listener._remember(
+                            "Segredo novo gerado. O anterior deixou de valer. O valor não entra neste log.",
+                            part="Celular",
+                        )
                     elif parsed.path == "/tunel/ligar":
                         listener.tunnel.connect(listener.home_port)
+                        if listener.tunnel.view().address:
+                            listener._remember(
+                                "Túnel ligado. O endereço público não entra neste log.",
+                                part="Túnel",
+                            )
+                        else:
+                            listener._remember(
+                                "O endereço de fora deixou de valer. A ligação não devolveu URL.",
+                                error=True,
+                                part="Túnel",
+                            )
                     elif parsed.path == "/tunel/desligar":
                         listener.tunnel.disconnect()
+                        listener._remember(
+                            "Túnel desligado. A escuta da casa continua.",
+                            part="Túnel",
+                        )
+                    elif parsed.path == "/atalho":
+                        script = (
+                            listener.shortcut_script
+                            if listener.shortcut_script is not None
+                            else repo_script()
+                        )
+                        desktop = listener.desktop if listener.desktop is not None else default_desktop()
+                        error = install_shortcut(desktop, script)
+                        if error:
+                            listener.shortcut_failed = True
+                            listener.shortcut_notice = "Não foi possível criar o atalho."
+                            listener._remember(
+                                "Não foi possível criar o atalho. O arquivo da área de trabalho não foi gravado.",
+                                error=True,
+                                part="Atalho",
+                            )
+                        else:
+                            listener.shortcut_failed = False
+                            listener.shortcut_notice = "Atalho criado na área de trabalho."
+                            listener._remember(
+                                "Atalho criado na área de trabalho. Ele abre esta cópia do projeto.",
+                                part="Atalho",
+                            )
                     elif parsed.path == "/tunel/instalar":
+                        pending = listener.tunnel.view().confirm_install
                         listener.tunnel.perform_install()
+                        if pending and listener.tunnel.view().install_failed:
+                            listener._remember(
+                                "Não foi possível instalar o cloudflared. Nenhum arquivo ficou no destino.",
+                                error=True,
+                                part="Túnel",
+                            )
+                        elif pending:
+                            listener._remember(
+                                "O cloudflared foi gravado em ~/.local/bin e não foi executado nesta instalação.",
+                                part="Túnel",
+                            )
                     else:
                         self.send_error(404)
                         return
-                    if parsed.path in {"/chave", "/chave/apagar"}:
-                        body = render_key_page(listener.keys)
-                    elif parsed.path == "/celular/gerar":
-                        body = render_phone_page(listener.phone, listener.address)
-                    elif parsed.path in {"/tunel/ligar", "/tunel/desligar", "/tunel/instalar"}:
-                        body = render_tunnel_page(listener.tunnel)
-                    else:
-                        body = render_page(listener.folders)
+                    body = listener._view()
                 self._send(body)
 
             def _form(self) -> dict[str, str]:
