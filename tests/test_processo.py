@@ -51,6 +51,8 @@ def test_listen_address_is_loopback(tmp_path) -> None:
         profile_dir=tmp_path,
         folders_path=tmp_path / "folders.json",
         key_path=tmp_path / "platform-key.json",
+        phone_path=tmp_path / "phone-secret.json",
+        home=("127.0.0.1", 0),
     )
     try:
         assert running.listener.host == "127.0.0.1"
@@ -67,6 +69,8 @@ def test_root_names_process_without_product_fields(tmp_path) -> None:
         profile_dir=tmp_path,
         folders_path=tmp_path / "folders.json",
         key_path=tmp_path / "platform-key.json",
+        phone_path=tmp_path / "phone-secret.json",
+        home=("127.0.0.1", 0),
     )
     try:
         with socket.create_connection(
@@ -107,6 +111,8 @@ def test_stop_closes_listener(tmp_path) -> None:
         profile_dir=tmp_path,
         folders_path=tmp_path / "folders.json",
         key_path=tmp_path / "platform-key.json",
+        phone_path=tmp_path / "phone-secret.json",
+        home=("127.0.0.1", 0),
     )
     host, port = running.listener.host, running.listener.port
     stop(running)
@@ -122,6 +128,8 @@ def test_launcher_receives_app_flag(tmp_path) -> None:
         profile_dir=tmp_path,
         folders_path=tmp_path / "folders.json",
         key_path=tmp_path / "platform-key.json",
+        phone_path=tmp_path / "phone-secret.json",
+        home=("127.0.0.1", 0),
     )
     try:
         assert calls
@@ -140,6 +148,8 @@ def test_missing_browser_keeps_listener(tmp_path) -> None:
         profile_dir=tmp_path,
         folders_path=tmp_path / "folders.json",
         key_path=tmp_path / "platform-key.json",
+        phone_path=tmp_path / "phone-secret.json",
+        home=("127.0.0.1", 0),
     )
     try:
         assert calls == []

@@ -1,7 +1,8 @@
-"""Escuta só em 127.0.0.1 e serve a página de pastas."""
+"""Janela em 127.0.0.1 e escuta da casa para o celular."""
 
 from __future__ import annotations
 
+import socket
 import threading
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,6 +12,9 @@ from urllib.parse import parse_qs, urlparse
 
 from workspace_agent.folders import Folders
 from workspace_agent.keys import Confirm, PlatformKeys
+from workspace_agent.phone import Phone
+
+HOME_PORT = 8765
 
 Pick = Callable[[], str | None]
 
@@ -244,12 +248,188 @@ def render_key_page(keys: PlatformKeys) -> bytes:
     return html.encode("utf-8")
 
 
+_PHONE_SCRIPT = """
+<script>
+var copy = document.getElementById("copiar");
+if (copy) {
+  copy.addEventListener("click", function () {
+    var field = document.getElementById("segredo");
+    if (field && navigator.clipboard) navigator.clipboard.writeText(field.value);
+  });
+}
+document.querySelectorAll("form").forEach(function (form) {
+  form.addEventListener("submit", function () {
+    var button = form.querySelector("button.danger");
+    if (!button) return;
+    button.disabled = true;
+    button.classList.add("busy");
+  });
+});
+</script>
+"""
+
+
+def lan_ipv4() -> str | None:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(("192.0.2.1", 9))
+        host = sock.getsockname()[0]
+    except OSError:
+        return None
+    finally:
+        sock.close()
+    if host.startswith("127."):
+        return None
+    return host
+
+
+def render_phone_page(phone: Phone, address: str | None) -> bytes:
+    phone.ensure()
+    secret = phone.secret or ""
+    if address:
+        address_field = (
+            f'<input id="endereco" class="input mono" value="{escape(address, quote=True)}" readonly>'
+        )
+    else:
+        address_field = (
+            '<input id="endereco" class="input mono" value="" readonly>'
+            '<div class="help err">O endereço da casa não está disponível.</div>'
+        )
+    forms = ['<form id="gerar" method="get" action="/celular" hidden>'
+             '<input type="hidden" name="acao" value="gerar"></form>']
+    mask = ""
+    if phone.dialog:
+        forms.append('<form id="cancelar" method="get" action="/celular" hidden></form>')
+        mask = (
+            '<div class="mask"><form class="dialog" method="post" action="/celular/gerar">'
+            "<h2>Gerar outro segredo?</h2>"
+            "<p>O celular para de falar com esta máquina até receber o novo. "
+            "As pastas e a chave continuam.</p>"
+            '<button class="btn" type="submit" form="cancelar">Cancelar</button>'
+            '<button class="btn danger" type="submit">Gerar outro</button>'
+            "</form></div>"
+        )
+    row = ""
+    if not phone.dialog:
+        row = (
+            '<div class="row">'
+            '<button id="copiar" class="btn" type="button">Copiar segredo</button>'
+            '<button class="btn danger" type="submit" form="gerar">Gerar outro</button>'
+            "</div>"
+        )
+    screen = "screen scrim" if mask else "screen"
+    html = (
+        "<!DOCTYPE html>"
+        '<html lang="pt">'
+        "<head><meta charset=\"utf-8\">"
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        "<title>Celular — workspace-agent</title>"
+        '<link rel="stylesheet" href="/base.css"></head>'
+        "<body>"
+        f'<div class="{screen}">'
+        '<div class="topbar">'
+        '<a class="brand" href="/"><span class="logo"></span>workspace-agent</a>'
+        '<nav class="tabs">'
+        '<a href="/">Pastas</a>'
+        '<a href="/chave">Chave</a>'
+        '<a class="on" href="/celular">Celular</a>'
+        '<a href="/tunel">Túnel</a>'
+        "</nav></div>"
+        '<div class="body">'
+        '<p class="phrase">Em casa, informe este endereço no app. '
+        "Fora de casa, ligue o túnel e use o endereço de lá. "
+        "O segredo é este. Ele não é a chave da plataforma.</p>"
+        '<div class="field"><label for="endereco">Endereço para o celular</label>'
+        f"{address_field}</div>"
+        '<div class="field"><label for="segredo">Segredo</label>'
+        f'<input id="segredo" class="input mono fg" value="{escape(secret, quote=True)}" readonly>'
+        "</div>"
+        f"{row}</div>"
+        f"{mask}{''.join(forms)}{_PHONE_SCRIPT}"
+        "</div></body></html>"
+    )
+    return html.encode("utf-8")
+
+
+class HomeListener:
+    def __init__(self, phone: Phone, bind: tuple[str, int]) -> None:
+        self.phone = phone
+        self.log: list[str] = []
+        self._lock = threading.Lock()
+        self._httpd = ThreadingHTTPServer(bind, self._handler())
+        self._thread: threading.Thread | None = None
+
+    def _handler(self) -> type[BaseHTTPRequestHandler]:
+        home = self
+
+        class _Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                self._reply()
+
+            def do_POST(self) -> None:
+                self._reply()
+
+            def _reply(self) -> None:
+                parsed = urlparse(self.path)
+                header = self.headers.get("Authorization", "")
+                presented = header[7:] if header.startswith("Bearer ") else ""
+                accepted = presented != "" and home.phone.accepts(presented)
+                status = 204 if accepted else 401
+                body = b"" if accepted else "Pedido recusado.".encode("utf-8")
+                with home._lock:
+                    home.log.append(f"{self.command} {parsed.path} {status}")
+                self.send_response(status)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                if body:
+                    self.wfile.write(body)
+
+            def log_message(self, format: str, *args: object) -> None:
+                return
+
+        return _Handler
+
+    @property
+    def host(self) -> str:
+        return str(self._httpd.server_address[0])
+
+    @property
+    def port(self) -> int:
+        return int(self._httpd.server_address[1])
+
+    def serve(self) -> None:
+        self._thread = threading.Thread(
+            target=self._httpd.serve_forever,
+            name="workspace-agent-home",
+            daemon=True,
+        )
+        self._thread.start()
+
+    def close(self) -> None:
+        self._httpd.shutdown()
+        self._httpd.server_close()
+        if self._thread is not None:
+            self._thread.join(timeout=5)
+            self._thread = None
+
+
 class Listener:
-    def __init__(self, folders: Folders, pick: Pick, keys: PlatformKeys, confirm: Confirm) -> None:
+    def __init__(
+        self,
+        folders: Folders,
+        pick: Pick,
+        keys: PlatformKeys,
+        confirm: Confirm,
+        phone: Phone,
+        address: str | None,
+    ) -> None:
         self.folders = folders
         self.pick = pick
         self.keys = keys
         self.confirm = confirm
+        self.phone = phone
+        self.address = address
         self._lock = threading.Lock()
         self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self._thread: threading.Thread | None = None
@@ -284,6 +464,15 @@ class Listener:
                         body = render_key_page(listener.keys)
                     self._send(body)
                     return
+                if parsed.path == "/celular":
+                    query = parse_qs(parsed.query)
+                    action = query.get("acao", [""])[0]
+                    with listener._lock:
+                        listener.phone.dialog = action == "gerar"
+                        listener.phone.ensure()
+                        body = render_phone_page(listener.phone, listener.address)
+                    self._send(body)
+                    return
                 if parsed.path != "/":
                     self.send_error(404)
                     return
@@ -308,11 +497,15 @@ class Listener:
                         listener.keys.save(form.get("chave", ""), listener.confirm)
                     elif parsed.path == "/chave/apagar":
                         listener.keys.delete()
+                    elif parsed.path == "/celular/gerar":
+                        listener.phone.replace()
                     else:
                         self.send_error(404)
                         return
                     if parsed.path in {"/chave", "/chave/apagar"}:
                         body = render_key_page(listener.keys)
+                    elif parsed.path == "/celular/gerar":
+                        body = render_phone_page(listener.phone, listener.address)
                     else:
                         body = render_page(listener.folders)
                 self._send(body)
