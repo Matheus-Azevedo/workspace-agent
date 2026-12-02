@@ -9,7 +9,7 @@ O app que consome este processo está no projeto irmão `cloud-agent`. Aqui o co
 
 ### RF-001 — Subir e encerrar
 
-A pessoa sobe o processo nesta máquina e o encerra. Ao subir, a janela abre sem barra de endereço e sem abas do navegador. A janela tem Configurações e Logs. Em Configurações, o botão Criar atalho grava na área de trabalho um lançador desta cópia. Enquanto está no ar, o computador precisa continuar ligado.
+A pessoa sobe o processo nesta máquina e o encerra. Ao subir, a janela abre sem barra de endereço e sem abas do navegador. A janela tem Configurações e Logs. Em Configurações, o botão Criar atalho grava na área de trabalho um lançador desta cópia. Fechar essa janela encerra o processo. Enquanto está no ar, o computador precisa continuar ligado.
 
 ### RF-002 — Pastas cadastradas
 

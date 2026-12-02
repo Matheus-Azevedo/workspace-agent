@@ -23,3 +23,7 @@ Configurações ganha a seção Área de trabalho, antes da lista de pastas, com
 ## 2026-12-02 — modelo da conta
 
 Abaixo dos dados da conta, a seção Chave mostra a lista de modelos e os pontos de cada um, como no Cursor. Auto continua sendo o padrão. O botão Atualizar pede a lista de novo pelo SDK. Sem conta confirmada, a lista não aparece. A chave não entra na lista nem no arquivo da escolha.
+
+## 2026-12-02 — fechar a janela
+
+Fechar a janela da aplicação encerra o processo. O atalho, no clique seguinte, sobe o código atual em vez de reabrir a janela que ficou no ar.
