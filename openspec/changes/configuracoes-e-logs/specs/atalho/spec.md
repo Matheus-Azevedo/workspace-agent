@@ -15,6 +15,7 @@ A aba Configurações SHALL mostrar a seção Área de trabalho antes da lista d
 - **WHEN** a pessoa clica em Criar atalho e o script desta cópia existe
 - **THEN** a área de trabalho recebe `workspace-agent.desktop`
 - **THEN** o `Exec` aponta para `scripts/abrir-janela` desta cópia
+- **THEN** o `Icon` aponta para o ícone próprio desta cópia
 - **THEN** a página diz que o atalho foi criado
 
 #### Scenario: Script ausente
