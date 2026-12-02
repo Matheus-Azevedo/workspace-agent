@@ -45,7 +45,12 @@ def test_domain_up_opens_no_socket(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_listen_address_is_loopback(tmp_path) -> None:
     _calls, launch = _recorder()
-    running = start(launch=launch, which=_no_browser, profile_dir=tmp_path)
+    running = start(
+        launch=launch,
+        which=_no_browser,
+        profile_dir=tmp_path,
+        folders_path=tmp_path / "folders.json",
+    )
     try:
         assert running.listener.host == "127.0.0.1"
         assert isinstance(running.listener, Listener)
@@ -55,7 +60,12 @@ def test_listen_address_is_loopback(tmp_path) -> None:
 
 def test_root_names_process_without_product_fields(tmp_path) -> None:
     _calls, launch = _recorder()
-    running = start(launch=launch, which=_no_browser, profile_dir=tmp_path)
+    running = start(
+        launch=launch,
+        which=_no_browser,
+        profile_dir=tmp_path,
+        folders_path=tmp_path / "folders.json",
+    )
     try:
         with socket.create_connection(
             (running.listener.host, running.listener.port), timeout=2
@@ -74,10 +84,10 @@ def test_root_names_process_without_product_fields(tmp_path) -> None:
     text = body.decode("utf-8").lower()
     assert _status_code(head) == b"200"
     assert "workspace-agent" in text
+    assert "escolher pasta" in text
+    assert "chave" in text
+    assert "túnel" in text
     for forbidden in (
-        "<input",
-        "<form",
-        "chave",
         "segredo",
         "secret",
         "api_key",
@@ -89,7 +99,12 @@ def test_root_names_process_without_product_fields(tmp_path) -> None:
 
 def test_stop_closes_listener(tmp_path) -> None:
     _calls, launch = _recorder()
-    running = start(launch=launch, which=_no_browser, profile_dir=tmp_path)
+    running = start(
+        launch=launch,
+        which=_no_browser,
+        profile_dir=tmp_path,
+        folders_path=tmp_path / "folders.json",
+    )
     host, port = running.listener.host, running.listener.port
     stop(running)
     with pytest.raises(OSError):
@@ -98,7 +113,12 @@ def test_stop_closes_listener(tmp_path) -> None:
 
 def test_launcher_receives_app_flag(tmp_path) -> None:
     calls, launch = _recorder()
-    running = start(launch=launch, which=_chrome, profile_dir=tmp_path)
+    running = start(
+        launch=launch,
+        which=_chrome,
+        profile_dir=tmp_path,
+        folders_path=tmp_path / "folders.json",
+    )
     try:
         assert calls
         args = calls[0]
@@ -110,7 +130,12 @@ def test_launcher_receives_app_flag(tmp_path) -> None:
 
 def test_missing_browser_keeps_listener(tmp_path) -> None:
     calls, launch = _recorder()
-    running = start(launch=launch, which=_no_browser, profile_dir=tmp_path)
+    running = start(
+        launch=launch,
+        which=_no_browser,
+        profile_dir=tmp_path,
+        folders_path=tmp_path / "folders.json",
+    )
     try:
         assert calls == []
         assert running.window_open is False
