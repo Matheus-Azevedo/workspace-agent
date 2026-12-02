@@ -6,14 +6,14 @@ Subir e encerrar o processo nesta máquina e abrir a página em `127.0.0.1` numa
 
 ## Requirements
 
-### Requirement: Processo escuta só em loopback
+### Requirement: Janela escuta em loopback
 
-O processo SHALL escutar apenas em `127.0.0.1`. A porta SHALL ser a que o sistema entregar nesta subida.
+A janela SHALL escutar apenas em `127.0.0.1`. A porta dessa escuta SHALL ser a que o sistema entregar nesta subida.
 
-#### Scenario: Endereço de escuta
+#### Scenario: Endereço da janela
 
 - **WHEN** o processo sobe
-- **THEN** o endereço de escuta é `127.0.0.1`
+- **THEN** o endereço da janela é `127.0.0.1`
 
 ### Requirement: Domínio não abre socket
 
@@ -51,9 +51,10 @@ Ao subir, o processo SHALL abrir essa página numa janela `--app` do Chrome ou d
 
 ### Requirement: Encerrar para de escutar
 
-Encerrar o processo SHALL fechar a escuta em `127.0.0.1`.
+Encerrar o processo SHALL fechar a escuta em `127.0.0.1` e a escuta da casa.
 
 #### Scenario: Processo encerrado
 
 - **WHEN** o processo é encerrado
 - **THEN** o endereço de loopback desta subida deixa de aceitar conexão
+- **THEN** a escuta da casa desta subida deixa de aceitar conexão
