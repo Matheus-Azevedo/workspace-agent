@@ -1,38 +1,196 @@
-"""Escuta só em 127.0.0.1 e responde a página que identifica o processo."""
+"""Escuta só em 127.0.0.1 e serve a página de pastas."""
 
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from html import escape
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
-_PAGE = """<!DOCTYPE html>
-<html lang="pt">
-<head><meta charset="utf-8"><title>workspace-agent</title></head>
-<body><p>workspace-agent</p><p>O processo está no ar.</p></body>
-</html>
-""".encode()
+from workspace_agent.folders import Folders
+
+Pick = Callable[[], str | None]
+
+_WINDOW_CSS = """
+html, body { height: 100%; }
+.screen { min-height: 100%; }
+form.flat { display: contents; }
+a.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+"""
 
 
-class _Handler(BaseHTTPRequestHandler):
-    def do_GET(self) -> None:
-        path = self.path.split("?", 1)[0]
-        if path != "/":
-            self.send_error(404)
-            return
-        self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(_PAGE)))
-        self.end_headers()
-        self.wfile.write(_PAGE)
+def design_stylesheet() -> bytes:
+    source = Path(__file__).resolve().parents[2] / "docs" / "design" / "base.css"
+    return source.read_bytes() + _WINDOW_CSS.encode("utf-8")
 
-    def log_message(self, format: str, *args: object) -> None:
-        return
+
+def render_page(folders: Folders, confirm: str | None = None) -> bytes:
+    items: list[str] = []
+    names: set[str] = set()
+    for folder in folders.list():
+        names.add(folder.name)
+        items.append(
+            '<div class="item">'
+            "<div>"
+            f'<div class="name">{escape(folder.name)}</div>'
+            f'<div class="path">{escape(folder.path)}</div>'
+            "</div>"
+            '<form class="flat" method="get" action="/retirar">'
+            f'<input type="hidden" name="nome" value="{escape(folder.name, quote=True)}">'
+            '<button class="btn danger" type="submit">Retirar</button>'
+            "</form>"
+            "</div>"
+        )
+    empty = '<p class="path">Nenhuma pasta ainda.</p>' if not items else ""
+    notice = f'<div class="notice">{escape(folders.notice)}</div>' if folders.notice else ""
+    name_class = "input err" if folders.reason in {"duplicate_name", "empty_name"} else "input"
+    path_class = "input path err" if folders.reason == "missing_path" else "input path"
+    if folders.reason == "duplicate_name":
+        name_help = '<div class="help err">Já existe uma pasta com esse nome.</div>'
+    else:
+        name_help = '<div class="help">Único nesta máquina.</div>'
+    mask = ""
+    if confirm and confirm in names:
+        mask = (
+            '<div class="mask"><div class="dialog">'
+            f"<h2>Retirar {escape(confirm)}?</h2>"
+            "<p>O celular deixa de ver essa pasta. Os arquivos ficam neste computador.</p>"
+            '<a class="btn" href="/">Cancelar</a>'
+            '<form class="flat" method="post" action="/pastas/retirar">'
+            f'<input type="hidden" name="nome" value="{escape(confirm, quote=True)}">'
+            '<button class="btn danger" type="submit">Retirar</button>'
+            "</form></div></div>"
+        )
+    elif folders.pending:
+        suggested = folders.form_name or ""
+        mask = (
+            '<div class="mask"><form class="dialog" method="post" action="/pastas">'
+            "<h2>Cadastrar pasta</h2>"
+            '<div class="field"><label for="nome">Nome</label>'
+            f'<input id="nome" name="nome" class="{name_class}" '
+            f'value="{escape(suggested, quote=True)}">'
+            f"{name_help}</div>"
+            '<div class="field"><label for="caminho">Caminho</label>'
+            f'<input id="caminho" name="caminho" class="{path_class}" '
+            f'value="{escape(folders.pending, quote=True)}" readonly>'
+            '<div class="help">Escolhido no computador.</div></div>'
+            '<button class="btn" type="submit" formaction="/pastas/escolher">'
+            "Escolher outra</button>"
+            '<button class="btn primary" type="submit">Cadastrar</button>'
+            "</form></div>"
+        )
+    screen = "screen scrim" if mask else "screen"
+    html = (
+        "<!DOCTYPE html>"
+        '<html lang="pt">'
+        "<head><meta charset=\"utf-8\">"
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        "<title>workspace-agent</title>"
+        '<link rel="stylesheet" href="/base.css"></head>'
+        "<body>"
+        f'<div class="{screen}">'
+        '<div class="topbar">'
+        '<a class="brand" href="/"><span class="logo"></span>workspace-agent</a>'
+        '<nav class="tabs">'
+        '<a class="on" href="/">Pastas</a>'
+        '<a href="/chave">Chave</a>'
+        '<a href="/celular">Celular</a>'
+        '<a href="/tunel">Túnel</a>'
+        "</nav>"
+        "</div>"
+        '<div class="body">'
+        '<p class="phrase">Escolha um diretório deste computador. '
+        "O celular passa a ver o nome na lista.</p>"
+        f"{''.join(items)}{empty}"
+        '<form method="post" action="/pastas/escolher">'
+        '<button class="btn primary" type="submit">Escolher pasta</button>'
+        "</form></div>"
+        f"{notice}{mask}"
+        "</div></body></html>"
+    )
+    return html.encode("utf-8")
 
 
 class Listener:
-    def __init__(self) -> None:
-        self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    def __init__(self, folders: Folders, pick: Pick) -> None:
+        self.folders = folders
+        self.pick = pick
+        self._lock = threading.Lock()
+        self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self._thread: threading.Thread | None = None
+
+    def _handler(self) -> type[BaseHTTPRequestHandler]:
+        listener = self
+
+        class _Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                parsed = urlparse(self.path)
+                if parsed.path == "/base.css":
+                    body = design_stylesheet()
+                    self._send(body, "text/css; charset=utf-8")
+                    return
+                if parsed.path == "/retirar":
+                    query = parse_qs(parsed.query)
+                    name = query.get("nome", [""])[0]
+                    with listener._lock:
+                        body = render_page(listener.folders, confirm=name)
+                    self._send(body)
+                    return
+                if parsed.path != "/":
+                    self.send_error(404)
+                    return
+                with listener._lock:
+                    body = render_page(listener.folders)
+                self._send(body)
+
+            def do_POST(self) -> None:
+                parsed = urlparse(self.path)
+                form = self._form()
+                with listener._lock:
+                    if parsed.path == "/pastas/escolher":
+                        listener.folders.choose(listener.pick)
+                    elif parsed.path == "/pastas":
+                        listener.folders.register(
+                            form.get("nome", ""),
+                            form.get("caminho", ""),
+                        )
+                    elif parsed.path == "/pastas/retirar":
+                        listener.folders.remove(form.get("nome", ""))
+                    else:
+                        self.send_error(404)
+                        return
+                    body = render_page(listener.folders)
+                self._send(body)
+
+            def _form(self) -> dict[str, str]:
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                raw = self.rfile.read(length).decode("utf-8")
+                parsed = parse_qs(raw, keep_blank_values=True)
+                return {key: values[0] for key, values in parsed.items()}
+
+            def _send(
+                self,
+                body: bytes,
+                content_type: str = "text/html; charset=utf-8",
+                status: int = 200,
+            ) -> None:
+                self.send_response(status)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format: str, *args: object) -> None:
+                return
+
+        return _Handler
 
     @property
     def host(self) -> str:

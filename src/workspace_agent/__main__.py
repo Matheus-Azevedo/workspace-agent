@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from workspace_agent.domain import Process, mark_process_up
+from workspace_agent.folders import Folders, Pick, default_folders_path, default_pick, load_catalog
 from workspace_agent.http import Listener
 from workspace_agent.window import Launch, Which, default_profile_dir, open_window
 
@@ -25,10 +26,14 @@ def start(
     launch: Launch = subprocess.Popen,
     which: Which = shutil.which,
     profile_dir: Path | None = None,
+    folders_path: Path | None = None,
+    pick: Pick | None = None,
 ) -> Running:
     process = Process()
     mark_process_up(process)
-    listener = Listener()
+    stored = folders_path if folders_path is not None else default_folders_path()
+    folders = Folders(load_catalog(stored), stored)
+    listener = Listener(folders, pick if pick is not None else default_pick)
     listener.serve()
     window_open = open_window(
         listener.url,
