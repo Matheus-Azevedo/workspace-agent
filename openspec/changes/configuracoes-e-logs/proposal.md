@@ -5,7 +5,7 @@ A janela separa pastas, chave, celular e túnel em quatro abas, e a lista de pas
 ## What Changes
 
 - A janela passa a ter duas abas: Configurações e Logs.
-- Configurações reúne chave, celular, túnel e, por último, a lista de pastas. Os blocos usam o mesmo ritmo visual.
+- Configurações reúne chave, celular, túnel, o atalho da área de trabalho e, por último, a lista de pastas. Os blocos usam o mesmo ritmo visual.
 - Cada ação da janela e cada falha visível grava uma linha no log. Erro fica marcado. A chave, o segredo, o endereço do túnel e o texto do prompt não entram nessa linha.
 - **BREAKING:** `GET /` deixa de ser só a lista de pastas. A página mostra as quatro configurações e o segredo na seção Celular.
 
@@ -14,6 +14,7 @@ A janela separa pastas, chave, celular e túnel em quatro abas, e a lista de pas
 ### New Capabilities
 
 - `logs`: a aba Logs lista o que o processo fez, com o erro distinguível do restante.
+- `atalho`: a seção Área de trabalho grava um atalho que abre esta cópia do projeto.
 
 ### Modified Capabilities
 
