@@ -51,7 +51,7 @@ A pessoa não cria conta e não abre porta no roteador. A página Túnel confere
 
 ### RF-009 — Logs da janela
 
-A aba Logs lista o que o processo fez, o mais recente primeiro. Cada ação concluída e cada falha entram. Erro fica marcado. A lista não traz a chave, o segredo, a URL pública do túnel nem o texto do prompt.
+A aba Logs lista o que o processo fez, o mais recente primeiro. Cada ação concluída e cada falha entram, com o retorno. Quando a run responde, a resposta e o retorno da ferramenta entram nessa lista. Erro fica marcado. A lista não traz a chave, o segredo, a URL pública do túnel nem o texto do prompt.
 
 ## Não funcionais
 

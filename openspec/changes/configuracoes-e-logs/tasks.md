@@ -6,7 +6,7 @@
 
 ## 2. Log
 
-- [x] 2.1 Gravar cada ação concluída e cada falha no journal, sem chave, segredo, URL pública nem prompt, e mostrá-las na aba Logs. Cobre o requisito Aba Logs, com os testes dos cenários Lista vazia, Ação na lista, Erro marcado, Segredo fora do log, URL do túnel fora do log, Falha da run sem o prompt e Domínio sem o log.
+- [x] 2.1 Gravar cada ação concluída e cada falha no journal, com o retorno e a resposta da run, sem chave, segredo, URL pública nem prompt, e mostrá-las na aba Logs. Cobre o requisito Aba Logs, com os testes dos cenários Lista vazia, Ação na lista, Erro marcado, Segredo fora do log, URL do túnel fora do log, Falha da run sem o prompt, Retorno e resposta da run e Domínio sem o log.
 
 ## 3. Caderno
 
