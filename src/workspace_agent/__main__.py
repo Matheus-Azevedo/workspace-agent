@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import shutil
-import signal
 import subprocess
+import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,6 +15,7 @@ from workspace_agent.folders import Folders, Pick, default_folders_path, default
 from workspace_agent.http import HOME_PORT, HomeListener, Listener, lan_ipv4
 from workspace_agent.journal import Journal
 from workspace_agent.keys import Confirm, confirm_account, default_key_path, load_gate, PlatformKeys, read_platform_key
+from workspace_agent.models import default_model_path, fetch_models, load_choice
 from workspace_agent.phone import default_phone_path, load_phone
 from workspace_agent.runs import Runs
 from workspace_agent.sdk_run import SdkPort
@@ -51,6 +53,7 @@ def start(
     install: object | None = None,
     desktop: Path | None = None,
     shortcut_script: Path | None = None,
+    list_models: object | None = None,
 ) -> Running:
     process = Process()
     mark_process_up(process)
@@ -58,6 +61,7 @@ def start(
     folders = Folders(load_catalog(stored), stored)
     stored_key = key_path if key_path is not None else default_key_path()
     keys = PlatformKeys(load_gate(stored_key), stored_key)
+    stored_model = default_model_path(stored_key)
     stored_phone = phone_path if phone_path is not None else default_phone_path()
     phone = load_phone(stored_phone)
     phone.ensure()
@@ -68,6 +72,7 @@ def start(
         lambda: read_platform_key(keys.path),
         folders.is_dir,
         run_port if run_port is not None else SdkPort(),
+        lambda: load_choice(stored_model).for_run(),
     )
     journal = Journal()
     journal.record("Processo no ar. A janela e a escuta da casa subiram.", part="Processo")
@@ -102,6 +107,8 @@ def start(
         journal,
         desktop,
         shortcut_script,
+        list_models if list_models is not None else fetch_models,
+        stored_model,
     )
     listener.serve()
     window_open = open_window(
@@ -131,8 +138,21 @@ def stop(running: Running) -> None:
 
 def main() -> None:
     running = start()
+    closed = threading.Event()
+
+    def watch() -> None:
+        while not closed.is_set():
+            time.sleep(1)
+            last = running.listener.last_pulse
+            if last is None:
+                continue
+            if time.monotonic() - last > 5:
+                closed.set()
+
+    threading.Thread(target=watch, name="workspace-agent-window", daemon=True).start()
     try:
-        signal.pause()
+        while not closed.is_set():
+            closed.wait(0.5)
     except KeyboardInterrupt:
         pass
     finally:

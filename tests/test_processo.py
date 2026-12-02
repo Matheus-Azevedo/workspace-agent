@@ -160,3 +160,35 @@ def test_missing_browser_keeps_listener(tmp_path) -> None:
         assert _status_code(raw) == b"200"
     finally:
         stop(running)
+
+
+def test_window_pulse_marks_the_open_page(tmp_path) -> None:
+    _calls, launch = _recorder()
+    running = start(
+        launch=launch,
+        which=_no_browser,
+        profile_dir=tmp_path,
+        folders_path=tmp_path / "folders.json",
+        key_path=tmp_path / "platform-key.json",
+        phone_path=tmp_path / "phone-secret.json",
+        home=("127.0.0.1", 0),
+    )
+    try:
+        host, port = running.listener.host, running.listener.port
+        with socket.create_connection((host, port), timeout=2) as conn:
+            conn.sendall(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+            page = b""
+            while True:
+                chunk = conn.recv(4096)
+                if not chunk:
+                    break
+                page += chunk
+        assert b"/pulso" in page
+        assert running.listener.last_pulse is None
+        with socket.create_connection((host, port), timeout=2) as conn:
+            conn.sendall(b"POST /pulso HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            status = conn.recv(64)
+        assert _status_code(status) == b"204"
+        assert running.listener.last_pulse is not None
+    finally:
+        stop(running)

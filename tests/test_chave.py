@@ -79,6 +79,7 @@ def _up(tmp_path: Path, confirm):
         phone_path=tmp_path / "phone-secret.json",
         home=("127.0.0.1", 0),
         confirm=confirm,
+        list_models=lambda _secret: [],
     )
 
 

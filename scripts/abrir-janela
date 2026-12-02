@@ -12,29 +12,22 @@ if [ ! -x "$PYTHON" ]; then
   exit 1
 fi
 
-profile="${XDG_DATA_HOME:-$HOME/.local/share}/workspace-agent/window-profile"
-mkdir -p "$profile"
-
-browser=""
-for name in google-chrome google-chrome-stable microsoft-edge microsoft-edge-stable; do
-  if command -v "$name" >/dev/null 2>&1; then
-    browser="$(command -v "$name")"
-    break
-  fi
-done
-
 pid="$(ss -ltnp 2>/dev/null | sed -n 's/.*:8765 .*pid=\([0-9]*\).*/\1/p' | head -1)"
-if [ -n "$pid" ] && [ -n "$browser" ]; then
-  win="$(ss -ltnp 2>/dev/null | awk -v pid="$pid" '
-    $0 ~ "pid=" pid && $4 ~ /^127\.0\.0\.1:/ {
-      n = split($4, a, ":")
-      print a[n]
-      exit
-    }
-  ')"
-  if [ -n "$win" ]; then
-    exec "$browser" "--app=http://127.0.0.1:${win}/" "--user-data-dir=$profile"
-  fi
+if [ -n "$pid" ]; then
+  cmd="$(tr '\0' ' ' < "/proc/${pid}/cmdline" 2>/dev/null || true)"
+  case "$cmd" in
+    *workspace_agent*)
+      kill "$pid" 2>/dev/null || true
+      i=0
+      while [ "$i" -lt 25 ]; do
+        if ! ss -ltn 2>/dev/null | grep -q ':8765 '; then
+          break
+        fi
+        i=$((i + 1))
+        sleep 0.2
+      done
+      ;;
+  esac
 fi
 
 exec "$PYTHON" -m workspace_agent

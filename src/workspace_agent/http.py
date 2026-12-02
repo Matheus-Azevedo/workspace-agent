@@ -6,6 +6,7 @@ import json
 import re
 import socket
 import threading
+import time
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from html import escape
@@ -14,8 +15,19 @@ from urllib.parse import parse_qs, urlparse
 
 from workspace_agent.folders import Folders
 from workspace_agent.journal import Journal
+from workspace_agent.keys import Confirm, PlatformKeys, read_platform_key
+from workspace_agent.models import (
+    ModelChoice,
+    ModelOption,
+    choice_from_form,
+    default_model_path,
+    describe,
+    fetch_models,
+    forget_choice,
+    load_choice,
+    save_choice,
+)
 from workspace_agent.shortcut import default_desktop, install_shortcut, repo_script
-from workspace_agent.keys import Confirm, PlatformKeys
 from workspace_agent.phone import Phone
 from workspace_agent.runs import Runs
 from workspace_agent.tunnel import Tunnel
@@ -25,9 +37,10 @@ HOME_PORT = 8765
 Pick = Callable[[], str | None]
 
 _WINDOW_CSS = """
-html, body { height: 100%; }
+html, body { min-height: 100%; }
 body { background: var(--bg); }
-.screen { min-height: 100%; border: 0; border-radius: 0; }
+.screen { min-height: 100%; height: auto; overflow: visible; border: 0; border-radius: 0; }
+.screen.scrim .mask { position: fixed; }
 """
 
 
@@ -55,6 +68,22 @@ function bindCopy(buttonId, fieldId) {
 }
 bindCopy("copiar-segredo", "segredo");
 bindCopy("copiar-tunel", "endereco");
+var modelo = document.getElementById("modelo");
+function showModelParams() {
+  if (!modelo) return;
+  document.querySelectorAll("[data-model]").forEach(function (block) {
+    block.hidden = block.getAttribute("data-model") !== modelo.value;
+  });
+}
+if (modelo) {
+  modelo.addEventListener("change", showModelParams);
+  showModelParams();
+}
+function pulse() {
+  fetch("/pulso", { method: "POST", keepalive: true }).catch(function () {});
+}
+pulse();
+setInterval(pulse, 2000);
 document.querySelectorAll("form").forEach(function (form) {
   form.addEventListener("submit", function () {
     var button = form.querySelector("button.primary") || form.querySelector("button.danger");
@@ -194,7 +223,72 @@ document.querySelectorAll("form").forEach(function (form) {
 """
 
 
-def render_key_page(keys: PlatformKeys) -> _Piece:
+def _model_block(
+    models: list[ModelOption],
+    failed: bool,
+    choice: ModelChoice,
+    notice: str | None,
+) -> str:
+    selected = choice.model_id or "auto"
+    options = ['<option value="auto">Auto</option>']
+    points = ""
+    for index, model in enumerate(models):
+        mark = " selected" if model.id == selected else ""
+        options.append(
+            f'<option value="{escape(model.id, quote=True)}"{mark}>'
+            f"{escape(model.display_name)}</option>"
+        )
+        fields = ""
+        for offset, param in enumerate(model.parameters):
+            current = dict(choice.params).get(param.id) if model.id == selected else None
+            if current not in {item.value for item in param.values}:
+                current = model.defaults.get(param.id, param.values[0].value)
+            values = []
+            for item in param.values:
+                picked = " selected" if item.value == current else ""
+                values.append(
+                    f'<option value="{escape(item.value, quote=True)}"{picked}>'
+                    f"{escape(item.display_name)}</option>"
+                )
+            fields += (
+                '<div class="field">'
+                f'<label for="p-{index}-{offset}">{escape(param.display_name)}</label>'
+                f'<select id="p-{index}-{offset}" name="p-{index}-{offset}" class="input">'
+                f"{''.join(values)}</select></div>"
+            )
+        hidden = "" if model.id == selected else " hidden"
+        points += f'<div data-model="{escape(model.id, quote=True)}"{hidden}>{fields}</div>'
+    auto = " selected" if selected == "auto" else ""
+    options[0] = f'<option value="auto"{auto}>Auto</option>'
+    shown = ""
+    if notice:
+        kind = "notice" if failed else "notice ok"
+        shown = f'<div class="{kind}">{escape(notice)}</div>'
+    elif failed:
+        shown = '<div class="notice">A lista de modelos não veio. A run local continua em Auto.</div>'
+    return (
+        '<form id="usar-modelo" class="stack" method="post" action="/chave/modelo">'
+        '<div class="field"><label for="modelo">Modelo</label>'
+        '<p class="phrase">A lista vem da conta, depois que ela responde. '
+        "Auto deixa o padrão dela.</p>"
+        f'<select id="modelo" name="modelo" class="input">{"".join(options)}</select></div>'
+        f"{points}"
+        '<div class="row">'
+        '<button class="btn primary" type="submit">Usar este modelo</button>'
+        '<button class="btn" type="submit" form="atualizar-modelos">Atualizar</button>'
+        "</div>"
+        f"{shown}</form>"
+        '<form id="atualizar-modelos" method="post" action="/chave/modelos" hidden></form>'
+    )
+
+
+def render_key_page(
+    keys: PlatformKeys,
+    models: list[ModelOption] | None = None,
+    models_failed: bool = False,
+    choice: ModelChoice | None = None,
+    model_notice: str | None = None,
+) -> _Piece:
     record = keys.gate.record
     help_text = _KEY_HELP.get(keys.reason or "", "")
     help_html = f'<div class="help err">{escape(help_text)}</div>' if help_text else ""
@@ -220,7 +314,7 @@ def render_key_page(keys: PlatformKeys) -> _Piece:
             '<div class="mask"><form class="dialog" method="post" action="/chave">'
             "<h2>Trocar a chave</h2>"
             "<p>A chave atual continua até a nova ser aceita.</p>"
-            '<div class="field"><label for="chave">Nova chave</label>'
+            '<div class="field"><label for="chave">Da conta</label>'
             f'<input id="chave" name="chave" class="{field_class}" type="password" '
             'autocomplete="off" placeholder="crsr_…">'
             f"{help_html}</div>"
@@ -231,10 +325,10 @@ def render_key_page(keys: PlatformKeys) -> _Piece:
     if record is None:
         body = (
             '<form class="stack" method="post" action="/chave">'
-            '<p class="phrase">A chave é da sua conta e fica neste computador. '
-            "O celular usa outro segredo, na página Celular. "
-            "Sem chave gravada, uma run local não começa.</p>"
-            '<div class="field"><label for="chave">Chave</label>'
+            '<p class="phrase">Fica neste computador e identifica a sua conta. '
+            "O celular usa outro segredo. "
+            "Sem ela gravada, uma run local não começa.</p>"
+            '<div class="field"><label for="chave">Da conta</label>'
             f'<input id="chave" name="chave" class="{field_class}" type="password" '
             'autocomplete="off" placeholder="crsr_…">'
             f"{help_html}</div>"
@@ -263,14 +357,22 @@ def render_key_page(keys: PlatformKeys) -> _Piece:
             )
         body = (
             '<div class="stack">'
-            '<p class="phrase">Chave gravada neste computador.</p>'
+            '<p class="phrase">Gravada neste computador.</p>'
             '<div class="item"><div>'
             f'<div class="name">{escape(record.name)}</div>'
             f"{email}</div></div>"
             f"{row}</div>"
         )
+    catalog = models or []
+    picked = choice or ModelChoice(None, ())
+    extra = ""
+    if record is not None:
+        extra = _model_block(catalog, models_failed, picked, model_notice)
+    inner = f"{body}{notice}{extra}"
+    if extra:
+        inner = f'<div class="stack">{inner}</div>'
     return _Piece(
-        f'<section class="panel"><h2>Chave</h2>{body}{notice}</section>',
+        f'<section class="panel"><h2>Chave</h2>{inner}</section>',
         mask,
         forms,
     )
@@ -351,8 +453,8 @@ def render_phone_page(phone: Phone, address: str | None) -> _Piece:
         '<section class="panel"><h2>Celular</h2><div class="stack">'
         '<p class="phrase">Em casa, informe este endereço no app. '
         "Fora de casa, ligue o túnel e use o endereço de lá. "
-        "O segredo é este. Ele não é a chave da plataforma.</p>"
-        '<div class="field"><label for="endereco-casa">Endereço para o celular</label>'
+        "Ele não é a chave da plataforma.</p>"
+        '<div class="field"><label for="endereco-casa">Endereço em casa</label>'
         f"{address_field}</div>"
         '<div class="field"><label for="segredo">Segredo</label>'
         f'<input id="segredo" class="input mono fg" value="{escape(secret, quote=True)}" readonly>'
@@ -492,8 +594,8 @@ def render_shortcut(notice: str | None, failed: bool) -> _Piece:
     section = (
         '<section class="panel" id="secao-atalho"><h2>Área de trabalho</h2>'
         '<div class="stack">'
-        "<p class=\"phrase\">Cria um atalho nesta área de trabalho. "
-        "Ele abre esta cópia do projeto, então uma alteração no código vale no próximo clique.</p>"
+        "<p class=\"phrase\">Grava um lançador que abre esta cópia. "
+        "Uma alteração no código vale no próximo clique.</p>"
         '<form method="post" action="/atalho">'
         '<button class="btn primary" type="submit">Criar atalho</button>'
         "</form>"
@@ -511,11 +613,15 @@ def render_settings(
     confirm: str | None = None,
     shortcut_notice: str | None = None,
     shortcut_failed: bool = False,
+    models: list[ModelOption] | None = None,
+    models_failed: bool = False,
+    choice: ModelChoice | None = None,
+    model_notice: str | None = None,
 ) -> bytes:
     return _shell(
         "config",
         [
-            render_key_page(keys),
+            render_key_page(keys, models, models_failed, choice, model_notice),
             render_phone_page(phone, address),
             render_tunnel_page(tunnel),
             render_shortcut(shortcut_notice, shortcut_failed),
@@ -801,6 +907,8 @@ class Listener:
         journal: Journal | None = None,
         desktop: Path | None = None,
         shortcut_script: Path | None = None,
+        list_models: object | None = None,
+        model_path: Path | None = None,
     ) -> None:
         self.folders = folders
         self.pick = pick
@@ -815,11 +923,18 @@ class Listener:
         self.shortcut_script = shortcut_script
         self.shortcut_notice: str | None = None
         self.shortcut_failed = False
+        self.list_models = list_models if list_models is not None else fetch_models
+        self.model_path = model_path if model_path is not None else default_model_path(keys.path)
+        self._models: list[ModelOption] | None = None
+        self._models_failed = False
+        self.model_notice: str | None = None
+        self.last_pulse: float | None = None
         self._lock = threading.Lock()
         self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self._thread: threading.Thread | None = None
 
     def _view(self, confirm: str | None = None) -> bytes:
+        self._ensure_models()
         return render_settings(
             self.folders,
             self.keys,
@@ -829,7 +944,35 @@ class Listener:
             confirm,
             self.shortcut_notice,
             self.shortcut_failed,
+            self._models,
+            self._models_failed,
+            load_choice(self.model_path),
+            self.model_notice,
         )
+
+    def _ensure_models(self) -> None:
+        if self.keys.gate.record is None or self._models is not None:
+            return
+        self._load_models()
+
+    def _load_models(self) -> None:
+        secret = read_platform_key(self.keys.path)
+        if secret is None:
+            self._models = []
+            self._models_failed = True
+            self.model_notice = "A lista de modelos não veio. A run local continua em Auto."
+            return
+        try:
+            listed = self.list_models(secret)  # type: ignore[operator]
+        except Exception:
+            listed = None
+        if listed is None:
+            self._models = []
+            self._models_failed = True
+            self.model_notice = "A lista de modelos não veio. A run local continua em Auto."
+            return
+        self._models = listed
+        self._models_failed = False
 
     def _remember(self, text: str, error: bool = False, part: str = "Processo") -> None:
         self.journal.record(text, error=error, part=part)
@@ -840,6 +983,9 @@ class Listener:
         class _Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
                 parsed = urlparse(self.path)
+                if parsed.path == "/pulso":
+                    self._pulse()
+                    return
                 if parsed.path == "/base.css":
                     body = design_stylesheet()
                     self._send(body, "text/css; charset=utf-8")
@@ -912,6 +1058,9 @@ class Listener:
 
             def do_POST(self) -> None:
                 parsed = urlparse(self.path)
+                if parsed.path == "/pulso":
+                    self._pulse()
+                    return
                 form = self._form()
                 with listener._lock:
                     if parsed.path == "/pastas/escolher":
@@ -962,9 +1111,15 @@ class Listener:
                             record = listener.keys.gate.record
                             who = record.name if record is not None else "a conta"
                             email = f" E-mail visível: {record.email}." if record and record.email else ""
+                            listener._models = None
+                            listener.model_notice = None
                             listener._remember(f"Chave gravada para {who}.{email}", part="Chave")
                     elif parsed.path == "/chave/apagar":
                         listener.keys.delete()
+                        forget_choice(listener.model_path)
+                        listener._models = None
+                        listener._models_failed = False
+                        listener.model_notice = None
                         listener._remember(
                             "Chave apagada deste computador. Uma run local só volta com outra chave.",
                             part="Chave",
@@ -994,6 +1149,42 @@ class Listener:
                             "Túnel desligado. A escuta da casa continua.",
                             part="Túnel",
                         )
+                    elif parsed.path == "/chave/modelo":
+                        listener._ensure_models()
+                        catalog = listener._models or []
+                        picked = choice_from_form(form, catalog)
+                        if picked is None:
+                            listener._models_failed = True
+                            listener.model_notice = "Nada foi gravado. Esse modelo não está na lista."
+                            listener._remember(
+                                "Nada foi gravado. Esse modelo não está na lista da conta.",
+                                error=True,
+                                part="Chave",
+                            )
+                        else:
+                            save_choice(listener.model_path, picked)
+                            listener._models_failed = False
+                            listener.model_notice = "Modelo definido."
+                            listener._remember(
+                                f"Modelo definido: {describe(picked, catalog)}.",
+                                part="Chave",
+                            )
+                    elif parsed.path == "/chave/modelos":
+                        listener._models = None
+                        listener._load_models()
+                        if listener._models_failed:
+                            listener._remember(
+                                "A lista de modelos não veio. A run local continua em Auto.",
+                                error=True,
+                                part="Chave",
+                            )
+                        else:
+                            count = len(listener._models or [])
+                            listener.model_notice = "Lista de modelos atualizada."
+                            listener._remember(
+                                f"Lista de modelos atualizada. A conta devolveu {count}.",
+                                part="Chave",
+                            )
                     elif parsed.path == "/atalho":
                         script = (
                             listener.shortcut_script
@@ -1036,6 +1227,10 @@ class Listener:
                         return
                     body = listener._view()
                 self._send(body)
+
+            def _pulse(self) -> None:
+                listener.last_pulse = time.monotonic()
+                self._send(b"", status=204)
 
             def _form(self) -> dict[str, str]:
                 length = int(self.headers.get("Content-Length", "0") or "0")
