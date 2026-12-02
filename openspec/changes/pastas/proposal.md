@@ -4,7 +4,7 @@ A fundação sobe o processo e a janela, mas a página ainda não guarda pasta. 
 
 ## What Changes
 
-- A página em `127.0.0.1` passa a listar, escolher, cadastrar e retirar pasta. O desenho está em `docs/design/pastas.html`.
+- A página em `127.0.0.1` passa a listar, escolher, cadastrar e retirar pasta. A tela servida é a de `docs/design/pastas.html`, com o CSS de `docs/design/base.css`.
 - Cada item tem nome único e caminho absoluto de um diretório que existe nesta máquina. Nome repetido, nome vazio ou caminho ausente é recusado e a lista não muda.
 - Retirar tira o item da lista. O diretório no disco continua.
 - A lista fica neste processo e sobrevive a um novo arranque, num arquivo desta máquina, sem chave e sem segredo.
