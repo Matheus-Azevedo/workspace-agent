@@ -19,7 +19,7 @@ Fonte: [visão](01-visao-e-escopo.md), [requisitos](02-requisitos.md), [arquitet
 
 ## Stack
 
-- Python e `cursor-sdk`. A janela configura pastas, chave, segredo e túnel. Sem outro SDK. A run não aparece nessa janela.
+- Python e `cursor-sdk`. A janela configura chave, modelo, segredo, túnel, atalho e pastas, e mostra o log. Sem outro SDK. A run não aparece nessa janela.
 - A bridge permanece em `127.0.0.1`.
 - Não instalar biblioteca por se.
 

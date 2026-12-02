@@ -21,24 +21,24 @@ workspace-agent (este processo)
         └── janela em 127.0.0.1, sem barra de endereço: Configurações e Logs
 ```
 
-O app não importa este código. A janela configura pastas, chave, segredo e túnel. Ela não desenha a run.
+O app não importa este código. A janela configura a chave, o modelo, o segredo, o túnel, o atalho e as pastas, e mostra o log. Ela não desenha a run. Para subir esta cópia, o caminho está no [README](../README.md).
 
 ## Camadas
 
-| Camada         | Responsabilidade                                                                                                                                                                            |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Domínio        | Pasta, agente, run, evento. Sem SDK e sem socket                                                                                                                                            |
-| Aplicação      | Um caso de uso por ação: listar pastas, cadastrar, retirar, gravar chave, apagar chave, mostrar segredo, gerar segredo, ligar túnel, desligar túnel, criar, acompanhar, continuar, cancelar |
-| Adaptador SDK  | `cursor-sdk` com `local` e `cwd`. Sobe e derruba a bridge                                                                                                                                   |
-| Adaptador HTTP | Atende o app. Confere o segredo. Não repassa a chave da plataforma                                                                                                                          |
+| Camada         | Responsabilidade                                                                                                                                                                                                                            |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Domínio        | Pasta, agente, run, evento. Sem SDK e sem socket                                                                                                                                                                                            |
+| Aplicação      | Um caso de uso por ação: listar pastas, cadastrar, retirar, gravar chave, apagar chave, listar modelos, gravar a escolha, mostrar segredo, gerar segredo, ligar túnel, desligar túnel, criar atalho, criar, acompanhar, continuar, cancelar |
+| Adaptador SDK  | `cursor-sdk` com `local` e `cwd`. Sobe e derruba a bridge                                                                                                                                                                                   |
+| Adaptador HTTP | Atende o app. Confere o segredo. Não repassa a chave da plataforma                                                                                                                                                                          |
 
 ## Stack
 
-| Camada    | Escolha                                              |
-| --------- | ---------------------------------------------------- |
-| Linguagem | Python. Pacote `workspace_agent`                     |
-| SDK       | `cursor-sdk`, runtime local                          |
-| Teste     | pytest, SDK falso, sem rede e sem chave              |
-| Código    | `src/workspace_agent/` e `tests/`. Ainda não existem |
+| Camada    | Escolha                                 |
+| --------- | --------------------------------------- |
+| Linguagem | Python. Pacote `workspace_agent`        |
+| SDK       | `cursor-sdk`, runtime local             |
+| Teste     | pytest, SDK falso, sem rede e sem chave |
+| Código    | `src/workspace_agent/` e `tests/`       |
 
-A change `fundacao` grava as versões e cria `src/`. Ela não espera a `fundacao` de `cloud-agent`.
+`scripts/abrir-janela` sobe o pacote desta cópia com o Python de `.venv`. Fechar a janela encerra o processo.
