@@ -27,3 +27,7 @@ Abaixo dos dados da conta, a seção Chave mostra a lista de modelos e os pontos
 ## 2026-12-02 — fechar a janela
 
 Fechar a janela da aplicação encerra o processo. O atalho, no clique seguinte, sobe o código atual em vez de reabrir a janela que ficou no ar.
+
+## 2026-12-02 — rótulos
+
+O título da seção não se repete no rótulo do campo. Na chave, o campo se chama Da conta. No celular, o endereço se chama Endereço em casa. A janela rola para mostrar Celular, Túnel, Área de trabalho e Pastas abaixo da chave.
