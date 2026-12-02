@@ -290,15 +290,17 @@ a {
   gap: 12px;
 }
 .panel {
-  padding: 4px 0 8px;
-  border-top: 1px solid var(--line);
-}
-.panel:first-child {
-  border-top: 0;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
 }
 .panel h2 {
   font-size: 18px;
   margin: 0 0 8px;
+}
+.panel .notice {
+  margin: 0;
 }
 .logline {
   background: #fff;
