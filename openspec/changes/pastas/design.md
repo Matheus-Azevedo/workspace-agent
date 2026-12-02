@@ -7,7 +7,7 @@ A fundação escuta em `127.0.0.1` e abre a janela `--app`. `GET /` só diz que 
 **Goals:**
 
 - Casos de uso listar, escolher, cadastrar e retirar, um por ação.
-- A página local mostra a lista, o vazio, o cadastro depois da escolha, a recusa e a confirmação de retirada.
+- A página local mostra a lista, o vazio, o cadastro depois da escolha, a recusa e a confirmação de retirada, com a tela e o CSS do desenho.
 - A lista gravada neste computador volta no arranque seguinte.
 - Testes com pytest, seletor falso e diretório temporário. Sem rede e sem chave.
 
@@ -23,7 +23,7 @@ A fundação escuta em `127.0.0.1` e abre a janela `--app`. `GET /` só diz que 
 2. O arquivo da lista é JSON em `{XDG_DATA_HOME ou ~/.local/share}/workspace-agent/folders.json`, ao lado do perfil da janela, não dentro dele. O formato é `{"folders":[{"name","path"}]}`. A gravação troca o arquivo por outro já escrito. O arquivo não leva chave nem segredo. A alternativa de só memória perde a lista ao encerrar, e o caderno manda guardar.
 3. A escolha não usa o seletor de arquivo do navegador: ele não entrega o caminho absoluto desta máquina. O caso de uso lança `zenity --file-selection --directory` e, se faltar, `kdialog --getexistingdirectory`. O lançador é injetado, no mesmo espírito da janela. Cancelar ou faltar os dois deixa a lista como está e não abre o cadastro. Sem biblioteca nova.
 4. O nome sugerido é o último segmento do caminho. A pessoa edita antes de cadastrar. A comparação é o texto sem espaço nas pontas, com diferença de maiúsculas. O mesmo caminho pode ter outro nome; o RF-002 só exige nome único.
-5. A página continua em `GET /`, servida pela escuta que já existe. `POST /pastas/escolher` chama o seletor e guarda a escolha na memória desta subida. `POST /pastas` cadastra `nome` e `caminho`. `POST /pastas/retirar` só corre depois da confirmação. Recusa responde a mesma página com «Nada foi gravado.» e não grava. A página não tem aba de chave, celular ou túnel.
+5. A página continua em `GET /`, servida pela escuta que já existe, e usa a `div.screen` de `docs/design/pastas.html`. `GET /base.css` entrega `docs/design/base.css` mais a regra que faz a tela ocupar a janela. O catálogo de variantes desse arquivo não entra na janela. `POST /pastas/escolher` chama o seletor e guarda a escolha na memória desta subida. `POST /pastas` cadastra `nome` e `caminho`. `POST /pastas/retirar` só corre depois da confirmação. Recusa responde a mesma página com «Nada foi gravado.» e, no nome repetido, com «Já existe uma pasta com esse nome.». A página não tem aba de chave, celular ou túnel. O estado Gravando não aparece, porque o cadastro termina na mesma resposta.
 6. O teste troca o seletor por um gravador e aponta o JSON para um diretório temporário. Nenhum teste abre diálogo nem navegador.
 
 ## Risks / Trade-offs

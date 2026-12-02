@@ -16,3 +16,11 @@
 - [x] 3.1 Em `GET /`, identificar `workspace-agent`, oferecer pasta e, com a lista vazia, dizer que não há pasta. Sem chave, segredo ou túnel. Cobre os requisitos Página identifica o processo e Lista vazia.
 - [x] 3.2 Escolher pelo seletor injetado, mostrar o caminho e sugerir o nome do diretório. Se o seletor não devolver caminho, a lista fica igual e o cadastro não abre. Cobre o requisito Escolher pasta no computador.
 - [x] 3.3 Cadastrar, recusar e retirar pela página. Na recusa, a página diz que nada foi gravado. Cobre os cenários Nome já usado, Nome vazio, Caminho que não é pasta e Retirada confirmada na página.
+
+## 4. Desenho
+
+- [x] 4.1 Servir `docs/design/base.css` em `GET /base.css`, com a tela ocupando a janela. Cobre o requisito Folha é a do desenho, com o teste do cenário Leitura da folha.
+- [x] 4.2 Montar `GET /` com a tela Pastas, sem chave, segredo ou túnel. Cobre o requisito Página usa a tela do desenho, com o teste do cenário Leitura da raiz com a tela.
+- [x] 4.3 Abrir o diálogo de cadastro com as frases do desenho. Cobre o requisito Diálogo de cadastro segue o desenho, com o teste do cenário Diálogo depois da escolha.
+- [x] 4.4 Marcar o nome repetido com a frase do desenho. Cobre o requisito Recusa marca o nome repetido, com o teste do cenário Nome já usado na tela.
+- [x] 4.5 Abrir o diálogo de retirada com cancelar. Cobre o requisito Diálogo de retirada segue o desenho, com o teste do cenário Confirmação na tela.
