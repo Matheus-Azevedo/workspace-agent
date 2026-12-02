@@ -18,13 +18,14 @@ A run local precisa continuar neste disco, com arquivo ainda não commitado. A n
 5. A página Celular continua com o endereço da rede da casa. Fora de casa, o app usa o endereço do túnel. O segredo é o mesmo.
 6. Desligar o túnel, ou encerrar o processo, fecha o caminho de fora. Em casa, o endereço da rede local segue enquanto o processo estiver no ar.
 7. Se a ligação de saída cair, a página mostra a falha e o endereço de fora deixa de valer até a pessoa ligar de novo.
-8. A ferramenta concreta do ponto do meio entra na change `fundacao`, obedecendo a estes pontos.
+8. A ferramenta do ponto do meio é o quick tunnel do `cloudflared`, sem conta e sem credencial gravada. O comando aponta para a escuta da casa em `127.0.0.1`. O binário já está na máquina. O teste não o executa.
 
 ## Consequências
 
 - Fora de casa, a pasta desta máquina só responde com o túnel ligado e o computador acordado.
 - O arquivo modificado e ainda não commitado entra na run, porque o `cwd` continua sendo o disco daqui.
-- Uma credencial da ferramenta, se ela exigir, fica nesta máquina. Não entra no git, no log nem no celular.
+- Uma credencial da ferramenta, se ela exigir, fica nesta máquina. Não entra no git, no log nem no celular. O quick tunnel usado aqui não grava credencial.
+- O quick tunnel termina TLS no ponto do meio e encaminha o HTTP. Esse ponto enxerga o pedido, inclusive o segredo do celular, e não o confere. A conferência continua neste processo. A chave da plataforma não entra no comando.
 
 ## Referências
 
