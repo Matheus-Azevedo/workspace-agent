@@ -16,14 +16,8 @@ Pick = Callable[[], str | None]
 
 _WINDOW_CSS = """
 html, body { height: 100%; }
-.screen { min-height: 100%; }
-form.flat { display: contents; }
-a.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-decoration: none;
-}
+body { background: var(--bg); }
+.screen { min-height: 100%; border: 0; border-radius: 0; }
 """
 
 
@@ -34,20 +28,26 @@ def design_stylesheet() -> bytes:
 
 def render_page(folders: Folders, confirm: str | None = None) -> bytes:
     items: list[str] = []
+    forms: list[str] = [
+        '<form id="escolher" method="post" action="/pastas/escolher" hidden></form>'
+    ]
     names: set[str] = set()
-    for folder in folders.list():
+    for index, folder in enumerate(folders.list()):
         names.add(folder.name)
+        form_id = f"retirar-{index}"
         items.append(
             '<div class="item">'
             "<div>"
             f'<div class="name">{escape(folder.name)}</div>'
             f'<div class="path">{escape(folder.path)}</div>'
             "</div>"
-            '<form class="flat" method="get" action="/retirar">'
-            f'<input type="hidden" name="nome" value="{escape(folder.name, quote=True)}">'
-            '<button class="btn danger" type="submit">Retirar</button>'
-            "</form>"
+            f'<button class="btn danger" type="submit" form="{form_id}">Retirar</button>'
             "</div>"
+        )
+        forms.append(
+            f'<form id="{form_id}" method="get" action="/retirar" hidden>'
+            f'<input type="hidden" name="nome" value="{escape(folder.name, quote=True)}">'
+            "</form>"
         )
     empty = '<p class="path">Nenhuma pasta ainda.</p>' if not items else ""
     notice = f'<div class="notice">{escape(folders.notice)}</div>' if folders.notice else ""
@@ -59,15 +59,19 @@ def render_page(folders: Folders, confirm: str | None = None) -> bytes:
         name_help = '<div class="help">Único nesta máquina.</div>'
     mask = ""
     if confirm and confirm in names:
+        forms.append('<form id="cancelar" method="get" action="/" hidden></form>')
+        forms.append(
+            '<form id="confirmar-retirada" method="post" action="/pastas/retirar" hidden>'
+            f'<input type="hidden" name="nome" value="{escape(confirm, quote=True)}">'
+            "</form>"
+        )
         mask = (
             '<div class="mask"><div class="dialog">'
             f"<h2>Retirar {escape(confirm)}?</h2>"
             "<p>O celular deixa de ver essa pasta. Os arquivos ficam neste computador.</p>"
-            '<a class="btn" href="/">Cancelar</a>'
-            '<form class="flat" method="post" action="/pastas/retirar">'
-            f'<input type="hidden" name="nome" value="{escape(confirm, quote=True)}">'
-            '<button class="btn danger" type="submit">Retirar</button>'
-            "</form></div></div>"
+            '<button class="btn" type="submit" form="cancelar">Cancelar</button>'
+            '<button class="btn danger" type="submit" form="confirmar-retirada">Retirar</button>'
+            "</div></div>"
         )
     elif folders.pending:
         suggested = folders.form_name or ""
@@ -110,10 +114,9 @@ def render_page(folders: Folders, confirm: str | None = None) -> bytes:
         '<p class="phrase">Escolha um diretório deste computador. '
         "O celular passa a ver o nome na lista.</p>"
         f"{''.join(items)}{empty}"
-        '<form method="post" action="/pastas/escolher">'
-        '<button class="btn primary" type="submit">Escolher pasta</button>'
-        "</form></div>"
-        f"{notice}{mask}"
+        '<button class="btn primary" type="submit" form="escolher">Escolher pasta</button>'
+        "</div>"
+        f"{notice}{mask}{''.join(forms)}"
         "</div></body></html>"
     )
     return html.encode("utf-8")
@@ -147,17 +150,20 @@ def render_key_page(keys: PlatformKeys) -> bytes:
     help_html = f'<div class="help err">{escape(help_text)}</div>' if help_text else ""
     notice = f'<div class="notice">{escape(keys.notice)}</div>' if keys.notice else ""
     field_class = "input mono err" if keys.reason else "input mono"
+    forms = ['<form id="fechar" method="get" action="/chave" hidden></form>']
     mask = ""
     if record is not None and keys.dialog == "apagar":
+        forms.append(
+            '<form id="confirmar-apagar" method="post" action="/chave/apagar" hidden></form>'
+        )
         mask = (
             '<div class="mask"><div class="dialog">'
             "<h2>Apagar a chave?</h2>"
             "<p>Ela sai deste computador. O celular continua com o segredo da página "
             "Celular, e uma run local só volta quando houver outra chave.</p>"
-            '<a class="btn" href="/chave">Cancelar</a>'
-            '<form class="flat" method="post" action="/chave/apagar">'
-            '<button class="btn danger" type="submit">Apagar</button>'
-            "</form></div></div>"
+            '<button class="btn" type="submit" form="fechar">Cancelar</button>'
+            '<button class="btn danger" type="submit" form="confirmar-apagar">Apagar</button>'
+            "</div></div>"
         )
     elif record is not None and keys.dialog == "trocar":
         mask = (
@@ -168,16 +174,16 @@ def render_key_page(keys: PlatformKeys) -> bytes:
             f'<input id="chave" name="chave" class="{field_class}" type="password" '
             'autocomplete="off" placeholder="crsr_…">'
             f"{help_html}</div>"
-            '<a class="btn" href="/chave">Cancelar</a>'
+            '<button class="btn" type="submit" form="fechar">Cancelar</button>'
             '<button class="btn primary" type="submit">Validar e gravar</button>'
             "</form></div>"
         )
     if record is None:
         body = (
+            '<form class="body" method="post" action="/chave">'
             '<p class="phrase">A chave é da sua conta e fica neste computador. '
             "O celular usa outro segredo, na página Celular. "
             "Sem chave gravada, uma run local não começa.</p>"
-            '<form class="flat" method="post" action="/chave">'
             '<div class="field"><label for="chave">Chave</label>'
             f'<input id="chave" name="chave" class="{field_class}" type="password" '
             'autocomplete="off" placeholder="crsr_…">'
@@ -189,15 +195,29 @@ def render_key_page(keys: PlatformKeys) -> bytes:
         email = (
             f'<div class="path">{escape(record.email)}</div>' if record.email else ""
         )
+        row = ""
+        if keys.dialog is None:
+            forms.append(
+                '<form id="trocar" method="get" action="/chave" hidden>'
+                '<input type="hidden" name="acao" value="trocar"></form>'
+            )
+            forms.append(
+                '<form id="apagar" method="get" action="/chave" hidden>'
+                '<input type="hidden" name="acao" value="apagar"></form>'
+            )
+            row = (
+                '<div class="row">'
+                '<button class="btn" type="submit" form="trocar">Trocar</button>'
+                '<button class="btn danger" type="submit" form="apagar">Apagar</button>'
+                "</div>"
+            )
         body = (
+            '<div class="body">'
             '<p class="phrase">Chave gravada neste computador.</p>'
             '<div class="item"><div>'
             f'<div class="name">{escape(record.name)}</div>'
             f"{email}</div></div>"
-            '<div class="row">'
-            '<a class="btn" href="/chave?acao=trocar">Trocar</a>'
-            '<a class="btn danger" href="/chave?acao=apagar">Apagar</a>'
-            "</div>"
+            f"{row}</div>"
         )
     screen = "screen scrim" if mask else "screen"
     html = (
@@ -217,8 +237,8 @@ def render_key_page(keys: PlatformKeys) -> bytes:
         '<a href="/celular">Celular</a>'
         '<a href="/tunel">Túnel</a>'
         "</nav></div>"
-        f'<div class="body">{body}</div>'
-        f"{notice}{mask}{_KEY_SCRIPT}"
+        f"{body}"
+        f"{notice}{mask}{''.join(forms)}{_KEY_SCRIPT}"
         "</div></body></html>"
     )
     return html.encode("utf-8")
