@@ -17,7 +17,7 @@ O domínio SHALL continuar sem socket, sem o endereço de fora e sem o segredo d
 
 ### Requirement: Túnel começa desligado
 
-A página Túnel SHALL começar sem endereço de fora. O corpo SHALL dizer que, em casa, o endereço da página Celular continua. SHALL NOT mostrar o segredo do celular nem campo de chave da plataforma.
+A seção Túnel SHALL começar sem endereço de fora. O corpo SHALL dizer que, em casa, o endereço da página Celular continua. A página Configurações SHALL mostrar o segredo na seção Celular. A seção Túnel SHALL NOT repetir esse segredo nem oferecer campo de chave da plataforma.
 
 #### Scenario: Primeira leitura
 
@@ -25,7 +25,7 @@ A página Túnel SHALL começar sem endereço de fora. O corpo SHALL dizer que, 
 - **THEN** a resposta é 200 e o corpo oferece ligar o túnel
 - **THEN** o corpo não tem endereço `https`
 - **THEN** o corpo diz que o endereço da página Celular continua
-- **THEN** o corpo não mostra o segredo do celular nem campo de chave da plataforma
+- **THEN** o segredo aparece na seção Celular e a seção Túnel não tem campo de chave
 
 ### Requirement: Ligar publica o endereço da casa
 
@@ -106,13 +106,13 @@ Ligar o túnel SHALL NOT acrescentar ao log da casa a URL pública nem qualquer 
 
 ### Requirement: Verificar o cloudflared
 
-A página Túnel, desligada ou caída, SHALL oferecer verificar o `cloudflared`. Se o binário estiver no `PATH` ou for um executável em `~/.local/bin/cloudflared`, a página SHALL dizer que está instalado. O corpo SHALL NOT mostrar o segredo do celular nem a chave da plataforma. O domínio SHALL NOT receber o caminho do binário e SHALL NOT abrir socket nessa conferência.
+A página Túnel, desligada ou caída, SHALL oferecer verificar o `cloudflared`. Se o binário estiver no `PATH` ou for um executável em `~/.local/bin/cloudflared`, a página SHALL dizer que está instalado. A seção Túnel SHALL NOT repetir o segredo do celular nem oferecer campo de chave da plataforma. O domínio SHALL NOT receber o caminho do binário e SHALL NOT abrir socket nessa conferência.
 
 #### Scenario: Binário presente
 
 - **WHEN** a pessoa verifica e o binário está no `PATH`
 - **THEN** a resposta é 200 e o corpo diz que o cloudflared está instalado
-- **THEN** o corpo não mostra o segredo do celular
+- **THEN** a seção Túnel não repete o segredo do celular
 
 #### Scenario: Binário ausente
 
