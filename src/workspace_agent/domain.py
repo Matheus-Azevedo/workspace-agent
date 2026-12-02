@@ -22,6 +22,28 @@ def mark_process_up(process: Process) -> None:
     process.mark_up()
 
 
+class KeyRecord:
+    def __init__(self, name: str, email: str | None) -> None:
+        self.name = name
+        self.email = email
+
+
+class KeyGate:
+    """Presença da chave, sem o segredo e sem rede."""
+
+    def __init__(self, record: KeyRecord | None = None) -> None:
+        self.record = record
+
+    def allows_local_run(self) -> bool:
+        return self.record is not None
+
+    def remember(self, name: str, email: str | None) -> None:
+        self.record = KeyRecord(name, email)
+
+    def forget(self) -> None:
+        self.record = None
+
+
 class Folder:
     def __init__(self, name: str, path: str) -> None:
         self.name = name

@@ -1,0 +1,168 @@
+"""Caso de uso da chave da plataforma. O domínio não vê o segredo."""
+
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from pathlib import Path
+
+from workspace_agent.domain import KeyGate, KeyRecord
+from workspace_agent.folders import default_folders_path
+
+ACCOUNT_URL = "https://api.cursor.com/v1/me"
+
+OpenUrl = Callable[..., object]
+Confirm = Callable[[str], "Confirmation"]
+
+
+class Account:
+    def __init__(self, name: str, email: str | None) -> None:
+        self.name = name
+        self.email = email
+
+
+class Confirmation:
+    def __init__(self, kind: str, account: Account | None = None) -> None:
+        self.kind = kind
+        self.account = account
+
+
+def default_key_path() -> Path:
+    return default_folders_path().parent / "platform-key.json"
+
+
+def load_gate(path: Path) -> KeyGate:
+    if not path.is_file():
+        return KeyGate()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return KeyGate()
+    if not isinstance(data, dict):
+        return KeyGate()
+    name = data.get("name")
+    if not isinstance(name, str) or name.strip() == "":
+        return KeyGate()
+    email = data.get("email")
+    if not isinstance(email, str) or email.strip() == "":
+        email = None
+    else:
+        email = email.strip()
+    return KeyGate(KeyRecord(name.strip(), email))
+
+
+def write_key(path: Path, secret: str, name: str, email: str | None) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"name": name, "email": email, "key": secret}
+    raw = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    temporary = path.with_suffix(".json.tmp")
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(descriptor, raw)
+    finally:
+        os.close(descriptor)
+    os.chmod(temporary, 0o600)
+    temporary.replace(path)
+    os.chmod(path, 0o600)
+
+
+def confirm_account(secret: str, open_url: OpenUrl | None = None) -> Confirmation:
+    opener = open_url or urllib.request.urlopen
+    request = urllib.request.Request(
+        ACCOUNT_URL,
+        headers={
+            "Accept": "application/json",
+            "Authorization": f"Bearer {secret}",
+        },
+        method="GET",
+    )
+    try:
+        with opener(request, timeout=10) as response:
+            status = int(getattr(response, "status", 200))
+            raw = response.read()
+    except urllib.error.HTTPError as error:
+        if error.code == 401:
+            return Confirmation("rejected")
+        if error.code == 403:
+            return Confirmation("forbidden")
+        return Confirmation("offline")
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return Confirmation("offline")
+    if status != 200:
+        return Confirmation("offline")
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError):
+        return Confirmation("unconfirmed")
+    if not isinstance(payload, dict):
+        return Confirmation("unconfirmed")
+    name = payload.get("apiKeyName")
+    if not isinstance(name, str) or name.strip() == "":
+        return Confirmation("unconfirmed")
+    email = payload.get("userEmail")
+    if not isinstance(email, str) or email.strip() == "":
+        email = None
+    else:
+        email = email.strip()
+    return Confirmation("accepted", Account(name.strip(), email))
+
+
+class PlatformKeys:
+    def __init__(self, gate: KeyGate, path: Path) -> None:
+        self.gate = gate
+        self.path = path
+        self.notice: str | None = None
+        self.reason: str | None = None
+        self.dialog: str | None = None
+
+    def save(self, secret: str, confirm: Confirm) -> str | None:
+        cleaned = secret.strip()
+        if cleaned == "":
+            self.reason = "empty"
+            self.notice = None
+            self._keep_dialog()
+            return "empty"
+        outcome = confirm(cleaned)
+        account = outcome.account
+        if outcome.kind == "accepted" and account is not None:
+            write_key(self.path, cleaned, account.name, account.email)
+            self.gate.remember(account.name, account.email)
+            self.notice = None
+            self.reason = None
+            self.dialog = None
+            return None
+        if outcome.kind == "rejected":
+            self.reason = "rejected"
+            self.notice = "Nada foi gravado."
+        elif outcome.kind == "forbidden":
+            self.reason = "forbidden"
+            self.notice = "Nada foi gravado."
+        elif outcome.kind == "unconfirmed":
+            self.reason = "unconfirmed"
+            self.notice = "Nada foi gravado."
+        else:
+            self.reason = "offline"
+            self.notice = None
+        self._keep_dialog()
+        return self.reason
+
+    def delete(self) -> None:
+        self.gate.forget()
+        if self.path.is_file():
+            self.path.unlink()
+        self.notice = None
+        self.reason = None
+        self.dialog = None
+
+    def ask(self, action: str) -> None:
+        if self.gate.record is None or action not in {"trocar", "apagar"}:
+            self.dialog = None
+            return
+        self.dialog = action
+
+    def _keep_dialog(self) -> None:
+        if self.gate.record is not None:
+            self.dialog = "trocar"
