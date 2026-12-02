@@ -27,15 +27,39 @@
           <section class="panel">
             <h2>Chave</h2>
             <div class="stack">
+              <p class="phrase">Chave gravada neste computador.</p>
+              <div class="item">
+                <div>
+                  <div class="name">Ana</div>
+                  <div class="path">ana@example.com</div>
+                </div>
+              </div>
+              <div class="row">
+                <button class="btn" type="button">Trocar</button>
+                <button class="btn danger" type="button">Apagar</button>
+              </div>
               <p class="phrase">
-                A chave é da sua conta e fica neste computador. Sem chave gravada, uma run local não
-                começa.
+                A lista vem da conta, depois que ela responde. Auto deixa o padrão dela.
               </p>
               <div class="field">
-                <label for="chave">Chave</label>
-                <input id="chave" class="input mono" type="password" placeholder="crsr_…" />
+                <label for="modelo">Modelo</label>
+                <select id="modelo" class="input">
+                  <option>Auto</option>
+                  <option selected>Grok 4.7</option>
+                </select>
               </div>
-              <button class="btn primary" type="button">Validar e gravar</button>
+              <div class="field">
+                <label for="effort">Effort</label>
+                <select id="effort" class="input">
+                  <option>Low</option>
+                  <option selected>Medium</option>
+                  <option>High</option>
+                </select>
+              </div>
+              <div class="row">
+                <button class="btn primary" type="button">Usar este modelo</button>
+                <button class="btn" type="button">Atualizar</button>
+              </div>
             </div>
           </section>
           <section class="panel">

@@ -15,6 +15,7 @@ A janela separa pastas, chave, celular e túnel em quatro abas, e a lista de pas
 
 - `logs`: a aba Logs lista o que o processo fez, com o erro distinguível do restante.
 - `atalho`: a seção Área de trabalho grava um atalho que abre esta cópia do projeto.
+- `modelo`: a seção Chave, depois da conta, lista os modelos e os pontos, com Atualizar.
 
 ### Modified Capabilities
 

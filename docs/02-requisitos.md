@@ -39,7 +39,7 @@ A página Celular mostra o segredo gerado aqui e o endereço em que o celular al
 
 A pessoa grava a chave da plataforma na página Chave. Antes de guardar, o processo confirma a chave na conta. Com sucesso, guarda o nome da chave e, quando a resposta trouxer, o e-mail, esvazia o campo e não mostra a chave de novo. `401` não grava e diz que a chave não serve. `403` não grava e diz que a chave não tem permissão. Sem rede, nada muda.
 
-Trocar valida a nova e só então substitui a antiga. Apagar remove a chave deste computador. Sem chave gravada, uma run local não começa. A chave da nuvem, no app, é outra e não entra aqui.
+Trocar valida a nova e só então substitui a antiga. Apagar remove a chave deste computador. Sem chave gravada, uma run local não começa. A chave da nuvem, no app, é outra e não entra aqui. Depois que a conta responde, a mesma seção lista os modelos e os pontos dessa conta, com Auto e um botão para atualizar a lista. A run local usa a escolha. Sem conta, a lista não aparece.
 
 ### RF-008 — Túnel de saída
 
