@@ -9,6 +9,7 @@ from workspace_agent.domain import Catalog, KeyGate, RunBoard, RunLine
 
 IsDir = Callable[[str], bool]
 ReadKey = Callable[[], str | None]
+ReadModel = Callable[[], object]
 
 
 class RunRequest:
@@ -59,12 +60,14 @@ class Runs:
         read_key: ReadKey,
         is_dir: IsDir,
         port: object,
+        read_model: ReadModel | None = None,
     ) -> None:
         self.catalog = catalog
         self.gate = gate
         self.read_key = read_key
         self.is_dir = is_dir
         self.port = port
+        self.read_model = read_model if read_model is not None else (lambda: "auto")
         self.board = RunBoard()
 
     def close(self) -> None:
@@ -97,6 +100,7 @@ class Runs:
         if key is None:
             return _text(409, "Sem chave gravada, uma run local não começa.")
         request = RunRequest(key, folder.path, prompt.strip())
+        request.model = self.read_model()
         try:
             opened = self.port.open(request)  # type: ignore[attr-defined]
         except Exception:
