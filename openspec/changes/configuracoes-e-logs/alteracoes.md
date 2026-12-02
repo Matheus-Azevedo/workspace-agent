@@ -15,3 +15,7 @@ Cada linha da aba Logs passa a mostrar a hora, a parte e o que aconteceu. A falh
 ## 2026-12-02 — retorno e resposta
 
 A aba Logs passa a guardar o retorno de cada pedido da casa e, quando a run responde, a resposta e o retorno da ferramenta. A segunda leitura da mesma run não repete o que já foi gravado. A chave, o segredo, a URL do túnel e o prompt continuam de fora.
+
+## 2026-12-02 — atalho na área de trabalho
+
+Configurações ganha a seção Área de trabalho, antes da lista de pastas, com o botão Criar atalho. O clique grava o atalho na área de trabalho de quem usa o programa. O atalho abre `scripts/abrir-janela` desta cópia, então uma alteração no projeto vale no próximo clique.

@@ -2,7 +2,7 @@
 
 ## 1. Página
 
-- [x] 1.1 Reunir chave, celular, túnel e, por último, a lista de pastas na aba Configurações, com duas abas no total. Cobre os requisitos modificados de processo, pastas e túnel, com os testes dos cenários Leitura da raiz, Leitura da raiz com a tela e Primeira leitura.
+- [x] 1.1 Reunir chave, celular, túnel, o atalho da área de trabalho e, por último, a lista de pastas na aba Configurações, com duas abas no total. Cobre os requisitos modificados de processo, pastas e túnel e o requisito Botão do atalho, com os testes dos cenários Leitura da raiz, Leitura da raiz com a tela, Primeira leitura, Botão na página, Atalho desta cópia e Script ausente.
 
 ## 2. Log
 

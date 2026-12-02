@@ -24,7 +24,7 @@ A pessoa que roda o processo no próprio computador e abre o app no próprio cel
 ## Primeiro corte
 
 - Subir e encerrar o processo.
-- Aba Configurações para a chave, o celular, o túnel e, por último, a lista de pastas. O caminho que não existe nesta máquina não entra.
+- Aba Configurações para a chave, o celular, o túnel, o atalho da área de trabalho e, por último, a lista de pastas. O caminho que não existe nesta máquina não entra. O atalho abre esta cópia do projeto.
 - Aba Logs para cada ação, cada falha, o retorno e a resposta da run. A chave, o segredo, a URL do túnel e o prompt ficam fora dessa lista.
 - Criar agente local, mandar prompt, acompanhar, continuar e cancelar, a partir do app.
 - Recusar chamada sem o segredo.
