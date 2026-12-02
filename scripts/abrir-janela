@@ -1,0 +1,40 @@
+#!/bin/sh
+# Abre a janela com o código atual deste repositório.
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+export PYTHONPATH="$ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
+
+PYTHON="$ROOT/.venv/bin/python"
+if [ ! -x "$PYTHON" ]; then
+  notify-send "workspace-agent" "O ambiente do projeto não está pronto." 2>/dev/null || true
+  exit 1
+fi
+
+profile="${XDG_DATA_HOME:-$HOME/.local/share}/workspace-agent/window-profile"
+mkdir -p "$profile"
+
+browser=""
+for name in google-chrome google-chrome-stable microsoft-edge microsoft-edge-stable; do
+  if command -v "$name" >/dev/null 2>&1; then
+    browser="$(command -v "$name")"
+    break
+  fi
+done
+
+pid="$(ss -ltnp 2>/dev/null | sed -n 's/.*:8765 .*pid=\([0-9]*\).*/\1/p' | head -1)"
+if [ -n "$pid" ] && [ -n "$browser" ]; then
+  win="$(ss -ltnp 2>/dev/null | awk -v pid="$pid" '
+    $0 ~ "pid=" pid && $4 ~ /^127\.0\.0\.1:/ {
+      n = split($4, a, ":")
+      print a[n]
+      exit
+    }
+  ')"
+  if [ -n "$win" ]; then
+    exec "$browser" "--app=http://127.0.0.1:${win}/" "--user-data-dir=$profile"
+  fi
+fi
+
+exec "$PYTHON" -m workspace_agent

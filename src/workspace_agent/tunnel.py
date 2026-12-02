@@ -158,6 +158,7 @@ class Tunnel:
         self.open_link = open_link
         self.locate = locate if locate is not None else locate_cloudflared
         self.install = install if install is not None else install_cloudflared
+        self.on_note: Callable[[str, bool], None] | None = None
         self.address: str | None = None
         self.down = False
         self.dialog = False
@@ -217,6 +218,7 @@ class Tunnel:
             return
 
         def dropped() -> None:
+            note: Callable[[str, bool], None] | None
             with self._lock:
                 if self._epoch != epoch or self.address is None:
                     return
@@ -224,6 +226,9 @@ class Tunnel:
                 self._close = None
                 self.dialog = False
                 self.down = True
+                note = self.on_note
+            if note is not None:
+                note("O caminho de fora caiu. O endereço de fora deixou de valer.", True)
 
         link = self.open_link(port, dropped)
         with self._lock:

@@ -12,6 +12,7 @@ from pathlib import Path
 from workspace_agent.domain import Process, mark_process_up
 from workspace_agent.folders import Folders, Pick, default_folders_path, default_pick, load_catalog
 from workspace_agent.http import HOME_PORT, HomeListener, Listener, lan_ipv4
+from workspace_agent.journal import Journal
 from workspace_agent.keys import Confirm, confirm_account, default_key_path, load_gate, PlatformKeys, read_platform_key
 from workspace_agent.phone import default_phone_path, load_phone
 from workspace_agent.runs import Runs
@@ -48,6 +49,8 @@ def start(
     run_port: object | None = None,
     locate: object | None = None,
     install: object | None = None,
+    desktop: Path | None = None,
+    shortcut_script: Path | None = None,
 ) -> Running:
     process = Process()
     mark_process_up(process)
@@ -66,8 +69,10 @@ def start(
         folders.is_dir,
         run_port if run_port is not None else SdkPort(),
     )
+    journal = Journal()
+    journal.record("Processo no ar. A janela e a escuta da casa subiram.", part="Processo")
     try:
-        home_listener: HomeListener | None = HomeListener(phone, bind, runs)
+        home_listener: HomeListener | None = HomeListener(phone, bind, runs, journal)
     except OSError:
         home_listener = None
     else:
@@ -84,6 +89,7 @@ def start(
         locate if locate is not None else None,
         install if install is not None else None,
     )
+    tunnel.on_note = lambda text, error=False: journal.record(text, error=error, part="Túnel")
     listener = Listener(
         folders,
         pick if pick is not None else default_pick,
@@ -93,6 +99,9 @@ def start(
         address,
         tunnel,
         home_listener.port if home_listener is not None else None,
+        journal,
+        desktop,
+        shortcut_script,
     )
     listener.serve()
     window_open = open_window(

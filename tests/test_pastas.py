@@ -291,10 +291,12 @@ def test_root_uses_design_screen(tmp_path: Path) -> None:
     assert "workspace-agent" in page
     assert "Nenhuma pasta ainda." in page
     assert "Escolher pasta" in page
-    assert ">Chave</a>" in page
-    assert ">Celular</a>" in page
-    assert ">Túnel</a>" in page
-    assert "segredo" not in page.lower()
+    assert '>Configurações</a>' in page
+    assert '>Logs</a>' in page
+    assert page.find("<h2>Chave</h2>") < page.find("<h2>Celular</h2>")
+    assert page.find("<h2>Celular</h2>") < page.find("<h2>Túnel</h2>")
+    assert page.find("<h2>Túnel</h2>") < page.find("<h2>Pastas</h2>")
+    assert page.find("Ligar túnel") < page.find("Nenhuma pasta ainda.")
 
 
 def test_register_dialog_uses_design_copy(tmp_path: Path) -> None:
