@@ -8,7 +8,7 @@ A fundação sobe o processo e a janela, mas a página ainda não guarda pasta. 
 - Cada item tem nome único e caminho absoluto de um diretório que existe nesta máquina. Nome repetido, nome vazio ou caminho ausente é recusado e a lista não muda.
 - Retirar tira o item da lista. O diretório no disco continua.
 - A lista fica neste processo e sobrevive a um novo arranque, num arquivo desta máquina, sem chave e sem segredo.
-- A página deixa de ser só o aviso de processo no ar. Continua sem chave, sem segredo e sem túnel.
+- A página deixa de ser só o aviso de processo no ar. A barra mostra Pastas, Chave, Celular e Túnel, como no desenho. Não há campo de chave da plataforma nem de segredo.
 
 ## Capabilities
 
@@ -18,7 +18,7 @@ A fundação sobe o processo e a janela, mas a página ainda não guarda pasta. 
 
 ### Modified Capabilities
 
-- `processo`: a página em `127.0.0.1` passa a oferecer pasta e continua sem oferecer chave, segredo ou túnel.
+- `processo`: a página em `127.0.0.1` passa a oferecer pasta e mostra as abas do desenho. Continua sem campo de chave da plataforma e sem segredo.
 
 ## Impact
 

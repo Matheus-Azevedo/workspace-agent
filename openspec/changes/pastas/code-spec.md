@@ -20,7 +20,7 @@ Rastreio: RF-002 / tasks `1.1`–`3.3`
 
 **ANTES (`src/workspace_agent/http.py`):** `GET /` é o aviso de processo no ar.
 
-**DEPOIS:** `GET /` identifica `workspace-agent` e oferece pasta na tela do desenho, com `class="screen"`, `class="topbar"` e a folha `/base.css`. Lista vazia traz `Nenhuma pasta ainda.`. `POST /pastas/escolher`, `POST /pastas` e `POST /pastas/retirar` entram no mesmo servidor. Nome repetido mostra «Já existe uma pasta com esse nome.». A página não oferece chave, segredo nem túnel.
+**DEPOIS:** `GET /` identifica `workspace-agent` e oferece pasta na tela do desenho, com `class="screen"`, `class="topbar"`, as abas Pastas, Chave, Celular e Túnel, o botão Retirar e a folha `/base.css`. Lista vazia traz `Nenhuma pasta ainda.`. `POST /pastas/escolher`, `POST /pastas` e `POST /pastas/retirar` entram no mesmo servidor. Nome repetido mostra «Já existe uma pasta com esse nome.». A página não tem campo de chave da plataforma nem de segredo.
 
 **ANTES (`src/workspace_agent/__main__.py`):** `start` não recebe arquivo de lista nem seletor.
 
@@ -28,7 +28,7 @@ Rastreio: RF-002 / tasks `1.1`–`3.3`
 
 **ANTES (`tests/test_processo.py`):** a raiz não pode ter formulário.
 
-**DEPOIS:** esse teste passa a aceitar o formulário de pasta e continua recusando chave e segredo. Os cenários de pasta ficam em `tests/test_pastas.py`.
+**DEPOIS:** esse teste passa a aceitar o formulário de pasta e as abas do desenho, e continua recusando campo de segredo. Os cenários de pasta ficam em `tests/test_pastas.py`.
 
 ## 3. Arquivos impactados
 
@@ -38,7 +38,7 @@ Rastreio: RF-002 / tasks `1.1`–`3.3`
 | `src/workspace_agent/folders.py`  | criar — gravar JSON, cadastrar, escolher e retirar                |
 | `src/workspace_agent/http.py`     | editar — tela do desenho, `/base.css` e os três POST              |
 | `src/workspace_agent/__main__.py` | editar — ligar lista, arquivo e seletor                           |
-| `tests/test_processo.py`          | editar — a raiz oferece pasta e segue sem chave nem segredo       |
+| `tests/test_processo.py`          | editar — a raiz oferece pasta, mostra as abas e segue sem segredo |
 | `tests/test_pastas.py`            | criar — um teste por cenário da spec `pastas`                     |
 
 ## 4. Testes
@@ -53,13 +53,13 @@ Rastreio: RF-002 / tasks `1.1`–`3.3`
 | 2.2 | `test_register_missing_path_keeps_list` | caminho absoluto ausente | cadastrar | lista igual e a página contém `Nada foi gravado.` |
 | 2.3 | `test_remove_keeps_directory` | pasta cadastrada | confirmar retirada | nome some da lista e o diretório continua |
 | 2.4 | `test_list_survives_new_start` | JSON já gravado | subir de novo com o mesmo arquivo | a lista lida é a gravada |
-| 3.1 | `test_root_names_process_without_product_fields` | lista vazia | `GET /` | 200, `workspace-agent`, sem chave nem segredo |
+| 3.1 | `test_root_names_process_without_product_fields` | lista vazia | `GET /` | 200, `workspace-agent`, abas Chave e Túnel, sem segredo |
 | 3.1 | `test_empty_list_says_none` | lista vazia | `GET /` | corpo contém `Nenhuma pasta ainda.` e `Escolher pasta` |
 | 3.2 | `test_choose_shows_path_and_suggests_name` | seletor devolve um diretório | `POST /pastas/escolher` e ler `GET /` | a página mostra o caminho e sugere o nome do diretório |
 | 3.2 | `test_choose_without_path_skips_register` | seletor não devolve caminho | `POST /pastas/escolher` | lista igual e a página não contém `Cadastrar pasta` |
 | 3.3 | `test_page_remove_confirmed` | pasta cadastrada | `POST /pastas/retirar` | a lista deixa de ter o nome |
 | 4.1 | `test_stylesheet_is_the_design` | processo no ar | `GET /base.css` | 200, corpo contém `.topbar` e `.screen { min-height: 100%` |
-| 4.2 | `test_root_uses_design_screen` | lista vazia | `GET /` | `class="screen"`, `class="topbar"`, `/base.css`, sem chave, segredo nem túnel |
+| 4.2 | `test_root_uses_design_screen` | lista vazia | `GET /` | `class="screen"`, `class="topbar"`, `/base.css`, abas Chave, Celular e Túnel, sem segredo |
 | 4.3 | `test_register_dialog_uses_design_copy` | seletor devolve um diretório | `POST /pastas/escolher` | `Cadastrar pasta`, `Único nesta máquina.` e `Escolhido no computador.` |
 | 4.4 | `test_duplicate_name_uses_design_error` | nome já gravado | cadastrar de novo | `Já existe uma pasta com esse nome.` e `Nada foi gravado.` |
 | 4.5 | `test_remove_dialog_uses_design_copy` | pasta cadastrada | `GET /retirar?nome=` | a pergunta, `Cancelar` e `O celular deixa de ver essa pasta.` |
