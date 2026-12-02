@@ -7,3 +7,7 @@ As seções de Configurações deixam de ser uma lista separada por linha. Cada 
 ## 2026-12-02 — botões do túnel
 
 Na seção Túnel, Ligar e Verificar ficam na mesma linha. A mensagem fica abaixo, com espaço entre ela e os botões. A frase de que o cloudflared está instalado deixa de usar o vermelho de erro.
+
+## 2026-12-02 — log detalhado
+
+Cada linha da aba Logs passa a mostrar a hora, a parte e o que aconteceu. A falha inclui o motivo. A chave, o segredo, a URL do túnel e o prompt continuam de fora.

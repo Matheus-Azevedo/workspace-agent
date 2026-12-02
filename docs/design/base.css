@@ -320,3 +320,11 @@ a {
   border-color: #fecaca;
   color: var(--falha);
 }
+.logmeta {
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 16px;
+}
+.logline.err .logmeta {
+  color: var(--falha);
+}
