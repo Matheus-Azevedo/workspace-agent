@@ -5,14 +5,18 @@ from __future__ import annotations
 import shutil
 import signal
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from workspace_agent.domain import Process, mark_process_up
 from workspace_agent.folders import Folders, Pick, default_folders_path, default_pick, load_catalog
-from workspace_agent.http import Listener
+from workspace_agent.http import HOME_PORT, HomeListener, Listener, lan_ipv4
 from workspace_agent.keys import Confirm, confirm_account, default_key_path, load_gate, PlatformKeys
+from workspace_agent.phone import default_phone_path, load_phone
 from workspace_agent.window import Launch, Which, default_profile_dir, open_window
+
+Lan = Callable[[], str | None]
 
 
 @dataclass
@@ -20,6 +24,7 @@ class Running:
     process: Process
     listener: Listener
     window_open: bool
+    home: HomeListener | None
 
 
 def start(
@@ -31,6 +36,9 @@ def start(
     pick: Pick | None = None,
     key_path: Path | None = None,
     confirm: Confirm | None = None,
+    phone_path: Path | None = None,
+    home: tuple[str, int] | None = None,
+    lan: Lan | None = None,
 ) -> Running:
     process = Process()
     mark_process_up(process)
@@ -38,11 +46,30 @@ def start(
     folders = Folders(load_catalog(stored), stored)
     stored_key = key_path if key_path is not None else default_key_path()
     keys = PlatformKeys(load_gate(stored_key), stored_key)
+    stored_phone = phone_path if phone_path is not None else default_phone_path()
+    phone = load_phone(stored_phone)
+    phone.ensure()
+    bind = home if home is not None else ("0.0.0.0", HOME_PORT)
+    try:
+        home_listener: HomeListener | None = HomeListener(phone, bind)
+    except OSError:
+        home_listener = None
+    else:
+        home_listener.serve()
+    host = None
+    if home_listener is not None:
+        try:
+            host = (lan if lan is not None else lan_ipv4)()
+        except OSError:
+            host = None
+    address = f"{host}:{home_listener.port}" if home_listener is not None and host else None
     listener = Listener(
         folders,
         pick if pick is not None else default_pick,
         keys,
         confirm if confirm is not None else confirm_account,
+        phone,
+        address,
     )
     listener.serve()
     window_open = open_window(
@@ -51,11 +78,18 @@ def start(
         which=which,
         profile_dir=profile_dir if profile_dir is not None else default_profile_dir(),
     )
-    return Running(process=process, listener=listener, window_open=window_open)
+    return Running(
+        process=process,
+        listener=listener,
+        window_open=window_open,
+        home=home_listener,
+    )
 
 
 def stop(running: Running) -> None:
     running.listener.close()
+    if running.home is not None:
+        running.home.close()
     running.process.mark_stopped()
 
 

@@ -76,6 +76,8 @@ def _up(tmp_path: Path, confirm):
         folders_path=tmp_path / "folders.json",
         pick=lambda: None,
         key_path=tmp_path / "platform-key.json",
+        phone_path=tmp_path / "phone-secret.json",
+        home=("127.0.0.1", 0),
         confirm=confirm,
     )
 
