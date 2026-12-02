@@ -1,6 +1,6 @@
 # Caderno do Remote-Agent Máquina
 
-Documentos de produto. Decisão já tomada não se reinventa no meio de uma tarefa. Mudança de fundo atualiza o arquivo correspondente e, se for stack ou canal, um ADR.
+Documentos de produto. Decisão já tomada não se reinventa no meio de uma tarefa. Mudança de fundo atualiza o arquivo correspondente e, se for stack ou canal, um ADR. Para subir o processo e ver os recursos da janela, o caminho está no [README](../README.md).
 
 Ordem de leitura:
 
