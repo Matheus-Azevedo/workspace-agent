@@ -31,3 +31,7 @@ Fechar a janela da aplicação encerra o processo. O atalho, no clique seguinte,
 ## 2026-12-02 — rótulos
 
 O título da seção não se repete no rótulo do campo. Na chave, o campo se chama Da conta. No celular, o endereço se chama Endereço em casa. A janela rola para mostrar Celular, Túnel, Área de trabalho e Pastas abaixo da chave.
+
+## 2026-12-02 — modelo e fonte
+
+A frase da lista fica abaixo do rótulo Modelo, separada dos botões da conta. Botões e listas usam a mesma fonte do restante da página.
