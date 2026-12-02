@@ -284,3 +284,30 @@ a {
   color: var(--muted);
   font-size: 18px;
 }
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.panel {
+  padding: 4px 0 8px;
+  border-top: 1px solid var(--line);
+}
+.panel:first-child {
+  border-top: 0;
+}
+.panel h2 {
+  font-size: 18px;
+  margin: 0 0 8px;
+}
+.logline {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.logline.err {
+  background: var(--falha-bg);
+  border-color: #fecaca;
+  color: var(--falha);
+}

@@ -9,7 +9,7 @@ O app que consome este processo está no projeto irmão `cloud-agent`. Aqui o co
 
 ### RF-001 — Subir e encerrar
 
-A pessoa sobe o processo nesta máquina e o encerra. Ao subir, a janela abre sem barra de endereço e sem abas. Enquanto está no ar, o computador precisa continuar ligado.
+A pessoa sobe o processo nesta máquina e o encerra. Ao subir, a janela abre sem barra de endereço e sem abas do navegador. A janela tem Configurações e Logs. Enquanto está no ar, o computador precisa continuar ligado.
 
 ### RF-002 — Pastas cadastradas
 
@@ -49,6 +49,10 @@ Desligar fecha o caminho de fora. Encerrar o processo também. Em casa, o endere
 
 A pessoa não cria conta e não abre porta no roteador. A página Túnel confere se o `cloudflared` está instalado. Se não estiver, pergunta e, com confirmação, instala o binário oficial em `~/.local/bin`. A ferramenta do ponto do meio obedece ao [ADR-003](adr/ADR-003-tunel-de-saida.md). A run continua neste disco.
 
+### RF-009 — Logs da janela
+
+A aba Logs lista o que o processo fez, o mais recente primeiro. Cada ação concluída e cada falha entram. Erro fica marcado. A lista não traz a chave, o segredo, a URL pública do túnel nem o texto do prompt.
+
 ## Não funcionais
 
 ### RNF-001 — Chave na máquina
@@ -65,4 +69,4 @@ Este processo não lê nem retoma a conversa já aberta no Grok Build. Não impl
 
 ### RNF-004 — Log
 
-O log traz método, caminho e status. Sem chave, sem segredo, sem o token da bridge e sem credencial do túnel.
+A escuta da casa registra método, caminho e status. A aba Logs registra a ação e a falha. Nenhum dos dois traz chave, segredo, token da bridge, URL pública do túnel nem o texto do prompt.

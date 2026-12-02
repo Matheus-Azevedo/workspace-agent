@@ -18,7 +18,7 @@ workspace-agent (este processo)
         ├── cursor-sdk, runtime local, cwd da pasta
         ├── bridge em 127.0.0.1
         ├── túnel de saída, ligado na janela
-        └── janela em 127.0.0.1, sem barra de endereço: Pastas, Chave, Celular e Túnel
+        └── janela em 127.0.0.1, sem barra de endereço: Configurações e Logs
 ```
 
 O app não importa este código. A janela configura pastas, chave, segredo e túnel. Ela não desenha a run.
