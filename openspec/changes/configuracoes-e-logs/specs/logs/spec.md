@@ -2,7 +2,7 @@
 
 ### Requirement: Aba Logs
 
-A janela SHALL oferecer a aba Logs em `GET /logs`. Sem registros, o corpo SHALL dizer que não há registro. Com registros, SHALL listar o mais recente primeiro. Um erro SHALL aparecer marcado. O corpo SHALL NOT conter a chave da plataforma, o segredo do celular, a URL pública do túnel nem o texto do prompt. O domínio SHALL NOT receber essas linhas.
+A janela SHALL oferecer a aba Logs em `GET /logs`. Sem registros, o corpo SHALL dizer que não há registro. Com registros, SHALL listar o mais recente primeiro. Cada linha SHALL mostrar a hora, a parte e o que aconteceu. Uma falha SHALL incluir o motivo. Um erro SHALL aparecer marcado. O corpo SHALL NOT conter a chave da plataforma, o segredo do celular, a URL pública do túnel nem o texto do prompt. O domínio SHALL NOT receber essas linhas.
 
 #### Scenario: Lista vazia
 
@@ -13,13 +13,13 @@ A janela SHALL oferecer a aba Logs em `GET /logs`. Sem registros, o corpo SHALL 
 #### Scenario: Ação na lista
 
 - **WHEN** a pessoa cadastra uma pasta e abre `GET /logs`
-- **THEN** o corpo contém a linha de que a pasta foi cadastrada
+- **THEN** o corpo contém a linha de que a pasta foi cadastrada, com a parte Pastas e a hora
 - **THEN** essa linha aparece antes de uma ação mais antiga
 
 #### Scenario: Erro marcado
 
 - **WHEN** uma ação falha com a frase de que nada foi gravado
-- **THEN** essa linha está marcada como erro
+- **THEN** essa linha está marcada como erro e diz por que a pasta não entrou
 
 #### Scenario: Segredo fora do log
 
