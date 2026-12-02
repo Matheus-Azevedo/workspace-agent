@@ -19,3 +19,7 @@ A aba Logs passa a guardar o retorno de cada pedido da casa e, quando a run resp
 ## 2026-12-02 — atalho na área de trabalho
 
 Configurações ganha a seção Área de trabalho, antes da lista de pastas, com o botão Criar atalho. O clique grava o atalho na área de trabalho de quem usa o programa. O atalho abre `scripts/abrir-janela` desta cópia, então uma alteração no projeto vale no próximo clique. O arquivo usa o ícone próprio em `docs/design/icone.jpg`.
+
+## 2026-12-02 — modelo da conta
+
+Abaixo dos dados da conta, a seção Chave mostra a lista de modelos e os pontos de cada um, como no Cursor. Auto continua sendo o padrão. O botão Atualizar pede a lista de novo pelo SDK. Sem conta confirmada, a lista não aparece. A chave não entra na lista nem no arquivo da escolha.
