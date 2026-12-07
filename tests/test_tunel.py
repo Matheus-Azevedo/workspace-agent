@@ -153,7 +153,7 @@ def test_ligar_shows_home_target_and_https_url(tmp_path: Path) -> None:
     assert secret not in " ".join(command)
     assert _field(body, "endereco") == PUBLIC
     assert "readonly" in body
-    assert "O segredo é o mesmo da página Celular." in body
+    assert "O segredo é o mesmo da seção Cabo e Wi-Fi." in body
     assert "Copiar endereço" in body
 
 
@@ -231,7 +231,7 @@ def test_get_tunel_starts_off_without_secret(tmp_path: Path) -> None:
     assert status == 200
     assert "Ligar túnel" in body
     assert "https://" not in body
-    assert "Em casa, o endereço da página Celular continua." in body
+    assert "Em casa, o endereço da seção Cabo e Wi-Fi continua." in body
     tunnel = body.split('id="secao-tunel"', 1)[1].split("</section>", 1)[0]
     assert secret not in tunnel
     assert 'name="chave"' not in tunnel
