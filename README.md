@@ -2,7 +2,7 @@
 
 Processo local, não oficial, que abre uma run nova do Grok Build na pasta desta máquina. O app Android, no projeto irmão [`../cloud-agent`](../cloud-agent/README.md), fala com este processo e dirige a run. A janela daqui configura a conta, o modelo, o celular, o túnel, o atalho e as pastas, e mostra o log. Ela abre sem barra de endereço e sem abas, em `127.0.0.1`.
 
-A chave fica neste processo e não vai para o celular. O celular autentica com o segredo mostrado na seção Celular. Em casa ele usa o endereço dessa seção. Fora de casa, com o túnel ligado, usa o endereço da seção Túnel. A bridge do SDK permanece em `127.0.0.1`.
+A chave fica neste processo e não vai para o celular. O celular autentica com o segredo mostrado na seção Cabo e Wi-Fi. Em casa ele usa o endereço dessa seção. Fora de casa, com o túnel ligado, usa o endereço da seção Túnel. A bridge do SDK permanece em `127.0.0.1`. Fechar a janela encerra o processo. Com a janela aberta, ele continua no ar mesmo quando ela não está na frente.
 
 A conversa já aberta no editor não entra neste canal. Remote Control, o app de iOS e o `/remote` ficam de fora.
 
@@ -18,7 +18,7 @@ python3 -m venv .venv
 scripts/abrir-janela
 ```
 
-O script sobe esta cópia do projeto. Se já houver um processo deste repositório na porta `8765`, ele encerra esse processo e abre a janela de novo, com o código atual. Fechar a janela encerra o processo. O computador precisa continuar ligado enquanto o celular for falar com esta máquina.
+O script sobe esta cópia do projeto. Se já houver um processo deste repositório na porta `8765`, ele encerra esse processo e abre a janela de novo, com o código atual. Fechar a janela encerra o processo. Deixar a janela aberta, mesmo atrás de outra, mantém o processo. O computador precisa continuar ligado enquanto o celular for falar com esta máquina.
 
 Na aba Configurações, o botão Criar atalho grava `workspace-agent.desktop` na área de trabalho. O clique seguinte faz o mesmo que o script. O ícone é `docs/design/icone.jpg`.
 
@@ -36,18 +36,18 @@ A janela tem duas abas.
 **Configurações**, nesta ordem:
 
 - **Chave.** A chave da conta, no formato `crsr_`, é confirmada antes de gravar e fica só neste computador. Sem ela, uma run local não começa. Depois que a conta responde, a seção lista os modelos e os pontos, com Auto como padrão e o botão Atualizar. A run local usa essa escolha.
-- **Celular.** Mostra o endereço desta máquina na rede da casa e o segredo gerado aqui. O app copia os dois. Gerar outro segredo invalida o anterior na hora.
+- **Cabo e Wi-Fi.** Mostra o endereço desta máquina na rede da casa e o segredo gerado aqui. O app copia os dois. No Wi-Fi, o endereço no app leva `http://`. Gerar outro segredo invalida o anterior na hora.
 - **Túnel.** Começa desligado. Ligar abre um caminho de saída para o celular fora de casa, sem conta e sem porta no roteador. A seção também confere o `cloudflared` e, com confirmação, instala o binário oficial em `~/.local/bin`.
 - **Área de trabalho.** Cria o atalho desta cópia.
 - **Pastas.** A pessoa escolhe um diretório deste computador. O app só lê os nomes, para abrir uma run numa pasta já cadastrada.
 
-**Logs** lista o que o processo fez, o mais recente primeiro, com hora, parte, retorno e, quando a run responde, a resposta. Erro fica marcado. A lista não traz a chave, o segredo, o endereço público do túnel nem o texto do prompt. Não dá para continuar a conversa por essa aba.
+**Logs** lista o que o processo fez, o mais recente primeiro, com hora, parte, retorno e, quando a run responde, a resposta numa linha só. A lista cresce quando chega um registro, sem recarregar a página. Erro fica marcado. A lista não traz a chave, o segredo, o endereço público do túnel nem o texto do prompt. Não dá para continuar a conversa por essa aba. Trocar de aba carrega a outra página.
 
-O celular, com o segredo, lista as pastas, abre uma run, acompanha a resposta, manda outra mensagem no mesmo agente ou cancela. Cada pedido é um agente novo, separado da conversa aberta no editor. A conversa vive enquanto o processo está no ar.
+O celular, com o segredo, lista as pastas, abre uma run, acompanha a resposta, manda outra mensagem no mesmo agente ou cancela. Cada pedido é um agente novo, separado da conversa aberta no editor. A conversa vive enquanto o processo está no ar. A run ainda não carrega as skills desta máquina, como a de PDF, nem mostra no celular uma pergunta com opções. Essa evolução está em `openspec/changes/skills-na-run/`.
 
 ## Em inglês
 
-Unofficial local process that starts a new Grok Build run in a folder on this computer. Run this copy with `scripts/abrir-janela` after `pip install -e .` in `.venv`. Closing the window stops the process. The window, with no address bar and no tabs, has Settings and Logs. Settings cover the platform API key, the account model list, the phone secret, an outbound tunnel, a desktop shortcut for this copy, and the folder list. At home the phone uses the LAN address. Away from home, with the tunnel on, it uses the tunnel address. The Android app talks only to this process and directs the run. The platform key stays here. An editor chat already open on the computer stays on that computer. No connection to iOS Remote Control.
+Unofficial local process that starts a new Grok Build run in a folder on this computer. Run this copy with `scripts/abrir-janela` after `pip install -e .` in `.venv`. Closing the window stops the process. Leaving the window open keeps the process up. The window, with no address bar and no tabs, has Settings and Logs. Settings cover the platform API key, the account model list, the home address and phone secret, an outbound tunnel, a desktop shortcut for this copy, and the folder list. Logs grow as each record arrives. At home the phone uses the LAN address, with `http://`. Away from home, with the tunnel on, it uses the tunnel address. The Android app talks only to this process and directs the run. The platform key stays here. An editor chat already open on the computer stays on that computer. Skills on this machine and a multiple-choice question on the phone are not part of the run yet. No connection to iOS Remote Control.
 
 ## Documentos
 
