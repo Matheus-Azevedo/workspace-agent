@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Callable
 
 from workspace_agent.domain import Catalog, KeyGate, RunBoard, RunLine
@@ -42,6 +43,25 @@ def _json(status: int, payload: dict[str, object]) -> Outcome:
     return Outcome(status, json.dumps(payload, ensure_ascii=False), "application/json")
 
 
+def coalesce(lines: list[RunLine]) -> list[RunLine]:
+    merged: list[RunLine] = []
+    for line in lines:
+        if line.kind == "assistant" and line.text == "":
+            continue
+        previous = merged[-1] if merged else None
+        if line.kind == "assistant" and previous is not None and previous.kind == "assistant":
+            merged[-1] = RunLine("assistant", text=_join_answer(previous.text, line.text))
+            continue
+        merged.append(line)
+    return merged
+
+
+def _join_answer(previous: str, incoming: str) -> str:
+    if incoming.startswith(previous):
+        return incoming
+    return previous + incoming
+
+
 def render_line(line: RunLine) -> str:
     if line.kind == "assistant":
         payload: dict[str, str] = {"kind": "assistant", "text": line.text}
@@ -69,6 +89,7 @@ class Runs:
         self.port = port
         self.read_model = read_model if read_model is not None else (lambda: "auto")
         self.board = RunBoard()
+        self._pulls = threading.Lock()
 
     def close(self) -> None:
         closer = getattr(self.port, "close", None)
@@ -130,18 +151,24 @@ class Runs:
         if item is None:
             return _text(404, "Essa run não existe.")
         if item.status == "running":
-            try:
-                fresh = list(self.port.pull(agent_id, run_id))  # type: ignore[attr-defined]
-            except Exception:
-                return _text(502, "A run não começou.")
-            for line in fresh:
-                item.lines.append(line)
-                if line.kind == "status" and line.state:
-                    item.status = line.state
-            if item.status != "running":
-                self.board.release(agent_id, run_id)
-            if not item.lines or item.lines[-1].kind != "status":
-                item.lines.append(RunLine("status", state=item.status))
+            with self._pulls:
+                current = self.board.get(agent_id, run_id)
+                if current is None:
+                    return _text(404, "Essa run não existe.")
+                item = current
+                if item.status == "running":
+                    try:
+                        fresh = coalesce(list(self.port.pull(agent_id, run_id)))  # type: ignore[attr-defined]
+                    except Exception:
+                        return _text(502, "A run não começou.")
+                    for line in fresh:
+                        item.lines.append(line)
+                        if line.kind == "status" and line.state:
+                            item.status = line.state
+                    if item.status != "running":
+                        self.board.release(agent_id, run_id)
+                    if not item.lines or item.lines[-1].kind != "status":
+                        item.lines.append(RunLine("status", state=item.status))
         body = "\n".join(render_line(line) for line in item.lines)
         if body:
             body += "\n"

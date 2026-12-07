@@ -1,6 +1,7 @@
 import json
 import socket
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -130,6 +131,81 @@ def test_domain_records_run_without_sdk(monkeypatch: pytest.MonkeyPatch) -> None
     assert "cursor_sdk" not in sys.modules
     assert key not in outcome.body
     assert key not in repr(stored.__dict__)
+
+
+def test_follow_joins_assistant_pieces() -> None:
+    key = _token("lida-")
+    port = _Port()
+    port.events = [
+        RunLine("assistant", text="Olá"),
+        RunLine("assistant", text=" mundo"),
+        RunLine("tool", name="ler", state="concluida"),
+        RunLine("assistant", text="Pronto"),
+        RunLine("assistant", text="Pronto."),
+        RunLine("status", state="finished"),
+    ]
+    runs = Runs(
+        Catalog((Folder("repo", "/tmp/repo"),)),
+        KeyGate(KeyRecord("Ana", None)),
+        lambda: key,
+        lambda _path: True,
+        port,
+    )
+    runs.create("repo", "um prompt")
+
+    body = runs.follow("agent-local", "run-1").body
+    lines = [json.loads(line) for line in body.splitlines()]
+
+    assert [line["text"] for line in lines if line["kind"] == "assistant"] == ["Olá mundo", "Pronto."]
+    assert lines[1]["kind"] == "tool"
+
+
+def test_overlapping_follow_reads_the_run_once() -> None:
+    key = _token("lida-")
+    started = threading.Event()
+    release = threading.Event()
+
+    class _Slow(_Port):
+        def __init__(self) -> None:
+            super().__init__()
+            self.pulls = 0
+
+        def pull(self, _agent_id: str, _run_id: str) -> list[RunLine]:
+            self.pulls += 1
+            started.set()
+            assert release.wait(timeout=2)
+            return [
+                RunLine("assistant", text="uma"),
+                RunLine("assistant", text=" resposta"),
+                RunLine("status", state="finished"),
+            ]
+
+    port = _Slow()
+    runs = Runs(
+        Catalog((Folder("repo", "/tmp/repo"),)),
+        KeyGate(KeyRecord("Ana", None)),
+        lambda: key,
+        lambda _path: True,
+        port,
+    )
+    runs.create("repo", "um prompt")
+    results: list[str] = []
+
+    def read() -> None:
+        results.append(runs.follow("agent-local", "run-1").body)
+
+    first = threading.Thread(target=read)
+    first.start()
+    assert started.wait(timeout=2)
+    second = threading.Thread(target=read)
+    second.start()
+    release.set()
+    first.join(timeout=2)
+    second.join(timeout=2)
+
+    assert port.pulls == 1
+    assert len(results) == 2
+    assert all(result.count("uma resposta") == 1 for result in results)
 
 
 def test_post_runs_without_key(tmp_path: Path) -> None:

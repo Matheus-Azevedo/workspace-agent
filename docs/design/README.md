@@ -9,7 +9,7 @@ Como ver o desenho: abra [`index.html`](index.html) no navegador. Esse arquivo, 
 | Página        | Arquivo                                  | O que mostra                                                                      |
 | ------------- | ---------------------------------------- | --------------------------------------------------------------------------------- |
 | Configurações | [configuracoes.html](configuracoes.html) | Chave e modelos, celular, túnel, atalho e, por último, a lista de pastas          |
-| Logs          | [logs.html](logs.html)                   | Ação e erro, o mais recente primeiro                                              |
+| Logs          | [logs.html](logs.html)                   | Ação e erro, o mais recente primeiro. A lista cresce quando chega um registro.    |
 | Pastas        | [pastas.html](pastas.html)               | Detalhe do bloco: lista, vazia, escolha, gravando, recusa e retirada              |
 | Chave         | [chave.html](chave.html)                 | Sem chave, validando, gravada, recusada, sem permissão, sem rede, trocar e apagar |
 | Celular       | [celular.html](celular.html)             | Endereço da casa e segredo, confirmação de gerar outro, gerando                   |

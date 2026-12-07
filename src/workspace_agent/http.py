@@ -303,8 +303,8 @@ def render_key_page(
         mask = (
             '<div class="mask"><div class="dialog">'
             "<h2>Apagar a chave?</h2>"
-            "<p>Ela sai deste computador. O celular continua com o segredo da página "
-            "Celular, e uma run local só volta quando houver outra chave.</p>"
+            "<p>Ela sai deste computador. O celular continua com o segredo da seção "
+            "Cabo e Wi-Fi, e uma run local só volta quando houver outra chave.</p>"
             '<button class="btn" type="submit" form="fechar">Cancelar</button>'
             '<button class="btn danger" type="submit" form="confirmar-apagar">Apagar</button>'
             "</div></div>"
@@ -450,7 +450,7 @@ def render_phone_page(phone: Phone, address: str | None) -> _Piece:
             "</div>"
         )
     section = (
-        '<section class="panel"><h2>Celular</h2><div class="stack">'
+        '<section class="panel"><h2>Cabo e Wi-Fi</h2><div class="stack">'
         '<p class="phrase">Em casa, informe este endereço no app. '
         "Fora de casa, ligue o túnel e use o endereço de lá. "
         "Ele não é a chave da plataforma.</p>"
@@ -536,7 +536,7 @@ def render_tunnel_page(tunnel: Tunnel) -> _Piece:
         body = (
             '<div class="stack">'
             '<p class="phrase">No app, use este endereço quando estiver fora de casa. '
-            "O segredo é o mesmo da página Celular. O computador precisa continuar ligado.</p>"
+            "O segredo é o mesmo da seção Cabo e Wi-Fi. O computador precisa continuar ligado.</p>"
             '<div class="field"><label for="endereco">Endereço fora de casa</label>'
             f'<input id="endereco" class="input mono fg" value="{escape(state.address, quote=True)}" '
             "readonly></div>"
@@ -550,7 +550,7 @@ def render_tunnel_page(tunnel: Tunnel) -> _Piece:
         notice = '<div class="notice">O endereço de fora deixou de valer.</div>'
         body = (
             '<div class="stack">'
-            '<p class="phrase">O caminho de fora caiu. Em casa, o endereço da página Celular segue. '
+            '<p class="phrase">O caminho de fora caiu. Em casa, o endereço da seção Cabo e Wi-Fi segue. '
             "Na rua, o celular volta a alcançar esta máquina quando o túnel ligar de novo.</p>"
             f"{_tunnel_actions()}"
             "</div>"
@@ -561,7 +561,7 @@ def render_tunnel_page(tunnel: Tunnel) -> _Piece:
             '<div class="stack">'
             '<p class="phrase">Ligar abre um caminho a partir deste computador. '
             "O celular na rua passa a falar com esta máquina. A chave da plataforma continua aqui. "
-            "Em casa, o endereço da página Celular continua.</p>"
+            "Em casa, o endereço da seção Cabo e Wi-Fi continua.</p>"
             f"{_tunnel_actions()}"
             "</div>"
         )
@@ -630,10 +630,54 @@ def render_settings(
     )
 
 
+_LOGS_SCRIPT = """
+<script>
+(function () {
+  var stack = document.getElementById("registros");
+  if (!stack) return;
+  var seq = Number(stack.getAttribute("data-seq") || "0");
+  function line(item) {
+    var row = document.createElement("div");
+    row.className = item.error ? "logline err" : "logline";
+    var meta = document.createElement("div");
+    meta.className = "logmeta";
+    meta.textContent = item.when + " · " + item.part;
+    var text = document.createElement("div");
+    text.textContent = item.text;
+    row.appendChild(meta);
+    row.appendChild(text);
+    return row;
+  }
+  function apply(items) {
+    if (!items.length) return;
+    var quiet = document.getElementById("so-subida");
+    if (quiet) quiet.remove();
+    var empty = document.getElementById("sem-registro");
+    if (empty) empty.remove();
+    items.slice().reverse().forEach(function (item) {
+      stack.insertBefore(line(item), stack.firstChild);
+      if (item.seq > seq) seq = item.seq;
+    });
+    stack.setAttribute("data-seq", String(seq));
+  }
+  function follow() {
+    fetch("/logs/novos?depois=" + seq)
+      .then(function (response) { return response.json(); })
+      .then(apply)
+      .catch(function () { return new Promise(function (done) { setTimeout(done, 1000); }); })
+      .then(follow);
+  }
+  follow();
+})();
+</script>
+"""
+
+
 def render_logs(journal: Journal) -> bytes:
     notes = journal.entries()
+    seq = notes[0].seq if notes else 0
     if not notes:
-        rows = '<p class="path">Nenhum registro ainda.</p>'
+        rows = '<p id="sem-registro" class="path">Nenhum registro ainda.</p>'
     else:
         rows = "".join(
             '<div class="logline{err}">'
@@ -647,9 +691,28 @@ def render_logs(journal: Journal) -> bytes:
             for note in notes
         )
         if len(notes) == 1 and notes[0].part == "Processo":
-            rows += '<p class="path">Nada além da subida.</p>'
-    section = f'<section class="panel"><h2>Registros</h2><div class="stack">{rows}</div></section>'
+            rows += '<p id="so-subida" class="path">Nada além da subida.</p>'
+    section = (
+        '<section class="panel"><h2>Registros</h2>'
+        f'<div id="registros" class="stack" data-seq="{seq}">{rows}</div></section>'
+        f"{_LOGS_SCRIPT}"
+    )
     return _shell("logs", [_Piece(section, "", [])])
+
+
+def logs_after(journal: Journal, seq: int) -> bytes:
+    notes = journal.after(seq, 20)
+    payload = [
+        {
+            "seq": note.seq,
+            "when": note.when,
+            "part": note.part,
+            "text": note.text,
+            "error": note.error,
+        }
+        for note in notes
+    ]
+    return json.dumps(payload).encode("utf-8")
 
 _RUN = re.compile(r"^/runs/([^/]+)/([^/]+)$")
 _RUN_CANCEL = re.compile(r"^/runs/([^/]+)/([^/]+)/cancel$")
@@ -999,6 +1062,16 @@ class Listener:
                         body = listener._view(confirm=name)
                     self._send(body)
                     return
+                if parsed.path == "/logs/novos":
+                    query = parse_qs(parsed.query)
+                    raw = query.get("depois", ["0"])[0]
+                    try:
+                        depois = int(raw)
+                    except ValueError:
+                        depois = 0
+                    body = logs_after(listener.journal, max(depois, 0))
+                    self._send(body, "application/json; charset=utf-8")
+                    return
                 if parsed.path == "/logs":
                     with listener._lock:
                         body = render_logs(listener.journal)
@@ -1130,7 +1203,7 @@ class Listener:
                         listener.phone.replace()
                         listener._remember(
                             "Segredo novo gerado. O anterior deixou de valer. O valor não entra neste log.",
-                            part="Celular",
+                            part="Cabo e Wi-Fi",
                         )
                     elif parsed.path == "/tunel/ligar":
                         listener.tunnel.connect(listener.home_port)
