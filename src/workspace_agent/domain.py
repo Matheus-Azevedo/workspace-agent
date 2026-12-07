@@ -89,10 +89,11 @@ class RunLine:
 
 
 class LocalRun:
-    def __init__(self, agent_id: str, run_id: str, status: str) -> None:
+    def __init__(self, agent_id: str, run_id: str, status: str, folder: str = "") -> None:
         self.agent_id = agent_id
         self.run_id = run_id
         self.status = status
+        self.folder = folder
         self.lines: list[RunLine] = []
 
 
@@ -103,8 +104,8 @@ class RunBoard:
         self._runs: dict[tuple[str, str], LocalRun] = {}
         self._active: dict[str, str] = {}
 
-    def record(self, agent_id: str, run_id: str, status: str) -> LocalRun:
-        item = LocalRun(agent_id, run_id, status)
+    def record(self, agent_id: str, run_id: str, status: str, folder: str = "") -> LocalRun:
+        item = LocalRun(agent_id, run_id, status, folder)
         self._runs[(agent_id, run_id)] = item
         if status == "running":
             self._active[agent_id] = run_id
@@ -121,6 +122,9 @@ class RunBoard:
 
     def knows(self, agent_id: str) -> bool:
         return any(key[0] == agent_id for key in self._runs)
+
+    def listed(self) -> tuple[LocalRun, ...]:
+        return tuple(self._runs.values())
 
     def release(self, agent_id: str, run_id: str) -> None:
         if self._active.get(agent_id) == run_id:

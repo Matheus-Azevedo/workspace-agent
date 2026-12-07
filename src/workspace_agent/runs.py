@@ -105,11 +105,25 @@ class Runs:
             opened = self.port.open(request)  # type: ignore[attr-defined]
         except Exception:
             return _text(502, "A run não começou.")
-        item = self.board.record(opened.agent_id, opened.run_id, "running")
+        item = self.board.record(opened.agent_id, opened.run_id, "running", folder_name.strip())
         return _json(
             201,
             {"agentId": item.agent_id, "runId": item.run_id, "status": item.status},
         )
+
+    def list_conversations(self) -> Outcome:
+        payload = {
+            "conversations": [
+                {
+                    "agentId": item.agent_id,
+                    "runId": item.run_id,
+                    "folder": item.folder,
+                    "status": item.status,
+                }
+                for item in self.board.listed()
+            ]
+        }
+        return _json(200, payload)
 
     def follow(self, agent_id: str, run_id: str) -> Outcome:
         item = self.board.get(agent_id, run_id)
@@ -145,7 +159,8 @@ class Runs:
             run_id = self.port.send(agent_id, prompt.strip())  # type: ignore[attr-defined]
         except Exception:
             return _text(502, "A run não começou.")
-        item = self.board.record(agent_id, run_id, "running")
+        folder = next((item.folder for item in self.board.listed() if item.agent_id == agent_id), "")
+        item = self.board.record(agent_id, run_id, "running", folder)
         return _json(
             201,
             {"agentId": item.agent_id, "runId": item.run_id, "status": item.status},
