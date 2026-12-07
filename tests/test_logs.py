@@ -70,6 +70,8 @@ def test_logs_empty_shows_startup(tmp_path: Path) -> None:
     assert status == 200
     assert "Processo no ar." in body
     assert "Nada além da subida." in body
+    assert 'id="registros"' in body
+    assert "/logs/novos?depois=" in body
     assert ">Configurações</a>" in body
     assert ">Logs</a>" in body
 
@@ -82,6 +84,7 @@ def test_logs_action_is_newest_first(tmp_path: Path) -> None:
         host, port = running.listener.host, running.listener.port
         _post(host, port, "/pastas", f"nome=Repo&caminho={folder}")
         status, body = _get(host, port, "/logs")
+        fresh_status, fresh = _get(host, port, "/logs/novos?depois=1")
     finally:
         stop(running)
 
@@ -89,6 +92,9 @@ def test_logs_action_is_newest_first(tmp_path: Path) -> None:
     assert body.find("Pasta Repo cadastrada") < body.find("Processo no ar.")
     assert "Pastas" in body
     assert "logmeta" in body
+    assert fresh_status == 200
+    assert "Pasta Repo cadastrada" in fresh
+    assert "Processo no ar." not in fresh
 
 
 def test_logs_marks_failure(tmp_path: Path) -> None:
@@ -175,7 +181,8 @@ def test_logs_include_run_return_and_response(tmp_path: Path) -> None:
 
         def pull(self, _agent_id: str, _run_id: str) -> list[RunLine]:
             return [
-                RunLine("assistant", text="resposta-unica"),
+                RunLine("assistant", text="resposta-"),
+                RunLine("assistant", text="unica"),
                 RunLine("tool", name="ler", state="concluida"),
                 RunLine("status", state="finished"),
             ]
