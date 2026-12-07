@@ -79,11 +79,10 @@ if (modelo) {
   modelo.addEventListener("change", showModelParams);
   showModelParams();
 }
-function pulse() {
-  fetch("/pulso", { method: "POST", keepalive: true }).catch(function () {});
+function hold() {
+  fetch("/pulso").finally(function () { setTimeout(hold, 500); });
 }
-pulse();
-setInterval(pulse, 2000);
+hold();
 document.querySelectorAll("form").forEach(function (form) {
   form.addEventListener("submit", function () {
     var button = form.querySelector("button.primary") || form.querySelector("button.danger");
@@ -994,6 +993,8 @@ class Listener:
         self._models_failed = False
         self.model_notice: str | None = None
         self.last_pulse: float | None = None
+        self._holds = 0
+        self._holds_lock = threading.Lock()
         self._lock = threading.Lock()
         self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self._thread: threading.Thread | None = None
@@ -1049,7 +1050,7 @@ class Listener:
             def do_GET(self) -> None:
                 parsed = urlparse(self.path)
                 if parsed.path == "/pulso":
-                    self._pulse()
+                    self._hold_pulse()
                     return
                 if parsed.path == "/base.css":
                     body = design_stylesheet()
@@ -1304,8 +1305,31 @@ class Listener:
                 self._send(body)
 
             def _pulse(self) -> None:
-                listener.last_pulse = time.monotonic()
+                listener.note_pulse()
                 self._send(b"", status=204)
+
+            def _hold_pulse(self) -> None:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                listener.begin_hold()
+                try:
+                    sock = self.connection
+                    sock.settimeout(1.0)
+                    while True:
+                        try:
+                            peeked = sock.recv(1, socket.MSG_PEEK)
+                        except TimeoutError:
+                            continue
+                        except OSError:
+                            break
+                        if not peeked:
+                            break
+                        break
+                finally:
+                    listener.end_hold()
 
             def _form(self) -> dict[str, str]:
                 length = int(self.headers.get("Content-Length", "0") or "0")
@@ -1349,6 +1373,25 @@ class Listener:
             daemon=True,
         )
         self._thread.start()
+
+    def note_pulse(self) -> None:
+        self.last_pulse = time.monotonic()
+
+    def begin_hold(self) -> None:
+        with self._holds_lock:
+            self._holds += 1
+            self.last_pulse = time.monotonic()
+
+    def end_hold(self) -> None:
+        with self._holds_lock:
+            self._holds = max(0, self._holds - 1)
+            self.last_pulse = time.monotonic()
+
+    def window_left(self) -> bool:
+        with self._holds_lock:
+            if self._holds > 0 or self.last_pulse is None:
+                return False
+            return time.monotonic() - self.last_pulse > 5
 
     def close(self) -> None:
         self._httpd.shutdown()
