@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import re
 import socket
@@ -33,6 +35,7 @@ from workspace_agent.runs import Runs
 from workspace_agent.tunnel import Tunnel
 
 HOME_PORT = 8765
+_WEBSOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 Pick = Callable[[], str | None]
 
@@ -79,8 +82,14 @@ if (modelo) {
   modelo.addEventListener("change", showModelParams);
   showModelParams();
 }
+var leaving = false;
+window.addEventListener("pagehide", function () { leaving = true; });
 function hold() {
-  fetch("/pulso").finally(function () { setTimeout(hold, 500); });
+  if (leaving) return;
+  var socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/pulso");
+  socket.addEventListener("close", function () {
+    if (!leaving) setTimeout(hold, 500);
+  });
 }
 hold();
 document.querySelectorAll("form").forEach(function (form) {
@@ -1047,6 +1056,8 @@ class Listener:
         listener = self
 
         class _Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
             def do_GET(self) -> None:
                 parsed = urlparse(self.path)
                 if parsed.path == "/pulso":
@@ -1309,25 +1320,30 @@ class Listener:
                 self._send(b"", status=204)
 
             def _hold_pulse(self) -> None:
-                self.send_response(200)
-                self.send_header("Content-Type", "text/plain; charset=utf-8")
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Connection", "close")
+                key = self.headers.get("Sec-WebSocket-Key", "").strip()
+                if key == "":
+                    self.close_connection = True
+                    self._send(b"", status=204)
+                    return
+                accept = base64.b64encode(
+                    hashlib.sha1((key + _WEBSOCKET_GUID).encode("ascii")).digest()
+                ).decode("ascii")
+                self.send_response(101, "Switching Protocols")
+                self.send_header("Upgrade", "websocket")
+                self.send_header("Connection", "Upgrade")
+                self.send_header("Sec-WebSocket-Accept", accept)
                 self.end_headers()
+                self.close_connection = True
                 listener.begin_hold()
                 try:
                     sock = self.connection
-                    sock.settimeout(1.0)
                     while True:
                         try:
-                            peeked = sock.recv(1, socket.MSG_PEEK)
-                        except TimeoutError:
-                            continue
+                            chunk = sock.recv(4096)
                         except OSError:
                             break
-                        if not peeked:
+                        if not chunk:
                             break
-                        break
                 finally:
                     listener.end_hold()
 

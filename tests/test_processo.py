@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import socket
 import time
 
@@ -208,17 +210,38 @@ def test_open_window_stays_up_without_a_timer(tmp_path) -> None:
     )
     conn = socket.create_connection((running.listener.host, running.listener.port), timeout=2)
     try:
-        conn.sendall(b"GET /pulso HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+        key = base64.b64encode(b"0123456789abcdef").decode("ascii")
+        conn.sendall(
+            (
+                "GET /pulso HTTP/1.1\r\n"
+                "Host: 127.0.0.1\r\n"
+                "Connection: Upgrade\r\n"
+                "Upgrade: websocket\r\n"
+                f"Sec-WebSocket-Key: {key}\r\n"
+                "Sec-WebSocket-Version: 13\r\n"
+                "\r\n"
+            ).encode("ascii")
+        )
         conn.settimeout(0.2)
         seen = b""
         while b"\r\n\r\n" not in seen:
             seen += conn.recv(256)
+        assert b"101" in seen.split(b"\r\n", 1)[0]
+        accept = base64.b64encode(
+            hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")).digest()
+        )
+        assert accept in seen
         for _ in range(20):
             if running.listener._holds > 0:
                 break
             time.sleep(0.05)
         running.listener.last_pulse = time.monotonic() - 30
         assert running.listener.window_left() is False
+        with socket.create_connection((running.listener.host, running.listener.port), timeout=2) as other:
+            other.sendall(b"GET /logs HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+            other.settimeout(2)
+            logs = other.recv(64)
+        assert _status_code(logs) == b"200"
     finally:
         conn.close()
         stop(running)
