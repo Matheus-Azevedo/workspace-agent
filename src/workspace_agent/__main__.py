@@ -143,10 +143,7 @@ def main() -> None:
     def watch() -> None:
         while not closed.is_set():
             time.sleep(1)
-            last = running.listener.last_pulse
-            if last is None:
-                continue
-            if time.monotonic() - last > 5:
+            if running.listener.window_left():
                 closed.set()
 
     threading.Thread(target=watch, name="workspace-agent-window", daemon=True).start()

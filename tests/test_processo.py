@@ -1,4 +1,5 @@
 import socket
+import time
 
 import pytest
 
@@ -191,4 +192,33 @@ def test_window_pulse_marks_the_open_page(tmp_path) -> None:
         assert _status_code(status) == b"204"
         assert running.listener.last_pulse is not None
     finally:
+        stop(running)
+
+
+def test_open_window_stays_up_without_a_timer(tmp_path) -> None:
+    _calls, launch = _recorder()
+    running = start(
+        launch=launch,
+        which=_no_browser,
+        profile_dir=tmp_path,
+        folders_path=tmp_path / "folders.json",
+        key_path=tmp_path / "platform-key.json",
+        phone_path=tmp_path / "phone-secret.json",
+        home=("127.0.0.1", 0),
+    )
+    conn = socket.create_connection((running.listener.host, running.listener.port), timeout=2)
+    try:
+        conn.sendall(b"GET /pulso HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+        conn.settimeout(0.2)
+        seen = b""
+        while b"\r\n\r\n" not in seen:
+            seen += conn.recv(256)
+        for _ in range(20):
+            if running.listener._holds > 0:
+                break
+            time.sleep(0.05)
+        running.listener.last_pulse = time.monotonic() - 30
+        assert running.listener.window_left() is False
+    finally:
+        conn.close()
         stop(running)
