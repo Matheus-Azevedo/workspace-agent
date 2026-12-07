@@ -749,6 +749,8 @@ class HomeListener:
             prompt = ""
             if method == "GET" and path == "/pastas":
                 outcome = runs.list_folders()
+            elif method == "GET" and path == "/conversas":
+                outcome = runs.list_conversations()
             elif method == "POST" and path == "/runs":
                 folder, prompt = _json_fields(raw)
                 outcome = runs.create(folder, prompt)

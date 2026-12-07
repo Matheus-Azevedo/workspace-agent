@@ -253,6 +253,35 @@ def test_post_runs_creates_local_agent(tmp_path: Path) -> None:
     assert secret not in body
 
 
+def test_get_conversas_lists_the_folder(tmp_path: Path) -> None:
+    key = _token("lida-")
+    port = _Port()
+    running = _up(tmp_path, port, key=key)
+    try:
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        created, _ = _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs",
+            secret,
+            {"folder": "repo", "prompt": "um prompt"},
+        )
+        status, body = _home(running.home.host, running.home.port, "GET", "/conversas", secret)
+    finally:
+        stop(running)
+
+    assert created == 201
+    assert status == 200
+    assert json.loads(body) == {
+        "conversations": [
+            {"agentId": "agent-local", "runId": "run-1", "folder": "repo", "status": "running"}
+        ]
+    }
+    assert secret not in body
+
+
 def test_get_pastas_lists_folder(tmp_path: Path) -> None:
     port = _Port()
     running = _up(tmp_path, port)
