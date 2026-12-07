@@ -293,8 +293,8 @@ def test_root_uses_design_screen(tmp_path: Path) -> None:
     assert "Escolher pasta" in page
     assert '>Configurações</a>' in page
     assert '>Logs</a>' in page
-    assert page.find("<h2>Chave</h2>") < page.find("<h2>Celular</h2>")
-    assert page.find("<h2>Celular</h2>") < page.find("<h2>Túnel</h2>")
+    assert page.find("<h2>Chave</h2>") < page.find("<h2>Cabo e Wi-Fi</h2>")
+    assert page.find("<h2>Cabo e Wi-Fi</h2>") < page.find("<h2>Túnel</h2>")
     assert page.find("<h2>Túnel</h2>") < page.find("<h2>Pastas</h2>")
     assert page.find("Ligar túnel") < page.find("Nenhuma pasta ainda.")
 
