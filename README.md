@@ -1,6 +1,6 @@
 # Remote-Agent Máquina
 
-Processo local, não oficial, que abre uma run nova do Grok Build na pasta desta máquina. O app Android, no projeto irmão [`../cloud-agent`](../cloud-agent/README.md), fala com este processo e dirige a run. A janela daqui configura a conta, o modelo, o celular, o túnel, o atalho e as pastas, e mostra o log. Ela abre sem barra de endereço e sem abas, em `127.0.0.1`.
+Processo local, não oficial, que abre uma run nova do Grok Build na pasta desta máquina. O app Android, no projeto irmão [`../cloud-agent`](../cloud-agent/README.md), fala com este processo e dirige a run. A janela daqui configura a conta, o celular, o túnel, o atalho e as pastas, e mostra o log. O modelo e os pontos ficam na tela Diretório local do app. Ela abre sem barra de endereço e sem abas, em `127.0.0.1`.
 
 A chave fica neste processo e não vai para o celular. O celular autentica com o segredo mostrado na seção Cabo e Wi-Fi. Em casa ele usa o endereço dessa seção. Fora de casa, com o túnel ligado, usa o endereço da seção Túnel. A bridge do SDK permanece em `127.0.0.1`. Fechar a janela encerra o processo. Com a janela aberta, ele continua no ar mesmo quando ela não está na frente.
 
@@ -35,7 +35,7 @@ A janela tem duas abas.
 
 **Configurações**, nesta ordem:
 
-- **Chave.** A chave da conta, no formato `crsr_`, é confirmada antes de gravar e fica só neste computador. Sem ela, uma run local não começa. Depois que a conta responde, a seção lista os modelos e os pontos, com Auto como padrão e o botão Atualizar. A run local usa essa escolha.
+- **Chave.** A chave da conta, no formato `crsr_`, é confirmada antes de gravar e fica só neste computador. Sem ela, uma run local não começa. O app, na tela Diretório local, lista os modelos e os pontos dessa conta. Auto é o padrão. A run local usa a escolha gravada por lá.
 - **Cabo e Wi-Fi.** Mostra o endereço desta máquina na rede da casa e o segredo gerado aqui. O app copia os dois. No Wi-Fi, o endereço no app leva `http://`. Gerar outro segredo invalida o anterior na hora.
 - **Túnel.** Começa desligado. Ligar abre um caminho de saída para o celular fora de casa, sem conta e sem porta no roteador. A seção também confere o `cloudflared` e, com confirmação, instala o binário oficial em `~/.local/bin`.
 - **Área de trabalho.** Cria o atalho desta cópia.
@@ -43,7 +43,7 @@ A janela tem duas abas.
 
 **Logs** lista o que o processo fez, o mais recente primeiro, com hora, parte, retorno e, quando a run responde, a resposta numa linha só. A lista cresce quando chega um registro, sem recarregar a página. Erro fica marcado. A lista não traz a chave, o segredo, o endereço público do túnel nem o texto do prompt. Não dá para continuar a conversa por essa aba. Trocar de aba carrega a outra página.
 
-O celular, com o segredo, lista as pastas, abre uma run, acompanha a resposta, manda outra mensagem no mesmo agente ou cancela. Cada pedido é um agente novo, separado da conversa aberta no editor. A conversa vive enquanto o processo está no ar. A run ainda não carrega as skills desta máquina, como a de PDF, nem mostra no celular uma pergunta com opções. Essa evolução está em `openspec/changes/skills-na-run/`.
+O celular, com o segredo, lista as pastas, abre uma run, acompanha a resposta, manda outra mensagem no mesmo agente ou cancela. Cada pedido é um agente novo, separado da conversa aberta no editor. A conversa vive enquanto o processo está no ar. A run ainda não carrega as skills desta máquina, como a de PDF, nem mostra no celular uma pergunta com opções. Essa evolução está em `openspec/changes/skills-na-run/`. A janela ainda não mostra esse fio. Passar para ela o agente, o `steer`, o modelo e os comandos usados no Cursor está em `openspec/changes/conversa-na-janela/`, sem implementação.
 
 ## Em inglês
 
