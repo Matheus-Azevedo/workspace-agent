@@ -15,7 +15,7 @@ A pessoa que roda o processo no próprio computador e abre o app no próprio cel
 
 - Sobe um processo com `cursor-sdk` em runtime local. A janela abre sem barra de endereço e sem abas do navegador. Dentro dela há Configurações e Logs.
 - Guarda as pastas cadastradas nessa janela, por exemplo um repositório da Neoron ou um projeto da Inova. A pessoa escolhe o diretório neste computador.
-- Recebe a chave da plataforma nessa janela, confirma com a conta e guarda aqui. O celular não a recebe. Depois da conta, a mesma seção lista os modelos e os pontos. Auto é o padrão. A run local usa a escolha.
+- Recebe a chave da plataforma nessa janela, confirma com a conta e guarda aqui. O celular não a recebe. A tela Diretório local do app lista os modelos e os pontos. Auto é o padrão. A run local usa a escolha.
 - Fechar a janela encerra o processo. O atalho da área de trabalho abre esta cópia de novo.
 - Mostra o endereço desta máquina na rede da casa e o segredo gerado aqui, para o celular autenticar.
 - Liga um túnel de saída, a partir desta janela, para o celular alcançar esta máquina fora de casa.
@@ -25,7 +25,7 @@ A pessoa que roda o processo no próprio computador e abre o app no próprio cel
 ## Primeiro corte
 
 - Subir e encerrar o processo.
-- Aba Configurações para a chave, os modelos da conta, o celular, o túnel, o atalho da área de trabalho e, por último, a lista de pastas. O caminho que não existe nesta máquina não entra. O atalho abre esta cópia do projeto. Fechar a janela encerra o processo.
+- Aba Configurações para a chave, o celular, o túnel, o atalho da área de trabalho e, por último, a lista de pastas. Os modelos da conta ficam no app. O caminho que não existe nesta máquina não entra. O atalho abre esta cópia do projeto. Fechar a janela encerra o processo.
 - Aba Logs para cada ação, cada falha, o retorno e a resposta da run. A chave, o segredo, a URL do túnel e o prompt ficam fora dessa lista.
 - Criar agente local, mandar prompt, acompanhar, continuar e cancelar, a partir do app.
 - Recusar chamada sem o segredo.
@@ -33,7 +33,7 @@ A pessoa que roda o processo no próprio computador e abre o app no próprio cel
 
 ## Fora do primeiro corte
 
-- Tela para dirigir a run. A run continua no app.
+- Tela para dirigir a run com o agente, o `steer`, o modelo e os comandos que a pessoa usa no Cursor. A ideia está em `openspec/changes/conversa-na-janela/`, sem implementação. A run continua no app até lá.
 - Retomar a conversa já aberta no editor do Grok Build.
 - Remote Control, pareamento do app de iOS e `/remote`.
 - Escolher pasta fora da lista cadastrada.
