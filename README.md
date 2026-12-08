@@ -43,7 +43,7 @@ A janela tem duas abas.
 
 **Logs** lista o que o processo fez, o mais recente primeiro, com hora, parte, retorno e, quando a run responde, a resposta numa linha só. A lista cresce quando chega um registro, sem recarregar a página. Erro fica marcado. A lista não traz a chave, o segredo, o endereço público do túnel nem o texto do prompt. Não dá para continuar a conversa por essa aba. Trocar de aba carrega a outra página.
 
-O celular, com o segredo, lista as pastas, abre uma run, acompanha a resposta, manda outra mensagem no mesmo agente ou cancela. Cada pedido é um agente novo, separado da conversa aberta no editor. A conversa vive enquanto o processo está no ar. A run ainda não carrega as skills desta máquina, como a de PDF, nem mostra no celular uma pergunta com opções. Essa evolução está em `openspec/changes/skills-na-run/`. A janela ainda não mostra esse fio. Passar para ela o agente, o `steer`, o modelo e os comandos usados no Cursor está em `openspec/changes/conversa-na-janela/`, sem implementação.
+O celular, com o segredo, lista as pastas, abre uma run, acompanha a resposta, manda outra mensagem no mesmo agente ou cancela. Cada pedido é um agente novo, separado da conversa aberta no editor. A conversa vive enquanto o processo está no ar. A run ainda não carrega as skills desta máquina, como a de PDF, nem mostra no celular uma pergunta com opções. Essa evolução está em `openspec/changes/skills-na-run/`. A janela ainda não mostra esse fio. A evolução da ferramenta é a IDE em `openspec/changes/ide/`, e o contrato visual é `docs/design/editor.html`. A change `conversa-na-janela` descreveu esse agente na janela pequena e não é a superfície.
 
 ## Em inglês
 
