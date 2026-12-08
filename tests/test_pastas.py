@@ -276,6 +276,8 @@ def test_stylesheet_is_the_design(tmp_path: Path) -> None:
     assert _status(head) == b"200"
     assert ".topbar" in text
     assert ".screen { min-height: 100%" in text
+    assert "animation: spin 0.7s linear infinite" in text
+    assert "@keyframes spin" in text
 
 
 def test_root_uses_design_screen(tmp_path: Path) -> None:

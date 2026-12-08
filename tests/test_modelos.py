@@ -70,6 +70,36 @@ def _get(host: str, port: int) -> str:
     return _exchange(host, port, raw)
 
 
+def _phone(
+    host: str,
+    port: int,
+    method: str,
+    path: str,
+    secret: str,
+    payload: dict[str, object] | None = None,
+) -> tuple[int, str]:
+    import socket
+
+    body = b"" if payload is None else json.dumps(payload).encode("utf-8")
+    length = f"Content-Length: {len(body)}\r\n" if payload is not None else ""
+    raw = (
+        f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+        f"Authorization: Bearer {secret}\r\n{length}"
+        "Connection: close\r\n\r\n"
+    ).encode() + body
+    with socket.create_connection((host, port), timeout=2) as conn:
+        conn.sendall(raw)
+        data = b""
+        while True:
+            chunk = conn.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+    head, _, text = data.partition(b"\r\n\r\n")
+    status = int(head.split(b" ", 2)[1])
+    return status, text.decode("utf-8")
+
+
 def _post(host: str, port: int, path: str, form: str = "") -> str:
     payload = form.encode()
     raw = (
@@ -102,7 +132,7 @@ def test_models_stay_hidden_without_account(tmp_path: Path) -> None:
     assert 'id="modelo"' not in page
 
 
-def test_models_appear_below_the_account(tmp_path: Path) -> None:
+def test_window_does_not_offer_models(tmp_path: Path) -> None:
     calls: list[str] = []
     running = _up(tmp_path, [_grok()], calls)
     try:
@@ -110,27 +140,29 @@ def test_models_appear_below_the_account(tmp_path: Path) -> None:
     finally:
         stop(running)
 
-    assert page.find("Ana") < page.find('id="modelo"')
-    assert "Grok 4.7" in page
-    assert "Effort" in page
-    assert "Medium" in page
-    assert "Atualizar" in page
-    assert "chave-da-conta-123456" not in page
-    assert calls == ["chave-da-conta-123456"]
+    assert "Ana" in page
+    assert 'id="modelo"' not in page
+    assert "Grok 4.7" not in page
+    assert calls == []
 
 
-def test_refresh_asks_the_list_again(tmp_path: Path) -> None:
+def test_phone_reads_models_without_the_key(tmp_path: Path) -> None:
     calls: list[str] = []
     running = _up(tmp_path, [_grok()], calls)
     try:
-        host, port = running.listener.host, running.listener.port
-        _get(host, port)
-        page = _post(host, port, "/chave/modelos")
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        status, body = _phone(running.home.host, running.home.port, "GET", "/modelos", secret)
     finally:
         stop(running)
 
-    assert len(calls) == 2
-    assert "Lista de modelos atualizada." in page
+    payload = json.loads(body)
+    assert status == 200
+    assert payload["models"][0]["displayName"] == "Grok 4.7"
+    assert payload["models"][0]["parameters"][0]["displayName"] == "Effort"
+    assert payload["choice"]["id"] == "auto"
+    assert "chave-da-conta-123456" not in body
+    assert calls == ["chave-da-conta-123456"]
 
 
 def test_chosen_model_is_used_by_the_run(tmp_path: Path) -> None:
@@ -165,10 +197,16 @@ def test_chosen_model_is_used_by_the_run(tmp_path: Path) -> None:
     running = _up(tmp_path, [_grok()], calls)
     running.runs.port = port
     try:
-        host, port_no = running.listener.host, running.listener.port
-        _post(host, port_no, "/chave/modelo", "modelo=grok-4.7&p-0-0=medium")
         assert running.home is not None
         secret = running.listener.phone.secret or ""
+        _phone(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/modelos",
+            secret,
+            {"id": "grok-4.7", "params": [{"id": "effort", "value": "medium"}]},
+        )
         payload = json.dumps({"folder": "Repo", "prompt": "um prompt"}).encode()
         raw = (
             "POST /runs HTTP/1.1\r\nHost: 127.0.0.1\r\n"

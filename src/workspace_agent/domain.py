@@ -124,7 +124,20 @@ class RunBoard:
         return any(key[0] == agent_id for key in self._runs)
 
     def listed(self) -> tuple[LocalRun, ...]:
-        return tuple(self._runs.values())
+        latest: dict[str, LocalRun] = {}
+        order: list[str] = []
+        for item in self._runs.values():
+            if item.agent_id not in latest:
+                order.append(item.agent_id)
+            latest[item.agent_id] = item
+        return tuple(latest[agent_id] for agent_id in order)
+
+    def thread(self, agent_id: str) -> list[RunLine]:
+        lines: list[RunLine] = []
+        for item in self._runs.values():
+            if item.agent_id == agent_id:
+                lines.extend(item.lines)
+        return lines
 
     def release(self, agent_id: str, run_id: str) -> None:
         if self._active.get(agent_id) == run_id:
