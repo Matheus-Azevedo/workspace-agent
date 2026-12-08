@@ -1,0 +1,1599 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Editor — workspace-agent</title>
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      .ide {
+        --bg: #1e1e1e;
+        --fg: #cccccc;
+        --muted: #858585;
+        --line: #3c3c3c;
+        --soft: #252526;
+        --falha: #f48771;
+        border: 1px solid #3c3c3c;
+        border-radius: 8px;
+        overflow: hidden;
+        background: #1e1e1e;
+        color: #cccccc;
+        font-size: 14px;
+        line-height: 1.45;
+      }
+      .ide-title {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 14px;
+        background: #3c3c3c;
+        color: #cccccc;
+        font-size: 12px;
+        border-bottom: 1px solid #252526;
+      }
+      .ide-status {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        height: 22px;
+        padding: 0 8px;
+        background: #007acc;
+        color: #fff;
+        font-size: 12px;
+      }
+      .ide-status span {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        min-width: 0;
+      }
+      .ide-status button {
+        height: 22px;
+        padding: 0 6px;
+        border: 0;
+        background: transparent;
+        color: #fff;
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .ide-status button:hover {
+        background: #1f8ad2;
+      }
+      .ide-body {
+        display: grid;
+        grid-template-columns: 48px minmax(0, 1fr) minmax(0, 1fr);
+        min-height: 560px;
+      }
+      .rail {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 8px 0;
+        background: #333333;
+        border-right: 1px solid #252526;
+      }
+      .rail button {
+        display: grid;
+        place-items: center;
+        height: 48px;
+        border: 0;
+        border-left: 2px solid transparent;
+        border-radius: 0;
+        background: transparent;
+        color: #ffffff80;
+        padding: 0;
+        cursor: pointer;
+      }
+      .rail svg {
+        width: 22px;
+        height: 22px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .rail button.on {
+        background: transparent;
+        border-left-color: #ffffff;
+        color: #ffffff;
+        font-weight: 600;
+      }
+      .rail button.fim {
+        margin-top: auto;
+      }
+      .half {
+        min-width: 0;
+        background: var(--bg);
+      }
+      .half-side {
+        border-right: 1px solid var(--line);
+      }
+      .pane {
+        height: 100%;
+        padding: 14px;
+        box-sizing: border-box;
+      }
+      .pane[hidden] {
+        display: none !important;
+      }
+      .pane h2,
+      .chat h2 {
+        margin: 0 0 10px;
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .files {
+        display: grid;
+        grid-template-columns: 160px minmax(0, 1fr);
+        height: 100%;
+        padding: 0;
+      }
+      .tree {
+        padding: 14px 12px;
+        background: #252526;
+        border-right: 1px solid var(--line);
+      }
+      .tree ul,
+      .plain {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .dir {
+        color: var(--muted);
+        margin-top: 8px;
+      }
+      .file {
+        padding: 3px 8px;
+        margin-left: 8px;
+      }
+      .file.on {
+        background: #04395e;
+        color: #ffffff;
+        border-radius: 0;
+      }
+      .code {
+        background: #1e1e1e;
+        min-width: 0;
+      }
+      .tab {
+        display: inline-block;
+        padding: 8px 14px;
+        border-right: 1px solid #252526;
+        border-bottom: 1px solid #1e1e1e;
+        background: #1e1e1e;
+        color: #ffffff;
+        font-size: 13px;
+      }
+      .code pre,
+      .term pre {
+        margin: 0;
+        padding: 14px 16px;
+        font:
+          13px/1.6 ui-monospace,
+          monospace;
+        color: #d4d4d4;
+      }
+      .kw {
+        color: #569cd6;
+        font-style: normal;
+      }
+      .fn {
+        color: #dcdcaa;
+        font-style: normal;
+      }
+      .code pre span {
+        display: inline-block;
+        width: 1.6rem;
+        color: var(--muted);
+      }
+      .term {
+        background: #1e1e1e;
+        color: #cccccc;
+        height: 100%;
+        padding: 0;
+      }
+      .term pre {
+        color: #cccccc;
+      }
+      .term .prompt {
+        color: #4ec9b0;
+      }
+      .log {
+        padding: 8px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .log b {
+        font-weight: 600;
+      }
+      .work {
+        padding: 10px 12px;
+        background: #252526;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        margin-bottom: 8px;
+      }
+      .work small,
+      .hint {
+        color: var(--muted);
+      }
+      .folder-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+      }
+      .folder-row.on {
+        border-color: #007acc;
+        background: #04395e;
+      }
+      .pasta-escolha {
+        flex: 1;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .tree ul[hidden],
+      .code [hidden],
+      [data-work][hidden] {
+        display: none !important;
+      }
+      .novo,
+      .fechar {
+        height: 28px;
+        padding: 0 10px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: #3c3c3c;
+        color: var(--fg);
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .fechar {
+        color: var(--falha);
+        border-color: #f4877155;
+      }
+      .root {
+        font-weight: 600;
+        margin-top: 10px;
+      }
+      .chat {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        height: 100%;
+        box-sizing: border-box;
+        background: #1e1e1e;
+        padding: 0;
+      }
+      .chat-tabs {
+        display: flex;
+        align-items: stretch;
+        min-height: 35px;
+        background: var(--soft);
+        border-bottom: 1px solid var(--line);
+      }
+      .chat-tabs [role="tab"] {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        max-width: 190px;
+        height: 35px;
+        padding: 0 8px 0 12px;
+        border: 0;
+        border-right: 1px solid #252526;
+        background: #2d2d2d;
+        color: #ffffff80;
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .chat-tabs [role="tab"] span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .chat-tabs [role="tab"].on {
+        background: #1e1e1e;
+        color: #ffffff;
+      }
+      .chat-tabs .x {
+        color: var(--muted);
+        padding: 0 2px;
+      }
+      .chat-plus,
+      .chat-hist {
+        border: 0;
+        background: transparent;
+        color: var(--fg);
+        font: inherit;
+      }
+      .chat-plus {
+        width: 35px;
+        font-size: 18px;
+        cursor: pointer;
+      }
+      .chat-hist {
+        margin-left: auto;
+        height: 35px;
+        padding: 0 12px;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .chat {
+        position: relative;
+      }
+      .history {
+        position: absolute;
+        z-index: 2;
+        top: 36px;
+        right: 8px;
+        width: 260px;
+        margin: 0;
+        padding: 4px;
+        border: 1px solid #454545;
+        border-radius: 8px;
+        background: #252526;
+      }
+      .history[hidden] {
+        display: none !important;
+      }
+      .history button {
+        display: block;
+        width: 100%;
+        padding: 8px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: #cccccc;
+        font: inherit;
+        font-size: 13px;
+        text-align: left;
+        cursor: pointer;
+      }
+      .history button small {
+        display: block;
+        margin-top: 2px;
+        color: #858585;
+        font-size: 12px;
+      }
+      .history button:hover {
+        background: #04395e;
+        color: #ffffff;
+      }
+      .history button:hover small {
+        color: #d4d4d4;
+      }
+      .thread {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        flex: 1;
+        padding: 0 14px;
+      }
+      .thread[hidden] {
+        display: none !important;
+      }
+      .empty {
+        margin: 0;
+        color: var(--muted);
+      }
+      .user {
+        margin: 0;
+        padding: 8px 12px;
+        background: #2d2d2d;
+        border-radius: 8px;
+      }
+      .assistant {
+        margin: 0;
+      }
+      .tool {
+        margin: 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .tool::before {
+        content: "› ";
+      }
+      .composer {
+        position: relative;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #252526;
+        border-color: #454545;
+        padding: 8px 8px 6px;
+        margin: 0 14px 14px;
+      }
+      .composer .off {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      .composer textarea {
+        width: 100%;
+        box-sizing: border-box;
+        min-height: 44px;
+        resize: none;
+        border: 0;
+        padding: 4px 6px;
+        font: inherit;
+        font-size: 14px;
+        color: #cccccc;
+        background: transparent;
+      }
+      .composer textarea::placeholder {
+        color: #a6a6a6;
+      }
+      .composer textarea:focus {
+        outline: none;
+      }
+      .composer-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .chip,
+      .send {
+        height: 26px;
+        border-radius: 999px;
+        border: 0;
+        background: #3c3c3c;
+        color: #cccccc;
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+        padding: 0 8px;
+      }
+      .send {
+        margin-left: auto;
+        width: 26px;
+        padding: 0;
+        background: #e8e8e8;
+        color: #1e1e1e;
+        font-size: 14px;
+        line-height: 26px;
+      }
+      .menu {
+        position: absolute;
+        z-index: 3;
+        bottom: 78px;
+        left: 8px;
+        width: 280px;
+        padding: 4px;
+        border: 1px solid #454545;
+        border-radius: 8px;
+        background: #252526;
+        box-shadow: 0 8px 24px #00000066;
+      }
+      .menu[hidden],
+      .menu-item[hidden] {
+        display: none !important;
+      }
+      .mode-menu {
+        width: 250px;
+      }
+      .model-menu {
+        left: 78px;
+        width: 300px;
+      }
+      .menu-search {
+        width: 100%;
+        box-sizing: border-box;
+        height: 28px;
+        margin-bottom: 4px;
+        padding: 0 8px;
+        border: 1px solid #3c3c3c;
+        border-radius: 6px;
+        background: #3c3c3c;
+        color: #cccccc;
+        font: inherit;
+        font-size: 13px;
+      }
+      .menu-search::placeholder {
+        color: #a6a6a6;
+      }
+      .menu-item {
+        display: block;
+        width: 100%;
+        padding: 7px 8px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: #cccccc;
+        font: inherit;
+        font-size: 13px;
+        text-align: left;
+        cursor: pointer;
+      }
+      .menu-item small {
+        display: block;
+        margin-top: 2px;
+        color: #858585;
+        font-size: 12px;
+      }
+      .menu-item.on,
+      .menu-item:hover {
+        background: #04395e;
+        color: #ffffff;
+      }
+      .menu-item.on small,
+      .menu-item:hover small {
+        color: #d4d4d4;
+      }
+      .model-params {
+        margin: 0 8px 6px 16px;
+        padding: 6px 0;
+        border-top: 1px solid #3c3c3c;
+      }
+      .model-params[hidden] {
+        display: none !important;
+      }
+      .model-params div {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 3px 0;
+        color: #858585;
+        font-size: 12px;
+      }
+      .model-params b {
+        color: #cccccc;
+        font-weight: 500;
+      }
+      .switch {
+        width: 22px;
+        height: 12px;
+        border-radius: 99px;
+        background: #3c3c3c;
+      }
+      .switch.on {
+        background: #007acc;
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .cfg {
+        display: flex;
+        flex-direction: column;
+        padding: 0;
+        background: var(--bg);
+      }
+      .cfg-tabs {
+        display: flex;
+        gap: 4px;
+        padding: 0 10px;
+        background: #252526;
+        border-bottom: 1px solid var(--line);
+      }
+      .cfg-tabs [role="tab"] {
+        height: 36px;
+        padding: 0 10px;
+        border: 0;
+        border-bottom: 2px solid transparent;
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .cfg-tabs [role="tab"].on {
+        color: var(--fg);
+        font-weight: 600;
+        color: #ffffff;
+        border-bottom-color: #007acc;
+      }
+      .cfg-body {
+        padding: 14px;
+        overflow: visible;
+      }
+      .cfg-body[hidden] {
+        display: none !important;
+      }
+      .account {
+        background: #252526;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 12px;
+        margin-bottom: 16px;
+      }
+      .who {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .avatar {
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: #007acc;
+        color: #fff;
+        font-size: 13px;
+        font-weight: 600;
+        flex: none;
+      }
+      .who b {
+        display: block;
+      }
+      .who small {
+        color: var(--muted);
+      }
+      .plan {
+        margin-left: auto;
+        padding: 2px 8px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: #3c3c3c;
+        font-size: 12px;
+      }
+      .usage {
+        margin-top: 12px;
+      }
+      .usage-top {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 6px;
+        font-size: 12px;
+      }
+      .bar {
+        height: 4px;
+        overflow: hidden;
+        border-radius: 99px;
+        background: #3c3c3c;
+      }
+      .bar i {
+        display: block;
+        width: 32%;
+        height: 100%;
+        background: #007acc;
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .ext {
+        padding: 0;
+        background: #252526;
+      }
+      .ext-search {
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      .ext-search input {
+        width: 100%;
+        box-sizing: border-box;
+        height: 28px;
+        padding: 0 8px;
+        border: 1px solid #3c3c3c;
+        border-radius: 2px;
+        background: #3c3c3c;
+        color: #cccccc;
+        font: inherit;
+        font-size: 13px;
+      }
+      .ext-search input::placeholder {
+        color: #a6a6a6;
+      }
+      .ext-label {
+        margin: 0;
+        padding: 10px 12px 4px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+      }
+      .ext-row {
+        display: grid;
+        grid-template-columns: 32px minmax(0, 1fr) auto;
+        gap: 10px;
+        align-items: center;
+        padding: 8px 12px;
+      }
+      .ext-row:hover {
+        background: #2a2d2e;
+      }
+      .ext-mark {
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 4px;
+        background: #007acc;
+        color: #fff;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .ext-mark.b {
+        background: #16825d;
+      }
+      .ext-mark.c {
+        background: #68217a;
+      }
+      .ext-row b {
+        display: block;
+        font-weight: 600;
+      }
+      .ext-row p {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .ext-state {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .theme-row {
+        display: flex;
+        gap: 12px;
+        margin-top: 12px;
+      }
+      .theme-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        width: 112px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--fg);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .swatch {
+        width: 112px;
+        height: 72px;
+        box-sizing: border-box;
+        border: 1px solid #3c3c3c;
+        border-radius: 4px;
+        overflow: hidden;
+      }
+      .theme-card.on .swatch {
+        outline: 2px solid #007fd4;
+        outline-offset: 4px;
+      }
+      .swatch i,
+      .swatch b,
+      .swatch u {
+        display: block;
+      }
+      .swatch i {
+        height: 10px;
+      }
+      .swatch b {
+        height: 50px;
+      }
+      .swatch u {
+        height: 12px;
+        text-decoration: none;
+      }
+      .swatch.darkplus i {
+        background: #3c3c3c;
+      }
+      .swatch.darkplus b {
+        background: #1e1e1e;
+        box-shadow: inset 18px 0 #333333;
+      }
+      .swatch.darkplus u {
+        background: #007acc;
+      }
+      .swatch.cdark i,
+      .swatch.cdark u {
+        background: #141414;
+      }
+      .swatch.cdark b {
+        background: #191919;
+        box-shadow: inset 18px 0 #141414;
+      }
+      .swatch.clight {
+        border-color: #e4e4e7;
+      }
+      .swatch.clight i,
+      .swatch.clight u {
+        background: #fcfcfc;
+      }
+      .swatch.clight b {
+        background: #ffffff;
+        box-shadow: inset 18px 0 #fcfcfc;
+      }
+      .theme-field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: 18px;
+        max-width: 280px;
+      }
+      .theme-field > span {
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .pick {
+        position: relative;
+      }
+      .pick-btn {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        height: 28px;
+        padding: 0 10px;
+        border: 1px solid #454545;
+        border-radius: 8px;
+        background: #3c3c3c;
+        color: #cccccc;
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .pick-btn i {
+        color: #858585;
+        font-style: normal;
+      }
+      .pick-list {
+        position: absolute;
+        z-index: 2;
+        top: 32px;
+        left: 0;
+        right: 0;
+        margin: 0;
+        padding: 4px;
+        list-style: none;
+        border: 1px solid #454545;
+        border-radius: 8px;
+        background: #252526;
+      }
+      .pick-list[hidden] {
+        display: none !important;
+      }
+      .pick-list button {
+        display: block;
+        width: 100%;
+        padding: 6px 8px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: #cccccc;
+        font: inherit;
+        font-size: 13px;
+        text-align: left;
+        cursor: pointer;
+      }
+      .pick-list button.on,
+      .pick-list button:hover {
+        background: #04395e;
+        color: #ffffff;
+      }
+      @media (max-width: 900px) {
+        .ide-body {
+          grid-template-columns: 1fr;
+        }
+        .rail {
+          flex-direction: row;
+          flex-wrap: wrap;
+          border-right: 0;
+          border-bottom: 1px solid var(--line);
+        }
+        .rail button.fim {
+          margin-top: 0;
+          margin-left: auto;
+        }
+        .half-side {
+          border-right: 0;
+          border-bottom: 1px solid var(--line);
+          min-height: 280px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="sheet">
+      <nav class="mocknav" aria-label="Telas">
+        <a href="index.html">Índice</a>
+        <a href="configuracoes.html">Configurações</a>
+        <a href="logs.html">Logs</a>
+        <a class="on" href="editor.html">Editor</a>
+      </nav>
+      <h1>Editor</h1>
+      <p class="lead">
+        Abre como o editor. O chat ocupa uma metade e fica. A outra metade mostra uma coisa só:
+        arquivos, worktree, terminal, logs, extensões e, no fim, configurações. O menu lateral é só
+        de ícones. Configurações tem um menu horizontal: Conta (chave e dados da conta), Pastas e
+        Temas. A pasta escolhida em Configurações é a que os arquivos e a worktree mostram. O botão
+        troca essa metade. A anterior sai. As cores são as do Dark+, o tema deste Cursor. Fechar a
+        janela guarda as conversas, a pasta escolhida, o arquivo aberto e as configurações. Ctrl e +
+        aumentam a janela. Ctrl e - diminuem. Ctrl e 0 volta ao tamanho. Os dados são fictícios.
+        Clique nos botões.
+      </p>
+
+      <div class="ide" aria-label="Janela do editor">
+        <div class="ide-title">
+          <span>workspace-agent</span><span id="pasta-aberta">loja-api</span>
+        </div>
+        <div class="ide-body">
+          <nav class="rail" aria-label="A outra metade">
+            <button
+              class="on"
+              type="button"
+              data-pane="arquivos"
+              aria-pressed="true"
+              aria-label="Arquivos"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+                <path d="M14 3v5h5" />
+              </svg>
+            </button>
+            <button type="button" data-pane="worktree" aria-pressed="false" aria-label="Worktree">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 4v16" />
+                <circle cx="6" cy="6" r="2" />
+                <circle cx="6" cy="18" r="2" />
+                <circle cx="18" cy="12" r="2" />
+                <path d="M8 6h4a4 4 0 0 1 4 4v2" />
+              </svg>
+            </button>
+            <button type="button" data-pane="terminal" aria-pressed="false" aria-label="Terminal">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 5h16v14H4z" />
+                <path d="M7 9l3 3-3 3" />
+                <path d="M12 15h5" />
+              </svg>
+            </button>
+            <button type="button" data-pane="logs" aria-pressed="false" aria-label="Logs">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8 7h11" />
+                <path d="M8 12h11" />
+                <path d="M8 17h11" />
+                <path d="M4 7h.01" />
+                <path d="M4 12h.01" />
+                <path d="M4 17h.01" />
+              </svg>
+            </button>
+            <button type="button" data-pane="extensoes" aria-pressed="false" aria-label="Extensões">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 5h6v6H5z" />
+                <path d="M13 5h6v6h-6z" />
+                <path d="M5 13h6v6H5z" />
+                <path d="M13 13h6v6h-6z" />
+              </svg>
+            </button>
+            <button
+              class="fim"
+              type="button"
+              data-pane="configuracoes"
+              aria-pressed="false"
+              aria-label="Configurações"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path
+                  d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9c.3.6.9 1 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+                />
+              </svg>
+            </button>
+          </nav>
+          <section class="half half-side" aria-label="Metade ao lado do chat">
+            <div class="pane files" data-show="arquivos">
+              <div class="tree">
+                <h2>Arquivos</h2>
+                <ul data-files="loja">
+                  <li class="root">loja-api</li>
+                  <li class="file on">health.ts</li>
+                  <li class="file">app.ts</li>
+                </ul>
+                <ul data-files="farmacia" hidden>
+                  <li class="root">Farmácia digital</li>
+                  <li class="file on">estoque.ts</li>
+                  <li class="file">pedido.ts</li>
+                </ul>
+              </div>
+              <div class="code">
+                <div data-code="loja">
+                  <div class="tab">health.ts</div>
+                  <pre><code><span>1</span>  <em class="kw">export function</em> <em class="fn">health</em>() {</code>
+<code><span>2</span>    <em class="kw">return</em> { ok: <em class="kw">true</em> }</code>
+<code><span>3</span>  }</code></pre>
+                </div>
+                <div data-code="farmacia" hidden>
+                  <div class="tab">estoque.ts</div>
+                  <pre><code><span>1</span>  <em class="kw">export function</em> <em class="fn">estoque</em>() {</code>
+<code><span>2</span>    <em class="kw">return</em> []</code>
+<code><span>3</span>  }</code></pre>
+                </div>
+              </div>
+            </div>
+            <div class="pane term" data-show="terminal" hidden>
+              <pre><span class="prompt">loja-api $</span> pytest
+2 passed</pre>
+            </div>
+            <div class="pane cfg" data-show="configuracoes" hidden>
+              <div class="cfg-tabs" role="tablist" aria-label="Configurações">
+                <button class="on" type="button" role="tab" data-cfg="conta" aria-selected="true">
+                  Conta
+                </button>
+                <button type="button" role="tab" data-cfg="pastas" aria-selected="false">
+                  Pastas
+                </button>
+                <button type="button" role="tab" data-cfg="temas" aria-selected="false">
+                  Temas
+                </button>
+              </div>
+              <div class="cfg-body" data-cfg-pane="conta">
+                <div class="account">
+                  <div class="who">
+                    <span class="avatar" aria-hidden="true">A</span>
+                    <div>
+                      <b>Ana</b>
+                      <small>ana@example.com</small>
+                    </div>
+                    <span class="plan">Pro</span>
+                  </div>
+                  <div class="usage">
+                    <div class="usage-top"><span>Uso incluído</span><span>32%</span></div>
+                    <div class="bar" role="img" aria-label="32% do uso incluído"><i></i></div>
+                    <small class="hint">Renova em 8 de janeiro</small>
+                  </div>
+                  <div class="actions">
+                    <button class="novo" type="button">Abrir painel</button>
+                    <button class="fechar" type="button">Sair</button>
+                  </div>
+                </div>
+                <h2>Chave</h2>
+                <p class="hint">
+                  Gravada neste computador. O celular não a recebe. A chave em si não aparece.
+                </p>
+                <div class="actions">
+                  <button class="novo" type="button">Trocar</button>
+                  <button class="fechar" type="button">Apagar</button>
+                </div>
+              </div>
+              <div class="cfg-body" data-cfg-pane="pastas" hidden>
+                <h2>Pastas</h2>
+                <p class="hint">
+                  A pasta escolhida é a que os arquivos e a worktree mostram. O celular continua
+                  vendo o nome.
+                </p>
+                <div class="work folder-row on" data-pasta="loja">
+                  <button class="pasta-escolha" type="button">
+                    <b>loja-api</b><br /><small>/home/ana/dev/loja-api</small>
+                  </button>
+                  <button class="fechar" type="button">Retirar</button>
+                </div>
+                <div class="work folder-row" data-pasta="farmacia">
+                  <button class="pasta-escolha" type="button">
+                    <b>Farmácia digital</b><br /><small
+                      >/home/ana/dev/Inova/farmacia_digital_do_brasil</small
+                    >
+                  </button>
+                  <button class="fechar" type="button">Retirar</button>
+                </div>
+                <button class="novo" type="button">Escolher pasta</button>
+              </div>
+              <div class="cfg-body" data-cfg-pane="temas" hidden>
+                <h2>Temas</h2>
+                <p class="hint">As três personalizações desta máquina. A janela usa o Dark+.</p>
+                <div class="theme-row" role="radiogroup" aria-label="Tema">
+                  <button
+                    class="theme-card on"
+                    type="button"
+                    role="radio"
+                    aria-checked="true"
+                    data-theme="darkplus"
+                  >
+                    <span class="swatch darkplus" aria-hidden="true"><i></i><b></b><u></u></span>
+                    Dark+
+                  </button>
+                  <button
+                    class="theme-card"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                    data-theme="cdark"
+                  >
+                    <span class="swatch cdark" aria-hidden="true"><i></i><b></b><u></u></span>
+                    Cursor Dark
+                  </button>
+                  <button
+                    class="theme-card"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                    data-theme="clight"
+                  >
+                    <span class="swatch clight" aria-hidden="true"><i></i><b></b><u></u></span>
+                    Cursor Light
+                  </button>
+                </div>
+                <div class="theme-field">
+                  <span>File Icon Theme</span>
+                  <div class="pick">
+                    <button
+                      class="pick-btn"
+                      type="button"
+                      aria-haspopup="listbox"
+                      aria-expanded="false"
+                    >
+                      <span>Material Icon Theme</span><i aria-hidden="true">▾</i>
+                    </button>
+                    <ul class="pick-list" role="listbox" hidden>
+                      <li><button type="button" role="option">None</button></li>
+                      <li><button type="button" role="option">Minimal (Cursor)</button></li>
+                      <li><button type="button" role="option">Seti (Cursor)</button></li>
+                      <li>
+                        <button class="on" type="button" role="option" aria-selected="true">
+                          Material Icon Theme
+                        </button>
+                      </li>
+                      <li><button type="button" role="option">VSCode Icons</button></li>
+                    </ul>
+                  </div>
+                </div>
+                <div class="theme-field">
+                  <span>Product Icon Theme</span>
+                  <div class="pick">
+                    <button
+                      class="pick-btn"
+                      type="button"
+                      aria-haspopup="listbox"
+                      aria-expanded="false"
+                    >
+                      <span>Default</span><i aria-hidden="true">▾</i>
+                    </button>
+                    <ul class="pick-list" role="listbox" hidden>
+                      <li>
+                        <button class="on" type="button" role="option" aria-selected="true">
+                          Default
+                        </button>
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="pane ext" data-show="extensoes" hidden>
+              <div class="ext-search">
+                <input
+                  type="search"
+                  placeholder="Buscar extensões no Marketplace"
+                  aria-label="Buscar extensões"
+                />
+              </div>
+              <p class="ext-label">INSTALADAS</p>
+              <div class="ext-row">
+                <span class="ext-mark" aria-hidden="true">I</span>
+                <div>
+                  <b>Ícones</b>
+                  <p>Ícones nos arquivos da árvore.</p>
+                </div>
+                <span class="ext-state">Ativa</span>
+              </div>
+              <div class="ext-row">
+                <span class="ext-mark b" aria-hidden="true">P</span>
+                <div>
+                  <b>Português (Brasil)</b>
+                  <p>A interface passa a falar português.</p>
+                </div>
+                <span class="ext-state">Ativa</span>
+              </div>
+              <p class="ext-label">RECOMENDADAS</p>
+              <div class="ext-row">
+                <span class="ext-mark c" aria-hidden="true">E</span>
+                <div>
+                  <b>EditorConfig</b>
+                  <p>Recuo e fim de linha iguais em todo o time.</p>
+                </div>
+                <button class="novo" type="button">Instalar</button>
+              </div>
+            </div>
+            <div class="pane" data-show="logs" hidden>
+              <h2>Logs</h2>
+              <div class="log"><b>GET / 200</b><br /><small>A página abriu.</small></div>
+              <div class="log">
+                <b>Run concluída</b><br /><small>Health check em /health.</small>
+              </div>
+            </div>
+            <div class="pane" data-show="worktree" hidden>
+              <h2>Worktree</h2>
+              <div data-work="loja">
+                <div class="work"><b>loja-api</b><br /><small>Esta pasta.</small></div>
+                <div class="work">
+                  <b>loja-api-health</b><br /><small>Outra árvore desta pasta.</small>
+                </div>
+              </div>
+              <div data-work="farmacia" hidden>
+                <div class="work"><b>Farmácia digital</b><br /><small>Esta pasta.</small></div>
+                <div class="work">
+                  <b>farmacia-estoque</b><br /><small>Outra árvore desta pasta.</small>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section class="half" aria-label="Chat">
+            <div class="pane chat">
+              <div class="chat-tabs" role="tablist" aria-label="Chats abertos">
+                <button class="on" type="button" role="tab" data-chat="health" aria-selected="true">
+                  <span>Acrescentar health check</span><i class="x" aria-label="Fechar">×</i>
+                </button>
+                <button type="button" role="tab" data-chat="pagina" aria-selected="false">
+                  <span>Ajustar a página</span><i class="x" aria-label="Fechar">×</i>
+                </button>
+                <button type="button" role="tab" data-chat="atraso" aria-selected="false">
+                  <span>Investigar o atraso</span><i class="x" aria-label="Fechar">×</i>
+                </button>
+                <button class="chat-plus" type="button" id="chat-novo" aria-label="Novo chat">
+                  +
+                </button>
+                <button class="chat-hist" type="button" id="chat-hist" aria-expanded="false">
+                  Histórico
+                </button>
+              </div>
+              <div class="history" id="chat-history" hidden>
+                <button type="button" data-open="health">
+                  Acrescentar health check<small>loja-api · salva</small>
+                </button>
+                <button type="button" data-open="pagina">
+                  Ajustar a página<small>loja-api · salva</small>
+                </button>
+                <button type="button" data-open="atraso">
+                  Investigar o atraso<small>loja-api · salva</small>
+                </button>
+                <button type="button" data-open="estoque">
+                  Revisar o estoque<small>Farmácia digital · a aba foi fechada</small>
+                </button>
+              </div>
+              <div class="thread" data-thread="health">
+                <p class="user">Acrescenta um health check com um teste curto.</p>
+                <p class="tool">Editou src/health.ts</p>
+                <p class="assistant">Health check em /health, com teste.</p>
+              </div>
+              <div class="thread" data-thread="pagina" hidden>
+                <p class="user">Abre a conversa na raiz da janela.</p>
+                <p class="assistant">
+                  A raiz passa a mostrar o fio. Configurações ficam em outra rota.
+                </p>
+              </div>
+              <div class="thread" data-thread="estoque" hidden>
+                <p class="user">Mostra o que está parado no estoque.</p>
+                <p class="assistant">
+                  Três itens estão sem quantidade. A lista está em estoque.ts.
+                </p>
+              </div>
+              <div class="thread" data-thread="atraso" hidden>
+                <p class="user">O checkout demora quando o estoque responde vazio.</p>
+                <p class="tool">Leu src/checkout.ts</p>
+                <p class="assistant">
+                  O atraso está na espera do estoque. O próximo passo é limitar esse tempo.
+                </p>
+              </div>
+              <form class="composer">
+                <div class="menu mode-menu" id="menu-modo" hidden>
+                  <button class="menu-item on" type="button" data-mode="Agente">
+                    Agente<small>Edita arquivos e executa comandos.</small>
+                  </button>
+                  <button class="menu-item" type="button" data-mode="Plan">
+                    Plan<small>Planeja antes de alterar.</small>
+                  </button>
+                  <button class="menu-item" type="button" data-mode="Debug">
+                    Debug<small>Investiga com a execução.</small>
+                  </button>
+                  <button class="menu-item" type="button" data-mode="Ask">
+                    Ask<small>Responde sem editar.</small>
+                  </button>
+                </div>
+                <div class="menu model-menu" id="menu-modelo" hidden>
+                  <input
+                    class="menu-search"
+                    type="search"
+                    placeholder="Buscar modelos..."
+                    aria-label="Buscar modelos"
+                  />
+                  <button class="menu-item" type="button" data-model="Auto">
+                    Auto<small>Padrão da conta</small>
+                  </button>
+                  <button class="menu-item on" type="button" data-model="Grok 4.7">Grok 4.7</button>
+                  <div class="model-params">
+                    <div><span>Contexto</span><b>256K</b></div>
+                    <div><span>Esforço</span><b>Medium</b></div>
+                    <div><span>Fast</span><i class="switch on" aria-label="Fast ligado"></i></div>
+                  </div>
+                  <button class="menu-item" type="button" data-model="Composer 2.5">
+                    Composer 2.5
+                  </button>
+                  <button class="menu-item" type="button" data-model="Sonnet 4.5">
+                    Sonnet 4.5
+                  </button>
+                  <button class="menu-item" type="button" data-model="Opus 4.5">Opus 4.5</button>
+                  <button class="menu-item" type="button" data-model="Grok 4.6">Grok 4.6</button>
+                </div>
+                <label class="off" for="pedido">Pedido</label>
+                <textarea id="pedido" placeholder="Pedir uma continuação"></textarea>
+                <div class="composer-row">
+                  <button class="chip" id="chip-modo" type="button" aria-expanded="false">
+                    Agente
+                  </button>
+                  <button class="chip" id="chip-modelo" type="button" aria-expanded="false">
+                    Grok 4.7
+                  </button>
+                  <button class="send" type="button" aria-label="Enviar">↑</button>
+                </div>
+              </form>
+            </div>
+          </section>
+        </div>
+        <footer class="ide-status" aria-label="Barra de status">
+          <span>
+            <button type="button">main</button>
+            <button type="button">0 erros</button>
+            <button type="button">0 avisos</button>
+          </span>
+          <span>
+            <button type="button">Ln 3, Col 1</button>
+            <button type="button">Espaços: 2</button>
+            <button type="button">UTF-8</button>
+            <button type="button">TypeScript</button>
+          </span>
+        </footer>
+      </div>
+    </main>
+    <script>
+      var ide = document.querySelector(".ide");
+      var zoom = 1;
+      document.addEventListener("keydown", function (event) {
+        if (!event.ctrlKey && !event.metaKey) return;
+        if (event.altKey) return;
+        var key = event.key;
+        if (key !== "+" && key !== "=" && key !== "-" && key !== "_" && key !== "0") return;
+        event.preventDefault();
+        if (key === "0") zoom = 1;
+        else if (key === "-" || key === "_")
+          zoom = Math.max(0.5, Math.round((zoom - 0.1) * 10) / 10);
+        else zoom = Math.min(2, Math.round((zoom + 0.1) * 10) / 10);
+        ide.style.zoom = String(zoom);
+      });
+      var buttons = document.querySelectorAll(".rail button");
+      var panes = document.querySelectorAll("[data-show]");
+      buttons.forEach(function (button) {
+        button.addEventListener("click", function () {
+          var name = button.getAttribute("data-pane");
+          buttons.forEach(function (item) {
+            var on = item === button;
+            item.classList.toggle("on", on);
+            item.setAttribute("aria-pressed", on ? "true" : "false");
+          });
+          panes.forEach(function (pane) {
+            pane.hidden = pane.getAttribute("data-show") !== name;
+          });
+        });
+      });
+      var chatTabs = document.querySelector(".chat-tabs");
+      var chatPlus = document.getElementById("chat-novo");
+      var chatCount = 0;
+      function showChat(name) {
+        chatTabs.querySelectorAll('[role="tab"]').forEach(function (tab) {
+          var on = tab.getAttribute("data-chat") === name;
+          tab.classList.toggle("on", on);
+          tab.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        document.querySelectorAll("[data-thread]").forEach(function (thread) {
+          thread.hidden = thread.getAttribute("data-thread") !== name;
+        });
+      }
+      chatTabs.addEventListener("click", function (event) {
+        var tab = event.target.closest('[role="tab"]');
+        if (!tab) return;
+        if (event.target.classList.contains("x")) {
+          var next = tab.nextElementSibling;
+          if (!next || next === chatPlus) next = tab.previousElementSibling;
+          var thread = document.querySelector(
+            '[data-thread="' + tab.getAttribute("data-chat") + '"]',
+          );
+          if (thread) thread.remove();
+          tab.remove();
+          if (next && next.getAttribute("data-chat")) showChat(next.getAttribute("data-chat"));
+          return;
+        }
+        showChat(tab.getAttribute("data-chat"));
+      });
+      var cfgTabs = document.querySelector(".cfg-tabs");
+      cfgTabs.addEventListener("click", function (event) {
+        var tab = event.target.closest('[role="tab"]');
+        if (!tab) return;
+        var name = tab.getAttribute("data-cfg");
+        cfgTabs.querySelectorAll('[role="tab"]').forEach(function (item) {
+          var on = item === tab;
+          item.classList.toggle("on", on);
+          item.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        document.querySelectorAll("[data-cfg-pane]").forEach(function (pane) {
+          pane.hidden = pane.getAttribute("data-cfg-pane") !== name;
+        });
+      });
+      var themeRow = document.querySelector(".theme-row");
+      var pastas = { loja: "loja-api", farmacia: "Farmácia digital" };
+      document.querySelectorAll(".pasta-escolha").forEach(function (button) {
+        button.addEventListener("click", function () {
+          var row = button.closest("[data-pasta]");
+          var name = row.getAttribute("data-pasta");
+          document.querySelectorAll("[data-pasta]").forEach(function (item) {
+            item.classList.toggle("on", item === row);
+          });
+          document
+            .querySelectorAll("[data-files], [data-code], [data-work]")
+            .forEach(function (item) {
+              var key =
+                item.getAttribute("data-files") ||
+                item.getAttribute("data-code") ||
+                item.getAttribute("data-work");
+              item.hidden = key !== name;
+            });
+          document.getElementById("pasta-aberta").textContent = pastas[name];
+        });
+      });
+      document.querySelectorAll(".pick").forEach(function (pick) {
+        var button = pick.querySelector(".pick-btn");
+        var list = pick.querySelector(".pick-list");
+        var label = button.querySelector("span");
+        button.addEventListener("click", function () {
+          var open = list.hidden;
+          document.querySelectorAll(".pick-list").forEach(function (other) {
+            other.hidden = true;
+            other.parentElement.querySelector(".pick-btn").setAttribute("aria-expanded", "false");
+          });
+          list.hidden = !open;
+          button.setAttribute("aria-expanded", open ? "true" : "false");
+        });
+        list.addEventListener("click", function (event) {
+          var option = event.target.closest('[role="option"]');
+          if (!option) return;
+          label.textContent = option.textContent;
+          list.querySelectorAll('[role="option"]').forEach(function (item) {
+            var on = item === option;
+            item.classList.toggle("on", on);
+            item.setAttribute("aria-selected", on ? "true" : "false");
+          });
+          list.hidden = true;
+          button.setAttribute("aria-expanded", "false");
+        });
+      });
+      themeRow.addEventListener("click", function (event) {
+        var card = event.target.closest(".theme-card");
+        if (!card) return;
+        themeRow.querySelectorAll(".theme-card").forEach(function (item) {
+          var on = item === card;
+          item.classList.toggle("on", on);
+          item.setAttribute("aria-checked", on ? "true" : "false");
+        });
+      });
+      var menuModo = document.getElementById("menu-modo");
+      var menuModelo = document.getElementById("menu-modelo");
+      var chipModo = document.getElementById("chip-modo");
+      var chipModelo = document.getElementById("chip-modelo");
+      function fechaMenus() {
+        menuModo.hidden = true;
+        menuModelo.hidden = true;
+        chipModo.setAttribute("aria-expanded", "false");
+        chipModelo.setAttribute("aria-expanded", "false");
+      }
+      chipModo.addEventListener("click", function (event) {
+        event.stopPropagation();
+        var open = menuModo.hidden;
+        fechaMenus();
+        menuModo.hidden = !open;
+        chipModo.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+      chipModelo.addEventListener("click", function (event) {
+        event.stopPropagation();
+        var open = menuModelo.hidden;
+        fechaMenus();
+        menuModelo.hidden = !open;
+        chipModelo.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+      menuModo.addEventListener("click", function (event) {
+        event.stopPropagation();
+        var item = event.target.closest("[data-mode]");
+        if (!item) return;
+        chipModo.textContent = item.getAttribute("data-mode");
+        menuModo.querySelectorAll("[data-mode]").forEach(function (other) {
+          other.classList.toggle("on", other === item);
+        });
+        fechaMenus();
+      });
+      menuModelo.addEventListener("click", function (event) {
+        event.stopPropagation();
+        var item = event.target.closest("[data-model]");
+        if (!item) return;
+        chipModelo.textContent = item.getAttribute("data-model");
+        menuModelo.querySelectorAll("[data-model]").forEach(function (other) {
+          other.classList.toggle("on", other === item);
+        });
+        menuModelo.querySelector(".model-params").hidden =
+          item.getAttribute("data-model") !== "Grok 4.7";
+        fechaMenus();
+      });
+      menuModelo.querySelector(".menu-search").addEventListener("input", function (event) {
+        var query = event.target.value.toLowerCase();
+        menuModelo.querySelectorAll("[data-model]").forEach(function (item) {
+          item.hidden = item.textContent.toLowerCase().indexOf(query) < 0;
+        });
+      });
+      menuModelo.querySelector(".menu-search").addEventListener("click", function (event) {
+        event.stopPropagation();
+      });
+      var chatHist = document.getElementById("chat-hist");
+      var chatHistory = document.getElementById("chat-history");
+      chatHist.addEventListener("click", function () {
+        var open = chatHistory.hidden;
+        chatHistory.hidden = !open;
+        chatHist.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+      chatHistory.addEventListener("click", function (event) {
+        var item = event.target.closest("[data-open]");
+        if (!item) return;
+        var name = item.getAttribute("data-open");
+        if (!chatTabs.querySelector('[data-chat="' + name + '"]')) {
+          var tab = document.createElement("button");
+          tab.type = "button";
+          tab.setAttribute("role", "tab");
+          tab.setAttribute("data-chat", name);
+          var label = document.createElement("span");
+          label.textContent = item.childNodes[0].textContent;
+          var close = document.createElement("i");
+          close.className = "x";
+          close.setAttribute("aria-label", "Fechar");
+          close.textContent = "×";
+          tab.appendChild(label);
+          tab.appendChild(close);
+          chatPlus.before(tab);
+        }
+        showChat(name);
+        chatHistory.hidden = true;
+        chatHist.setAttribute("aria-expanded", "false");
+      });
+      chatPlus.addEventListener("click", function () {
+        chatCount += 1;
+        var name = "novo-" + chatCount;
+        var tab = document.createElement("button");
+        tab.type = "button";
+        tab.setAttribute("role", "tab");
+        tab.setAttribute("data-chat", name);
+        var label = document.createElement("span");
+        label.textContent = "Novo chat " + chatCount;
+        var close = document.createElement("i");
+        close.className = "x";
+        close.setAttribute("aria-label", "Fechar");
+        close.textContent = "×";
+        tab.appendChild(label);
+        tab.appendChild(close);
+        chatPlus.before(tab);
+        var thread = document.createElement("div");
+        thread.className = "thread";
+        thread.setAttribute("data-thread", name);
+        var empty = document.createElement("p");
+        empty.className = "empty";
+        empty.textContent = "Este chat ainda não tem pedido.";
+        thread.appendChild(empty);
+        document.querySelector(".composer").before(thread);
+        showChat(name);
+      });
+    </script>
+  </body>
+</html>
