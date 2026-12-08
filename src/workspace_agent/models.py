@@ -111,6 +111,63 @@ def forget_choice(path: Path) -> None:
         path.unlink()
 
 
+def models_document(models: list[ModelOption], choice: ModelChoice, failed: bool) -> dict[str, object]:
+    return {
+        "failed": failed,
+        "models": [
+            {
+                "id": model.id,
+                "displayName": model.display_name,
+                "parameters": [
+                    {
+                        "id": param.id,
+                        "displayName": param.display_name,
+                        "defaultValue": model.defaults.get(param.id, param.values[0].value),
+                        "values": [
+                            {"value": item.value, "displayName": item.display_name}
+                            for item in param.values
+                        ],
+                    }
+                    for param in model.parameters
+                ],
+            }
+            for model in models
+        ],
+        "choice": {
+            "id": choice.model_id or "auto",
+            "params": [{"id": key, "value": value} for key, value in choice.params],
+        },
+    }
+
+
+def choice_from_body(data: object, models: list[ModelOption]) -> ModelChoice | None:
+    if not isinstance(data, dict):
+        return None
+    raw = data.get("id", "auto")
+    if not isinstance(raw, str) or raw.strip() in {"", "auto"}:
+        return ModelChoice(None, ())
+    model = next((item for item in models if item.id == raw.strip()), None)
+    if model is None:
+        return None
+    incoming: dict[str, str] = {}
+    raw_params = data.get("params")
+    if isinstance(raw_params, list):
+        for item in raw_params:
+            if not isinstance(item, dict):
+                continue
+            key = item.get("id")
+            value = item.get("value")
+            if isinstance(key, str) and isinstance(value, str):
+                incoming[key] = value
+    params: list[tuple[str, str]] = []
+    for param in model.parameters:
+        value = incoming.get(param.id, model.defaults.get(param.id, param.values[0].value))
+        if value not in {item.value for item in param.values}:
+            return None
+        params.append((param.id, value))
+    return ModelChoice(model.id, tuple(params))
+
+
 def choice_from_form(form: dict[str, str], models: list[ModelOption]) -> ModelChoice | None:
     raw = form.get("modelo", "auto")
     if raw == "auto":

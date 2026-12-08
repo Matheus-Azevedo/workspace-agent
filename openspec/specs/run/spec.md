@@ -62,6 +62,25 @@ Com chave gravada e pasta válida, `POST /runs` SHALL abrir o agente no caminho 
 - **THEN** o porto recebe o caminho dessa pasta, o prompt e o modelo `auto`, sem runtime de nuvem
 - **THEN** a resposta não contém a chave nem o segredo
 
+### Requirement: Comandos da pasta
+
+`GET /comandos?pasta=` com o segredo SHALL listar os arquivos `.cursor/commands/*.md` dessa pasta cadastrada e os de `~/.cursor/commands/` desta máquina. Cada item SHALL trazer o nome e a descrição, e SHALL NOT trazer o corpo do comando. Se o mesmo nome existir nos dois lugares, vale o da pasta. Um prompt que é exatamente esse nome SHALL ir para a run como o corpo do arquivo. O texto guardado na conversa SHALL continuar sendo o que a pessoa digitou.
+
+#### Scenario: Lista sem o corpo
+
+- **WHEN** a pasta tem um comando `/opsx-fluxo` com descrição e corpo
+- **THEN** `GET /comandos` traz o nome e a descrição, sem o corpo
+
+#### Scenario: A run recebe o corpo
+
+- **WHEN** o celular envia `/opsx-fluxo` nessa pasta
+- **THEN** a run recebe o corpo do arquivo e a conversa guarda `/opsx-fluxo`
+
+#### Scenario: Comando desta máquina
+
+- **WHEN** `~/.cursor/commands/` tem `/todos` e a pasta cadastrada não tem comando com esse nome
+- **THEN** `GET /comandos` dessa pasta traz `/todos`
+
 ### Requirement: Prompt vazio
 
 Prompt vazio SHALL ser recusado sem chamar o porto.
@@ -74,13 +93,22 @@ Prompt vazio SHALL ser recusado sem chamar o porto.
 
 ### Requirement: Acompanhar em linhas
 
-`GET /runs/{agentId}/{runId}` SHALL escrever uma linha JSON por evento: texto do assistente, ferramenta com nome e estado, e o estado da run por último. O log SHALL registrar método, caminho e status, e SHALL NOT incluir prompt, chave, segredo nem token da bridge.
+`GET /runs/{agentId}/{runId}` SHALL escrever uma linha JSON por evento de todas as runs desse agente, na ordem em que foram criadas: o prompt enviado, o texto do assistente, a ferramenta com nome e estado, e o estado da run por último. O log SHALL registrar método, caminho e status, e SHALL NOT incluir prompt, chave, segredo nem token da bridge.
 
 #### Scenario: Linhas da run
 
 - **WHEN** o celular pede a run criada e o porto emite texto, uma ferramenta e o estado `finished`
-- **THEN** o corpo tem uma linha com o texto, uma linha com o nome e o estado da ferramenta, e a última linha é o estado `finished`
+- **THEN** a primeira linha é o prompt, depois vêm o texto, o nome e o estado da ferramenta, e a última linha é o estado `finished`
 - **THEN** o log é método, caminho e status, sem o prompt e sem o segredo
+
+### Requirement: Uma conversa por agente
+
+`GET /conversas` SHALL devolver um item por agente, com a run mais recente desse agente. Dois prompts no mesmo agente SHALL NOT criar dois itens.
+
+#### Scenario: Segundo prompt na mesma lista
+
+- **WHEN** o mesmo agente recebe um segundo prompt depois da primeira run terminar
+- **THEN** `GET /conversas` traz um item, com o id da run mais recente
 
 ### Requirement: Continuação no mesmo agente
 

@@ -77,7 +77,15 @@ def start(
     journal = Journal()
     journal.record("Processo no ar. A janela e a escuta da casa subiram.", part="Processo")
     try:
-        home_listener: HomeListener | None = HomeListener(phone, bind, runs, journal)
+        home_listener: HomeListener | None = HomeListener(
+            phone,
+            bind,
+            runs,
+            journal,
+            list_models if list_models is not None else fetch_models,
+            stored_model,
+            lambda: read_platform_key(keys.path),
+        )
     except OSError:
         home_listener = None
     else:

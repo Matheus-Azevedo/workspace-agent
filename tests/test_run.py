@@ -157,7 +157,8 @@ def test_follow_joins_assistant_pieces() -> None:
     lines = [json.loads(line) for line in body.splitlines()]
 
     assert [line["text"] for line in lines if line["kind"] == "assistant"] == ["Olá mundo", "Pronto."]
-    assert lines[1]["kind"] == "tool"
+    assert lines[0]["kind"] == "user"
+    assert next(line for line in lines if line["kind"] == "tool")["name"] == "ler"
 
 
 def test_overlapping_follow_reads_the_run_once() -> None:
@@ -408,9 +409,10 @@ def test_get_run_lines_and_log(tmp_path: Path) -> None:
     lines = body.strip().split("\n")
     assert created == 201
     assert status == 200
-    assert json.loads(lines[0]) == {"kind": "assistant", "text": "texto-visto"}
-    assert json.loads(lines[1]) == {"kind": "tool", "name": "read", "state": "completed"}
-    assert json.loads(lines[2]) == {"kind": "status", "state": "finished"}
+    assert json.loads(lines[0]) == {"kind": "user", "text": "prompt-unico"}
+    assert json.loads(lines[1]) == {"kind": "assistant", "text": "texto-visto"}
+    assert json.loads(lines[2]) == {"kind": "tool", "name": "read", "state": "completed"}
+    assert json.loads(lines[3]) == {"kind": "status", "state": "finished"}
     assert log[-1] == "GET /runs/agent-local/run-1 200"
     assert all("prompt-unico" not in line and secret not in line for line in log)
 
@@ -444,6 +446,32 @@ def test_post_follow_up_same_agent(tmp_path: Path) -> None:
 
     assert status == 201
     assert json.loads(body) == {"agentId": "agent-local", "runId": "run-2", "status": "running"}
+
+
+def test_two_prompts_stay_one_conversation(tmp_path: Path) -> None:
+    port = _Port()
+    port.events = [RunLine("assistant", text="primeira"), RunLine("status", state="finished")]
+    running = _up(tmp_path, port, key=_token("lida-"))
+    try:
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        host, home_port = running.home.host, running.home.port
+        _home(host, home_port, "POST", "/runs", secret, {"folder": "repo", "prompt": "primeiro"})
+        _home(host, home_port, "GET", "/runs/agent-local/run-1", secret)
+        port.events = [RunLine("assistant", text="segunda"), RunLine("status", state="finished")]
+        _home(host, home_port, "POST", "/runs/agent-local", secret, {"prompt": "segundo"})
+        status, listed = _home(host, home_port, "GET", "/conversas", secret)
+        _, thread = _home(host, home_port, "GET", "/runs/agent-local/run-2", secret)
+    finally:
+        stop(running)
+
+    assert status == 200
+    assert json.loads(listed)["conversations"] == [
+        {"agentId": "agent-local", "runId": "run-2", "folder": "repo", "status": "running"}
+    ]
+    texts = [json.loads(line) for line in thread.strip().split("\n")]
+    assert [item["text"] for item in texts if item["kind"] == "user"] == ["primeiro", "segundo"]
+    assert [item["text"] for item in texts if item["kind"] == "assistant"] == ["primeira", "segunda"]
 
 
 def test_post_follow_up_while_running(tmp_path: Path) -> None:
@@ -512,7 +540,9 @@ def test_cancel_run(tmp_path: Path) -> None:
     assert status == 200
     assert json.loads(body) == {"status": "cancelled"}
     assert again == 200
-    assert json.loads(follow.strip()) == {"kind": "status", "state": "cancelled"}
+    follow_lines = [json.loads(line) for line in follow.strip().split("\n")]
+    assert follow_lines[0] == {"kind": "user", "text": "um prompt"}
+    assert follow_lines[-1] == {"kind": "status", "state": "cancelled"}
     assert opened == 1
     assert len(port.opened) == 1
 
@@ -605,6 +635,153 @@ def test_post_runs_without_secret(tmp_path: Path) -> None:
 
     assert status == 401
     assert port.opened == []
+
+
+def test_slash_command_lists_the_name_and_expands_for_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "workspace_agent.commands.user_commands_dir",
+        lambda: tmp_path / "sem-comandos-da-maquina",
+    )
+    port = _Port()
+    port.events = [RunLine("status", state="finished")]
+    running = _up(tmp_path, port, key=_token("lida-"))
+    try:
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        command = tmp_path / "repo" / ".cursor" / "commands"
+        command.mkdir(parents=True)
+        (command / "opsx-fluxo.md").write_text(
+            "---\nname: /opsx-fluxo\ndescription: Fluxo da change\n---\nCorpo unico do comando.\n",
+            encoding="utf-8",
+        )
+        host, home_port = running.home.host, running.home.port
+        status, listed = _home(host, home_port, "GET", "/comandos?pasta=repo", secret)
+        created, _body = _home(
+            host,
+            home_port,
+            "POST",
+            "/runs",
+            secret,
+            {"folder": "repo", "prompt": "/opsx-fluxo"},
+        )
+        _, thread = _home(host, home_port, "GET", "/runs/agent-local/run-1", secret)
+        logged = list(running.home.log)
+    finally:
+        stop(running)
+
+    assert status == 200
+    assert json.loads(listed)["commands"] == [
+        {"name": "/opsx-fluxo", "description": "Fluxo da change"}
+    ]
+    assert "Corpo unico do comando." not in listed
+    assert created == 201
+    assert port.opened[0].prompt == "Corpo unico do comando."
+    user = [json.loads(line) for line in thread.strip().split("\n") if '"user"' in line]
+    assert user[0]["text"] == "/opsx-fluxo"
+    assert all("Corpo unico do comando." not in line for line in logged)
+
+
+def test_machine_command_is_listed_for_the_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shared = tmp_path / "usuario" / "commands"
+    shared.mkdir(parents=True)
+    (shared / "todos.md").write_text(
+        "---\nname: /todos\ndescription: Para todas as pastas\n---\nTexto de todas.\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("workspace_agent.commands.user_commands_dir", lambda: shared)
+    port = _Port()
+    port.events = [RunLine("status", state="finished")]
+    running = _up(tmp_path, port, key=_token("lida-"))
+    try:
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        host, home_port = running.home.host, running.home.port
+        status, listed = _home(host, home_port, "GET", "/comandos?pasta=repo", secret)
+        created, _body = _home(
+            host,
+            home_port,
+            "POST",
+            "/runs",
+            secret,
+            {"folder": "repo", "prompt": "/todos"},
+        )
+    finally:
+        stop(running)
+
+    assert status == 200
+    assert json.loads(listed)["commands"] == [
+        {"name": "/todos", "description": "Para todas as pastas"}
+    ]
+    assert "Texto de todas." not in listed
+    assert created == 201
+    assert port.opened[0].prompt == "Texto de todas."
+
+
+def test_folder_command_replaces_the_machine_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workspace_agent.commands import expand_command
+
+    shared = tmp_path / "usuario" / "commands"
+    shared.mkdir(parents=True)
+    (shared / "todos.md").write_text(
+        "---\nname: /todos\ndescription: Da máquina\n---\nTexto da máquina.\n",
+        encoding="utf-8",
+    )
+    local = tmp_path / "repo" / ".cursor" / "commands"
+    local.mkdir(parents=True)
+    (local / "todos.md").write_text(
+        "---\nname: /todos\ndescription: Da pasta\n---\nTexto da pasta.\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("workspace_agent.commands.user_commands_dir", lambda: shared)
+
+    assert expand_command(str(tmp_path / "repo"), "/todos") == "Texto da pasta."
+
+
+def test_unknown_slash_stays_as_typed(tmp_path: Path) -> None:
+    port = _Port()
+    running = _up(tmp_path, port, key=_token("lida-"))
+    try:
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        status, body = _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs",
+            secret,
+            {"folder": "repo", "prompt": "/nao-existe"},
+        )
+    finally:
+        stop(running)
+
+    assert status == 201
+    assert port.opened[0].prompt == "/nao-existe"
+
+
+def test_command_list_refuses_an_unknown_folder(tmp_path: Path) -> None:
+    port = _Port()
+    running = _up(tmp_path, port, key=_token("lida-"))
+    try:
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        status, body = _home(
+            running.home.host,
+            running.home.port,
+            "GET",
+            "/comandos?pasta=outra",
+            secret,
+        )
+    finally:
+        stop(running)
+
+    assert status == 404
+    assert "Essa pasta não está na lista." in body
 
 
 def test_tool_line_omits_arguments() -> None:

@@ -21,17 +21,19 @@ from workspace_agent.keys import Confirm, PlatformKeys, read_platform_key
 from workspace_agent.models import (
     ModelChoice,
     ModelOption,
+    choice_from_body,
     choice_from_form,
     default_model_path,
     describe,
     fetch_models,
     forget_choice,
     load_choice,
+    models_document,
     save_choice,
 )
 from workspace_agent.shortcut import default_desktop, install_shortcut, repo_script
 from workspace_agent.phone import Phone
-from workspace_agent.runs import Runs
+from workspace_agent.runs import Outcome, Runs
 from workspace_agent.tunnel import Tunnel
 
 HOME_PORT = 8765
@@ -231,65 +233,6 @@ document.querySelectorAll("form").forEach(function (form) {
 """
 
 
-def _model_block(
-    models: list[ModelOption],
-    failed: bool,
-    choice: ModelChoice,
-    notice: str | None,
-) -> str:
-    selected = choice.model_id or "auto"
-    options = ['<option value="auto">Auto</option>']
-    points = ""
-    for index, model in enumerate(models):
-        mark = " selected" if model.id == selected else ""
-        options.append(
-            f'<option value="{escape(model.id, quote=True)}"{mark}>'
-            f"{escape(model.display_name)}</option>"
-        )
-        fields = ""
-        for offset, param in enumerate(model.parameters):
-            current = dict(choice.params).get(param.id) if model.id == selected else None
-            if current not in {item.value for item in param.values}:
-                current = model.defaults.get(param.id, param.values[0].value)
-            values = []
-            for item in param.values:
-                picked = " selected" if item.value == current else ""
-                values.append(
-                    f'<option value="{escape(item.value, quote=True)}"{picked}>'
-                    f"{escape(item.display_name)}</option>"
-                )
-            fields += (
-                '<div class="field">'
-                f'<label for="p-{index}-{offset}">{escape(param.display_name)}</label>'
-                f'<select id="p-{index}-{offset}" name="p-{index}-{offset}" class="input">'
-                f"{''.join(values)}</select></div>"
-            )
-        hidden = "" if model.id == selected else " hidden"
-        points += f'<div data-model="{escape(model.id, quote=True)}"{hidden}>{fields}</div>'
-    auto = " selected" if selected == "auto" else ""
-    options[0] = f'<option value="auto"{auto}>Auto</option>'
-    shown = ""
-    if notice:
-        kind = "notice" if failed else "notice ok"
-        shown = f'<div class="{kind}">{escape(notice)}</div>'
-    elif failed:
-        shown = '<div class="notice">A lista de modelos não veio. A run local continua em Auto.</div>'
-    return (
-        '<form id="usar-modelo" class="stack" method="post" action="/chave/modelo">'
-        '<div class="field"><label for="modelo">Modelo</label>'
-        '<p class="phrase">A lista vem da conta, depois que ela responde. '
-        "Auto deixa o padrão dela.</p>"
-        f'<select id="modelo" name="modelo" class="input">{"".join(options)}</select></div>'
-        f"{points}"
-        '<div class="row">'
-        '<button class="btn primary" type="submit">Usar este modelo</button>'
-        '<button class="btn" type="submit" form="atualizar-modelos">Atualizar</button>'
-        "</div>"
-        f"{shown}</form>"
-        '<form id="atualizar-modelos" method="post" action="/chave/modelos" hidden></form>'
-    )
-
-
 def render_key_page(
     keys: PlatformKeys,
     models: list[ModelOption] | None = None,
@@ -371,16 +314,8 @@ def render_key_page(
             f"{email}</div></div>"
             f"{row}</div>"
         )
-    catalog = models or []
-    picked = choice or ModelChoice(None, ())
-    extra = ""
-    if record is not None:
-        extra = _model_block(catalog, models_failed, picked, model_notice)
-    inner = f"{body}{notice}{extra}"
-    if extra:
-        inner = f'<div class="stack">{inner}</div>'
     return _Piece(
-        f'<section class="panel"><h2>Chave</h2>{inner}</section>',
+        f'<section class="panel"><h2>Chave</h2>{body}{notice}</section>',
         mask,
         forms,
     )
@@ -799,10 +734,16 @@ class HomeListener:
         bind: tuple[str, int],
         runs: Runs | None = None,
         journal: Journal | None = None,
+        list_models: object | None = None,
+        model_path: Path | None = None,
+        read_key: Callable[[], str | None] | None = None,
     ) -> None:
         self.phone = phone
         self.runs = runs
         self.journal = journal
+        self.list_models = list_models
+        self.model_path = model_path
+        self.read_key = read_key if read_key is not None else (lambda: None)
         self.log: list[str] = []
         self._logged_lines: dict[str, int] = {}
         self._logged_body: dict[str, str] = {}
@@ -811,7 +752,16 @@ class HomeListener:
         self._httpd = ThreadingHTTPServer(bind, self._handler())
         self._thread: threading.Thread | None = None
 
-    def route(self, method: str, path: str, raw: bytes) -> tuple[int, str, str] | None:
+    def route(self, method: str, path: str, raw: bytes, query: str = "") -> tuple[int, str, str] | None:
+        with self._lock:
+            if method == "GET" and path == "/modelos":
+                outcome = self._read_models()
+                self._note_models(outcome)
+                return outcome.status, outcome.body, outcome.content_type
+            if method == "POST" and path == "/modelos":
+                outcome = self._save_models(raw)
+                self._note_models(outcome)
+                return outcome.status, outcome.body, outcome.content_type
         runs = self.runs
         if runs is None:
             return None
@@ -822,6 +772,9 @@ class HomeListener:
                 outcome = runs.list_folders()
             elif method == "GET" and path == "/conversas":
                 outcome = runs.list_conversations()
+            elif method == "GET" and path == "/comandos":
+                folder = parse_qs(query).get("pasta", [""])[0]
+                outcome = runs.list_commands(folder)
             elif method == "POST" and path == "/runs":
                 folder, prompt = _json_fields(raw)
                 outcome = runs.create(folder, prompt)
@@ -838,6 +791,56 @@ class HomeListener:
                 self._hidden.append(prompt.strip())
             self._note_run(method, path, outcome.status, outcome.body, folder)
         return outcome.status, outcome.body, outcome.content_type
+
+    def _read_models(self) -> Outcome:
+        secret = self.read_key()
+        path = self.model_path
+        choice = load_choice(path) if path is not None else ModelChoice(None, ())
+        if secret is None or self.list_models is None:
+            return Outcome(409, "Sem chave gravada, uma run local não começa.", "text/plain; charset=utf-8")
+        try:
+            listed = self.list_models(secret)  # type: ignore[operator]
+        except Exception:
+            listed = None
+        failed = listed is None
+        document = models_document(listed or [], choice, failed)
+        return Outcome(200, json.dumps(document, ensure_ascii=False), "application/json; charset=utf-8")
+
+    def _save_models(self, raw: bytes) -> Outcome:
+        secret = self.read_key()
+        path = self.model_path
+        if secret is None or self.list_models is None or path is None:
+            return Outcome(409, "Sem chave gravada, uma run local não começa.", "text/plain; charset=utf-8")
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeError, json.JSONDecodeError):
+            data = None
+        try:
+            listed = self.list_models(secret)  # type: ignore[operator]
+        except Exception:
+            listed = None
+        if listed is None:
+            return Outcome(502, "A lista de modelos não veio.", "text/plain; charset=utf-8")
+        picked = choice_from_body(data, listed)
+        if picked is None:
+            return Outcome(400, "Esse modelo não está na lista.", "text/plain; charset=utf-8")
+        save_choice(path, picked)
+        self._model_note = f"Modelo definido: {describe(picked, listed)}."
+        return Outcome(200, json.dumps({"id": picked.model_id or "auto"}, ensure_ascii=False), "application/json; charset=utf-8")
+
+    def _note_models(self, outcome: Outcome) -> None:
+        journal = self.journal
+        if journal is None:
+            return
+        secret = self.read_key() or ""
+        if secret and secret in outcome.body:
+            return
+        note = getattr(self, "_model_note", None)
+        self._model_note = None
+        if outcome.status == 200 and note:
+            journal.record(note, part="Chave")
+        elif outcome.status >= 400 and outcome.status != 409:
+            journal.record(f"Modelo recusado. Retorno {outcome.status}: {outcome.body}", error=True, part="Chave")
 
     def _note_run(self, method: str, path: str, status: int, text: str, folder: str = "") -> None:
         journal = self.journal
@@ -902,7 +905,7 @@ class HomeListener:
                 if not accepted:
                     self._finish(parsed.path, 401, "Pedido recusado.".encode("utf-8"))
                     return
-                routed = home.route(self.command, parsed.path, self._body())
+                routed = home.route(self.command, parsed.path, self._body(), parsed.query)
                 if routed is None:
                     self._finish(parsed.path, 204, b"")
                     return
@@ -1009,7 +1012,6 @@ class Listener:
         self._thread: threading.Thread | None = None
 
     def _view(self, confirm: str | None = None) -> bytes:
-        self._ensure_models()
         return render_settings(
             self.folders,
             self.keys,
