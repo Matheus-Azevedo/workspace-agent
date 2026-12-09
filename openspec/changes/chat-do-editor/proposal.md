@@ -9,7 +9,8 @@ O editor existe para o celular alcançar as conversas nascidas neste processo. O
 - Cada conversa fica na pasta e na conta em que nasceu. Trocar pasta ou conta troca as abas e o histórico. O chat novo nasce na pasta escolhida e na conta em uso. Sair de uma conta tira só os fios dela.
 - Fechar a janela guarda conversas, pasta escolhida, arquivo aberto e configurações. Essas conversas são as que o celular lista, continua e para em Diretório local.
 - O plano é um cartão: nome e Construir na mesma linha, tarefas abaixo. Não é o selo do plano da conta. A imagem gerada é uma prévia no fio.
-- A pergunta com alternativas desta IDE está aqui. A do celular continua em `skills-na-run`. A retomada depois de o processo cair continua em `retomar-conversa`.
+- A pergunta com alternativas desta IDE está aqui. A do celular continua em `skills-na-run`.
+- Quando o processo encerra e sobe de novo, a continuação usa o mesmo agente já salvo. Não abre um agente novo nem cola o texto antigo. A lista do celular é a dessas conversas, a mesma do editor.
 
 ## Capabilities
 

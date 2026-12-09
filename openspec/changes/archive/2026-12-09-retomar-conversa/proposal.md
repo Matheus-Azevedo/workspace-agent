@@ -1,3 +1,5 @@
+> Esta change não se implementa. As conversas salvas do editor são as que o celular lista e continua. Continuar o mesmo agente depois que o processo sobe de novo ficou em `chat-do-editor`. O texto abaixo é o plano antigo, de quando a conversa vivia só na memória e não aparecia no editor.
+
 ## Why
 
 A conversa que o celular abre vive só na memória deste processo. Fechar a janela ou desligar o computador apaga o agente, e no dia seguinte o mesmo pedido vira uma conversa nova. A pessoa ainda não decidiu se isso precisa existir. Esta change guarda a ideia, sem implementar. Ela vem depois de `chat-do-editor`: aquela guarda a conversa enquanto o editor existe. Aqui o celular continua o mesmo `agentId` depois que o processo caiu. O processo continua o runtime. O app continua cliente.
