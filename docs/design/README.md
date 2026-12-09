@@ -34,4 +34,4 @@ Como ver o desenho: abra [`index.html`](index.html) no navegador. Esse arquivo, 
 - Área de trabalho grava um lançador desta cópia. Não é um instalador e não é um atalho por conta.
 - O chat mostra os mesmos tipos de mensagem do Cursor: markdown, pensamento, plano, pergunta com alternativas e as linhas de ferramenta. O fio rola dentro da metade.
 - Cada conversa fica na pasta e na conta em que nasceu. Trocar uma das duas troca as abas e o histórico. O chat novo nasce na pasta escolhida e na conta em uso.
-- Fechar a janela guarda conversas, pasta escolhida, arquivo aberto e configurações. Isso está desenhado. O processo de hoje ainda não faz isso.
+- Fechar a janela guarda conversas, pasta escolhida, arquivo aberto e configurações. Quando o processo sobe de novo, a continuação usa o mesmo agente já salvo. Isso está desenhado. O processo de hoje ainda não faz isso.

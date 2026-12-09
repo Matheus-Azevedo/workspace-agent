@@ -61,9 +61,15 @@ Cada conversa SHALL nascer com a pasta escolhida e a conta em uso. Trocar a past
 
 ### Requirement: Histórico e permanência
 
-O histórico SHALL listar as conversas salvas, inclusive aba já fechada, e SHALL reabrir o fio. Fechar a janela SHALL guardar as conversas, a pasta escolhida, o arquivo aberto e as configurações. As conversas criadas neste editor SHALL ser as que o celular lista, continua e para em Diretório local. O chat já aberto no editor do Cursor SHALL NOT entrar nessa lista.
+O histórico SHALL listar as conversas salvas, inclusive aba já fechada, e SHALL reabrir o fio. Fechar a janela SHALL guardar as conversas, a pasta escolhida, o arquivo aberto e as configurações. As conversas criadas neste editor SHALL ser as que o celular lista, continua e para em Diretório local. O chat já aberto no editor do Cursor SHALL NOT entrar nessa lista. Quando o processo encerra e sobe de novo, a continuação SHALL usar o mesmo agente já salvo e SHALL NOT abrir um agente novo com o texto antigo colado. A lista do celular SHALL ser a dessas conversas salvas.
 
 #### Scenario: Aba fechada
 
 - **WHEN** a pessoa escolhe no histórico uma conversa cuja aba foi fechada
 - **THEN** a aba volta com o fio que já tinha
+
+#### Scenario: Processo sobe de novo
+
+- **WHEN** a conversa foi salva, o processo encerrou, subiu de novo e o celular manda outra mensagem nesse agente
+- **THEN** o id do agente é o mesmo
+- **THEN** o celular vê essa conversa na mesma lista do editor

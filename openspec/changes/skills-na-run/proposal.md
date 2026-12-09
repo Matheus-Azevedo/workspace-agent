@@ -1,6 +1,6 @@
 ## Why
 
-A run local só vê a pasta escolhida no celular. As skills desta máquina, como a de PDF, e o formulário de perguntas deste chat ficam de fora. A pessoa pediu para guardar a evolução, sem implementar. Esta change vem depois de `chat-do-editor`. O cartão de pergunta da IDE está naquela change. Aqui ficam a skill na run e a pergunta no celular. O processo continua o runtime. O app continua cliente.
+A run local só vê a pasta escolhida no celular. As skills desta máquina, como a de PDF, e o formulário de perguntas deste chat ficam de fora. A pessoa pediu para guardar a evolução, sem implementar. Esta change vem depois de `chat-do-editor` e é a última da fila. O cartão de pergunta da IDE está naquela change. Aqui ficam a skill na run e a pergunta no celular. Continuar o mesmo agente depois que o processo sobe de novo também está em `chat-do-editor`. A change `retomar-conversa` foi retirada. O processo continua o runtime. O app continua cliente.
 
 ## What Changes
 

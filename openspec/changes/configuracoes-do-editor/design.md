@@ -2,7 +2,7 @@
 
 O que foi construído primeiro é o processo Python: chave, pastas, run local com o SDK, comandos, modelo e a API que o celular já usa. A janela pequena só configura e mostra log. Fechar essa janela encerra o processo. O produto agora é um editor de código integrado com o app do celular. O processo continua o runtime. O celular continua cliente da mesma API. A base da janela é o Code-OSS, como extensão. O fork só entra se um patch do workbench for inevitável. O marketplace da Microsoft não entra.
 
-`docs/design/editor.html` é a lei visual. O texto que estava na change `ide` e na issue 14 foi repartido nestas quatro changes, na ordem de implementação: `janela-do-editor`, `configuracoes-do-editor`, `chat-do-editor`, `extensoes-do-editor`. Nenhum requisito nem decisão foi cortado. A cópia integral continua em `openspec/changes/archive/2026-12-09-ide/`. Esta change cobre o pedaço abaixo. As outras três continuam valendo para o que é delas. Skills na run e a pergunta no celular continuam em `skills-na-run`. A retomada depois de o processo cair continua em `retomar-conversa`.
+`docs/design/editor.html` é a lei visual. O texto que estava na change `ide` e na issue 14 foi repartido nestas quatro changes, na ordem de implementação: `janela-do-editor`, `configuracoes-do-editor`, `chat-do-editor`, `extensoes-do-editor`. Nenhum requisito nem decisão foi cortado. A cópia integral continua em `openspec/changes/archive/2026-12-09-ide/`. Esta change cobre o pedaço abaixo. As outras três continuam valendo para o que é delas. Skills na run e a pergunta no celular continuam em `skills-na-run`. Continuar depois que o processo sobe de novo usa o mesmo agente já salvo e faz parte de `chat-do-editor`.
 
 ## Goals / Non-Goals
 
@@ -18,7 +18,7 @@ O que foi construído primeiro é o processo Python: chave, pastas, run local co
 - Implementar nesta change.
 - Construir o chat em `GET /`. Isso era a change `conversa-na-janela`.
 - Importar o chat aberto no editor do Cursor. RNF-003 continua.
-- Skills na run e retomada depois de encerrar o processo. Continuam em `skills-na-run` e `retomar-conversa`.
+- Skills na run e a pergunta no celular. Continuam em `skills-na-run`.
 - Conectores de browser, Postman e Jira. O `/` pode listar o comando. O conector não entra aqui.
 - Subagentes, até o SDK local expôr o mesmo recurso.
 - Transformar a Área de trabalho num instalador. Por enquanto ela continua o lançador desta cópia.
