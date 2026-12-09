@@ -175,19 +175,49 @@ A aba Área de trabalho SHALL mostrar o texto «Grava um lançador que abre esta
 - **WHEN** a pessoa abre Área de trabalho
 - **THEN** vê o texto do lançador e o botão Criar atalho
 
+### Requirement: Galeria de extensões
+
+A busca de extensões SHALL consultar o Open VSX. A metade SHALL mostrar Instaladas e Recomendadas. O marketplace da Microsoft SHALL NOT ser a galeria. As extensões já instaladas no Cursor e no VS Code SHALL NOT aparecer sozinhas. Um pacote `.vsix` já presente em `~/.cursor/extensions` ou em `~/.vscode/extensions` SHALL poder ser instalado nesta IDE. Extensão que usa API só do Cursor ou só do VS Code da Microsoft SHALL NOT rodar. Plugin de MCP, regra e skill SHALL continuar na aba MCP e plugins, separado desta galeria.
+
+#### Scenario: Busca
+
+- **WHEN** a pessoa busca uma extensão
+- **THEN** a busca consulta o Open VSX
+- **THEN** a galeria da Microsoft não é consultada
+
+#### Scenario: Extensão da comunidade
+
+- **WHEN** a mesma extensão da API pública existe no Cursor, no VS Code e no Open VSX
+- **THEN** esta IDE instala a cópia dela a partir do Open VSX
+- **WHEN** o pacote só está na pasta do Cursor ou do VS Code nesta máquina
+- **THEN** a pessoa instala esse `.vsix` nesta IDE
+
+#### Scenario: O que não entra na galeria
+
+- **WHEN** a pessoa abre MCP e plugins
+- **THEN** esse catálogo continua o de plugin, separado da extensão de editor
+
 ### Requirement: Temas e ícones
 
-A aba Temas SHALL oferecer os três temas desta máquina: Dark+, Cursor Dark e Cursor Light. O marcado SHALL ter contorno `#007FD4`. File Icon Theme e Product Icon Theme SHALL ser o controle desenhado, com a lista por cima. File Icon Theme SHALL começar em Material Icon Theme. Product Icon Theme SHALL começar em Default.
+A aba Temas SHALL oferecer os três temas desta máquina: Dark+, Cursor Dark e Cursor Light. O marcado SHALL ter contorno `#007FD4`. File Icon Theme e Product Icon Theme SHALL ser o controle desenhado, com a lista por cima. File Icon Theme SHALL começar em Material Icon Theme. Product Icon Theme SHALL começar em Default. O tema de ícone de arquivo SHALL pintar a lista de arquivos, a aba do arquivo aberto e a busca por nome. None SHALL deixar só o nome. Product Icon Theme SHALL NOT trocar o ícone do arquivo.
 
 #### Scenario: Lista de ícones de arquivo
 
 - **WHEN** a pessoa abre File Icon Theme
 - **THEN** a lista tem None, Minimal (Cursor), Seti (Cursor), Material Icon Theme e VSCode Icons
 - **THEN** Material Icon Theme está marcado
+- **THEN** a árvore mostra a pasta e os arquivos TypeScript com o ícone do Material
+
+#### Scenario: Troca o tema de ícone
+
+- **WHEN** a pessoa escolhe outro tema de ícone de arquivo
+- **THEN** a lista, a aba aberta e a busca passam a usar o ícone desse tema
+- **WHEN** a pessoa escolhe None
+- **THEN** a lista fica só com os nomes
 
 ### Requirement: Chat como o Cursor
 
-O chat SHALL usar abas, com uma conversa visível. Mais SHALL abrir outra aba. Fechar SHALL fechar só aquela aba. O compositor SHALL ter o pedido, o modo, o modelo e o envio. O modo SHALL abrir Agente, Plan, Debug e Ask. O modelo SHALL abrir a busca, Auto e os modelos da conta, com os parâmetros do modelo marcado.
+O chat SHALL usar abas, com uma conversa visível. No fim da faixa, mais SHALL ficar na frente do ícone de histórico. Mais SHALL abrir outra aba. Fechar SHALL fechar só aquela aba. O compositor SHALL ter o pedido, o modo, o modelo e o envio. O modo SHALL abrir Agente, Plan, Debug e Ask. O modelo SHALL abrir a busca, Auto e os modelos da conta, com os parâmetros do modelo marcado.
 
 #### Scenario: Modo
 
@@ -213,6 +243,27 @@ O chat SHALL mostrar os mesmos tipos de mensagem do Cursor. O pedido SHALL poder
 
 - **WHEN** a pessoa escolhe uma alternativa e aciona Continuar
 - **THEN** a conversa mostra a alternativa escolhida
+
+### Requirement: Dono da conversa
+
+Cada conversa SHALL nascer com a pasta escolhida e a conta em uso. Trocar a pasta SHALL trocar as abas abertas e o histórico pelos dessa pasta. Trocar a conta SHALL trocar as abas e o histórico pelos dessa conta, dentro da pasta aberta, e SHALL NOT sair da outra conta. Uma conversa SHALL NOT mudar de pasta nem de conta. A conversa anterior SHALL voltar quando a pasta e a conta dela forem escolhidas de novo. Um chat novo SHALL nascer na pasta escolhida e na conta em uso. Sair de uma conta SHALL tirar só as conversas dela.
+
+#### Scenario: Troca de pasta
+
+- **WHEN** a pessoa escolhe outra pasta
+- **THEN** as abas e o histórico passam a ser os dessa pasta
+- **THEN** as conversas da pasta anterior continuam guardadas
+
+#### Scenario: Troca de conta
+
+- **WHEN** a pessoa clica numa conta que não está em uso
+- **THEN** as abas e o histórico passam a ser os dessa conta na pasta aberta
+- **THEN** a outra conta continua ligada
+
+#### Scenario: Chat novo
+
+- **WHEN** a pessoa abre um chat novo
+- **THEN** esse chat é da pasta escolhida e da conta em uso
 
 ### Requirement: Histórico e permanência
 

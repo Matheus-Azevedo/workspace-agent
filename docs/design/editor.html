@@ -284,7 +284,7 @@
       }
       .files {
         display: grid;
-        grid-template-columns: 160px minmax(0, 1fr);
+        grid-template-columns: 188px minmax(0, 1fr);
         height: 100%;
         padding: 0;
       }
@@ -303,6 +303,13 @@
         color: var(--muted);
         margin-top: 8px;
       }
+      .root,
+      .file {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
       .file {
         padding: 3px 8px;
         margin-left: 8px;
@@ -312,12 +319,52 @@
         color: #ffffff;
         border-radius: 0;
       }
+      .nome {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .fico {
+        width: 16px;
+        height: 16px;
+        flex: none;
+        background: center / 16px 16px no-repeat;
+      }
+      .ide[data-icons="none"] .fico {
+        display: none;
+      }
+      .ide[data-icons="material"] .fico[data-kind="folder"] {
+        background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22%230277BD%22%20d%3D%22M1%207h12l3%203h15v16H1z%22%2F%3E%3Cpath%20fill%3D%22%230288D1%22%20d%3D%22M1%2014h30v12H1z%22%2F%3E%3C%2Fsvg%3E");
+      }
+      .ide[data-icons="material"] .fico[data-kind="ts"] {
+        background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%226%22%20fill%3D%22%233178C6%22%2F%3E%3Ctext%20x%3D%2216%22%20y%3D%2221%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%22%20font-size%3D%2213%22%20font-weight%3D%22700%22%20fill%3D%22%23fff%22%3ETS%3C%2Ftext%3E%3C%2Fsvg%3E");
+      }
+      .ide[data-icons="seti"] .fico[data-kind="folder"] {
+        background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22%23dcb67a%22%20d%3D%22M2%206h11l3%203h14v17H2z%22%2F%3E%3C%2Fsvg%3E");
+      }
+      .ide[data-icons="seti"] .fico[data-kind="ts"] {
+        background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22%23519aba%22%20d%3D%22M6%202h13l7%207v21H6z%22%2F%3E%3Cpath%20fill%3D%22%231e1e1e%22%20d%3D%22M19%202v7h7%22%2F%3E%3C%2Fsvg%3E");
+      }
+      .ide[data-icons="minimal"] .fico[data-kind="folder"] {
+        background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23cccccc%22%20stroke-width%3D%222%22%20d%3D%22M3%208h10l2%202h14v16H3z%22%2F%3E%3C%2Fsvg%3E");
+      }
+      .ide[data-icons="minimal"] .fico[data-kind="ts"] {
+        background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23cccccc%22%20stroke-width%3D%222%22%20d%3D%22M7%203h12l6%206v20H7z%22%2F%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23cccccc%22%20stroke-width%3D%222%22%20d%3D%22M19%203v6h6%22%2F%3E%3C%2Fsvg%3E");
+      }
+      .ide[data-icons="vscode"] .fico[data-kind="folder"] {
+        background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22%2342a5f5%22%20d%3D%22M1%207h13l2%203h15v16H1z%22%2F%3E%3Cpath%20fill%3D%22%231565c0%22%20d%3D%22M1%2014h30v12H1z%22%2F%3E%3C%2Fsvg%3E");
+      }
+      .ide[data-icons="vscode"] .fico[data-kind="ts"] {
+        background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22%23007acc%22%20d%3D%22M5%202h14l8%208v20H5z%22%2F%3E%3Cpath%20fill%3D%22%234fc3f7%22%20d%3D%22M19%202v8h8%22%2F%3E%3Ctext%20x%3D%2214%22%20y%3D%2224%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%22%20font-size%3D%2210%22%20font-weight%3D%22700%22%20fill%3D%22%23fff%22%3ETS%3C%2Ftext%3E%3C%2Fsvg%3E");
+      }
       .code {
         background: #1e1e1e;
         min-width: 0;
       }
       .tab {
-        display: inline-block;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
         padding: 8px 14px;
         border-right: 1px solid #252526;
         border-bottom: 1px solid #1e1e1e;
@@ -469,24 +516,30 @@
         color: var(--muted);
         padding: 0 2px;
       }
+      .chat-tools {
+        display: flex;
+        align-items: center;
+        margin-left: auto;
+        flex: none;
+      }
       .chat-plus,
       .chat-hist {
+        display: grid;
+        place-items: center;
+        width: 35px;
+        height: 35px;
         border: 0;
         background: transparent;
         color: var(--fg);
         font: inherit;
+        cursor: pointer;
       }
       .chat-plus {
-        width: 35px;
         font-size: 18px;
-        cursor: pointer;
       }
-      .chat-hist {
-        margin-left: auto;
-        height: 35px;
-        padding: 0 12px;
-        font-size: 13px;
-        cursor: pointer;
+      .chat-hist svg {
+        width: 16px;
+        height: 16px;
       }
       .chat {
         position: relative;
@@ -539,7 +592,10 @@
         flex: 1;
         padding: 0 14px;
       }
-      .thread[hidden] {
+      .thread[hidden],
+      .chat-tabs [role="tab"][hidden],
+      .history button[hidden],
+      #chat-vazio[hidden] {
         display: none !important;
       }
       .empty {
@@ -875,6 +931,11 @@
       }
       .menu-search::placeholder {
         color: #a6a6a6;
+      }
+      .menu-item:has(.fico) {
+        display: flex;
+        align-items: center;
+        gap: 8px;
       }
       .menu-item {
         display: block;
@@ -1464,18 +1525,23 @@
         Repositórios conecta GitHub e GitLab. MCP e plugins ligam os servidores e os plugins do
         Cursor. Skills lista as skills deste Cursor, as do plugin e as da pasta da pessoa. App reúne
         o cabo, o Wi-Fi e o túnel que o celular já usa. Área de trabalho grava o lançador desta
-        cópia. A pasta escolhida em Configurações é a que os arquivos e a worktree mostram. O botão
-        troca essa metade. A anterior sai. As cores são as do Dark+, o tema deste Cursor. Fechar a
-        janela guarda as conversas, a pasta escolhida, o arquivo aberto e as configurações. A barra
-        azul faz o que a do Cursor e a do VS Code fazem: checkout, problemas, ir para a linha,
-        recuo, codificação, fim de linha e linguagem. No centro da barra do título fica a busca do
-        Cursor. O nome e a pasta ficam juntos à esquerda. Minimizar, maximizar e fechar ficam à
-        direita. Ctrl e P pesquisa arquivos. Ctrl, Shift e P abre os comandos. Abrir a busca não
-        muda a altura da barra. Ctrl e + aumentam a janela. Ctrl e - diminuem. Ctrl e 0 volta ao
-        tamanho. Os dados são fictícios. Clique nos botões.
+        cópia. O tema de ícone de arquivo pinta a lista, a aba aberta e a busca de arquivos. None
+        deixa só o nome. A busca de extensões consulta o Open VSX. As cópias já instaladas no Cursor
+        e no VS Code não aparecem sozinhas. Um pacote que já está na máquina instala de novo aqui. A
+        pasta escolhida em Configurações é a que os arquivos e a worktree mostram. O botão troca
+        essa metade. A anterior sai. As cores são as do Dark+, o tema deste Cursor. Fechar a janela
+        guarda as conversas, a pasta escolhida, o arquivo aberto e as configurações. A barra azul
+        faz o que a do Cursor e a do VS Code fazem: checkout, problemas, ir para a linha, recuo,
+        codificação, fim de linha e linguagem. No centro da barra do título fica a busca do Cursor.
+        O nome e a pasta ficam juntos à esquerda. Minimizar, maximizar e fechar ficam à direita.
+        Cada conversa fica na pasta e na conta em que nasceu. Trocar uma das duas troca as abas e o
+        histórico. O chat novo nasce na pasta escolhida e na conta em uso. Ctrl e P pesquisa
+        arquivos. Ctrl, Shift e P abre os comandos. Abrir a busca não muda a altura da barra. Ctrl e
+        + aumentam a janela. Ctrl e - diminuem. Ctrl e 0 volta ao tamanho. Os dados são fictícios.
+        Clique nos botões.
       </p>
 
-      <div class="ide" aria-label="Janela do editor">
+      <div class="ide" data-icons="material" aria-label="Janela do editor">
         <div class="ide-title">
           <div class="ide-brand">
             <span class="ide-name">workspace-agent</span>
@@ -1608,25 +1674,49 @@
               <div class="tree">
                 <h2>Arquivos</h2>
                 <ul data-files="loja">
-                  <li class="root">loja-api</li>
-                  <li class="file on">health.ts</li>
-                  <li class="file">app.ts</li>
+                  <li class="root">
+                    <span class="fico" data-kind="folder" aria-hidden="true"></span
+                    ><span class="nome">loja-api</span>
+                  </li>
+                  <li class="file on">
+                    <span class="fico" data-kind="ts" aria-hidden="true"></span
+                    ><span class="nome">health.ts</span>
+                  </li>
+                  <li class="file">
+                    <span class="fico" data-kind="ts" aria-hidden="true"></span
+                    ><span class="nome">app.ts</span>
+                  </li>
                 </ul>
                 <ul data-files="farmacia" hidden>
-                  <li class="root">Farmácia digital</li>
-                  <li class="file on">estoque.ts</li>
-                  <li class="file">pedido.ts</li>
+                  <li class="root">
+                    <span class="fico" data-kind="folder" aria-hidden="true"></span
+                    ><span class="nome">Farmácia digital</span>
+                  </li>
+                  <li class="file on">
+                    <span class="fico" data-kind="ts" aria-hidden="true"></span
+                    ><span class="nome">estoque.ts</span>
+                  </li>
+                  <li class="file">
+                    <span class="fico" data-kind="ts" aria-hidden="true"></span
+                    ><span class="nome">pedido.ts</span>
+                  </li>
                 </ul>
               </div>
               <div class="code">
                 <div data-code="loja">
-                  <div class="tab">health.ts</div>
+                  <div class="tab">
+                    <span class="fico" data-kind="ts" aria-hidden="true"></span
+                    ><span class="nome">health.ts</span>
+                  </div>
                   <pre><code><span>1</span>  <em class="kw">export function</em> <em class="fn">health</em>() {</code>
 <code><span>2</span>    <em class="kw">return</em> { ok: <em class="kw">true</em> }</code>
 <code><span>3</span>  }</code></pre>
                 </div>
                 <div data-code="farmacia" hidden>
-                  <div class="tab">estoque.ts</div>
+                  <div class="tab">
+                    <span class="fico" data-kind="ts" aria-hidden="true"></span
+                    ><span class="nome">estoque.ts</span>
+                  </div>
                   <pre><code><span>1</span>  <em class="kw">export function</em> <em class="fn">estoque</em>() {</code>
 <code><span>2</span>    <em class="kw">return</em> []</code>
 <code><span>3</span>  }</code></pre>
@@ -2246,7 +2336,7 @@
                 </div>
                 <div class="theme-field">
                   <span>File Icon Theme</span>
-                  <div class="pick">
+                  <div class="pick" data-pick="file-icons">
                     <button
                       class="pick-btn"
                       type="button"
@@ -2335,7 +2425,7 @@
               <div class="ext-search">
                 <input
                   type="search"
-                  placeholder="Buscar extensões no Marketplace"
+                  placeholder="Buscar extensões no Open VSX"
                   aria-label="Buscar extensões"
                 />
               </div>
@@ -2396,37 +2486,132 @@
           <section class="half" aria-label="Chat">
             <div class="pane chat">
               <div class="chat-tabs" role="tablist" aria-label="Chats abertos">
-                <button class="on" type="button" role="tab" data-chat="health" aria-selected="true">
+                <button
+                  class="on"
+                  type="button"
+                  role="tab"
+                  data-chat="health"
+                  data-pasta="loja"
+                  data-conta="pessoal"
+                  aria-selected="true"
+                >
                   <span>Acrescentar health check</span><i class="x" aria-label="Fechar">×</i>
                 </button>
-                <button type="button" role="tab" data-chat="pagina" aria-selected="false">
+                <button
+                  type="button"
+                  role="tab"
+                  data-chat="pagina"
+                  data-pasta="loja"
+                  data-conta="pessoal"
+                  aria-selected="false"
+                >
                   <span>Ajustar a página</span><i class="x" aria-label="Fechar">×</i>
                 </button>
-                <button type="button" role="tab" data-chat="atraso" aria-selected="false">
+                <button
+                  type="button"
+                  role="tab"
+                  data-chat="atraso"
+                  data-pasta="loja"
+                  data-conta="pessoal"
+                  aria-selected="false"
+                >
                   <span>Investigar o atraso</span><i class="x" aria-label="Fechar">×</i>
                 </button>
-                <button class="chat-plus" type="button" id="chat-novo" aria-label="Novo chat">
-                  +
+                <button
+                  type="button"
+                  role="tab"
+                  data-chat="contrato"
+                  data-pasta="loja"
+                  data-conta="empresa"
+                  aria-selected="false"
+                  hidden
+                >
+                  <span>Revisar o contrato</span><i class="x" aria-label="Fechar">×</i>
                 </button>
-                <button class="chat-hist" type="button" id="chat-hist" aria-expanded="false">
-                  Histórico
+                <button
+                  type="button"
+                  role="tab"
+                  data-chat="pedido"
+                  data-pasta="farmacia"
+                  data-conta="empresa"
+                  aria-selected="false"
+                  hidden
+                >
+                  <span>Conferir o pedido</span><i class="x" aria-label="Fechar">×</i>
                 </button>
+                <div class="chat-tools">
+                  <button class="chat-plus" type="button" id="chat-novo" aria-label="Novo chat">
+                    +
+                  </button>
+                  <button
+                    class="chat-hist"
+                    type="button"
+                    id="chat-hist"
+                    aria-expanded="false"
+                    aria-label="Histórico"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <circle
+                        cx="12"
+                        cy="12"
+                        r="8"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.6"
+                      />
+                      <path
+                        d="M12 8v4.5l3 2"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.6"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                  </button>
+                </div>
               </div>
               <div class="history" id="chat-history" hidden>
-                <button type="button" data-open="health">
-                  Acrescentar health check<small>loja-api · salva</small>
+                <button type="button" data-open="health" data-pasta="loja" data-conta="pessoal">
+                  Acrescentar health check<small>loja-api · Pessoal · salva</small>
                 </button>
-                <button type="button" data-open="pagina">
-                  Ajustar a página<small>loja-api · salva</small>
+                <button type="button" data-open="pagina" data-pasta="loja" data-conta="pessoal">
+                  Ajustar a página<small>loja-api · Pessoal · salva</small>
                 </button>
-                <button type="button" data-open="atraso">
-                  Investigar o atraso<small>loja-api · salva</small>
+                <button type="button" data-open="atraso" data-pasta="loja" data-conta="pessoal">
+                  Investigar o atraso<small>loja-api · Pessoal · salva</small>
                 </button>
-                <button type="button" data-open="estoque">
-                  Revisar o estoque<small>Farmácia digital · a aba foi fechada</small>
+                <button
+                  type="button"
+                  data-open="contrato"
+                  data-pasta="loja"
+                  data-conta="empresa"
+                  hidden
+                >
+                  Revisar o contrato<small>loja-api · Empresa · salva</small>
+                </button>
+                <button
+                  type="button"
+                  data-open="estoque"
+                  data-pasta="farmacia"
+                  data-conta="pessoal"
+                  hidden
+                >
+                  Revisar o estoque<small>Farmácia digital · Pessoal · a aba foi fechada</small>
+                </button>
+                <button
+                  type="button"
+                  data-open="pedido"
+                  data-pasta="farmacia"
+                  data-conta="empresa"
+                  hidden
+                >
+                  Conferir o pedido<small>Farmácia digital · Empresa · salva</small>
                 </button>
               </div>
-              <div class="thread" data-thread="health">
+              <p class="empty" id="chat-vazio" hidden>
+                Nenhum chat aberto nesta pasta e nesta conta.
+              </p>
+              <div class="thread" data-thread="health" data-pasta="loja" data-conta="pessoal">
                 <p class="user">Acrescenta um health check com um teste curto.</p>
                 <button class="think" type="button" aria-expanded="false">Pensou</button>
                 <p class="think-body">
@@ -2517,19 +2702,57 @@ export function health() {
                   <p class="ask-resposta" hidden></p>
                 </form>
               </div>
-              <div class="thread" data-thread="pagina" hidden>
+              <div
+                class="thread"
+                data-thread="pagina"
+                data-pasta="loja"
+                data-conta="pessoal"
+                hidden
+              >
                 <p class="user">Abre a conversa na raiz da janela.</p>
                 <p class="assistant">
                   A raiz passa a mostrar o fio. Configurações ficam em outra rota.
                 </p>
               </div>
-              <div class="thread" data-thread="estoque" hidden>
+              <div
+                class="thread"
+                data-thread="contrato"
+                data-pasta="loja"
+                data-conta="empresa"
+                hidden
+              >
+                <p class="user">Revisa o contrato desta pasta com a conta da empresa.</p>
+                <p class="assistant">O contrato desta pasta fica nesta conta.</p>
+              </div>
+              <div
+                class="thread"
+                data-thread="pedido"
+                data-pasta="farmacia"
+                data-conta="empresa"
+                hidden
+              >
+                <p class="user">Confere o pedido com a conta da empresa.</p>
+                <p class="assistant">O pedido desta pasta fica nesta conta.</p>
+              </div>
+              <div
+                class="thread"
+                data-thread="estoque"
+                data-pasta="farmacia"
+                data-conta="pessoal"
+                hidden
+              >
                 <p class="user">Mostra o que está parado no estoque.</p>
                 <p class="assistant">
                   Três itens estão sem quantidade. A lista está em estoque.ts.
                 </p>
               </div>
-              <div class="thread" data-thread="atraso" hidden>
+              <div
+                class="thread"
+                data-thread="atraso"
+                data-pasta="loja"
+                data-conta="pessoal"
+                hidden
+              >
                 <p class="user">O checkout demora quando o estoque responde vazio.</p>
                 <p class="tool">Leu src/checkout.ts</p>
                 <p class="assistant">
@@ -2683,6 +2906,7 @@ export function health() {
       var chatPlus = document.getElementById("chat-novo");
       var chatCount = 0;
       function showChat(name) {
+        document.getElementById("chat-vazio").hidden = true;
         chatTabs.querySelectorAll('[role="tab"]').forEach(function (tab) {
           var on = tab.getAttribute("data-chat") === name;
           tab.classList.toggle("on", on);
@@ -2692,18 +2916,58 @@ export function health() {
           thread.hidden = thread.getAttribute("data-thread") !== name;
         });
       }
+      function donoDaConversa(item) {
+        return (
+          item.getAttribute("data-pasta") === pastaAtual &&
+          item.getAttribute("data-conta") === contaAtual
+        );
+      }
+      function mostraConversas() {
+        chatTabs.querySelectorAll('[role="tab"]').forEach(function (tab) {
+          tab.hidden = !donoDaConversa(tab);
+        });
+        chatHistory.querySelectorAll("[data-open]").forEach(function (item) {
+          item.hidden = !donoDaConversa(item);
+        });
+        var visiveis = Array.prototype.filter.call(
+          chatTabs.querySelectorAll('[role="tab"]'),
+          function (tab) {
+            return !tab.hidden;
+          },
+        );
+        if (!visiveis.length) {
+          document.querySelectorAll("[data-thread]").forEach(function (thread) {
+            thread.hidden = true;
+          });
+          document.getElementById("chat-vazio").hidden = false;
+          return;
+        }
+        var atual = visiveis.filter(function (tab) {
+          return tab.classList.contains("on");
+        })[0];
+        showChat((atual || visiveis[0]).getAttribute("data-chat"));
+      }
       chatTabs.addEventListener("click", function (event) {
         var tab = event.target.closest('[role="tab"]');
         if (!tab) return;
         if (event.target.classList.contains("x")) {
           var next = tab.nextElementSibling;
-          if (!next || next === chatPlus) next = tab.previousElementSibling;
+          while (next && (next === chatPlus || next.hidden || !next.getAttribute("data-chat"))) {
+            next = next.nextElementSibling;
+          }
+          if (!next) {
+            next = tab.previousElementSibling;
+            while (next && (next.hidden || !next.getAttribute("data-chat"))) {
+              next = next.previousElementSibling;
+            }
+          }
           var thread = document.querySelector(
             '[data-thread="' + tab.getAttribute("data-chat") + '"]',
           );
           if (thread) thread.remove();
           tab.remove();
           if (next && next.getAttribute("data-chat")) showChat(next.getAttribute("data-chat"));
+          else mostraConversas();
           return;
         }
         showChat(tab.getAttribute("data-chat"));
@@ -2852,9 +3116,11 @@ export function health() {
       var contaLista = document.getElementById("conta-lista");
       var contaDetalhe = document.getElementById("conta-detalhe");
       function marcaConta(id) {
+        contaAtual = id;
         document.querySelectorAll(".conta-row").forEach(function (row) {
           row.classList.toggle("on", row.getAttribute("data-conta") === id);
         });
+        mostraConversas();
       }
       function abreFicha(id) {
         var conta = contas[id];
@@ -2895,9 +3161,12 @@ export function health() {
           row.remove();
           delete contas[id];
           document.getElementById("conta-voltar").click();
+          document.querySelectorAll('[data-conta="' + id + '"]').forEach(function (item) {
+            if (item.closest(".chat") || item.closest("#chat-history")) item.remove();
+          });
           if (era) {
             var outra = document.querySelector(".conta-row");
-            if (outra) outra.classList.add("on");
+            if (outra) marcaConta(outra.getAttribute("data-conta"));
           }
         });
       }
@@ -2961,6 +3230,7 @@ export function health() {
             });
           document.getElementById("pasta-aberta").textContent = pastas[name];
           pastaAtual = name;
+          mostraConversas();
           document.getElementById("status-ramo").textContent = ramos[name];
           fechaQuick();
         });
@@ -2981,7 +3251,8 @@ export function health() {
         list.addEventListener("click", function (event) {
           var option = event.target.closest('[role="option"]');
           if (!option) return;
-          label.textContent = option.textContent;
+          label.textContent = option.textContent.trim();
+          if (pick.getAttribute("data-pick") === "file-icons") aplicaIcones(label.textContent);
           list.querySelectorAll('[role="option"]').forEach(function (item) {
             var on = item === option;
             item.classList.toggle("on", on);
@@ -3071,6 +3342,8 @@ export function health() {
           tab.type = "button";
           tab.setAttribute("role", "tab");
           tab.setAttribute("data-chat", name);
+          tab.setAttribute("data-pasta", item.getAttribute("data-pasta"));
+          tab.setAttribute("data-conta", item.getAttribute("data-conta"));
           var label = document.createElement("span");
           label.textContent = item.childNodes[0].textContent;
           var close = document.createElement("i");
@@ -3079,7 +3352,7 @@ export function health() {
           close.textContent = "×";
           tab.appendChild(label);
           tab.appendChild(close);
-          chatPlus.before(tab);
+          document.querySelector(".chat-tools").before(tab);
         }
         showChat(name);
         chatHistory.hidden = true;
@@ -3092,6 +3365,8 @@ export function health() {
         tab.type = "button";
         tab.setAttribute("role", "tab");
         tab.setAttribute("data-chat", name);
+        tab.setAttribute("data-pasta", pastaAtual);
+        tab.setAttribute("data-conta", contaAtual);
         var label = document.createElement("span");
         label.textContent = "Novo chat " + chatCount;
         var close = document.createElement("i");
@@ -3100,13 +3375,16 @@ export function health() {
         close.textContent = "×";
         tab.appendChild(label);
         tab.appendChild(close);
-        chatPlus.before(tab);
+        document.querySelector(".chat-tools").before(tab);
         var thread = document.createElement("div");
         thread.className = "thread";
         thread.setAttribute("data-thread", name);
+        thread.setAttribute("data-pasta", pastaAtual);
+        thread.setAttribute("data-conta", contaAtual);
         var empty = document.createElement("p");
         empty.className = "empty";
-        empty.textContent = "Este chat ainda não tem pedido.";
+        empty.textContent =
+          "Este chat é de " + pastas[pastaAtual] + ", na conta " + contas[contaAtual].papel + ".";
         thread.appendChild(empty);
         document.querySelector(".composer").before(thread);
         showChat(name);
@@ -3116,6 +3394,7 @@ export function health() {
       var quickList = document.getElementById("quick-list");
       var statusAberto = "";
       var pastaAtual = "loja";
+      var contaAtual = "pessoal";
       var ramos = { loja: "main", farmacia: "main" };
       var ramosDaPasta = { loja: ["main", "health"], farmacia: ["main", "estoque"] };
       var recuo = { modo: "espaços", tamanho: 2 };
@@ -3180,6 +3459,13 @@ export function health() {
           entries.forEach(function (entry) {
             if (query && entry.label.toLowerCase().indexOf(query) < 0) return;
             var button = itemLista(entry.label, entry.on, entry.detail);
+            if (entry.kind) {
+              var ico = document.createElement("span");
+              ico.className = "fico";
+              ico.setAttribute("data-kind", entry.kind);
+              ico.setAttribute("aria-hidden", "true");
+              button.insertBefore(ico, button.firstChild);
+            }
             button.addEventListener("click", function (event) {
               event.stopPropagation();
               onPick(entry);
@@ -3339,6 +3625,17 @@ export function health() {
           },
         );
       });
+      var temasIcone = {
+        None: "none",
+        "Minimal (Cursor)": "minimal",
+        "Seti (Cursor)": "seti",
+        "Material Icon Theme": "material",
+        "VSCode Icons": "vscode",
+      };
+      function aplicaIcones(nome) {
+        var tema = temasIcone[nome];
+        if (tema) document.querySelector(".ide").setAttribute("data-icons", tema);
+      }
       function arquivosDaPasta() {
         return pastaAtual === "farmacia" ? ["estoque.ts", "pedido.ts"] : ["health.ts", "app.ts"];
       }
@@ -3352,13 +3649,14 @@ export function health() {
           "cmd-arquivos",
           "Pesquisar arquivos por nome",
           arquivosDaPasta().map(function (nome) {
-            return { label: nome };
+            return { label: nome, kind: "ts" };
           }),
           function (entry) {
             abrePainel("arquivos");
             document.querySelectorAll(".file").forEach(function (item) {
               var visivel = !item.parentElement.hidden;
-              item.classList.toggle("on", visivel && item.textContent === entry.label);
+              var nome = item.querySelector(".nome");
+              item.classList.toggle("on", visivel && nome && nome.textContent === entry.label);
             });
             fechaQuick();
           },
