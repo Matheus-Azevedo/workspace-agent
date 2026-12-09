@@ -12,4 +12,4 @@
 
 ## 2. Fora desta change
 
-- [ ] 2.1 Não puxar skills na run. Continuam em `skills-na-run`. A pergunta com alternativas do chat da IDE está nesta change. A do celular continua em `skills-na-run`
+- [ ] 2.1 Não puxar as skills ligadas para dentro desta change. A run que as usa fica em `skills-na-run`. A pergunta com alternativas do chat da IDE está nesta change. A escuta que entrega essa pergunta ao celular fica em `skills-na-run`. A tela fica no app

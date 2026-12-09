@@ -41,7 +41,7 @@ A pessoa que roda o processo no próprio computador e abre o app no próprio cel
 - Escolher pasta fora da lista cadastrada.
 - Enviar a chave da plataforma ao celular.
 - Cloud runtime do SDK. A nuvem continua no app, pela Cloud Agents API.
-- Skills desta máquina na run local, como a de PDF, e a pergunta com opções no celular. A ideia está em `openspec/changes/skills-na-run/`, sem implementação.
+- A run local usa as skills que estão ligadas na aba Skills. A escuta entrega ao celular a mesma pergunta com opções que o chat do editor mostra. A tela das opções é do app, na change `pergunta-na-conversa`. A escuta está em `openspec/changes/skills-na-run/`, sem implementação.
 
 ## Glossário
 
