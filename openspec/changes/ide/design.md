@@ -24,6 +24,8 @@ A base é o Code-OSS. O agente, a conta, os modelos e os comandos vêm do SDK e 
 - Transformar a Área de trabalho num instalador. Por enquanto ela continua o lançador desta cópia.
 - Gravar um atalho de área de trabalho por conta. A troca na aba Conta substitui esse contorno. O lançador continua um só, desta cópia.
 - Conectar Bitbucket, Azure ou outro hospedeiro. A pessoa pediu GitHub e GitLab.
+- Usar o marketplace da Microsoft como galeria. A busca de extensões consulta o Open VSX.
+- Listar sozinha as extensões já instaladas no Cursor ou no VS Code. Cada editor guarda a sua cópia.
 
 ## Decisions
 
@@ -95,7 +97,7 @@ Pastas é o cadastro descrito acima. A escolhida fica marcada.
 
 Temas são as três personalizações desta máquina, em cartões: Dark+ (em uso, barra azul), Cursor Dark (barra escura) e Cursor Light (claro). O cartão marcado tem contorno `#007FD4`.
 
-File Icon Theme e Product Icon Theme são o mesmo controle do resto da janela, não o select nativo do navegador. A lista abre por cima, no fundo `#252526`, item marcado em `#04395E`. File Icon Theme começa em Material Icon Theme e oferece None, Minimal (Cursor), Seti (Cursor), Material Icon Theme e VSCode Icons. Product Icon Theme começa em Default, o único desta máquina.
+File Icon Theme e Product Icon Theme são o mesmo controle do resto da janela, não o select nativo do navegador. A lista abre por cima, no fundo `#252526`, item marcado em `#04395E`. File Icon Theme começa em Material Icon Theme e oferece None, Minimal (Cursor), Seti (Cursor), Material Icon Theme e VSCode Icons. A escolha pinta a lista de arquivos, a aba do arquivo aberto e a busca por nome. Cada tema tem o desenho dele: pasta e TypeScript. None tira o ícone e deixa o nome. Product Icon Theme começa em Default, o único desta máquina, e não troca o ícone do arquivo.
 
 App é a conexão que o celular já usa. Cabo e Wi-Fi mostra o endereço da casa e o segredo gerado aqui, com Copiar segredo e Gerar outro. O segredo não é a chave. Túnel começa desligado, com Ligar túnel e Verificar cloudflared. Ligado, o app usa o endereço de fora e o mesmo segredo. Os exemplos do desenho são fictícios.
 
@@ -103,11 +105,17 @@ App é a conexão que o celular já usa. Cabo e Wi-Fi mostra o endereço da casa
 
 ### Extensões
 
-A metade mostra a busca «Buscar extensões no Marketplace», a seção Instaladas e a seção Recomendadas. Cada item tem marca, nome, uma linha e o estado Ativa ou o botão Instalar. Os nomes do desenho são fictícios.
+A metade mostra a busca «Buscar extensões no Open VSX», a seção Instaladas e a seção Recomendadas. Cada item tem marca, nome, uma linha e o estado Ativa ou o botão Instalar. Os nomes do desenho são fictícios.
+
+O marketplace é de cada produto. O VS Code guarda as suas extensões em `~/.vscode/extensions`. O Cursor guarda as suas em `~/.cursor/extensions`. Instalar num não instala no outro, e esta IDE não lê essas pastas para montar a lista. O marketplace do VS Code é da Microsoft e o termo reserva o catálogo aos produtos oficiais. Esta base é Code-OSS, então essa galeria não entra. A busca da metade consulta o Open VSX (`https://open-vsx.org`), o registro aberto em que os autores da comunidade também publicam a extensão da API do editor.
+
+A extensão feita por uma pessoa é o mesmo pacote nos dois editores quando ela publica pela API pública. Aqui ela entra de novo: pelo Open VSX, quando o autor também publicou lá, ou pelo `.vsix` que já está na pasta do Cursor ou do VS Code nesta máquina. Esse arquivo instala uma cópia nesta IDE. A IDE não chama a galeria da Microsoft para buscá-lo. Extensão que usa API só do Cursor ou só do VS Code da Microsoft não roda.
+
+Plugin de MCP, regra e skill é outro catálogo, o da aba MCP e plugins. A origem «marketplace» dessa aba é o catálogo de plugins, não a galeria de extensão de editor. Skill continua na aba Skills. Nenhuma das duas listas substitui a busca do Open VSX.
 
 ### Chat
 
-Abas, uma conversa visível. `+` abre outra. `×` fecha só aquela aba. O fio mostra os mesmos tipos de mensagem do chat do Cursor, não texto puro. O pedido fica num bloco `#2D2D2D` e pode ter código curto. O pensamento fica recolhido em «Pensou» e abre ao clique. A resposta em markdown tem ênfase, lista, código em linha, bloco com a linguagem e Copiar, tabela e citação `arquivo:linha`. A citação abre o arquivo. A ferramenta é uma linha com `›`: leu, buscou, editou com a conta `+` e `−`, executou comando, chamou MCP e falhou. A imagem gerada aparece no fio. O plano é um cartão com o nome do plano, a conta das tarefas, os passos feitos e o passo em andamento, e o botão Construir na mesma linha do nome. A pergunta tem alternativas, Outro, Pular e Continuar. Continuar grava a alternativa escolhida. O fio rola dentro da metade. O compositor é um cartão com o placeholder «Pedir uma continuação», os botões Agente e o modelo, e o envio circular claro.
+Abas, uma conversa visível. No fim da faixa, o `+` fica na frente do ícone de histórico. O `+` abre outra. `×` fecha só aquela aba. O fio mostra os mesmos tipos de mensagem do chat do Cursor, não texto puro. O pedido fica num bloco `#2D2D2D` e pode ter código curto. O pensamento fica recolhido em «Pensou» e abre ao clique. A resposta em markdown tem ênfase, lista, código em linha, bloco com a linguagem e Copiar, tabela e citação `arquivo:linha`. A citação abre o arquivo. A ferramenta é uma linha com `›`: leu, buscou, editou com a conta `+` e `−`, executou comando, chamou MCP e falhou. A imagem gerada aparece no fio. O plano é um cartão com o nome do plano, a conta das tarefas, os passos feitos e o passo em andamento, e o botão Construir na mesma linha do nome. A pergunta tem alternativas, Outro, Pular e Continuar. Continuar grava a alternativa escolhida. O fio rola dentro da metade. O compositor é um cartão com o placeholder «Pedir uma continuação», os botões Agente e o modelo, e o envio circular claro.
 
 Histórico abre a lista das conversas salvas, inclusive a aba que já foi fechada. Escolher uma abre a aba de novo com o fio intacto.
 
@@ -121,6 +129,8 @@ Ctrl e + aumentam. Ctrl e - diminuem. Cada passo é 0,1, entre 0,5 e 2. Ctrl e 0
 
 ### Persistência
 
+Cada conversa nasce com a pasta escolhida e a conta em uso. Trocar a pasta troca as abas abertas e o histórico pelos dessa pasta. Trocar a conta troca as abas e o histórico pelos dessa conta, dentro da pasta aberta. A outra conta continua ligada. Nada é apagado e nenhum fio muda de dono: a conversa da pasta e da conta anteriores volta quando as duas são escolhidas de novo. Um chat novo nasce na pasta escolhida agora e na conta em uso agora. O celular lista esse fio em Diretório local, e a run usa a chave dessa conta. Sair de uma conta tira só os fios dela.
+
 Fechar a janela não apaga. Continuam as conversas, abertas ou só no histórico, a pasta escolhida, o arquivo aberto e as configurações. Essas conversas, nascidas neste processo, são as que o celular lista, continua e para em Diretório local. O chat já aberto no editor do Cursor não entra nessa lista. O processo que morre ao fechar a janela pequena de hoje não é o modelo desta IDE. A retomada depois de o processo cair continua em `retomar-conversa`. A memória só do processo, como está hoje, não cumpre este contrato.
 
 ## Risks / Trade-offs
@@ -128,3 +138,4 @@ Fechar a janela não apaga. Continuam as conversas, abertas ou só no histórico
 - Duas changes descrevem chat. Vale esta. `conversa-na-janela` não se aplica como página.
 - O Dark+ desta máquina e o Cursor Dark do tema glass não são o mesmo. A abertura usa o Dark+, porque é o tema ativo do editor nesta máquina.
 - Worktree está no desenho. Não entra implementação de worktree de git além do que o desenho mostra, até a pessoa pedir.
+- O Open VSX não tem toda extensão que só existe na galeria da Microsoft. O caminho dessa extensão é o `.vsix` que o Cursor ou o VS Code já guardou nesta máquina.

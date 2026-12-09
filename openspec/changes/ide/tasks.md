@@ -8,7 +8,7 @@
 
 ## 2. Casca
 
-- [ ] 2.1 Abrir a extensão sobre o Code-OSS, sem fork e sem o marketplace proprietário
+- [ ] 2.1 Abrir a extensão sobre o Code-OSS, sem fork e sem o marketplace da Microsoft. A galeria de extensões é o Open VSX
 - [ ] 2.2 Fixar o chat numa metade e trocar a outra entre Arquivos, Worktree, Terminal, Logs, Extensões e Configurações
 - [ ] 2.3 Desenhar a barra de 48 pixels só com ícones, Configurações no fim, marca branca no escolhido
 - [ ] 2.4 Pintar a abertura no Dark+ e a barra de status em `#007ACC`
@@ -25,7 +25,7 @@
 
 - [ ] 4.1 Montar o menu horizontal Conta, Pastas, Repositórios, MCP e plugins, Skills, Temas, App e Área de trabalho
 - [ ] 4.2 Guardar mais de uma conta do Cursor. O clique troca a conta em uso sem sair da outra. Detalhes abre a página dessa conta, com plano, uso e chave oculta. A volta é o texto Contas com a seta, sem botão cheio
-- [ ] 4.3 Oferecer Dark+, Cursor Dark e Cursor Light, File Icon Theme e Product Icon Theme como no desenho
+- [ ] 4.3 Oferecer Dark+, Cursor Dark e Cursor Light, File Icon Theme e Product Icon Theme como no desenho. A escolha do ícone de arquivo pinta a lista, a aba e a busca. None tira o ícone
 - [ ] 4.4 Na aba App, mostrar Cabo e Wi-Fi e o túnel desligado, com o mesmo segredo e sem a chave
 - [ ] 4.5 Na aba Área de trabalho, gravar o lançador desta cópia com Criar atalho, sem virar instalador
 - [ ] 4.6 Na aba Repositórios, conectar GitHub e GitLab sem mostrar a chave
@@ -34,16 +34,17 @@
 
 ## 5. Extensões
 
-- [ ] 5.1 Abrir busca, Instaladas e Recomendadas no lugar da outra metade
+- [ ] 5.1 Abrir a busca no Open VSX, com Instaladas e Recomendadas, no lugar da outra metade. Não listar sozinha a pasta do Cursor nem a do VS Code. Instalar aqui o `.vsix` que já está nessas pastas. Extensão de API só do Cursor ou só da Microsoft não roda
 
 ## 6. Chat
 
-- [ ] 6.1 Usar abas, uma conversa visível, mais e fechar
+- [ ] 6.1 Usar abas, uma conversa visível, mais e fechar. No fim da faixa, o mais fica na frente do ícone de histórico
 - [ ] 6.2 Abrir os modos Agente, Plan, Debug e Ask, e o seletor de modelo com busca, Auto e parâmetros
 - [ ] 6.3 Guardar o histórico e reabrir uma aba fechada com o fio
 - [ ] 6.4 Persistir conversas, pasta escolhida, arquivo aberto e configurações ao fechar a janela
 - [ ] 6.5 Fazer o celular listar, continuar e parar as conversas deste editor. O chat já aberto no Cursor não entra
 - [ ] 6.6 Mostrar no chat os tipos do Cursor: markdown, pensamento, plano, pergunta com alternativas e as linhas de ferramenta, com o fio rolando na metade
+- [ ] 6.7 Prender cada conversa à pasta e à conta em que nasceu. Trocar pasta ou conta troca as abas e o histórico, sem mover nem apagar o fio. O chat novo nasce na pasta escolhida e na conta em uso
 
 ## 7. Fora desta change
 
