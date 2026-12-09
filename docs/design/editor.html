@@ -25,25 +25,93 @@
       .ide-title {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(180px, 500px) minmax(0, 1fr);
-        align-items: center;
+        align-items: stretch;
         gap: 12px;
-        padding: 8px 14px;
+        height: 38px;
+        padding-left: 14px;
         background: #3c3c3c;
         color: #cccccc;
         font-size: 12px;
         border-bottom: 1px solid #252526;
       }
-      .ide-name,
+      .ide-brand {
+        display: flex;
+        align-items: center;
+        align-self: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .ide-name {
+        flex: none;
+        font-weight: 600;
+        color: #e6e6e6;
+      }
+      .ide-sep {
+        width: 1px;
+        height: 12px;
+        background: #6b6b6b;
+        flex: none;
+      }
       #pasta-aberta {
+        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+        color: #a6a6a6;
       }
-      #pasta-aberta {
+      .win {
         justify-self: end;
+        display: flex;
+        height: 38px;
+      }
+      .win button {
+        display: grid;
+        place-items: center;
+        width: 46px;
+        height: 38px;
+        border: 0;
+        background: transparent;
+        color: #cccccc;
+        cursor: pointer;
+      }
+      .win button:hover {
+        background: #505050;
+      }
+      .win button[data-win="fechar"]:hover {
+        background: #c42b1c;
+        color: #ffffff;
+      }
+      .win svg[hidden] {
+        display: none !important;
+      }
+      .ide.is-min .ide-body,
+      .ide.is-min .ide-status {
+        display: none;
+      }
+      .ide.is-max {
+        position: fixed;
+        z-index: 20;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        border-radius: 0;
+      }
+      .ide.is-max .ide-body {
+        flex: 1;
+        min-height: 0;
+      }
+      .ide-fechada {
+        margin: 0;
+        color: #444444;
+      }
+      .ide-fechada[hidden],
+      .ide[hidden] {
+        display: none !important;
       }
       .cmd {
         position: relative;
+        align-self: center;
         width: 100%;
         height: 22px;
       }
@@ -350,6 +418,9 @@
         color: var(--falha);
         border-color: #f4877155;
       }
+      .novo.on {
+        border-color: #007acc;
+      }
       .root {
         font-weight: 600;
         margin-top: 10px;
@@ -491,6 +562,216 @@
       }
       .tool::before {
         content: "› ";
+      }
+      .thread {
+        max-height: 420px;
+        overflow: auto;
+      }
+      .diff {
+        margin-left: 6px;
+        color: #89d185;
+        font-variant-numeric: tabular-nums;
+      }
+      .diff i {
+        color: #f48771;
+        font-style: normal;
+      }
+      .tool.fail {
+        color: #f48771;
+      }
+      .shot {
+        margin: 0 0 8px;
+      }
+      .shot figcaption {
+        margin-bottom: 6px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .shot-box {
+        display: block;
+        width: 100%;
+        height: 96px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #1e1e1e;
+      }
+      .think,
+      .cite {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .think-body,
+      .think-body[hidden],
+      .ask-other[hidden],
+      .ask-resposta[hidden] {
+        display: none !important;
+      }
+      .think[aria-expanded="true"] + .think-body {
+        display: block !important;
+        margin: 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .md p,
+      .md ul {
+        margin: 0 0 8px;
+      }
+      .md ul {
+        padding-left: 18px;
+      }
+      .md code {
+        padding: 1px 4px;
+        border-radius: 4px;
+        background: #2d2d2d;
+        font-family: ui-monospace, monospace;
+        font-size: 12px;
+      }
+      .md a,
+      .cite {
+        color: #569cd6;
+      }
+      .md table {
+        width: 100%;
+        margin: 0 0 8px;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      .md th,
+      .md td {
+        padding: 4px 8px;
+        border: 1px solid var(--line);
+        text-align: left;
+      }
+      .codeblock {
+        margin: 0 0 8px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+        background: #1e1e1e;
+      }
+      .codehead {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        height: 28px;
+        padding: 0 8px;
+        background: #252526;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .codehead button {
+        border: 0;
+        background: transparent;
+        color: var(--fg);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .codeblock pre {
+        margin: 0;
+        padding: 8px;
+        color: #d4d4d4;
+        font-size: 12px;
+      }
+      .ask {
+        margin: 0;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #252526;
+      }
+      .ask-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .plano {
+        margin: 0;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #252526;
+      }
+      .plano-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .plano-top b {
+        display: block;
+      }
+      .plano-top small {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .plano-top .acao {
+        flex: none;
+      }
+      .plano ul {
+        margin: 10px 0 0;
+        padding: 0;
+        list-style: none;
+      }
+      .plano li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 6px;
+      }
+      .plano li::before {
+        content: "";
+        width: 14px;
+        height: 14px;
+        box-sizing: border-box;
+        border: 1.5px solid #858585;
+        border-radius: 50%;
+        flex: none;
+      }
+      .plano .done {
+        color: var(--muted);
+        text-decoration: line-through;
+      }
+      .plano .done::before {
+        border-color: #89d185;
+        background: #89d185;
+      }
+      .plano .now::before {
+        border-color: #007acc;
+        box-shadow: inset 0 0 0 3px #252526;
+        background: #007acc;
+      }
+      .ask p {
+        margin: 0 0 8px;
+      }
+      .ask label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0 0 6px;
+        cursor: pointer;
+      }
+      .ask-other {
+        box-sizing: border-box;
+        width: 100%;
+        height: 28px;
+        margin: 0 0 8px;
+        padding: 0 8px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #1e1e1e;
+        color: var(--fg);
+        font: inherit;
+      }
+      .ask-resposta {
+        margin: 8px 0 0;
+        color: var(--muted);
       }
       .composer {
         position: relative;
@@ -695,6 +976,36 @@
       .cfg-body[hidden] {
         display: none !important;
       }
+      .cfg-body[data-cfg-pane="skills"] {
+        max-height: 460px;
+        overflow: auto;
+      }
+      .skill-group {
+        margin: 16px 0 4px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+      }
+      .skill-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .skill-row b {
+        display: block;
+        font-size: 13px;
+      }
+      .skill-row small {
+        color: var(--muted);
+      }
+      .skill-row .actions {
+        margin-top: 0;
+        flex: none;
+      }
       .cfg-block + .cfg-block {
         margin-top: 22px;
       }
@@ -793,6 +1104,55 @@
       }
       .conta-voltar:hover {
         color: #ffffff;
+      }
+      .mcp-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .mcp-row .who {
+        min-width: 0;
+      }
+      .mcp-row .actions {
+        margin-top: 0;
+        flex: none;
+      }
+      .mcp-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #89d185;
+        flex: none;
+      }
+      .mcp-dot.off {
+        background: #858585;
+      }
+      .mcp-dot.wait {
+        background: #cca700;
+      }
+      .mcp-form {
+        margin: 0 0 16px;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #252526;
+      }
+      .mcp-form[hidden] {
+        display: none !important;
+      }
+      .mcp-form input {
+        box-sizing: border-box;
+        width: 100%;
+        height: 28px;
+        margin: 6px 0 10px;
+        padding: 0 8px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #1e1e1e;
+        color: var(--fg);
+        font: inherit;
+        font-size: 13px;
       }
       .who {
         display: flex;
@@ -1100,21 +1460,28 @@
         arquivos, worktree, terminal, logs, extensões e, no fim, configurações. O menu lateral é só
         de ícones. Configurações tem um menu horizontal: Conta (várias contas do Cursor; o clique
         troca a conta em uso e Detalhes abre a página daquela conta; a volta é o texto Contas com a
-        seta), Repositórios, Pastas, Temas, App e Área de trabalho. Repositórios conecta GitHub e
-        GitLab. App reúne o cabo, o Wi-Fi e o túnel que o celular já usa. Área de trabalho grava o
-        lançador desta cópia. A pasta escolhida em Configurações é a que os arquivos e a worktree
-        mostram. O botão troca essa metade. A anterior sai. As cores são as do Dark+, o tema deste
-        Cursor. Fechar a janela guarda as conversas, a pasta escolhida, o arquivo aberto e as
-        configurações. A barra azul faz o que a do Cursor e a do VS Code fazem: checkout, problemas,
-        ir para a linha, recuo, codificação, fim de linha e linguagem. No centro da barra do título
-        fica a busca do Cursor. Ctrl e P pesquisa arquivos. Ctrl, Shift e P abre os comandos. Abrir
-        a busca não muda a altura da barra. Ctrl e + aumentam a janela. Ctrl e - diminuem. Ctrl e 0
-        volta ao tamanho. Os dados são fictícios. Clique nos botões.
+        seta), Pastas, Repositórios, MCP e plugins, Skills, Temas, App e Área de trabalho.
+        Repositórios conecta GitHub e GitLab. MCP e plugins ligam os servidores e os plugins do
+        Cursor. Skills lista as skills deste Cursor, as do plugin e as da pasta da pessoa. App reúne
+        o cabo, o Wi-Fi e o túnel que o celular já usa. Área de trabalho grava o lançador desta
+        cópia. A pasta escolhida em Configurações é a que os arquivos e a worktree mostram. O botão
+        troca essa metade. A anterior sai. As cores são as do Dark+, o tema deste Cursor. Fechar a
+        janela guarda as conversas, a pasta escolhida, o arquivo aberto e as configurações. A barra
+        azul faz o que a do Cursor e a do VS Code fazem: checkout, problemas, ir para a linha,
+        recuo, codificação, fim de linha e linguagem. No centro da barra do título fica a busca do
+        Cursor. O nome e a pasta ficam juntos à esquerda. Minimizar, maximizar e fechar ficam à
+        direita. Ctrl e P pesquisa arquivos. Ctrl, Shift e P abre os comandos. Abrir a busca não
+        muda a altura da barra. Ctrl e + aumentam a janela. Ctrl e - diminuem. Ctrl e 0 volta ao
+        tamanho. Os dados são fictícios. Clique nos botões.
       </p>
 
       <div class="ide" aria-label="Janela do editor">
         <div class="ide-title">
-          <span class="ide-name">workspace-agent</span>
+          <div class="ide-brand">
+            <span class="ide-name">workspace-agent</span>
+            <span class="ide-sep" aria-hidden="true"></span>
+            <span id="pasta-aberta">loja-api</span>
+          </div>
           <div class="cmd">
             <button class="cmd-idle" id="cmd-idle" type="button">
               <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
@@ -1128,7 +1495,50 @@
               <div class="quick-list" id="quick-list" role="listbox"></div>
             </div>
           </div>
-          <span id="pasta-aberta">loja-api</span>
+          <div class="win" role="group" aria-label="Janela">
+            <button type="button" data-win="min" aria-label="Minimizar">
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M3 8.5h10" fill="none" stroke="currentColor" stroke-width="1" />
+              </svg>
+            </button>
+            <button type="button" id="win-max" data-win="max" aria-label="Maximizar">
+              <svg class="ico-max" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <rect
+                  x="3.5"
+                  y="3.5"
+                  width="9"
+                  height="9"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1"
+                />
+              </svg>
+              <svg
+                class="ico-restore"
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                hidden
+                aria-hidden="true"
+              >
+                <rect
+                  x="4.5"
+                  y="5.5"
+                  width="7"
+                  height="7"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1"
+                />
+                <path d="M6 5.5V3.5h7v7h-2" fill="none" stroke="currentColor" stroke-width="1" />
+              </svg>
+            </button>
+            <button type="button" data-win="fechar" aria-label="Fechar">
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="m4 4 8 8M12 4 4 12" fill="none" stroke="currentColor" stroke-width="1" />
+              </svg>
+            </button>
+          </div>
         </div>
         <div class="ide-body">
           <nav class="rail" aria-label="A outra metade">
@@ -1232,11 +1642,17 @@
                 <button class="on" type="button" role="tab" data-cfg="conta" aria-selected="true">
                   Conta
                 </button>
+                <button type="button" role="tab" data-cfg="pastas" aria-selected="false">
+                  Pastas
+                </button>
                 <button type="button" role="tab" data-cfg="repositorios" aria-selected="false">
                   Repositórios
                 </button>
-                <button type="button" role="tab" data-cfg="pastas" aria-selected="false">
-                  Pastas
+                <button type="button" role="tab" data-cfg="mcp" aria-selected="false">
+                  MCP e plugins
+                </button>
+                <button type="button" role="tab" data-cfg="skills" aria-selected="false">
+                  Skills
                 </button>
                 <button type="button" role="tab" data-cfg="temas" aria-selected="false">
                   Temas
@@ -1321,6 +1737,455 @@
                     <button class="acao" type="button">Conectar</button>
                   </div>
                 </div>
+              </div>
+              <div class="cfg-body" data-cfg-pane="mcp" hidden>
+                <section class="cfg-block">
+                  <h2>MCP</h2>
+                  <p class="hint">
+                    Os servidores que o agente pode chamar. O alcance é este computador, este
+                    projeto ou um plugin. O comando, o endereço e o segredo não aparecem.
+                  </p>
+                  <div id="mcp-lista">
+                    <div class="account mcp-row">
+                      <div class="who">
+                        <span class="mcp-dot" aria-hidden="true"></span>
+                        <div>
+                          <b>Navegador</b>
+                          <small>Este computador · 8 ferramentas · conectado</small>
+                        </div>
+                      </div>
+                      <div class="actions">
+                        <button
+                          class="fechar mcp-toggle"
+                          type="button"
+                          data-on="Este computador · 8 ferramentas · conectado"
+                          data-off="Este computador · desligado"
+                        >
+                          Desligar
+                        </button>
+                      </div>
+                    </div>
+                    <div class="account mcp-row">
+                      <div class="who">
+                        <span class="mcp-dot wait" aria-hidden="true"></span>
+                        <div>
+                          <b>Quadros</b>
+                          <small>Plugin · precisa entrar</small>
+                        </div>
+                      </div>
+                      <div class="actions">
+                        <button class="acao" id="mcp-entrar" type="button">Entrar</button>
+                      </div>
+                    </div>
+                    <div class="account mcp-row">
+                      <div class="who">
+                        <span class="mcp-dot off" aria-hidden="true"></span>
+                        <div>
+                          <b>Notas</b>
+                          <small>Este projeto · começa no próximo agente</small>
+                        </div>
+                      </div>
+                      <div class="actions">
+                        <button
+                          class="novo mcp-toggle"
+                          type="button"
+                          data-on="Este projeto · 3 ferramentas · conectado"
+                          data-off="Este projeto · começa no próximo agente"
+                        >
+                          Ligar
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <button class="acao" id="mcp-novo" type="button">Novo servidor MCP</button>
+                  <form class="mcp-form" id="mcp-form" hidden>
+                    <label>
+                      Nome
+                      <input id="mcp-nome" type="text" placeholder="Nome do servidor" />
+                    </label>
+                    <div class="cfg-actions">
+                      <button class="novo on" id="mcp-tipo-local" type="button">
+                        Este computador
+                      </button>
+                      <button class="novo" id="mcp-tipo-url" type="button">Endereço</button>
+                      <button class="acao" id="mcp-adicionar" type="button">Adicionar</button>
+                    </div>
+                  </form>
+                </section>
+                <section class="cfg-block">
+                  <h2>Plugins</h2>
+                  <p class="hint">
+                    Um plugin pode trazer servidores MCP, regras e skills. A origem é o marketplace,
+                    um repositório ou esta máquina.
+                  </p>
+                  <div id="plugin-lista">
+                    <div class="account mcp-row">
+                      <div class="who">
+                        <span class="avatar" aria-hidden="true">Q</span>
+                        <div>
+                          <b>Quadros</b>
+                          <small>Marketplace · ligado</small>
+                        </div>
+                      </div>
+                      <div class="actions">
+                        <button
+                          class="fechar mcp-toggle"
+                          type="button"
+                          data-on="Marketplace · ligado"
+                          data-off="Marketplace · desligado"
+                        >
+                          Desligar
+                        </button>
+                      </div>
+                    </div>
+                    <div class="account mcp-row">
+                      <div class="who">
+                        <span class="avatar" aria-hidden="true">R</span>
+                        <div>
+                          <b>Rascunho</b>
+                          <small>Desta máquina · desligado</small>
+                        </div>
+                      </div>
+                      <div class="actions">
+                        <button
+                          class="novo mcp-toggle"
+                          type="button"
+                          data-on="Desta máquina · ligado"
+                          data-off="Desta máquina · desligado"
+                        >
+                          Ligar
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <button class="acao" id="plugin-novo" type="button">Adicionar plugin</button>
+                  <div class="mcp-form" id="plugin-form" hidden>
+                    <p class="hint">Escolha de onde o plugin vem.</p>
+                    <div class="cfg-actions">
+                      <button class="novo plugin-origem" type="button">Do marketplace</button>
+                      <button class="novo plugin-origem" type="button">De um repositório</button>
+                      <button class="novo plugin-origem" type="button">Desta máquina</button>
+                    </div>
+                  </div>
+                </section>
+              </div>
+              <div class="cfg-body" data-cfg-pane="skills" hidden>
+                <h2>Skills</h2>
+                <p class="hint">
+                  As skills que o agente pode usar. As do Cursor vêm com o editor. As de plugin vêm
+                  do plugin. A pasta sua começa vazia. Desligar não apaga o arquivo.
+                </p>
+                <p class="skill-group">CURSOR</p>
+                <div class="skill-row">
+                  <div>
+                    <b>agent-sdk-create-agent</b>
+                    <small>Cria um agente com o Agent SDK.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>automate</b>
+                    <small>Cria automações.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>autopilot</b>
+                    <small>Deixa um pull request pronto para merge.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>canvas</b>
+                    <small>Abre um app ao lado do chat.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>create-hook</b>
+                    <small>Cria hooks.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>create-rule</b>
+                    <small>Cria regras.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>create-skill</b>
+                    <small>Cria skills.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>create-subagent</b>
+                    <small>Cria subagentes.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>goal</b>
+                    <small>Define uma meta e segue até o fim.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>loop</b>
+                    <small>Repete um pedido nesta sessão.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>migrate-to-skills</b>
+                    <small>Converte regras e comandos antigos.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>new-repo</b>
+                    <small>Cria o repositório no Grok Build.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>onboard</b>
+                    <small>Faz o fluxo inicial.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>origin</b>
+                    <small>Autentica o CLI do Grok Build.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>rename-chat</b>
+                    <small>Renomeia o chat.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>review</b>
+                    <small>Revisa as alterações.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>review-bugbot</b>
+                    <small>Revisa com o Bugbot.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>review-security</b>
+                    <small>Revisa a segurança.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>sdk</b>
+                    <small>Orienta o Cursor SDK.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>share</b>
+                    <small>Salva ou compartilha o projeto.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>shell</b>
+                    <small>Executa um comando.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>split-to-prs</b>
+                    <small>Divide o trabalho em pull requests.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>statusline</b>
+                    <small>Configura a barra de status do CLI.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>update-cli-config</b>
+                    <small>Altera a configuração do CLI.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>update-cursor-settings</b>
+                    <small>Altera o settings.json.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>visualize</b>
+                    <small>Desenha gráficos no chat.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <p class="skill-group">PLUGIN ATLASSIAN</p>
+                <div class="skill-row">
+                  <div>
+                    <b>capture-tasks-from-meeting-notes</b>
+                    <small>Cria tarefas no Jira a partir de notas.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>generate-status-report</b>
+                    <small>Gera o relatório no Confluence.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>jira-sprint-dashboard</b>
+                    <small>Monta o painel do sprint.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>search-company-knowledge</b>
+                    <small>Busca no Confluence e no Jira.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>spec-to-backlog</b>
+                    <small>Transforma a especificação em backlog.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <div class="skill-row">
+                  <div>
+                    <b>triage-issue</b>
+                    <small>Procura duplicata e tria a issue.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <p class="skill-group">AGENTE</p>
+                <div class="skill-row">
+                  <div>
+                    <b>reverse-engineer-anything</b>
+                    <small>Faz engenharia reversa com o REA.</small>
+                  </div>
+                  <div class="actions">
+                    <button class="fechar skill-toggle" type="button">Desligar</button>
+                  </div>
+                </div>
+                <p class="skill-group">SUAS</p>
+                <p class="hint" id="skill-vazia">Nenhuma skill na sua pasta.</p>
+                <div id="skill-suas"></div>
+                <button class="acao" id="skill-nova" type="button">Adicionar skill</button>
+                <form class="mcp-form" id="skill-form" hidden>
+                  <label>
+                    Nome
+                    <input id="skill-nome" type="text" placeholder="Nome da skill" />
+                  </label>
+                  <button class="acao" id="skill-adicionar" type="button">Adicionar</button>
+                </form>
               </div>
               <div class="cfg-body" data-cfg-pane="pastas" hidden>
                 <h2>Pastas</h2>
@@ -1563,8 +2428,94 @@
               </div>
               <div class="thread" data-thread="health">
                 <p class="user">Acrescenta um health check com um teste curto.</p>
-                <p class="tool">Editou src/health.ts</p>
-                <p class="assistant">Health check em /health, com teste.</p>
+                <button class="think" type="button" aria-expanded="false">Pensou</button>
+                <p class="think-body">
+                  A rota ainda não existe. O teste pode ficar junto do arquivo.
+                </p>
+                <p class="tool">Leu src/app.ts</p>
+                <p class="tool">Buscou health</p>
+                <p class="tool">
+                  Editou src/health.ts <span class="diff">+4 <i>−0</i></span>
+                </p>
+                <p class="tool">Executou npm test</p>
+                <p class="tool fail">A segunda busca não achou outro health</p>
+                <p class="tool">Chamou MCP Quadros</p>
+                <div class="assistant md">
+                  <p>O <strong>health check</strong> fica em <code>/health</code> e devolve ok.</p>
+                  <ul>
+                    <li>A rota é nova.</li>
+                    <li>O teste cobre a resposta.</li>
+                  </ul>
+                  <table>
+                    <tr>
+                      <th>Rota</th>
+                      <th>Resposta</th>
+                    </tr>
+                    <tr>
+                      <td><code>/health</code></td>
+                      <td>ok</td>
+                    </tr>
+                  </table>
+                  <div class="codeblock">
+                    <div class="codehead">
+                      <span>typescript</span>
+                      <button type="button" data-copy>Copiar</button>
+                    </div>
+                    <pre>
+export function health() {
+  return { ok: true }
+}</pre>
+                  </div>
+                  <p>
+                    <button class="cite" type="button">src/health.ts:1</button>
+                  </p>
+                  <figure class="shot">
+                    <figcaption>Gerou uma imagem</figcaption>
+                    <svg
+                      class="shot-box"
+                      viewBox="0 0 320 96"
+                      role="img"
+                      aria-label="Prévia fictícia"
+                    >
+                      <rect width="320" height="96" fill="#1e1e1e" />
+                      <rect x="16" y="28" width="72" height="48" rx="6" fill="#04395e" />
+                      <rect x="100" y="20" width="204" height="8" rx="4" fill="#3c3c3c" />
+                      <rect x="100" y="38" width="160" height="8" rx="4" fill="#3c3c3c" />
+                      <rect x="100" y="56" width="120" height="8" rx="4" fill="#007acc" />
+                    </svg>
+                  </figure>
+                </div>
+                <section class="plano">
+                  <div class="plano-top">
+                    <div>
+                      <b>Health check</b>
+                      <small>1 de 2 tarefas</small>
+                    </div>
+                    <button class="acao" id="plano-construir" type="button">Construir</button>
+                  </div>
+                  <ul>
+                    <li class="done">Rota /health</li>
+                    <li class="now">Teste curto</li>
+                  </ul>
+                </section>
+                <form class="ask">
+                  <p>O teste fica onde?</p>
+                  <label
+                    ><input type="radio" name="teste" value="Junto do arquivo" checked /> Junto do
+                    arquivo</label
+                  >
+                  <label
+                    ><input type="radio" name="teste" value="Na pasta de testes" /> Na pasta de
+                    testes</label
+                  >
+                  <label><input type="radio" name="teste" value="outro" /> Outro</label>
+                  <input class="ask-other" type="text" placeholder="Outro" hidden />
+                  <div class="ask-actions">
+                    <button class="novo" id="ask-pular" type="button">Pular</button>
+                    <button class="acao" id="ask-continuar" type="button">Continuar</button>
+                  </div>
+                  <p class="ask-resposta" hidden></p>
+                </form>
               </div>
               <div class="thread" data-thread="pagina" hidden>
                 <p class="user">Abre a conversa na raiz da janela.</p>
@@ -1655,9 +2606,45 @@
           </span>
         </footer>
       </div>
+      <p class="ide-fechada" id="ide-fechada" hidden>
+        A janela fechou. As conversas, a pasta e o arquivo ficam.
+        <button class="acao" id="ide-abrir" type="button">Abrir de novo</button>
+      </p>
     </main>
     <script>
       var ide = document.querySelector(".ide");
+      var winMax = document.getElementById("win-max");
+      function marcaJanela() {
+        var cheia = ide.classList.contains("is-max");
+        winMax.setAttribute("aria-label", cheia ? "Restaurar" : "Maximizar");
+        winMax.querySelector(".ico-max").hidden = cheia;
+        winMax.querySelector(".ico-restore").hidden = !cheia;
+      }
+      document.querySelector(".win").addEventListener("click", function (event) {
+        var botao = event.target.closest("[data-win]");
+        if (!botao) return;
+        var acao = botao.getAttribute("data-win");
+        if (acao === "min") {
+          ide.classList.remove("is-max");
+          ide.classList.toggle("is-min");
+          marcaJanela();
+        }
+        if (acao === "max") {
+          ide.classList.remove("is-min");
+          ide.classList.toggle("is-max");
+          marcaJanela();
+        }
+        if (acao === "fechar") {
+          ide.classList.remove("is-min", "is-max");
+          marcaJanela();
+          ide.hidden = true;
+          document.getElementById("ide-fechada").hidden = false;
+        }
+      });
+      document.getElementById("ide-abrir").addEventListener("click", function () {
+        ide.hidden = false;
+        document.getElementById("ide-fechada").hidden = true;
+      });
       var zoom = 1;
       document.addEventListener("keydown", function (event) {
         if (!event.ctrlKey && !event.metaKey) return;
@@ -1734,6 +2721,112 @@
         document.querySelectorAll("[data-cfg-pane]").forEach(function (pane) {
           pane.hidden = pane.getAttribute("data-cfg-pane") !== name;
         });
+      });
+      document.querySelector('[data-cfg-pane="mcp"]').addEventListener("click", function (event) {
+        var toggle = event.target.closest(".mcp-toggle");
+        if (!toggle) return;
+        var small = toggle.closest(".mcp-row").querySelector("small");
+        var dot = toggle.closest(".mcp-row").querySelector(".mcp-dot");
+        var ligando = toggle.textContent.trim() === "Ligar";
+        small.textContent = ligando
+          ? toggle.getAttribute("data-on")
+          : toggle.getAttribute("data-off");
+        toggle.textContent = ligando ? "Desligar" : "Ligar";
+        toggle.classList.toggle("fechar", ligando);
+        toggle.classList.toggle("novo", !ligando);
+        if (dot) {
+          dot.classList.toggle("off", !ligando);
+          dot.classList.remove("wait");
+        }
+      });
+      document.getElementById("mcp-entrar").addEventListener("click", function (event) {
+        if (this.classList.contains("mcp-toggle")) return;
+        event.stopPropagation();
+        var row = this.closest(".mcp-row");
+        row.querySelector("small").textContent = "Plugin · 4 ferramentas · conectado";
+        row.querySelector(".mcp-dot").className = "mcp-dot";
+        this.textContent = "Desligar";
+        this.className = "fechar mcp-toggle";
+        this.setAttribute("data-on", "Plugin · 4 ferramentas · conectado");
+        this.setAttribute("data-off", "Plugin · desligado");
+      });
+      document.getElementById("mcp-novo").addEventListener("click", function () {
+        var form = document.getElementById("mcp-form");
+        form.hidden = !form.hidden;
+      });
+      var mcpTipo = "Este computador";
+      document.getElementById("mcp-tipo-local").addEventListener("click", function () {
+        mcpTipo = "Este computador";
+        this.classList.add("on");
+        document.getElementById("mcp-tipo-url").classList.remove("on");
+      });
+      document.getElementById("mcp-tipo-url").addEventListener("click", function () {
+        mcpTipo = "Endereço";
+        this.classList.add("on");
+        document.getElementById("mcp-tipo-local").classList.remove("on");
+      });
+      document.getElementById("mcp-adicionar").addEventListener("click", function () {
+        var nome = document.getElementById("mcp-nome").value.trim() || "Servidor";
+        var row = document.createElement("div");
+        row.className = "account mcp-row";
+        row.innerHTML =
+          '<div class="who"><span class="mcp-dot off" aria-hidden="true"></span><div><b></b><small></small></div></div>' +
+          '<div class="actions"><button class="novo mcp-toggle" type="button">Ligar</button></div>';
+        row.querySelector("b").textContent = nome;
+        row.querySelector("small").textContent = mcpTipo + " · começa no próximo agente";
+        var botao = row.querySelector("button");
+        botao.setAttribute("data-on", mcpTipo + " · conectado");
+        botao.setAttribute("data-off", mcpTipo + " · começa no próximo agente");
+        document.getElementById("mcp-lista").appendChild(row);
+        document.getElementById("mcp-nome").value = "";
+        document.getElementById("mcp-form").hidden = true;
+      });
+      document.getElementById("plugin-novo").addEventListener("click", function () {
+        var form = document.getElementById("plugin-form");
+        form.hidden = !form.hidden;
+      });
+      document.getElementById("plugin-form").addEventListener("click", function (event) {
+        var origem = event.target.closest(".plugin-origem");
+        if (!origem) return;
+        var texto = origem.textContent.trim();
+        var row = document.createElement("div");
+        row.className = "account mcp-row";
+        row.innerHTML =
+          '<div class="who"><span class="avatar" aria-hidden="true">P</span><div><b>Plugin novo</b><small></small></div></div>' +
+          '<div class="actions"><button class="novo mcp-toggle" type="button" data-on="" data-off="">Ligar</button></div>';
+        row.querySelector("small").textContent = texto + " · desligado";
+        var botao = row.querySelector("button");
+        botao.setAttribute("data-on", texto + " · ligado");
+        botao.setAttribute("data-off", texto + " · desligado");
+        document.getElementById("plugin-lista").appendChild(row);
+        document.getElementById("plugin-form").hidden = true;
+      });
+      document
+        .querySelector('[data-cfg-pane="skills"]')
+        .addEventListener("click", function (event) {
+          var toggle = event.target.closest(".skill-toggle");
+          if (!toggle) return;
+          var ligando = toggle.textContent.trim() === "Ligar";
+          toggle.textContent = ligando ? "Desligar" : "Ligar";
+          toggle.classList.toggle("fechar", ligando);
+          toggle.classList.toggle("novo", !ligando);
+        });
+      document.getElementById("skill-nova").addEventListener("click", function () {
+        var form = document.getElementById("skill-form");
+        form.hidden = !form.hidden;
+      });
+      document.getElementById("skill-adicionar").addEventListener("click", function () {
+        var nome = document.getElementById("skill-nome").value.trim() || "Minha skill";
+        var row = document.createElement("div");
+        row.className = "skill-row";
+        row.innerHTML =
+          "<div><b></b><small>Na sua pasta.</small></div>" +
+          '<div class="actions"><button class="novo skill-toggle" type="button">Ligar</button></div>';
+        row.querySelector("b").textContent = nome;
+        document.getElementById("skill-suas").appendChild(row);
+        document.getElementById("skill-vazia").hidden = true;
+        document.getElementById("skill-nome").value = "";
+        document.getElementById("skill-form").hidden = true;
       });
       var contas = {
         pessoal: {
@@ -2304,6 +3397,48 @@
       });
       document.addEventListener("click", function () {
         if (!quick.hidden) fechaQuick();
+      });
+      var fio = document.querySelector('[data-thread="health"]');
+      fio.addEventListener("click", function (event) {
+        var pensamento = event.target.closest(".think");
+        if (pensamento) {
+          var aberto = pensamento.getAttribute("aria-expanded") === "true";
+          pensamento.setAttribute("aria-expanded", aberto ? "false" : "true");
+          return;
+        }
+        var copiar = event.target.closest("[data-copy]");
+        if (copiar) {
+          copiar.textContent = "Copiado";
+          return;
+        }
+        if (event.target.closest(".cite")) abrePainel("arquivos");
+      });
+      document.getElementById("plano-construir").addEventListener("click", function () {
+        this.textContent = "Construindo";
+        this.disabled = true;
+      });
+      fio.querySelector(".ask").addEventListener("change", function (event) {
+        var outro = fio.querySelector(".ask-other");
+        outro.hidden = event.target.value !== "outro";
+      });
+      function fechaPergunta(texto) {
+        var resposta = fio.querySelector(".ask-resposta");
+        resposta.hidden = false;
+        resposta.textContent = texto;
+        fio.querySelectorAll(".ask input, .ask button").forEach(function (item) {
+          item.disabled = true;
+        });
+      }
+      document.getElementById("ask-continuar").addEventListener("click", function () {
+        var marcado = fio.querySelector('input[name="teste"]:checked');
+        var texto =
+          marcado.value === "outro"
+            ? fio.querySelector(".ask-other").value.trim() || "Outro"
+            : marcado.value;
+        fechaPergunta(texto);
+      });
+      document.getElementById("ask-pular").addEventListener("click", function () {
+        fechaPergunta("Pulou a pergunta.");
       });
     </script>
   </body>

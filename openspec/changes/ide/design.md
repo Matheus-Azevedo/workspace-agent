@@ -29,7 +29,7 @@ A base é o Code-OSS. O agente, a conta, os modelos e os comandos vêm do SDK e 
 
 ### O desenho manda
 
-`docs/design/editor.html` é a lei visual. Texto desta change só explica o comportamento. Se um implementador divergir do HTML, o HTML ganha. Dados de Ana, `loja-api` e Farmácia digital são fictícios. A estrutura não é.
+`docs/design/editor.html` é a lei visual. Texto desta change só explica o comportamento. Se um implementador divergir do HTML, o HTML ganha. Ordem das abas, cópia, cores, o que cada clique abre e o arranjo de cada cartão são os do arquivo. Dados de Ana, `loja-api` e Farmácia digital são fictícios. A estrutura não é. O cartão do plano não é o selo do plano da conta: o nome e Construir ficam na mesma linha, e as tarefas ficam abaixo. A imagem gerada é uma prévia no fio, não um retângulo vazio. Os controles da janela ficam à direita da barra de título. O nome do programa e a pasta ficam juntos à esquerda, separados por um fio.
 
 ### Uma metade fica, a outra troca
 
@@ -71,21 +71,25 @@ A lista abre no centro da barra de título, no mesmo lugar do seletor do Cursor.
 
 ### Barra de comandos
 
-No centro da barra de título, entre o nome `workspace-agent` e o nome da pasta, fica a busca do Cursor. É um campo de 22 pixels, raio 6, fundo branco a 5% e borda branca a 20%, com a lupa e o texto «Pesquisar arquivos por nome». O clique e Ctrl e P abrem a pesquisa dos arquivos da pasta escolhida. Ctrl, Shift e P abre os comandos: Arquivos, Worktree, Terminal, Logs, Extensões, Configurações, Problemas e Ir para a linha. A lista desce desse mesmo campo e cobre o que está abaixo. O lugar do campo fica reservado com 22 pixels. Esconder o botão de repouso não encolhe a barra nem empurra o corpo, a faixa, as metades, o chat nem a barra de status. As cores são as do Dark+ em uso nesta máquina, não as do tema Cursor Dark.
+À esquerda da barra de título, `workspace-agent` e o nome da pasta ficam juntos, separados por um fio. No centro fica a busca do Cursor. À direita ficam minimizar, maximizar e fechar. Minimizar esconde o corpo e a barra de status. Maximizar ocupa a página e o botão passa a restaurar. Fechar esconde a janela e deixa conversas, pasta e arquivo. Abrir de novo traz a janela. A busca é um campo de 22 pixels, raio 6, fundo branco a 5% e borda branca a 20%, com a lupa e o texto «Pesquisar arquivos por nome». O clique e Ctrl e P abrem a pesquisa dos arquivos da pasta escolhida. Ctrl, Shift e P abre os comandos: Arquivos, Worktree, Terminal, Logs, Extensões, Configurações, Problemas e Ir para a linha. A lista desce desse mesmo campo e cobre o que está abaixo. O lugar do campo fica reservado com 22 pixels. Esconder o botão de repouso não encolhe a barra nem empurra o corpo, a faixa, as metades, o chat nem a barra de status. As cores são as do Dark+ em uso nesta máquina, não as do tema Cursor Dark.
 
 ### Pastas
 
 O produto só cadastra pastas. O cadastro fica em Configurações, aba Pastas: nome, caminho, Retirar e Escolher pasta. Não se navega o disco inteiro em Arquivos.
 
-Escolher uma pasta nessa lista é a pasta aberta. Arquivos mostra só os arquivos dela. Worktree mostra só as árvores dela. A barra de título mostra o nome dessa pasta. No desenho, `loja-api` começa escolhida, com `health.ts` e `app.ts`. Farmácia digital troca para `estoque.ts`, `pedido.ts` e as árvores `Farmácia digital` e `farmacia-estoque`.
+Escolher uma pasta nessa lista é a pasta aberta. Arquivos mostra só os arquivos dela. Worktree mostra só as árvores dela. A barra de título mostra o nome dessa pasta ao lado de `workspace-agent`. No desenho, `loja-api` começa escolhida, com `health.ts` e `app.ts`. Farmácia digital troca para `estoque.ts`, `pedido.ts` e as árvores `Farmácia digital` e `farmacia-estoque`.
 
 ### Configurações
 
-Menu horizontal no topo da metade: Conta, Repositórios, Pastas, Temas, App, Área de trabalho. Uma aba por vez.
+Menu horizontal no topo da metade: Conta, Pastas, Repositórios, MCP e plugins, Skills, Temas, App, Área de trabalho. Uma aba por vez.
 
 Conta guarda mais de uma conta do Cursor ao mesmo tempo. Os atalhos da área de trabalho eram o contorno: a maioria abria a conta pessoal e um abria a conta do trabalho. Aqui o clique numa conta troca a conta em uso e não sai da outra. A conta em uso é a que o processo usa numa run local nova. Cada linha tem Detalhes. Detalhes abre a página daquela conta e não troca a conta por si. A volta é o texto «Contas» com a seta, no topo, sem fundo e sem borda. Não é o botão cinza de Trocar nem de Apagar. A página tem inicial, nome, e-mail, plano, uso incluído, renovação, Abrir painel e Sair, e a chave dessa conta. Sair tira só essa conta. Se ela era a em uso, a seguinte passa a estar em uso. A chave não aparece. Trocar e Apagar ficam nessa página. Adicionar conta inclui outra sem sair das que já estão e passa a usá-la. No desenho, Pessoal começa em uso e Empresa está ligada ao lado. Os nomes são fictícios. Não se usa o nome de um empregador.
 
 Repositórios conecta GitHub e GitLab, para a conta listar repositórios. GitHub aparece conectada na conta fictícia ana, com Desconectar. GitLab aparece sem conexão, com Conectar. A chave da plataforma não aparece nessa aba, nem um token. O desenho não inventa a tela de OAuth. O app de nuvem continua listando GitHub por `GET /v1/repositories` e os outros hospedeiros por URL colada. Bitbucket e Azure não entram nesta aba.
+
+MCP e plugins segue a tela do Cursor. MCP lista os servidores que o agente pode chamar. Cada linha mostra o nome, o alcance e o estado. O alcance é este computador, este projeto ou um plugin. Conectado mostra a quantidade de ferramentas. Precisa entrar pede Entrar. O que ainda não começou diz que começa no próximo agente. Ligar e Desligar trocam o estado. Novo servidor MCP pede o nome e a forma: neste computador ou por um endereço. O comando, o endereço e o segredo não aparecem. Plugins lista o que pode trazer servidores MCP, regras e skills. Cada linha mostra a origem: marketplace, repositório ou esta máquina, e se está ligado. Adicionar plugin oferece essas três origens. Os nomes do desenho são fictícios.
+
+Skills lista as skills instaladas, em grupos: as do editor, as de cada plugin, as do agente e as da pasta da pessoa. Cada linha tem o nome, uma linha do que faz e Ligar ou Desligar. Desligar não apaga o arquivo. A pasta da pessoa começa vazia, com a frase «Nenhuma skill na sua pasta.» e o botão Adicionar skill. O clique pede o nome e inclui a linha nesse grupo. No desenho, os grupos Cursor, Plugin Atlassian e Agente mostram as skills desta máquina. A implementação lista as que estiverem instaladas, não esse catálogo fixo.
 
 Pastas é o cadastro descrito acima. A escolhida fica marcada.
 
@@ -103,7 +107,7 @@ A metade mostra a busca «Buscar extensões no Marketplace», a seção Instalad
 
 ### Chat
 
-Abas, uma conversa visível. `+` abre outra. `×` fecha só aquela aba. O fio tem o pedido num bloco `#2D2D2D`, a ferramenta numa linha com `›` e a resposta em texto puro. O compositor é um cartão com o placeholder «Pedir uma continuação», os botões Agente e o modelo, e o envio circular claro.
+Abas, uma conversa visível. `+` abre outra. `×` fecha só aquela aba. O fio mostra os mesmos tipos de mensagem do chat do Cursor, não texto puro. O pedido fica num bloco `#2D2D2D` e pode ter código curto. O pensamento fica recolhido em «Pensou» e abre ao clique. A resposta em markdown tem ênfase, lista, código em linha, bloco com a linguagem e Copiar, tabela e citação `arquivo:linha`. A citação abre o arquivo. A ferramenta é uma linha com `›`: leu, buscou, editou com a conta `+` e `−`, executou comando, chamou MCP e falhou. A imagem gerada aparece no fio. O plano é um cartão com o nome do plano, a conta das tarefas, os passos feitos e o passo em andamento, e o botão Construir na mesma linha do nome. A pergunta tem alternativas, Outro, Pular e Continuar. Continuar grava a alternativa escolhida. O fio rola dentro da metade. O compositor é um cartão com o placeholder «Pedir uma continuação», os botões Agente e o modelo, e o envio circular claro.
 
 Histórico abre a lista das conversas salvas, inclusive a aba que já foi fechada. Escolher uma abre a aba de novo com o fio intacto.
 

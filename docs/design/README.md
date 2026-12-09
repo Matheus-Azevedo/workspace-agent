@@ -23,10 +23,13 @@ Como ver o desenho: abra [`index.html`](index.html) no navegador. Esse arquivo, 
 - O Cursor não entrega o chat já aberto nele. A IDE existe para as conversas nascidas neste processo serem as que o celular lista, continua e para, inclusive depois de a janela fechar.
 - A barra lateral tem só ícones. A outra metade mostra uma coisa por vez: Arquivos, Worktree, Terminal, Logs, Extensões ou Configurações. Problemas abre nessa mesma metade, porque não há painel inferior.
 - A barra azul faz checkout, problemas, ir para a linha, recuo, codificação, fim de linha e linguagem. A lista abre no campo do centro da barra de título.
-- Esse campo fica entre `workspace-agent` e o nome da pasta. Ctrl e P pesquisa os arquivos da pasta escolhida. Ctrl, Shift e P abre os comandos. O lugar do campo fica reservado: abrir a busca não encolhe a barra nem empurra a janela.
-- Configurações, nesta ordem: Conta, Repositórios, Pastas, Temas, App, Área de trabalho.
+- `workspace-agent` e o nome da pasta ficam juntos à esquerda da barra. A busca fica no centro. Minimizar, maximizar e fechar ficam à direita. Ctrl e P pesquisa os arquivos da pasta escolhida. Ctrl, Shift e P abre os comandos. O lugar do campo fica reservado: abrir a busca não encolhe a barra nem empurra a janela.
+- Configurações, nesta ordem: Conta, Pastas, Repositórios, MCP e plugins, Skills, Temas, App, Área de trabalho.
 - Conta guarda mais de uma conta do Cursor. O clique troca a conta em uso sem sair da outra. Isso substitui o contorno de um atalho da área de trabalho por conta. Detalhes abre a página daquela conta. A volta é o texto Contas com a seta, sem botão cheio. Sair tira só essa conta. A chave não aparece.
 - Repositórios conecta GitHub e GitLab. GitHub aparece ligada e GitLab sem conexão. A chave não aparece. Bitbucket e Azure não entram.
+- MCP e plugins lista os servidores que o agente chama e os plugins que podem trazer servidor, regra e skill. O comando, o endereço e o segredo não aparecem. Um plugin vem do marketplace, de um repositório ou desta máquina.
+- Skills lista as skills do editor, as de cada plugin, as do agente e as da pasta da pessoa. Desligar não apaga o arquivo. A pasta da pessoa começa vazia e ganha skill pelo botão Adicionar skill.
 - App reúne cabo, Wi-Fi e túnel, com o mesmo segredo. O túnel começa desligado.
 - Área de trabalho grava um lançador desta cópia. Não é um instalador e não é um atalho por conta.
+- O chat mostra os mesmos tipos de mensagem do Cursor: markdown, pensamento, plano, pergunta com alternativas e as linhas de ferramenta. O fio rola dentro da metade.
 - Fechar a janela guarda conversas, pasta escolhida, arquivo aberto e configurações. Isso está desenhado. O processo de hoje ainda não faz isso.
