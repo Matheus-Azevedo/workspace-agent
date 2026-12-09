@@ -14,7 +14,7 @@
 - [ ] 2.4 Pintar a abertura no Dark+ e a barra de status em `#007ACC`
 - [ ] 2.5 Aplicar Ctrl e +, Ctrl e - e Ctrl e 0 no tamanho da janela
 - [ ] 2.6 Fazer a barra de status abrir checkout, Problemas, ir para a linha, recuo, codificação, fim de linha e linguagem, como no Cursor e no VS Code
-- [ ] 2.7 Pôr a busca do Cursor no centro da barra de título. Ctrl e P pesquisa arquivos. Ctrl, Shift e P abre os comandos. Abrir a busca não muda a altura da barra nem empurra a janela
+- [ ] 2.7 Pôr a busca do Cursor no centro da barra de título. Ctrl e P pesquisa arquivos. Ctrl, Shift e P abre os comandos. Abrir a busca não muda a altura da barra nem empurra a janela. O nome e a pasta ficam juntos à esquerda. Minimizar, maximizar e fechar ficam à direita
 
 ## 3. Pastas, arquivos e worktree
 
@@ -23,12 +23,14 @@
 
 ## 4. Configurações
 
-- [ ] 4.1 Montar o menu horizontal Conta, Repositórios, Pastas, Temas, App e Área de trabalho
+- [ ] 4.1 Montar o menu horizontal Conta, Pastas, Repositórios, MCP e plugins, Skills, Temas, App e Área de trabalho
 - [ ] 4.2 Guardar mais de uma conta do Cursor. O clique troca a conta em uso sem sair da outra. Detalhes abre a página dessa conta, com plano, uso e chave oculta. A volta é o texto Contas com a seta, sem botão cheio
 - [ ] 4.3 Oferecer Dark+, Cursor Dark e Cursor Light, File Icon Theme e Product Icon Theme como no desenho
 - [ ] 4.4 Na aba App, mostrar Cabo e Wi-Fi e o túnel desligado, com o mesmo segredo e sem a chave
 - [ ] 4.5 Na aba Área de trabalho, gravar o lançador desta cópia com Criar atalho, sem virar instalador
 - [ ] 4.6 Na aba Repositórios, conectar GitHub e GitLab sem mostrar a chave
+- [ ] 4.7 Na aba MCP e plugins, listar servidores e plugins como no Cursor, sem comando, endereço nem segredo
+- [ ] 4.8 Na aba Skills, listar as skills instaladas por grupo, com Ligar e Desligar, sem apagar o arquivo, e Adicionar skill na pasta da pessoa
 
 ## 5. Extensões
 
@@ -41,7 +43,8 @@
 - [ ] 6.3 Guardar o histórico e reabrir uma aba fechada com o fio
 - [ ] 6.4 Persistir conversas, pasta escolhida, arquivo aberto e configurações ao fechar a janela
 - [ ] 6.5 Fazer o celular listar, continuar e parar as conversas deste editor. O chat já aberto no Cursor não entra
+- [ ] 6.6 Mostrar no chat os tipos do Cursor: markdown, pensamento, plano, pergunta com alternativas e as linhas de ferramenta, com o fio rolando na metade
 
 ## 7. Fora desta change
 
-- [ ] 7.1 Não puxar skills, pergunta com opções nem retomada após o processo cair. Continuam nas changes já abertas
+- [ ] 7.1 Não puxar skills na run nem retomada após o processo cair. Continuam nas changes já abertas. A pergunta com alternativas do chat da IDE está nesta change. A do celular continua em `skills-na-run`

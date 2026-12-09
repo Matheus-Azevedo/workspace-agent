@@ -11,7 +11,16 @@ A IDE SHALL seguir `docs/design/editor.html` à risca. Ordem, cópia, cores e o 
 
 ### Requirement: Barra de comandos
 
-A barra de título SHALL mostrar o nome do programa à esquerda, a pasta aberta à direita e, no centro, a busca do Cursor. O campo SHALL ter 22 pixels, raio de 6 pixels, fundo branco a 5% e a lupa com «Pesquisar arquivos por nome». O clique e Ctrl e P SHALL pesquisar os arquivos da pasta escolhida. Ctrl, Shift e P SHALL abrir os comandos. A lista SHALL descer desse campo e SHALL NOT mudar a altura da barra nem a posição do resto da janela.
+A barra de título SHALL mostrar, à esquerda e juntos, o nome do programa e a pasta aberta. No centro SHALL ficar a busca do Cursor. À direita SHALL ficar minimizar, maximizar e fechar. O campo SHALL ter 22 pixels, raio de 6 pixels, fundo branco a 5% e a lupa com «Pesquisar arquivos por nome». O clique e Ctrl e P SHALL pesquisar os arquivos da pasta escolhida. Ctrl, Shift e P SHALL abrir os comandos. A lista SHALL descer desse campo e SHALL NOT mudar a altura da barra nem a posição do resto da janela. Minimizar SHALL esconder o corpo e a barra de status. Maximizar SHALL ocupar a página e o botão SHALL passar a restaurar. Fechar SHALL esconder a janela e SHALL manter conversas, pasta e arquivo. Abrir de novo SHALL trazer a janela.
+
+#### Scenario: Controles da janela
+
+- **WHEN** a pessoa minimiza a janela
+- **THEN** o corpo e a barra de status somem e a barra de título fica
+- **WHEN** a pessoa maximiza e depois restaura
+- **THEN** a janela volta ao tamanho anterior
+- **WHEN** a pessoa fecha e abre de novo
+- **THEN** a janela volta com a pasta que estava aberta
 
 #### Scenario: Abrir não empurra a janela
 
@@ -83,6 +92,36 @@ A aba Repositórios SHALL oferecer a conexão com GitHub e com GitLab. GitHub SH
 - **WHEN** a pessoa abre Repositórios
 - **THEN** vê GitHub conectada e GitLab sem conexão
 - **THEN** a chave da plataforma não está nessa aba
+
+### Requirement: MCP e plugins
+
+A aba MCP e plugins SHALL listar os servidores MCP e os plugins. Um servidor SHALL mostrar o nome, o alcance e o estado. O alcance SHALL ser este computador, este projeto ou um plugin. Conectado SHALL mostrar a quantidade de ferramentas. Novo servidor MCP SHALL pedir o nome e a forma, neste computador ou por um endereço. O comando, o endereço e o segredo SHALL NOT aparecer. Um plugin SHALL mostrar a origem, marketplace, repositório ou esta máquina, e SHALL poder ligar e desligar. Adicionar plugin SHALL oferecer essas três origens.
+
+#### Scenario: Servidores
+
+- **WHEN** a pessoa abre MCP e plugins
+- **THEN** vê um servidor conectado, um que precisa entrar e um que começa no próximo agente
+- **THEN** o comando, o endereço e o segredo não estão na tela
+
+#### Scenario: Plugins
+
+- **WHEN** a pessoa abre MCP e plugins
+- **THEN** vê um plugin ligado, vindo do marketplace, e um desligado, vindo desta máquina
+
+### Requirement: Skills
+
+A aba Skills SHALL listar as skills instaladas em grupos: as do editor, as de cada plugin, as do agente e as da pasta da pessoa. Cada linha SHALL mostrar o nome, uma linha do que faz e Ligar ou Desligar. Desligar SHALL NOT apagar o arquivo. A pasta da pessoa vazia SHALL dizer que não há skill sua e SHALL oferecer Adicionar skill. Adicionar skill SHALL pedir o nome e SHALL incluir a linha no grupo da pessoa. A lista SHALL ser a das skills instaladas, não um catálogo fixo.
+
+#### Scenario: Grupos
+
+- **WHEN** a pessoa abre Skills
+- **THEN** vê as skills do editor, as do plugin, a do agente e a pasta sua vazia
+
+#### Scenario: Desligar
+
+- **WHEN** a pessoa desliga uma skill
+- **THEN** o botão passa a Ligar
+- **THEN** o arquivo da skill continua
 
 ### Requirement: Pasta escolhida
 
@@ -160,6 +199,20 @@ O chat SHALL usar abas, com uma conversa visível. Mais SHALL abrir outra aba. F
 
 - **WHEN** a pessoa aciona o modelo
 - **THEN** o painel tem a busca, Auto e o modelo marcado com os parâmetros dele
+
+### Requirement: Mensagens do chat
+
+O chat SHALL mostrar os mesmos tipos de mensagem do Cursor. O pedido SHALL poder ter código curto. O pensamento SHALL ficar recolhido e SHALL abrir ao clique. A resposta SHALL renderizar markdown: ênfase, lista, código em linha, bloco com a linguagem e Copiar, tabela e citação de arquivo e linha. A citação SHALL abrir o arquivo. A ferramenta SHALL aparecer numa linha, com a conta de linhas quando edita, e SHALL marcar falha, chamada MCP e imagem gerada. O plano SHALL ser um cartão com o nome e Construir na mesma linha e as tarefas abaixo, com o passo feito e o passo em andamento. A imagem gerada SHALL aparecer como prévia no fio. A pergunta SHALL oferecer alternativas, Outro, Pular e Continuar. Continuar SHALL gravar a alternativa escolhida. O fio SHALL rolar dentro da metade.
+
+#### Scenario: Markdown e plano
+
+- **WHEN** a pessoa abre a conversa do health check
+- **THEN** vê lista, tabela, bloco de código e o plano com Construir
+
+#### Scenario: Pergunta
+
+- **WHEN** a pessoa escolhe uma alternativa e aciona Continuar
+- **THEN** a conversa mostra a alternativa escolhida
 
 ### Requirement: Histórico e permanência
 
