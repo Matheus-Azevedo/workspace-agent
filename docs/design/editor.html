@@ -635,6 +635,30 @@
       .tool.fail {
         color: #f48771;
       }
+      .tool.now {
+        color: #cccccc;
+      }
+      .spin {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        margin-right: 6px;
+        border: 1.5px solid #858585;
+        border-top-color: #cccccc;
+        border-radius: 50%;
+        vertical-align: -1px;
+        animation: giro 0.8s linear infinite;
+      }
+      @keyframes giro {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .steer-mark {
+        margin: 12px 0 4px;
+        color: var(--muted);
+        font-size: 12px;
+      }
       .shot {
         margin: 0 0 8px;
       }
@@ -892,6 +916,18 @@
         color: #1e1e1e;
         font-size: 14px;
         line-height: 26px;
+      }
+      .send.stop {
+        font-size: 0;
+      }
+      .send.stop::before {
+        content: "";
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        background: #1e1e1e;
+        border-radius: 1px;
+        vertical-align: middle;
       }
       .menu {
         position: absolute;
@@ -1536,9 +1572,10 @@
         O nome e a pasta ficam juntos à esquerda. Minimizar, maximizar e fechar ficam à direita.
         Cada conversa fica na pasta e na conta em que nasceu. Trocar uma das duas troca as abas e o
         histórico. O chat novo nasce na pasta escolhida e na conta em uso. Ctrl e P pesquisa
-        arquivos. Ctrl, Shift e P abre os comandos. Abrir a busca não muda a altura da barra. Ctrl e
-        + aumentam a janela. Ctrl e - diminuem. Ctrl e 0 volta ao tamanho. Os dados são fictícios.
-        Clique nos botões.
+        arquivos. Ctrl, Shift e P abre os comandos. Com a run em curso, enviar direciona essa run e
+        o fio mostra Trabalhando, o passo atual e o texto que chega. Parar cancela. Abrir a busca
+        não muda a altura da barra. Ctrl e + aumentam a janela. Ctrl e - diminuem. Ctrl e 0 volta ao
+        tamanho. Os dados são fictícios. Clique nos botões.
       </p>
 
       <div class="ide" data-icons="material" aria-label="Janela do editor">
@@ -3710,6 +3747,79 @@ export function health() {
           return;
         }
         if (event.target.closest(".cite")) abrePainel("arquivos");
+      });
+      var pedido = document.getElementById("pedido");
+      var enviar = document.querySelector(".composer .send");
+      var rodando = false;
+      var bloco = null;
+      function marcaEnvio() {
+        enviar.classList.toggle("stop", rodando);
+        enviar.setAttribute("aria-label", rodando ? "Parar" : "Enviar");
+        enviar.textContent = rodando ? "" : "↑";
+      }
+      function fioVisivel() {
+        return document.querySelector(".thread:not([hidden])");
+      }
+      function comeca(thread) {
+        bloco = document.createElement("div");
+        bloco.className = "andamento";
+        bloco.innerHTML =
+          '<button class="think" type="button" aria-expanded="true"><i class="spin" aria-hidden="true"></i>Trabalhando</button>' +
+          '<div class="think-body"><p class="tool now"><i class="spin" aria-hidden="true"></i>Lendo src/health.ts</p>' +
+          '<p class="assistant">O health check</p></div>';
+        var cabeca = bloco.querySelector(".think");
+        cabeca.addEventListener("click", function (event) {
+          event.stopPropagation();
+          var aberto = cabeca.getAttribute("aria-expanded") === "true";
+          cabeca.setAttribute("aria-expanded", aberto ? "false" : "true");
+        });
+        thread.appendChild(bloco);
+        rodando = true;
+        marcaEnvio();
+      }
+      function para() {
+        if (!bloco) return;
+        rodando = false;
+        var cabeca = bloco.querySelector(".think");
+        cabeca.textContent = "Parou";
+        var passo = bloco.querySelector(".tool");
+        passo.classList.remove("now");
+        var giro = passo.querySelector(".spin");
+        if (giro) giro.remove();
+        marcaEnvio();
+      }
+      function envia() {
+        var texto = pedido.value.trim();
+        if (!texto) return;
+        var thread = fioVisivel();
+        if (!thread) return;
+        if (rodando) {
+          var marca = document.createElement("p");
+          marca.className = "steer-mark";
+          marca.textContent = "Direcionamento";
+          thread.appendChild(marca);
+        }
+        var usuario = document.createElement("p");
+        usuario.className = "user";
+        usuario.textContent = texto;
+        thread.appendChild(usuario);
+        if (!rodando) comeca(thread);
+        else thread.appendChild(bloco);
+        pedido.value = "";
+        thread.scrollTop = thread.scrollHeight;
+      }
+      enviar.addEventListener("click", function () {
+        if (rodando && pedido.value.trim() === "") {
+          para();
+          return;
+        }
+        envia();
+      });
+      pedido.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          envia();
+        }
       });
       document.getElementById("plano-construir").addEventListener("click", function () {
         this.textContent = "Construindo";

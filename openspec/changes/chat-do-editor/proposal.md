@@ -5,6 +5,7 @@ O editor existe para o celular alcançar as conversas nascidas neste processo. O
 ## What Changes
 
 - O chat segue o do Cursor: abas, histórico, modos, modelos e os tipos de mensagem. Markdown, pensamento, plano, pergunta com alternativas e as linhas de ferramenta.
+- Com a run em curso, enviar direciona essa run. O fio mostra Trabalhando, o passo que está acontecendo e o texto à medida que chega. Parar cancela. A recusa de run já existente não vale para esse envio.
 - No fim da faixa, o mais fica na frente do ícone de histórico. O ícone é um relógio, com o nome acessível Histórico.
 - Cada conversa fica na pasta e na conta em que nasceu. Trocar pasta ou conta troca as abas e o histórico. O chat novo nasce na pasta escolhida e na conta em uso. Sair de uma conta tira só os fios dela.
 - Fechar a janela guarda conversas, pasta escolhida, arquivo aberto e configurações. Essas conversas são as que o celular lista, continua e para em Diretório local.

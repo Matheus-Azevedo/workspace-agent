@@ -11,13 +11,27 @@ A IDE SHALL seguir `docs/design/editor.html` à risca. Ordem, cópia, cores e o 
 
 ### Requirement: Chat como o Cursor
 
-O chat SHALL usar abas, com uma conversa visível. No fim da faixa, mais SHALL ficar na frente do ícone de histórico. Mais SHALL abrir outra aba. Fechar SHALL fechar só aquela aba. O compositor SHALL ter o pedido, o modo, o modelo e o envio. O modo SHALL abrir Agente, Plan, Debug e Ask. O modelo SHALL abrir a busca, Auto e os modelos da conta, com os parâmetros do modelo marcado.
+O chat SHALL usar abas, com uma conversa visível. No fim da faixa, mais SHALL ficar na frente do ícone de histórico. Mais SHALL abrir outra aba. Fechar SHALL fechar só aquela aba. O compositor SHALL ter o pedido, o modo, o modelo e o envio. Com a run parada, enviar SHALL continuar o mesmo agente. Com a run em curso, enviar SHALL direcionar essa run: a mensagem entra nela, a resposta atual cede e outro agente SHALL NOT ser aberto. O envio em curso SHALL NOT receber a recusa de run já existente. Parar SHALL cancelar a run em curso. Enquanto a run trabalha, o fio SHALL mostrar Trabalhando, o passo que está acontecendo e o texto à medida que chega. O passo concluído SHALL permanecer na lista. Ao terminar, Trabalhando SHALL recolher em Pensou. O modo SHALL abrir Agente, Plan, Debug e Ask. O modelo SHALL abrir a busca, Auto e os modelos da conta, com os parâmetros do modelo marcado.
 
 #### Scenario: Modo
 
 - **WHEN** a pessoa aciona Agente
 - **THEN** o menu mostra Agente, Plan, Debug e Ask
 - **THEN** escolher um modo troca o nome do botão
+
+#### Scenario: Direcionar a run em curso
+
+- **WHEN** a run está em curso e a pessoa envia outra mensagem
+- **THEN** essa mensagem entra na run em curso
+- **THEN** o fio marca Direcionamento e segue em Trabalhando
+- **THEN** outro agente não é aberto
+
+#### Scenario: Andamento
+
+- **WHEN** a run está em curso
+- **THEN** o fio mostra Trabalhando, o passo atual em andamento e o texto que já chegou
+- **WHEN** a pessoa para
+- **THEN** a run deixa de estar em curso e o botão volta a enviar
 
 #### Scenario: Modelo
 
