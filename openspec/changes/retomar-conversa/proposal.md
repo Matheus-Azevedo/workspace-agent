@@ -1,6 +1,6 @@
 ## Why
 
-A conversa que o celular abre vive só na memória deste processo. Fechar a janela ou desligar o computador apaga o agente, e no dia seguinte o mesmo pedido vira uma conversa nova. A pessoa ainda não decidiu se isso precisa existir. Esta change guarda a ideia, sem implementar.
+A conversa que o celular abre vive só na memória deste processo. Fechar a janela ou desligar o computador apaga o agente, e no dia seguinte o mesmo pedido vira uma conversa nova. A pessoa ainda não decidiu se isso precisa existir. Esta change guarda a ideia, sem implementar. Ela vem depois de `chat-do-editor`: aquela guarda a conversa enquanto o editor existe. Aqui o celular continua o mesmo `agentId` depois que o processo caiu. O processo continua o runtime. O app continua cliente.
 
 ## What Changes
 
@@ -21,7 +21,7 @@ A conversa que o celular abre vive só na memória deste processo. Fechar a jane
 ## Impact
 
 - `src/workspace_agent/sdk_run.py` e o caso de uso da run, mais um arquivo local com o identificador e a pasta. Sem biblioteca nova.
-- A escuta da casa ganha a lista para o celular. A janela não vira uma tela de conversa.
+- A escuta da casa ganha a lista para o celular. A janela pequena não vira a tela de conversa. Essa tela é o editor, em `chat-do-editor`.
 - Caderno: visão e requisitos passam a dizer que a conversa do celular sobrevive ao encerramento do processo, quando esta change for implementada.
 
 ## Non-goals

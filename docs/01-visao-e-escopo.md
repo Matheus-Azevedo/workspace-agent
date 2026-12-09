@@ -5,7 +5,9 @@
 
 ## Por que o processo existe
 
-O app no celular dirige agentes de nuvem. A pasta que está nesta máquina, com arquivo modificado e ainda não commitado, pede outro executor. Este processo é esse executor. O app irmão fala com ele. Os dois projetos andam juntos.
+O que foi construído primeiro é este processo. O app no celular dirige agentes de nuvem. A pasta que está nesta máquina, com arquivo modificado e ainda não commitado, pede outro executor. Este processo é esse executor. O app irmão fala com ele. Os dois projetos andam juntos.
+
+O produto agora é um editor de código integrado com esse app. O processo continua o runtime: chave, pastas, run, comandos, modelo e a API do celular. A janela pequena de Configurações e Logs é o que está no ar hoje. O editor a substitui. O celular continua cliente do mesmo processo.
 
 ## Quem usa
 
@@ -33,7 +35,7 @@ A pessoa que roda o processo no próprio computador e abre o app no próprio cel
 
 ## Fora do primeiro corte
 
-- A evolução da ferramenta é a IDE em `openspec/changes/ide/`. O contrato visual é `docs/design/editor.html` e a implementação segue esse desenho à risca. O Cursor não entrega o chat já aberto nele. As conversas nascidas neste processo são as que o celular lista, continua e para. Cada conversa fica na pasta e na conta em que nasceu. A galeria de extensões é o Open VSX. As extensões já instaladas no Cursor e no VS Code não aparecem sozinhas. O `.vsix` que já está na máquina instala uma cópia aqui. O marketplace da Microsoft fica de fora. A change `conversa-na-janela` descreveu o mesmo agente na janela pequena e não é a superfície. A run continua no app até a IDE.
+- A evolução da ferramenta é o editor de código integrado ao app. O contrato visual continua `docs/design/editor.html` e a implementação segue esse desenho à risca. A change `ide` e a issue 14 foram repartidas, sem corte, nesta ordem: `janela-do-editor`, `configuracoes-do-editor`, `chat-do-editor` e `extensoes-do-editor`. A cópia integral está em `openspec/changes/archive/2026-12-09-ide/`. O Cursor não entrega o chat já aberto nele. As conversas nascidas neste processo são as que o celular lista, continua e para. Cada conversa fica na pasta e na conta em que nasceu. A galeria de extensões é o Open VSX. As extensões já instaladas no Cursor e no VS Code não aparecem sozinhas. O `.vsix` que já está na máquina instala uma cópia aqui. O marketplace da Microsoft fica de fora. A change `conversa-na-janela` descreveu esse agente na janela pequena e foi retirada: o chat não entra em `GET /`. A run continua no app até o chat do editor.
 - Retomar a conversa já aberta no editor do Grok Build.
 - Remote Control, pareamento do app de iOS e `/remote`.
 - Escolher pasta fora da lista cadastrada.

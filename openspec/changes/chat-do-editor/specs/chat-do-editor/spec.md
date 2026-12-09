@@ -1,0 +1,69 @@
+## ADDED Requirements
+
+### Requirement: O desenho é o contrato
+
+A IDE SHALL seguir `docs/design/editor.html` à risca. Ordem, cópia, cores e o que cada clique abre SHALL ser os desse arquivo. Dado fictício do desenho SHALL NOT virar nome fixo de produto.
+
+#### Scenario: Divergência
+
+- **WHEN** um texto de implementação contradiz o HTML
+- **THEN** a tela construída fica igual ao HTML
+
+### Requirement: Chat como o Cursor
+
+O chat SHALL usar abas, com uma conversa visível. No fim da faixa, mais SHALL ficar na frente do ícone de histórico. Mais SHALL abrir outra aba. Fechar SHALL fechar só aquela aba. O compositor SHALL ter o pedido, o modo, o modelo e o envio. O modo SHALL abrir Agente, Plan, Debug e Ask. O modelo SHALL abrir a busca, Auto e os modelos da conta, com os parâmetros do modelo marcado.
+
+#### Scenario: Modo
+
+- **WHEN** a pessoa aciona Agente
+- **THEN** o menu mostra Agente, Plan, Debug e Ask
+- **THEN** escolher um modo troca o nome do botão
+
+#### Scenario: Modelo
+
+- **WHEN** a pessoa aciona o modelo
+- **THEN** o painel tem a busca, Auto e o modelo marcado com os parâmetros dele
+
+### Requirement: Mensagens do chat
+
+O chat SHALL mostrar os mesmos tipos de mensagem do Cursor. O pedido SHALL poder ter código curto. O pensamento SHALL ficar recolhido e SHALL abrir ao clique. A resposta SHALL renderizar markdown: ênfase, lista, código em linha, bloco com a linguagem e Copiar, tabela e citação de arquivo e linha. A citação SHALL abrir o arquivo. A ferramenta SHALL aparecer numa linha, com a conta de linhas quando edita, e SHALL marcar falha, chamada MCP e imagem gerada. O plano SHALL ser um cartão com o nome e Construir na mesma linha e as tarefas abaixo, com o passo feito e o passo em andamento. A imagem gerada SHALL aparecer como prévia no fio. A pergunta SHALL oferecer alternativas, Outro, Pular e Continuar. Continuar SHALL gravar a alternativa escolhida. O fio SHALL rolar dentro da metade.
+
+#### Scenario: Markdown e plano
+
+- **WHEN** a pessoa abre a conversa do health check
+- **THEN** vê lista, tabela, bloco de código e o plano com Construir
+
+#### Scenario: Pergunta
+
+- **WHEN** a pessoa escolhe uma alternativa e aciona Continuar
+- **THEN** a conversa mostra a alternativa escolhida
+
+### Requirement: Dono da conversa
+
+Cada conversa SHALL nascer com a pasta escolhida e a conta em uso. Trocar a pasta SHALL trocar as abas abertas e o histórico pelos dessa pasta. Trocar a conta SHALL trocar as abas e o histórico pelos dessa conta, dentro da pasta aberta, e SHALL NOT sair da outra conta. Uma conversa SHALL NOT mudar de pasta nem de conta. A conversa anterior SHALL voltar quando a pasta e a conta dela forem escolhidas de novo. Um chat novo SHALL nascer na pasta escolhida e na conta em uso. Sair de uma conta SHALL tirar só as conversas dela.
+
+#### Scenario: Troca de pasta
+
+- **WHEN** a pessoa escolhe outra pasta
+- **THEN** as abas e o histórico passam a ser os dessa pasta
+- **THEN** as conversas da pasta anterior continuam guardadas
+
+#### Scenario: Troca de conta
+
+- **WHEN** a pessoa clica numa conta que não está em uso
+- **THEN** as abas e o histórico passam a ser os dessa conta na pasta aberta
+- **THEN** a outra conta continua ligada
+
+#### Scenario: Chat novo
+
+- **WHEN** a pessoa abre um chat novo
+- **THEN** esse chat é da pasta escolhida e da conta em uso
+
+### Requirement: Histórico e permanência
+
+O histórico SHALL listar as conversas salvas, inclusive aba já fechada, e SHALL reabrir o fio. Fechar a janela SHALL guardar as conversas, a pasta escolhida, o arquivo aberto e as configurações. As conversas criadas neste editor SHALL ser as que o celular lista, continua e para em Diretório local. O chat já aberto no editor do Cursor SHALL NOT entrar nessa lista.
+
+#### Scenario: Aba fechada
+
+- **WHEN** a pessoa escolhe no histórico uma conversa cuja aba foi fechada
+- **THEN** a aba volta com o fio que já tinha
