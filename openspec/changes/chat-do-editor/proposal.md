@@ -1,0 +1,25 @@
+## Why
+
+O editor existe para o celular alcançar as conversas nascidas neste processo. O Cursor não entrega o chat já aberto nele. Esta change é essa metade, integrada com o app. O processo continua o runtime e a run usa a chave da conta em uso. Esta change vem depois de `janela-do-editor` e de `configuracoes-do-editor`. O texto veio da change `ide` e da issue 14, sem corte. A cópia integral está em `openspec/changes/archive/2026-12-09-ide/`.
+
+## What Changes
+
+- O chat segue o do Cursor: abas, histórico, modos, modelos e os tipos de mensagem. Markdown, pensamento, plano, pergunta com alternativas e as linhas de ferramenta.
+- No fim da faixa, o mais fica na frente do ícone de histórico. O ícone é um relógio, com o nome acessível Histórico.
+- Cada conversa fica na pasta e na conta em que nasceu. Trocar pasta ou conta troca as abas e o histórico. O chat novo nasce na pasta escolhida e na conta em uso. Sair de uma conta tira só os fios dela.
+- Fechar a janela guarda conversas, pasta escolhida, arquivo aberto e configurações. Essas conversas são as que o celular lista, continua e para em Diretório local.
+- O plano é um cartão: nome e Construir na mesma linha, tarefas abaixo. Não é o selo do plano da conta. A imagem gerada é uma prévia no fio.
+- A pergunta com alternativas desta IDE está aqui. A do celular continua em `skills-na-run`. A retomada depois de o processo cair continua em `retomar-conversa`.
+
+## Capabilities
+
+### New Capabilities
+
+- `chat-do-editor`: o chat do editor e o que o celular alcança em Diretório local, como em `docs/design/editor.html`.
+
+### Modified Capabilities
+
+## Impact
+
+- Depende da casca e das contas e pastas. A run continua no processo Python. O app continua cliente.
+- Não se implementa código até que seja pedido.

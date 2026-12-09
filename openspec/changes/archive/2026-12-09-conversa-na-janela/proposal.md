@@ -1,3 +1,5 @@
+> Esta change não se implementa. A superfície deixou de ser a janela pequena. O produto é o editor de código integrado ao app do celular. O chat não entra em `GET /`. O texto abaixo fica como registro do que foi pedido antes dessa decisão.
+
 ## Why
 
 A pessoa pediu para a janela evoluir na direção do Cursor, com o mesmo arranjo e só as funções que ela usa lá. O uso gravado neste computador mostra um agente que altera a pasta, comandos `/`, skills e a escolha do modelo. A janela hoje não dirige esse agente. RF-003, RF-004 e RF-005 já cobrem a run. RF-001 e a spec `processo` ainda proíbem campo de prompt. RNF-003 continua: esta janela não lê o chat já aberto no editor.
