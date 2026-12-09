@@ -9,6 +9,26 @@ A IDE SHALL seguir `docs/design/editor.html` à risca. Ordem, cópia, cores e o 
 - **WHEN** um texto de implementação contradiz o HTML
 - **THEN** a tela construída fica igual ao HTML
 
+### Requirement: Barra de comandos
+
+A barra de título SHALL mostrar o nome do programa à esquerda, a pasta aberta à direita e, no centro, a busca do Cursor. O campo SHALL ter 22 pixels, raio de 6 pixels, fundo branco a 5% e a lupa com «Pesquisar arquivos por nome». O clique e Ctrl e P SHALL pesquisar os arquivos da pasta escolhida. Ctrl, Shift e P SHALL abrir os comandos. A lista SHALL descer desse campo e SHALL NOT mudar a altura da barra nem a posição do resto da janela.
+
+#### Scenario: Abrir não empurra a janela
+
+- **WHEN** a pessoa abre a pesquisa
+- **THEN** a barra de título conserva a altura
+- **THEN** o corpo da janela permanece no mesmo lugar
+
+#### Scenario: Pesquisar arquivo
+
+- **WHEN** a pessoa pressiona Ctrl e P
+- **THEN** o campo do centro lista os arquivos da pasta escolhida
+
+#### Scenario: Comandos
+
+- **WHEN** a pessoa pressiona Ctrl, Shift e P
+- **THEN** o campo do centro lista os comandos
+
 ### Requirement: Duas metades
 
 Ao abrir, a janela SHALL mostrar o editor. O chat SHALL ocupar uma metade e SHALL permanecer. A outra metade SHALL mostrar exatamente um painel: Arquivos, Worktree, Terminal, Logs, Extensões ou Configurações. Abrir outro painel SHALL substituir o anterior.
@@ -31,12 +51,38 @@ A barra lateral SHALL ter 48 pixels e fundo `#333333`. SHALL conter só ícones,
 
 ### Requirement: Cores e barra de status
 
-A abertura SHALL usar o Dark+. O editor SHALL ser `#1E1E1E`, a árvore `#252526`, a seleção `#04395E`, a barra de título `#3C3C3C` e a barra de status `#007ACC` com 22 pixels e texto branco. A barra de status SHALL mostrar ramo, erros, avisos, linha, coluna, espaços, encoding e linguagem.
+A abertura SHALL usar o Dark+. O editor SHALL ser `#1E1E1E`, a árvore `#252526`, a seleção `#04395E`, a barra de título `#3C3C3C` e a barra de status `#007ACC` com 22 pixels e texto branco. A barra SHALL fazer o que a barra do Cursor e a do VS Code fazem. O ramo SHALL abrir o checkout da pasta escolhida. Erros e avisos SHALL abrir Problemas na metade ao lado do chat. Linha e coluna SHALL abrir ir para a linha. O recuo SHALL abrir alterar recuo. A codificação SHALL abrir reabrir ou salvar com codificação. O fim de linha SHALL abrir LF ou CRLF. A linguagem SHALL abrir o modo de linguagem.
+
+#### Scenario: Checkout
+
+- **WHEN** a pessoa aciona o ramo
+- **THEN** a lista pede o checkout e marca o ramo atual dessa pasta
+
+#### Scenario: Problemas
+
+- **WHEN** a pessoa aciona os erros ou os avisos
+- **THEN** a metade ao lado do chat mostra Problemas
+- **THEN** o chat continua
+
+#### Scenario: Ir para a linha
+
+- **WHEN** a pessoa aciona a linha e a coluna e confirma uma linha
+- **THEN** a barra passa a mostrar essa linha
 
 #### Scenario: Arquivo marcado
 
 - **WHEN** um arquivo da árvore está aberto
 - **THEN** a linha dele usa o fundo `#04395E`
+
+### Requirement: Repositórios
+
+A aba Repositórios SHALL oferecer a conexão com GitHub e com GitLab. GitHub SHALL aparecer conectada, com Desconectar. GitLab SHALL aparecer sem conexão, com Conectar. A chave da plataforma SHALL NOT aparecer nessa aba.
+
+#### Scenario: As duas conexões
+
+- **WHEN** a pessoa abre Repositórios
+- **THEN** vê GitHub conectada e GitLab sem conexão
+- **THEN** a chave da plataforma não está nessa aba
 
 ### Requirement: Pasta escolhida
 
@@ -50,13 +96,45 @@ Configurações SHALL cadastrar pastas na aba Pastas, com nome, caminho, Retirar
 
 ### Requirement: Conta e chave
 
-A aba Conta SHALL mostrar o cartão da conta do Cursor, com inicial, nome, e-mail, plano, uso incluído e a renovação, mais Abrir painel e Sair. SHALL mostrar a chave como gravada neste computador, com Trocar e Apagar, e SHALL NOT mostrar a chave.
+A aba Conta SHALL guardar mais de uma conta do Cursor ao mesmo tempo. O clique numa conta SHALL trocar a conta em uso e SHALL NOT sair da outra. Cada conta SHALL ter Detalhes. Detalhes SHALL abrir a página dessa conta. A volta SHALL ser o texto Contas com a seta, sem botão cheio. A página SHALL ter inicial, nome, e-mail, plano, uso incluído, renovação, Abrir painel e Sair, e a chave dessa conta, com Trocar e Apagar. Sair SHALL tirar só essa conta. A chave SHALL NOT aparecer. Adicionar conta SHALL incluir outra sem sair das que já estão.
 
-#### Scenario: Chave oculta
+#### Scenario: Troca sem sair
 
-- **WHEN** a pessoa abre Conta
-- **THEN** vê nome, e-mail e plano
+- **WHEN** a pessoa clica numa conta que não está em uso
+- **THEN** essa conta passa a estar em uso
+- **THEN** a outra continua na lista
+
+#### Scenario: Detalhes
+
+- **WHEN** a pessoa clica em Detalhes
+- **THEN** vê plano, uso incluído, renovação, Abrir painel e Sair
+- **THEN** a volta é o texto Contas com a seta, sem fundo e sem borda
 - **THEN** o valor da chave não está na tela
+
+#### Scenario: Volta para a lista
+
+- **WHEN** a pessoa aciona Contas na página da conta
+- **THEN** a lista de contas volta
+- **THEN** a conta que estava em uso continua em uso
+
+### Requirement: Conexão do app
+
+A aba App SHALL mostrar Cabo e Wi-Fi e Túnel. Cabo e Wi-Fi SHALL mostrar o endereço da casa e o segredo gerado neste computador, com Copiar segredo e Gerar outro, e SHALL dizer que o segredo não é a chave. Túnel SHALL começar desligado, com Ligar túnel e Verificar cloudflared. O segredo do túnel SHALL ser o mesmo.
+
+#### Scenario: Aba App
+
+- **WHEN** a pessoa abre App
+- **THEN** vê o endereço da casa, o segredo e o túnel desligado
+- **THEN** a chave da plataforma não está nessa aba
+
+### Requirement: Área de trabalho
+
+A aba Área de trabalho SHALL mostrar o texto «Grava um lançador que abre esta cópia. Uma alteração no código vale no próximo clique.» e o botão Criar atalho. O clique SHALL gravar o lançador desta cópia na área de trabalho. Esta aba SHALL NOT ser um instalador.
+
+#### Scenario: Lançador
+
+- **WHEN** a pessoa abre Área de trabalho
+- **THEN** vê o texto do lançador e o botão Criar atalho
 
 ### Requirement: Temas e ícones
 
@@ -85,7 +163,7 @@ O chat SHALL usar abas, com uma conversa visível. Mais SHALL abrir outra aba. F
 
 ### Requirement: Histórico e permanência
 
-O histórico SHALL listar as conversas salvas, inclusive aba já fechada, e SHALL reabrir o fio. Fechar a janela SHALL guardar as conversas, a pasta escolhida, o arquivo aberto e as configurações.
+O histórico SHALL listar as conversas salvas, inclusive aba já fechada, e SHALL reabrir o fio. Fechar a janela SHALL guardar as conversas, a pasta escolhida, o arquivo aberto e as configurações. As conversas criadas neste editor SHALL ser as que o celular lista, continua e para em Diretório local. O chat já aberto no editor do Cursor SHALL NOT entrar nessa lista.
 
 #### Scenario: Aba fechada
 

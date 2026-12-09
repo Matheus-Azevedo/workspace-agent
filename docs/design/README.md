@@ -6,12 +6,27 @@ No produto, o processo abre essa janela sem barra de endereço e sem abas. O mot
 
 Como ver o desenho: abra [`index.html`](index.html) no navegador. Esse arquivo, sim, aparece com barra e abas. Os dados são fictícios.
 
-| Página        | Arquivo                                  | O que mostra                                                                                                                                      |
-| ------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Configurações | [configuracoes.html](configuracoes.html) | Chave e modelos, celular, túnel, atalho e, por último, a lista de pastas                                                                          |
-| Logs          | [logs.html](logs.html)                   | Ação e erro, o mais recente primeiro. A lista cresce quando chega um registro.                                                                    |
-| Pastas        | [pastas.html](pastas.html)               | Detalhe do bloco: lista, vazia, escolha, gravando, recusa e retirada                                                                              |
-| Chave         | [chave.html](chave.html)                 | Sem chave, validando, gravada, recusada, sem permissão, sem rede, trocar e apagar                                                                 |
-| Celular       | [celular.html](celular.html)             | Endereço da casa e segredo, confirmação de gerar outro, gerando                                                                                   |
-| Túnel         | [tunel.html](tunel.html)                 | Desligado, ligando, ligado, caiu e desligar                                                                                                       |
-| Editor        | [editor.html](editor.html)               | Duas metades. O chat fica em abas e o histórico continua depois de fechar a janela. Arquivos e worktree seguem a pasta escolhida em Configurações |
+| Página        | Arquivo                                  | O que mostra                                                                                                     |
+| ------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Configurações | [configuracoes.html](configuracoes.html) | Chave e modelos, celular, túnel, atalho e, por último, a lista de pastas                                         |
+| Logs          | [logs.html](logs.html)                   | Ação e erro, o mais recente primeiro. A lista cresce quando chega um registro.                                   |
+| Pastas        | [pastas.html](pastas.html)               | Detalhe do bloco: lista, vazia, escolha, gravando, recusa e retirada                                             |
+| Chave         | [chave.html](chave.html)                 | Sem chave, validando, gravada, recusada, sem permissão, sem rede, trocar e apagar                                |
+| Celular       | [celular.html](celular.html)             | Endereço da casa e segredo, confirmação de gerar outro, gerando                                                  |
+| Túnel         | [tunel.html](tunel.html)                 | Desligado, ligando, ligado, caiu e desligar                                                                      |
+| Editor        | [editor.html](editor.html)               | Contrato da IDE. O chat fica. A outra metade troca. A barra azul e a busca do centro fazem o que fazem no Cursor |
+
+## Editor
+
+`editor.html` manda sobre a change `ide`. O que a conversa fechou, e o desenho já mostra:
+
+- O Cursor não entrega o chat já aberto nele. A IDE existe para as conversas nascidas neste processo serem as que o celular lista, continua e para, inclusive depois de a janela fechar.
+- A barra lateral tem só ícones. A outra metade mostra uma coisa por vez: Arquivos, Worktree, Terminal, Logs, Extensões ou Configurações. Problemas abre nessa mesma metade, porque não há painel inferior.
+- A barra azul faz checkout, problemas, ir para a linha, recuo, codificação, fim de linha e linguagem. A lista abre no campo do centro da barra de título.
+- Esse campo fica entre `workspace-agent` e o nome da pasta. Ctrl e P pesquisa os arquivos da pasta escolhida. Ctrl, Shift e P abre os comandos. O lugar do campo fica reservado: abrir a busca não encolhe a barra nem empurra a janela.
+- Configurações, nesta ordem: Conta, Repositórios, Pastas, Temas, App, Área de trabalho.
+- Conta guarda mais de uma conta do Cursor. O clique troca a conta em uso sem sair da outra. Isso substitui o contorno de um atalho da área de trabalho por conta. Detalhes abre a página daquela conta. A volta é o texto Contas com a seta, sem botão cheio. Sair tira só essa conta. A chave não aparece.
+- Repositórios conecta GitHub e GitLab. GitHub aparece ligada e GitLab sem conexão. A chave não aparece. Bitbucket e Azure não entram.
+- App reúne cabo, Wi-Fi e túnel, com o mesmo segredo. O túnel começa desligado.
+- Área de trabalho grava um lançador desta cópia. Não é um instalador e não é um atalho por conta.
+- Fechar a janela guarda conversas, pasta escolhida, arquivo aberto e configurações. Isso está desenhado. O processo de hoje ainda não faz isso.

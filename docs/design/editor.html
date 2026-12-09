@@ -15,6 +15,7 @@
         --falha: #f48771;
         border: 1px solid #3c3c3c;
         border-radius: 8px;
+        position: relative;
         overflow: hidden;
         background: #1e1e1e;
         color: #cccccc;
@@ -22,14 +23,62 @@
         line-height: 1.45;
       }
       .ide-title {
-        display: flex;
-        justify-content: space-between;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(180px, 500px) minmax(0, 1fr);
+        align-items: center;
         gap: 12px;
         padding: 8px 14px;
         background: #3c3c3c;
         color: #cccccc;
         font-size: 12px;
         border-bottom: 1px solid #252526;
+      }
+      .ide-name,
+      #pasta-aberta {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #pasta-aberta {
+        justify-self: end;
+      }
+      .cmd {
+        position: relative;
+        width: 100%;
+        height: 22px;
+      }
+      .cmd-idle {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        box-sizing: border-box;
+        width: 100%;
+        height: 22px;
+        padding: 0 8px;
+        border: 1px solid rgba(204, 204, 204, 0.2);
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.05);
+        color: #cccccc;
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+        overflow: hidden;
+      }
+      .cmd-idle[hidden] {
+        display: none !important;
+      }
+      .cmd-idle:hover {
+        background: rgba(255, 255, 255, 0.08);
+        border-color: rgba(204, 204, 204, 0.32);
+      }
+      .cmd-idle svg {
+        flex: none;
+        opacity: 0.8;
+      }
+      .cmd-idle span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       .ide-status {
         display: flex;
@@ -58,8 +107,48 @@
         font-size: 12px;
         cursor: pointer;
       }
-      .ide-status button:hover {
+      .ide-status button:hover,
+      .ide-status button.on {
         background: #1f8ad2;
+      }
+      .quick {
+        position: absolute;
+        z-index: 6;
+        top: 0;
+        left: 0;
+        width: 100%;
+        border: 1px solid rgba(204, 204, 204, 0.32);
+        border-radius: 6px;
+        background: #252526;
+        box-shadow: 0 8px 24px #00000066;
+        overflow: hidden;
+      }
+      .quick[hidden] {
+        display: none !important;
+      }
+      .quick-input {
+        width: 100%;
+        box-sizing: border-box;
+        height: 32px;
+        padding: 0 8px;
+        border: 0;
+        outline: 1px solid #007acc;
+        outline-offset: -1px;
+        background: #3c3c3c;
+        color: #cccccc;
+        font: inherit;
+        font-size: 13px;
+      }
+      .quick-input::placeholder {
+        color: #a6a6a6;
+      }
+      .quick-list {
+        max-height: 240px;
+        padding: 4px;
+        overflow: auto;
+      }
+      .quick-list:empty {
+        display: none;
       }
       .ide-body {
         display: grid;
@@ -576,6 +665,7 @@
       }
       .cfg-tabs {
         display: flex;
+        flex-wrap: wrap;
         gap: 4px;
         padding: 0 10px;
         background: #252526;
@@ -605,12 +695,104 @@
       .cfg-body[hidden] {
         display: none !important;
       }
+      .cfg-block + .cfg-block {
+        margin-top: 22px;
+      }
+      .cfg-field {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin: 10px 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .cfg-field input {
+        height: 28px;
+        padding: 0 8px;
+        border: 1px solid #454545;
+        border-radius: 8px;
+        background: #3c3c3c;
+        color: var(--fg);
+        font: inherit;
+        font-family: ui-monospace, monospace;
+        font-size: 13px;
+      }
+      .cfg-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .acao {
+        height: 28px;
+        padding: 0 10px;
+        border: 0;
+        border-radius: 8px;
+        background: #0e639c;
+        color: #fff;
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+      }
       .account {
         background: #252526;
         border: 1px solid var(--line);
         border-radius: 10px;
         padding: 12px;
         margin-bottom: 16px;
+      }
+      .conta-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .conta-row.on {
+        border-color: #007acc;
+        background: #04395e;
+      }
+      .conta-row.on .who small,
+      .conta-uso {
+        color: #d4d4d4;
+      }
+      .conta-uso {
+        display: none;
+        flex: none;
+        font-size: 12px;
+      }
+      .conta-row.on .conta-uso {
+        display: inline;
+      }
+      .conta-switch {
+        display: flex;
+        flex: 1;
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      #conta-detalhe[hidden],
+      #conta-lista[hidden] {
+        display: none !important;
+      }
+      .conta-voltar {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        height: 22px;
+        margin: 0 0 12px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: #cccccc;
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .conta-voltar:hover {
+        color: #ffffff;
       }
       .who {
         display: flex;
@@ -916,17 +1098,37 @@
       <p class="lead">
         Abre como o editor. O chat ocupa uma metade e fica. A outra metade mostra uma coisa só:
         arquivos, worktree, terminal, logs, extensões e, no fim, configurações. O menu lateral é só
-        de ícones. Configurações tem um menu horizontal: Conta (chave e dados da conta), Pastas e
-        Temas. A pasta escolhida em Configurações é a que os arquivos e a worktree mostram. O botão
-        troca essa metade. A anterior sai. As cores são as do Dark+, o tema deste Cursor. Fechar a
-        janela guarda as conversas, a pasta escolhida, o arquivo aberto e as configurações. Ctrl e +
-        aumentam a janela. Ctrl e - diminuem. Ctrl e 0 volta ao tamanho. Os dados são fictícios.
-        Clique nos botões.
+        de ícones. Configurações tem um menu horizontal: Conta (várias contas do Cursor; o clique
+        troca a conta em uso e Detalhes abre a página daquela conta; a volta é o texto Contas com a
+        seta), Repositórios, Pastas, Temas, App e Área de trabalho. Repositórios conecta GitHub e
+        GitLab. App reúne o cabo, o Wi-Fi e o túnel que o celular já usa. Área de trabalho grava o
+        lançador desta cópia. A pasta escolhida em Configurações é a que os arquivos e a worktree
+        mostram. O botão troca essa metade. A anterior sai. As cores são as do Dark+, o tema deste
+        Cursor. Fechar a janela guarda as conversas, a pasta escolhida, o arquivo aberto e as
+        configurações. A barra azul faz o que a do Cursor e a do VS Code fazem: checkout, problemas,
+        ir para a linha, recuo, codificação, fim de linha e linguagem. No centro da barra do título
+        fica a busca do Cursor. Ctrl e P pesquisa arquivos. Ctrl, Shift e P abre os comandos. Abrir
+        a busca não muda a altura da barra. Ctrl e + aumentam a janela. Ctrl e - diminuem. Ctrl e 0
+        volta ao tamanho. Os dados são fictícios. Clique nos botões.
       </p>
 
       <div class="ide" aria-label="Janela do editor">
         <div class="ide-title">
-          <span>workspace-agent</span><span id="pasta-aberta">loja-api</span>
+          <span class="ide-name">workspace-agent</span>
+          <div class="cmd">
+            <button class="cmd-idle" id="cmd-idle" type="button">
+              <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2" />
+                <path d="m20 20-3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" />
+              </svg>
+              <span>Pesquisar arquivos por nome</span>
+            </button>
+            <div class="quick" id="quick" hidden>
+              <input class="quick-input" id="quick-input" aria-label="Comandos" />
+              <div class="quick-list" id="quick-list" role="listbox"></div>
+            </div>
+          </div>
+          <span id="pasta-aberta">loja-api</span>
         </div>
         <div class="ide-body">
           <nav class="rail" aria-label="A outra metade">
@@ -1030,40 +1232,94 @@
                 <button class="on" type="button" role="tab" data-cfg="conta" aria-selected="true">
                   Conta
                 </button>
+                <button type="button" role="tab" data-cfg="repositorios" aria-selected="false">
+                  Repositórios
+                </button>
                 <button type="button" role="tab" data-cfg="pastas" aria-selected="false">
                   Pastas
                 </button>
                 <button type="button" role="tab" data-cfg="temas" aria-selected="false">
                   Temas
                 </button>
+                <button type="button" role="tab" data-cfg="app" aria-selected="false">App</button>
+                <button type="button" role="tab" data-cfg="atalho" aria-selected="false">
+                  Área de trabalho
+                </button>
               </div>
               <div class="cfg-body" data-cfg-pane="conta">
+                <div id="conta-lista">
+                  <p class="hint">
+                    As contas ficam ligadas ao mesmo tempo. O clique troca a conta em uso, sem sair
+                    da outra.
+                  </p>
+                  <div class="account conta-row on" data-conta="pessoal">
+                    <button class="conta-switch" type="button">
+                      <span class="who">
+                        <span class="avatar" aria-hidden="true">A</span>
+                        <span><b>Ana</b><small>Pessoal · ana@example.com</small></span>
+                      </span>
+                    </button>
+                    <span class="conta-uso">Em uso</span>
+                    <button class="novo conta-detalhe" type="button">Detalhes</button>
+                  </div>
+                  <div class="account conta-row" data-conta="empresa">
+                    <button class="conta-switch" type="button">
+                      <span class="who">
+                        <span class="avatar" aria-hidden="true">A</span>
+                        <span><b>Ana</b><small>Empresa · ana@empresa.example</small></span>
+                      </span>
+                    </button>
+                    <span class="conta-uso">Em uso</span>
+                    <button class="novo conta-detalhe" type="button">Detalhes</button>
+                  </div>
+                  <button class="acao" id="conta-adicionar" type="button">Adicionar conta</button>
+                </div>
+                <div id="conta-detalhe" hidden>
+                  <button class="conta-voltar" id="conta-voltar" type="button">
+                    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        d="M15 6 9 12l6 6"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                    Contas
+                  </button>
+                  <div id="conta-ficha"></div>
+                </div>
+              </div>
+              <div class="cfg-body" data-cfg-pane="repositorios" hidden>
+                <h2>Repositórios</h2>
+                <p class="hint">
+                  Conecte GitHub e GitLab para a conta listar os repositórios. A chave da plataforma
+                  continua neste computador e não aparece aqui.
+                </p>
                 <div class="account">
                   <div class="who">
-                    <span class="avatar" aria-hidden="true">A</span>
+                    <span class="avatar" aria-hidden="true">G</span>
                     <div>
-                      <b>Ana</b>
-                      <small>ana@example.com</small>
+                      <b>GitHub</b>
+                      <small>ana · conectada</small>
                     </div>
-                    <span class="plan">Pro</span>
-                  </div>
-                  <div class="usage">
-                    <div class="usage-top"><span>Uso incluído</span><span>32%</span></div>
-                    <div class="bar" role="img" aria-label="32% do uso incluído"><i></i></div>
-                    <small class="hint">Renova em 8 de janeiro</small>
                   </div>
                   <div class="actions">
-                    <button class="novo" type="button">Abrir painel</button>
-                    <button class="fechar" type="button">Sair</button>
+                    <button class="fechar" type="button">Desconectar</button>
                   </div>
                 </div>
-                <h2>Chave</h2>
-                <p class="hint">
-                  Gravada neste computador. O celular não a recebe. A chave em si não aparece.
-                </p>
-                <div class="actions">
-                  <button class="novo" type="button">Trocar</button>
-                  <button class="fechar" type="button">Apagar</button>
+                <div class="account">
+                  <div class="who">
+                    <span class="avatar" aria-hidden="true">L</span>
+                    <div>
+                      <b>GitLab</b>
+                      <small>Não conectada</small>
+                    </div>
+                  </div>
+                  <div class="actions">
+                    <button class="acao" type="button">Conectar</button>
+                  </div>
                 </div>
               </div>
               <div class="cfg-body" data-cfg-pane="pastas" hidden>
@@ -1168,6 +1424,47 @@
                   </div>
                 </div>
               </div>
+              <div class="cfg-body" data-cfg-pane="app" hidden>
+                <section class="cfg-block">
+                  <h2>Cabo e Wi-Fi</h2>
+                  <p class="hint">
+                    Em casa, informe este endereço no app. Fora de casa, ligue o túnel e use o
+                    endereço de lá. O segredo é este. Ele não é a chave da plataforma.
+                  </p>
+                  <label class="cfg-field">
+                    Endereço para o celular
+                    <input value="192.168.0.20" readonly />
+                  </label>
+                  <label class="cfg-field">
+                    Segredo
+                    <input value="wsa_7f3a-9c21-4b80" readonly />
+                  </label>
+                  <div class="cfg-actions">
+                    <button class="novo" type="button">Copiar segredo</button>
+                    <button class="fechar" type="button">Gerar outro</button>
+                  </div>
+                </section>
+                <section class="cfg-block">
+                  <h2>Túnel</h2>
+                  <p class="hint">
+                    Ligar abre um caminho a partir deste computador. O celular na rua passa a falar
+                    com esta máquina. A chave da plataforma continua aqui. O segredo é o mesmo de
+                    cima.
+                  </p>
+                  <div class="cfg-actions">
+                    <button class="acao" type="button">Ligar túnel</button>
+                    <button class="novo" type="button">Verificar cloudflared</button>
+                  </div>
+                </section>
+              </div>
+              <div class="cfg-body" data-cfg-pane="atalho" hidden>
+                <h2>Área de trabalho</h2>
+                <p class="hint">
+                  Grava um lançador que abre esta cópia. Uma alteração no código vale no próximo
+                  clique.
+                </p>
+                <button class="acao" type="button">Criar atalho</button>
+              </div>
             </div>
             <div class="pane ext" data-show="extensoes" hidden>
               <div class="ext-search">
@@ -1203,6 +1500,10 @@
                 </div>
                 <button class="novo" type="button">Instalar</button>
               </div>
+            </div>
+            <div class="pane" data-show="problemas" hidden>
+              <h2>Problemas</h2>
+              <p class="hint">Nenhum problema foi detectado no workspace.</p>
             </div>
             <div class="pane" data-show="logs" hidden>
               <h2>Logs</h2>
@@ -1341,15 +1642,16 @@
         </div>
         <footer class="ide-status" aria-label="Barra de status">
           <span>
-            <button type="button">main</button>
-            <button type="button">0 erros</button>
-            <button type="button">0 avisos</button>
+            <button type="button" id="status-ramo" aria-haspopup="listbox">main</button>
+            <button type="button" id="status-erros">0 erros</button>
+            <button type="button" id="status-avisos">0 avisos</button>
           </span>
           <span>
-            <button type="button">Ln 3, Col 1</button>
-            <button type="button">Espaços: 2</button>
-            <button type="button">UTF-8</button>
-            <button type="button">TypeScript</button>
+            <button type="button" id="status-linha">Ln 3, Col 1</button>
+            <button type="button" id="status-recuo" aria-haspopup="listbox">Espaços: 2</button>
+            <button type="button" id="status-encoding" aria-haspopup="listbox">UTF-8</button>
+            <button type="button" id="status-fim" aria-haspopup="listbox">LF</button>
+            <button type="button" id="status-linguagem" aria-haspopup="listbox">TypeScript</button>
           </span>
         </footer>
       </div>
@@ -1361,6 +1663,12 @@
         if (!event.ctrlKey && !event.metaKey) return;
         if (event.altKey) return;
         var key = event.key;
+        if (key === "p" || key === "P") {
+          event.preventDefault();
+          if (event.shiftKey) abreComandos();
+          else abreArquivos();
+          return;
+        }
         if (key !== "+" && key !== "=" && key !== "-" && key !== "_" && key !== "0") return;
         event.preventDefault();
         if (key === "0") zoom = 1;
@@ -1427,6 +1735,119 @@
           pane.hidden = pane.getAttribute("data-cfg-pane") !== name;
         });
       });
+      var contas = {
+        pessoal: {
+          nome: "Ana",
+          letra: "A",
+          papel: "Pessoal",
+          email: "ana@example.com",
+          plano: "Pro",
+          uso: 32,
+          renova: "8 de janeiro",
+        },
+        empresa: {
+          nome: "Ana",
+          letra: "A",
+          papel: "Empresa",
+          email: "ana@empresa.example",
+          plano: "Business",
+          uso: 18,
+          renova: "2 de fevereiro",
+        },
+      };
+      var contaNova = 0;
+      var contaLista = document.getElementById("conta-lista");
+      var contaDetalhe = document.getElementById("conta-detalhe");
+      function marcaConta(id) {
+        document.querySelectorAll(".conta-row").forEach(function (row) {
+          row.classList.toggle("on", row.getAttribute("data-conta") === id);
+        });
+      }
+      function abreFicha(id) {
+        var conta = contas[id];
+        if (!conta) return;
+        document.getElementById("conta-ficha").innerHTML =
+          '<div class="account">' +
+          '<div class="who"><span class="avatar" aria-hidden="true">' +
+          conta.letra +
+          "</span><div><b>" +
+          conta.nome +
+          "</b><small>" +
+          conta.papel +
+          " · " +
+          conta.email +
+          '</small></div><span class="plan">' +
+          conta.plano +
+          "</span></div>" +
+          '<div class="usage"><div class="usage-top"><span>Uso incluído</span><span>' +
+          conta.uso +
+          '%</span></div><div class="bar" role="img" aria-label="' +
+          conta.uso +
+          '% do uso incluído"><i style="width:' +
+          conta.uso +
+          '%"></i></div><small class="hint">Renova em ' +
+          conta.renova +
+          "</small></div>" +
+          '<div class="actions"><button class="novo" type="button">Abrir painel</button>' +
+          '<button class="fechar" type="button" data-sair>Sair</button></div></div>' +
+          "<h2>Chave</h2>" +
+          '<p class="hint">Gravada neste computador para esta conta. O celular não a recebe. A chave em si não aparece.</p>' +
+          '<div class="actions"><button class="novo" type="button">Trocar</button>' +
+          '<button class="fechar" type="button">Apagar</button></div>';
+        contaLista.hidden = true;
+        contaDetalhe.hidden = false;
+        document.querySelector("#conta-ficha [data-sair]").addEventListener("click", function () {
+          var row = document.querySelector('.conta-row[data-conta="' + id + '"]');
+          var era = row.classList.contains("on");
+          row.remove();
+          delete contas[id];
+          document.getElementById("conta-voltar").click();
+          if (era) {
+            var outra = document.querySelector(".conta-row");
+            if (outra) outra.classList.add("on");
+          }
+        });
+      }
+      contaLista.addEventListener("click", function (event) {
+        var detalhe = event.target.closest(".conta-detalhe");
+        var linha = event.target.closest(".conta-row");
+        if (detalhe && linha) {
+          abreFicha(linha.getAttribute("data-conta"));
+          return;
+        }
+        if (event.target.closest(".conta-switch") && linha)
+          marcaConta(linha.getAttribute("data-conta"));
+      });
+      document.getElementById("conta-voltar").addEventListener("click", function () {
+        contaDetalhe.hidden = true;
+        contaLista.hidden = false;
+      });
+      document.getElementById("conta-adicionar").addEventListener("click", function () {
+        contaNova += 1;
+        var id = "nova-" + contaNova;
+        contas[id] = {
+          nome: "Ana",
+          letra: "A",
+          papel: "Nova",
+          email: "nova" + contaNova + "@example.com",
+          plano: "Pro",
+          uso: 0,
+          renova: "—",
+        };
+        var row = document.createElement("div");
+        row.className = "account conta-row";
+        row.setAttribute("data-conta", id);
+        row.innerHTML =
+          '<button class="conta-switch" type="button"><span class="who">' +
+          '<span class="avatar" aria-hidden="true">A</span><span><b>Ana</b>' +
+          "<small>Nova · nova" +
+          contaNova +
+          "@example.com</small></span></span></button>" +
+          '<span class="conta-uso">Em uso</span>' +
+          '<button class="novo conta-detalhe" type="button">Detalhes</button>';
+        this.before(row);
+        marcaConta(id);
+      });
       var themeRow = document.querySelector(".theme-row");
       var pastas = { loja: "loja-api", farmacia: "Farmácia digital" };
       document.querySelectorAll(".pasta-escolha").forEach(function (button) {
@@ -1446,6 +1867,9 @@
               item.hidden = key !== name;
             });
           document.getElementById("pasta-aberta").textContent = pastas[name];
+          pastaAtual = name;
+          document.getElementById("status-ramo").textContent = ramos[name];
+          fechaQuick();
         });
       });
       document.querySelectorAll(".pick").forEach(function (pick) {
@@ -1593,6 +2017,293 @@
         thread.appendChild(empty);
         document.querySelector(".composer").before(thread);
         showChat(name);
+      });
+      var quick = document.getElementById("quick");
+      var quickInput = document.getElementById("quick-input");
+      var quickList = document.getElementById("quick-list");
+      var statusAberto = "";
+      var pastaAtual = "loja";
+      var ramos = { loja: "main", farmacia: "main" };
+      var ramosDaPasta = { loja: ["main", "health"], farmacia: ["main", "estoque"] };
+      var recuo = { modo: "espaços", tamanho: 2 };
+      var codigos = ["UTF-8", "UTF-16 LE", "UTF-16 BE", "ISO 8859-1", "Windows 1252"];
+      var linguagens = [
+        "Detectar automaticamente",
+        "TypeScript",
+        "TypeScript JSX",
+        "JavaScript",
+        "JSON",
+        "Markdown",
+        "Texto sem formatação",
+      ];
+      function fechaQuick() {
+        quick.hidden = true;
+        document.getElementById("cmd-idle").hidden = false;
+        statusAberto = "";
+        quickInput.value = "";
+        quickInput.oninput = null;
+        quickInput.onkeydown = null;
+        quickList.textContent = "";
+        document.querySelectorAll(".ide-status button").forEach(function (item) {
+          item.classList.remove("on");
+        });
+      }
+      function mostraQuick() {
+        quick.hidden = false;
+        document.getElementById("cmd-idle").hidden = true;
+      }
+      function itemLista(label, on, detail) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = "menu-item" + (on ? " on" : "");
+        button.setAttribute("role", "option");
+        if (detail) {
+          var name = document.createElement("span");
+          name.textContent = label;
+          var small = document.createElement("small");
+          small.textContent = detail;
+          button.appendChild(name);
+          button.appendChild(small);
+        } else {
+          button.textContent = label;
+        }
+        return button;
+      }
+      function abreLista(id, placeholder, entries, onPick) {
+        if (statusAberto === id && !quick.hidden) {
+          fechaQuick();
+          return;
+        }
+        fechaMenus();
+        fechaQuick();
+        statusAberto = id;
+        mostraQuick();
+        var origem = document.getElementById(id);
+        if (origem) origem.classList.add("on");
+        quickInput.placeholder = placeholder;
+        function paint() {
+          var query = quickInput.value.toLowerCase();
+          quickList.textContent = "";
+          entries.forEach(function (entry) {
+            if (query && entry.label.toLowerCase().indexOf(query) < 0) return;
+            var button = itemLista(entry.label, entry.on, entry.detail);
+            button.addEventListener("click", function (event) {
+              event.stopPropagation();
+              onPick(entry);
+            });
+            quickList.appendChild(button);
+          });
+        }
+        quickInput.oninput = paint;
+        paint();
+        quickInput.focus();
+      }
+      function mostraProblemas() {
+        fechaQuick();
+        buttons.forEach(function (item) {
+          item.classList.remove("on");
+          item.setAttribute("aria-pressed", "false");
+        });
+        panes.forEach(function (pane) {
+          pane.hidden = pane.getAttribute("data-show") !== "problemas";
+        });
+      }
+      function escolheTamanho(aplicar) {
+        abreLista(
+          "status-recuo-tamanho",
+          "Tamanho do recuo",
+          [1, 2, 4, 8].map(function (n) {
+            return { label: String(n), on: n === recuo.tamanho, tamanho: n };
+          }),
+          function (entry) {
+            recuo.tamanho = entry.tamanho;
+            aplicar();
+            fechaQuick();
+          },
+        );
+      }
+      document.getElementById("status-ramo").addEventListener("click", function (event) {
+        event.stopPropagation();
+        var atual = ramos[pastaAtual];
+        abreLista(
+          "status-ramo",
+          "Fazer checkout para...",
+          ramosDaPasta[pastaAtual].map(function (nome) {
+            return { label: nome, on: nome === atual, detail: nome === atual ? "atual" : "" };
+          }),
+          function (entry) {
+            ramos[pastaAtual] = entry.label;
+            document.getElementById("status-ramo").textContent = entry.label;
+            fechaQuick();
+          },
+        );
+      });
+      document.getElementById("status-erros").addEventListener("click", mostraProblemas);
+      document.getElementById("status-avisos").addEventListener("click", mostraProblemas);
+      document.getElementById("status-linha").addEventListener("click", function (event) {
+        event.stopPropagation();
+        if (statusAberto === "status-linha" && !quick.hidden) {
+          fechaQuick();
+          return;
+        }
+        fechaMenus();
+        fechaQuick();
+        statusAberto = "status-linha";
+        mostraQuick();
+        this.classList.add("on");
+        quickInput.placeholder = "Linha atual: 3, Coluna: 1. Digite a linha e a coluna.";
+        quickInput.focus();
+        quickInput.onkeydown = function (keyEvent) {
+          if (keyEvent.key !== "Enter") return;
+          var parts = quickInput.value.split(":");
+          var line = Number(parts[0]);
+          var column = parts.length > 1 ? Number(parts[1]) : 1;
+          if (!line || line < 1) return;
+          if (!column || column < 1) column = 1;
+          document.getElementById("status-linha").textContent = "Ln " + line + ", Col " + column;
+          fechaQuick();
+        };
+      });
+      document.getElementById("status-recuo").addEventListener("click", function (event) {
+        event.stopPropagation();
+        abreLista(
+          "status-recuo",
+          "Alterar recuo",
+          [
+            { label: "Recuar usando espaços", id: "espaços" },
+            { label: "Recuar usando tabulação", id: "tabulação" },
+            { label: "Alterar tamanho da tabulação", id: "tamanho" },
+            { label: "Converter recuo em espaços", id: "converter-espaços" },
+            { label: "Converter recuo em tabulações", id: "converter-tabulação" },
+            { label: "Detectar recuo a partir do conteúdo", id: "detectar" },
+          ],
+          function (entry) {
+            if (entry.id === "detectar" || entry.id.indexOf("converter") === 0) {
+              fechaQuick();
+              return;
+            }
+            if (entry.id === "espaços" || entry.id === "tabulação") recuo.modo = entry.id;
+            escolheTamanho(function () {
+              var nome = recuo.modo === "espaços" ? "Espaços" : "Tabulação";
+              document.getElementById("status-recuo").textContent = nome + ": " + recuo.tamanho;
+            });
+          },
+        );
+      });
+      document.getElementById("status-encoding").addEventListener("click", function (event) {
+        event.stopPropagation();
+        abreLista(
+          "status-encoding",
+          "Alterar codificação",
+          [
+            { label: "Reabrir com codificação", id: "reabrir" },
+            { label: "Salvar com codificação", id: "salvar" },
+          ],
+          function (entry) {
+            var atual = document.getElementById("status-encoding").textContent;
+            abreLista(
+              "status-encoding-lista",
+              entry.label,
+              codigos.map(function (nome) {
+                return { label: nome, on: nome === atual };
+              }),
+              function (codigo) {
+                document.getElementById("status-encoding").textContent = codigo.label;
+                fechaQuick();
+              },
+            );
+          },
+        );
+      });
+      document.getElementById("status-fim").addEventListener("click", function (event) {
+        event.stopPropagation();
+        var atual = document.getElementById("status-fim").textContent;
+        abreLista(
+          "status-fim",
+          "Selecionar fim de linha",
+          ["LF", "CRLF"].map(function (nome) {
+            return { label: nome, on: nome === atual };
+          }),
+          function (entry) {
+            document.getElementById("status-fim").textContent = entry.label;
+            fechaQuick();
+          },
+        );
+      });
+      document.getElementById("status-linguagem").addEventListener("click", function (event) {
+        event.stopPropagation();
+        var atual = document.getElementById("status-linguagem").textContent;
+        abreLista(
+          "status-linguagem",
+          "Selecionar modo de linguagem",
+          linguagens.map(function (nome) {
+            return { label: nome, on: nome === atual };
+          }),
+          function (entry) {
+            var nome = entry.label === "Detectar automaticamente" ? "TypeScript" : entry.label;
+            document.getElementById("status-linguagem").textContent = nome;
+            fechaQuick();
+          },
+        );
+      });
+      function arquivosDaPasta() {
+        return pastaAtual === "farmacia" ? ["estoque.ts", "pedido.ts"] : ["health.ts", "app.ts"];
+      }
+      function abrePainel(name) {
+        var button = document.querySelector('.rail button[data-pane="' + name + '"]');
+        if (button) button.click();
+        else mostraProblemas();
+      }
+      function abreArquivos() {
+        abreLista(
+          "cmd-arquivos",
+          "Pesquisar arquivos por nome",
+          arquivosDaPasta().map(function (nome) {
+            return { label: nome };
+          }),
+          function (entry) {
+            abrePainel("arquivos");
+            document.querySelectorAll(".file").forEach(function (item) {
+              var visivel = !item.parentElement.hidden;
+              item.classList.toggle("on", visivel && item.textContent === entry.label);
+            });
+            fechaQuick();
+          },
+        );
+      }
+      function abreComandos() {
+        abreLista(
+          "cmd-comandos",
+          "Digite o nome de um comando",
+          [
+            { label: "Arquivos", pane: "arquivos" },
+            { label: "Worktree", pane: "worktree" },
+            { label: "Terminal", pane: "terminal" },
+            { label: "Logs", pane: "logs" },
+            { label: "Extensões", pane: "extensoes" },
+            { label: "Configurações", pane: "configuracoes" },
+            { label: "Problemas", pane: "problemas" },
+            { label: "Ir para a linha", id: "linha" },
+          ],
+          function (entry) {
+            if (entry.id === "linha") {
+              document.getElementById("status-linha").click();
+              return;
+            }
+            abrePainel(entry.pane);
+            fechaQuick();
+          },
+        );
+      }
+      document.getElementById("cmd-idle").addEventListener("click", function (event) {
+        event.stopPropagation();
+        abreArquivos();
+      });
+      quick.addEventListener("click", function (event) {
+        event.stopPropagation();
+      });
+      document.addEventListener("click", function () {
+        if (!quick.hidden) fechaQuick();
       });
     </script>
   </body>

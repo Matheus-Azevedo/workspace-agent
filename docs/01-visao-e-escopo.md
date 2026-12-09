@@ -33,7 +33,7 @@ A pessoa que roda o processo no próprio computador e abre o app no próprio cel
 
 ## Fora do primeiro corte
 
-- A evolução da ferramenta é a IDE em `openspec/changes/ide/`. O contrato visual é `docs/design/editor.html` e a implementação segue esse desenho. A change `conversa-na-janela` descreveu o mesmo agente na janela pequena e não é a superfície. A run continua no app até a IDE.
+- A evolução da ferramenta é a IDE em `openspec/changes/ide/`. O contrato visual é `docs/design/editor.html` e a implementação segue esse desenho. O Cursor não entrega o chat já aberto nele. As conversas nascidas neste processo são as que o celular lista, continua e para. A change `conversa-na-janela` descreveu o mesmo agente na janela pequena e não é a superfície. A run continua no app até a IDE.
 - Retomar a conversa já aberta no editor do Grok Build.
 - Remote Control, pareamento do app de iOS e `/remote`.
 - Escolher pasta fora da lista cadastrada.

@@ -11,6 +11,7 @@ A base é o Code-OSS. O agente, a conta, os modelos e os comandos vêm do SDK e 
 - Reproduzir `docs/design/editor.html` sem reinterpretar layout, ordem, cores ou cópia.
 - Manter o processo como runtime e o celular como cliente.
 - Persistir o que o Cursor persiste ao fechar a janela.
+- Fazer as conversas nascidas neste processo serem as que o celular lista, continua e para.
 
 **Non-Goals:**
 
@@ -20,6 +21,9 @@ A base é o Code-OSS. O agente, a conta, os modelos e os comandos vêm do SDK e 
 - Skills na run e retomada depois de encerrar o processo. Continuam em `skills-na-run` e `retomar-conversa`.
 - Conectores de browser, Postman e Jira. O `/` pode listar o comando. O conector não entra aqui.
 - Subagentes, até o SDK local expôr o mesmo recurso.
+- Transformar a Área de trabalho num instalador. Por enquanto ela continua o lançador desta cópia.
+- Gravar um atalho de área de trabalho por conta. A troca na aba Conta substitui esse contorno. O lançador continua um só, desta cópia.
+- Conectar Bitbucket, Azure ou outro hospedeiro. A pessoa pediu GitHub e GitLab.
 
 ## Decisions
 
@@ -51,7 +55,23 @@ O tema em uso ao abrir é o Dark+, o tema ativo neste Cursor.
 | Nome de função                    | `#DCDCAA`                          |
 | Borda de controle                 | `#454545`                          |
 
-A barra de status, da esquerda para a direita, mostra o ramo, erros e avisos. Da direita para a esquerda, linha e coluna, espaços, encoding e linguagem.
+A barra de status faz o que a do Cursor e a do VS Code fazem. Cada item abre a mesma ação.
+
+| Item             | Ação                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------- |
+| Ramo, à esquerda | Checkout da pasta escolhida. O ramo marcado é o atual.                                                  |
+| Erros e avisos   | Problemas, na metade ao lado do chat. Sem erro, a frase é «Nenhum problema foi detectado no workspace.» |
+| Ln, Col          | Ir para a linha. A pessoa digita a linha e, se quiser, a coluna.                                        |
+| Recuo            | Alterar recuo: espaços, tabulação, tamanho, converter e detectar.                                       |
+| Codificação      | Reabrir com codificação ou salvar com codificação, e a lista de códigos.                                |
+| LF ou CRLF       | Selecionar o fim de linha.                                                                              |
+| Linguagem        | Selecionar o modo de linguagem, com busca.                                                              |
+
+A lista abre no centro da barra de título, no mesmo lugar do seletor do Cursor. Ali também ficam Ctrl e P e Ctrl, Shift e P. Problemas não tem painel inferior: esta IDE mostra esse painel na metade que troca.
+
+### Barra de comandos
+
+No centro da barra de título, entre o nome `workspace-agent` e o nome da pasta, fica a busca do Cursor. É um campo de 22 pixels, raio 6, fundo branco a 5% e borda branca a 20%, com a lupa e o texto «Pesquisar arquivos por nome». O clique e Ctrl e P abrem a pesquisa dos arquivos da pasta escolhida. Ctrl, Shift e P abre os comandos: Arquivos, Worktree, Terminal, Logs, Extensões, Configurações, Problemas e Ir para a linha. A lista desce desse mesmo campo e cobre o que está abaixo. O lugar do campo fica reservado com 22 pixels. Esconder o botão de repouso não encolhe a barra nem empurra o corpo, a faixa, as metades, o chat nem a barra de status. As cores são as do Dark+ em uso nesta máquina, não as do tema Cursor Dark.
 
 ### Pastas
 
@@ -61,15 +81,21 @@ Escolher uma pasta nessa lista é a pasta aberta. Arquivos mostra só os arquivo
 
 ### Configurações
 
-Menu horizontal no topo da metade: Conta, Pastas, Temas. Uma aba por vez.
+Menu horizontal no topo da metade: Conta, Repositórios, Pastas, Temas, App, Área de trabalho. Uma aba por vez.
 
-Conta é o cartão do Cursor mais a chave. O cartão tem inicial, nome, e-mail, plano, uso incluído com a data de renovação, Abrir painel e Sair. A chave está gravada neste computador. O celular não a recebe. A chave em si não aparece. Há Trocar e Apagar.
+Conta guarda mais de uma conta do Cursor ao mesmo tempo. Os atalhos da área de trabalho eram o contorno: a maioria abria a conta pessoal e um abria a conta do trabalho. Aqui o clique numa conta troca a conta em uso e não sai da outra. A conta em uso é a que o processo usa numa run local nova. Cada linha tem Detalhes. Detalhes abre a página daquela conta e não troca a conta por si. A volta é o texto «Contas» com a seta, no topo, sem fundo e sem borda. Não é o botão cinza de Trocar nem de Apagar. A página tem inicial, nome, e-mail, plano, uso incluído, renovação, Abrir painel e Sair, e a chave dessa conta. Sair tira só essa conta. Se ela era a em uso, a seguinte passa a estar em uso. A chave não aparece. Trocar e Apagar ficam nessa página. Adicionar conta inclui outra sem sair das que já estão e passa a usá-la. No desenho, Pessoal começa em uso e Empresa está ligada ao lado. Os nomes são fictícios. Não se usa o nome de um empregador.
+
+Repositórios conecta GitHub e GitLab, para a conta listar repositórios. GitHub aparece conectada na conta fictícia ana, com Desconectar. GitLab aparece sem conexão, com Conectar. A chave da plataforma não aparece nessa aba, nem um token. O desenho não inventa a tela de OAuth. O app de nuvem continua listando GitHub por `GET /v1/repositories` e os outros hospedeiros por URL colada. Bitbucket e Azure não entram nesta aba.
 
 Pastas é o cadastro descrito acima. A escolhida fica marcada.
 
 Temas são as três personalizações desta máquina, em cartões: Dark+ (em uso, barra azul), Cursor Dark (barra escura) e Cursor Light (claro). O cartão marcado tem contorno `#007FD4`.
 
 File Icon Theme e Product Icon Theme são o mesmo controle do resto da janela, não o select nativo do navegador. A lista abre por cima, no fundo `#252526`, item marcado em `#04395E`. File Icon Theme começa em Material Icon Theme e oferece None, Minimal (Cursor), Seti (Cursor), Material Icon Theme e VSCode Icons. Product Icon Theme começa em Default, o único desta máquina.
+
+App é a conexão que o celular já usa. Cabo e Wi-Fi mostra o endereço da casa e o segredo gerado aqui, com Copiar segredo e Gerar outro. O segredo não é a chave. Túnel começa desligado, com Ligar túnel e Verificar cloudflared. Ligado, o app usa o endereço de fora e o mesmo segredo. Os exemplos do desenho são fictícios.
+
+Área de trabalho grava o lançador que abre esta cópia. O texto é «Grava um lançador que abre esta cópia. Uma alteração no código vale no próximo clique.» O botão é Criar atalho. O clique grava `workspace-agent.desktop` na área de trabalho, com o script desta cópia. Continua um lançador só. Não vira um atalho por conta, porque a troca de conta fica na aba Conta. Um instalador fica para depois.
 
 ### Extensões
 
@@ -91,7 +117,7 @@ Ctrl e + aumentam. Ctrl e - diminuem. Cada passo é 0,1, entre 0,5 e 2. Ctrl e 0
 
 ### Persistência
 
-Fechar a janela não apaga. Continuam as conversas, abertas ou só no histórico, a pasta escolhida, o arquivo aberto e as configurações. O processo que morre ao fechar a janela pequena de hoje não é o modelo desta IDE. A retomada depois de o processo cair continua em `retomar-conversa`.
+Fechar a janela não apaga. Continuam as conversas, abertas ou só no histórico, a pasta escolhida, o arquivo aberto e as configurações. Essas conversas, nascidas neste processo, são as que o celular lista, continua e para em Diretório local. O chat já aberto no editor do Cursor não entra nessa lista. O processo que morre ao fechar a janela pequena de hoje não é o modelo desta IDE. A retomada depois de o processo cair continua em `retomar-conversa`. A memória só do processo, como está hoje, não cumpre este contrato.
 
 ## Risks / Trade-offs
 
