@@ -43,6 +43,26 @@ A pessoa que roda o processo no próprio computador e abre o app no próprio cel
 - Cloud runtime do SDK. A nuvem continua no app, pela Cloud Agents API.
 - A run local usa as skills que estão ligadas na aba Skills. A escuta entrega ao celular a mesma pergunta com opções que o chat do editor mostra. A tela das opções é do app, na change `pergunta-na-conversa`. A escuta está em `openspec/changes/skills-na-run/`, sem implementação.
 
+## Onde esta cópia grava
+
+Os dados do editor ficam num diretório só, nesta máquina, fora do repositório editado e fora do Cursor. O caminho é `$XDG_DATA_HOME/workspace-agent` quando a variável existe, e `~/.local/share/workspace-agent` quando não existe. Não é `~/.config/Cursor` nem `~/.cursor`. O chat já aberto no Cursor continua no banco dele.
+
+O processo é dono da raiz. O celular pede pela API e não abre o arquivo.
+
+| Arquivo              | Conteúdo                                                                                                                        | Modo                     |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `accounts.json`      | Contas do Cursor, a chave de cada uma e qual está em uso                                                                        | `0600`                   |
+| `folders.json`       | Pastas cadastradas e a pasta escolhida                                                                                          | o da umask               |
+| `model.json`         | Modelo escolhido                                                                                                                | o da umask               |
+| `phone-secret.json`  | Segredo do celular                                                                                                              | `0600`                   |
+| `repositorios.json`  | Token de GitHub e token de GitLab de cada conta                                                                                 | `0600`                   |
+| `mcp.json`           | Servidores que a run chama, a conta que entrou em cada um, alcance, estado e segredo. A run chama só os ligados da conta em uso | `0600` se houver segredo |
+| `skills.json`        | Quais skills estão ligadas, sem o texto da skill                                                                                | o da umask               |
+| `conversations.json` | Cada conversa: id do agente, pasta, conta e o fio, inclusive aba fechada. Sem chave nem segredo                                 | o da umask               |
+| `browser/<id>/`      | Cookie e login do navegador dessa conta                                                                                         | `0700`                   |
+
+O Code-OSS desta cópia usa `editor/`, dentro desse diretório, como dados do usuário. Aí ficam layout, zoom, tema, ícones, extensões instaladas e os editores abertos. O arquivo aberto volta por esse workbench. O login que fica no navegador vai para `browser/<id>/` da conta em uso: Entrar, Conectar, o site que a run abre e a página da conta em cursor.com. Não usa o perfil do navegador do sistema. Relogar renova a sessão nesse perfil. Sair deixa o perfil no disco. Apagar remove o perfil dessa conta. O contrato está em `janela-do-editor`, `configuracoes-do-editor`, `chat-do-editor` e `extensoes-do-editor`.
+
 ## Glossário
 
 | Termo        | Significado                                                                     |

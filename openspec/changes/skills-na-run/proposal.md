@@ -4,7 +4,7 @@ A aba Skills do editor liga e desliga cada skill sem apagar o arquivo. A run de 
 
 ## What Changes
 
-- Ao criar o agente local, o processo carrega as skills que estão ligadas: as do usuário, as da pasta escolhida e as dos plugins. Uma skill desligada não entra na run e o arquivo continua. O prompt não recebe a lista colada.
+- Ao criar o agente local, o processo carrega as skills que estão ligadas: as do usuário, as da pasta escolhida e as dos plugins. O interruptor é lido de `skills.json`, na raiz do diretório desta cópia. Uma skill desligada não entra na run e o arquivo continua. O prompt não recebe a lista colada.
 - Quando a run faz uma pergunta com opções, a escuta entrega ao celular autenticado o mesmo texto e as mesmas opções que o chat do editor mostra, e devolve a escolha à mesma run. A run espera essa escolha.
 - A tela do Diretório local que mostra as opções fica no app, na change `pergunta-na-conversa`.
 

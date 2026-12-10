@@ -19,7 +19,7 @@ O que foi construído primeiro é o processo Python: chave, pastas, run local co
 - Construir o chat em `GET /`. Isso era a change `conversa-na-janela`.
 - Importar o chat aberto no editor do Cursor. RNF-003 continua.
 - Skills na run e a pergunta no celular. Continuam em `skills-na-run`.
-- Conectores de browser, Postman e Jira. O `/` pode listar o comando. O conector não entra aqui.
+- Construir o conector de browser, Postman e Jira. O `/` pode listar o comando. O perfil que guarda o login de cada conta fica em `janela-do-editor`. O conector em si não entra aqui.
 - Subagentes, até o SDK local expôr o mesmo recurso.
 - Transformar a Área de trabalho num instalador. Por enquanto ela continua o lançador desta cópia.
 - Gravar um atalho de área de trabalho por conta. A troca na aba Conta substitui esse contorno. O lançador continua um só, desta cópia.
@@ -39,7 +39,7 @@ A metade mostra a busca «Buscar extensões no Open VSX», a seção Instaladas 
 
 O marketplace é de cada produto. O VS Code guarda as suas extensões em `~/.vscode/extensions`. O Cursor guarda as suas em `~/.cursor/extensions`. Instalar num não instala no outro, e esta IDE não lê essas pastas para montar a lista. O marketplace do VS Code é da Microsoft e o termo reserva o catálogo aos produtos oficiais. Esta base é Code-OSS, então essa galeria não entra. A busca da metade consulta o Open VSX (`https://open-vsx.org`), o registro aberto em que os autores da comunidade também publicam a extensão da API do editor.
 
-A extensão feita por uma pessoa é o mesmo pacote nos dois editores quando ela publica pela API pública. Aqui ela entra de novo: pelo Open VSX, quando o autor também publicou lá, ou pelo `.vsix` que já está na pasta do Cursor ou do VS Code nesta máquina. Esse arquivo instala uma cópia nesta IDE. A IDE não chama a galeria da Microsoft para buscá-lo. Extensão que usa API só do Cursor ou só do VS Code da Microsoft não roda.
+A extensão feita por uma pessoa é o mesmo pacote nos dois editores quando ela publica pela API pública. Aqui ela entra de novo: pelo Open VSX, quando o autor também publicou lá, ou pelo `.vsix` que já está na pasta do Cursor ou do VS Code nesta máquina. Esse arquivo instala uma cópia nesta IDE, em `editor/extensions`, o diretório de dados do usuário do Code-OSS desta cópia (`--user-data-dir` em `editor/`, dentro de `$XDG_DATA_HOME/workspace-agent` ou `~/.local/share/workspace-agent`). A IDE não chama a galeria da Microsoft para buscá-lo e não escreve nas pastas do Cursor nem do VS Code. Extensão que usa API só do Cursor ou só do VS Code da Microsoft não roda.
 
 Plugin de MCP, regra e skill é outro catálogo, o da aba MCP e plugins. A origem «marketplace» dessa aba é o catálogo de plugins, não a galeria de extensão de editor. Skill continua na aba Skills. Nenhuma das duas listas substitui a busca do Open VSX.
 

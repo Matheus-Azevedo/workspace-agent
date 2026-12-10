@@ -86,7 +86,7 @@ O chat SHALL mostrar os mesmos tipos de mensagem do Cursor. O pedido SHALL poder
 
 ### Requirement: Dono da conversa
 
-Cada conversa SHALL nascer com a pasta escolhida e a conta em uso. Trocar a pasta SHALL trocar as abas abertas e o histórico pelos dessa pasta. Trocar a conta SHALL trocar as abas e o histórico pelos dessa conta, dentro da pasta aberta, e SHALL NOT sair da outra conta. Uma conversa SHALL NOT mudar de pasta nem de conta. A conversa anterior SHALL voltar quando a pasta e a conta dela forem escolhidas de novo. Um chat novo SHALL nascer na pasta escolhida e na conta em uso. Sair de uma conta SHALL tirar só as conversas dela.
+Cada conversa SHALL nascer com a pasta escolhida e a conta em uso. Trocar a pasta SHALL trocar as abas abertas e o histórico pelos dessa pasta. Trocar a conta SHALL trocar as abas e o histórico pelos dessa conta, dentro da pasta aberta, e SHALL NOT sair da outra conta. Uma conversa SHALL NOT mudar de pasta nem de conta. A conversa anterior SHALL voltar quando a pasta e a conta dela forem escolhidas de novo. Um chat novo SHALL nascer na pasta escolhida e na conta em uso. Sair de uma conta SHALL tirá-la da lista e SHALL deixar as conversas, os servidores MCP e o perfil `browser/<id>/` no disco, no mesmo id, como em `configuracoes-do-editor`. A mesma conta que entra de novo SHALL achar essas conversas. Relogar SHALL NOT apagá-las. Apagar SHALL removê-las.
 
 #### Scenario: Troca de pasta
 
@@ -105,9 +105,18 @@ Cada conversa SHALL nascer com a pasta escolhida e a conta em uso. Trocar a past
 - **WHEN** a pessoa abre um chat novo
 - **THEN** esse chat é da pasta escolhida e da conta em uso
 
+#### Scenario: Sair deixa os fios salvos
+
+- **WHEN** a pessoa sai da conta pessoal
+- **THEN** essa conta sai da lista
+- **THEN** as conversas, os servidores e o perfil dela continuam no disco
+- **THEN** as conversas, os servidores e o perfil da outra conta continuam
+- **WHEN** a mesma conta entra de novo
+- **THEN** as conversas dela voltam
+
 ### Requirement: Histórico e permanência
 
-O histórico SHALL listar as conversas salvas, inclusive aba já fechada, e SHALL reabrir o fio. Fechar a janela SHALL guardar as conversas, a pasta escolhida, o arquivo aberto e as configurações. As conversas criadas neste editor SHALL ser as que o celular lista, continua e para em Diretório local. O chat já aberto no editor do Cursor SHALL NOT entrar nessa lista. Quando o processo encerra e sobe de novo, a continuação SHALL usar o mesmo agente já salvo e SHALL NOT abrir um agente novo com o texto antigo colado. A lista do celular SHALL ser a dessas conversas salvas.
+O histórico SHALL listar as conversas salvas, inclusive aba já fechada, e SHALL reabrir o fio. Fechar a janela SHALL guardar as conversas em `conversations.json`, na raiz do diretório desta cópia definido em `janela-do-editor`. Cada conversa SHALL trazer o id do agente, a pasta, a conta e o fio. Esse arquivo SHALL NOT trazer a chave, o segredo nem o token. O arquivo aberto SHALL voltar pelo workbench, em `editor/`, e SHALL NOT ser copiado nesse JSON. As conversas criadas neste editor SHALL ser as que o celular lista, continua e para em Diretório local. O celular SHALL recebê-las pela API e SHALL NOT abrir o arquivo. O chat já aberto no editor do Cursor SHALL NOT entrar nessa lista. Quando o processo encerra e sobe de novo, a continuação SHALL usar o mesmo agente já salvo, lido desse arquivo, e SHALL NOT abrir um agente novo com o texto antigo colado. A lista do celular SHALL ser a dessas conversas salvas.
 
 #### Scenario: Aba fechada
 
@@ -117,5 +126,11 @@ O histórico SHALL listar as conversas salvas, inclusive aba já fechada, e SHAL
 #### Scenario: Processo sobe de novo
 
 - **WHEN** a conversa foi salva, o processo encerrou, subiu de novo e o celular manda outra mensagem nesse agente
-- **THEN** o id do agente é o mesmo
+- **THEN** o id do agente é o mesmo, lido de `conversations.json`
 - **THEN** o celular vê essa conversa na mesma lista do editor
+
+#### Scenario: Conversa sem segredo
+
+- **WHEN** a janela fecha com uma conversa salva
+- **THEN** `conversations.json` tem o id do agente, a pasta, a conta e o fio
+- **THEN** a chave não está nesse arquivo

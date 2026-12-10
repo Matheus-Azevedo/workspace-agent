@@ -12,6 +12,7 @@
 - [ ] 2.3 Oferecer Dark+, Cursor Dark e Cursor Light, File Icon Theme e Product Icon Theme como no desenho. A escolha do ícone de arquivo pinta a lista, a aba e a busca. None tira o ícone
 - [ ] 2.4 Na aba App, mostrar Cabo e Wi-Fi e o túnel desligado, com o mesmo segredo e sem a chave
 - [ ] 2.5 Na aba Área de trabalho, gravar o lançador desta cópia com Criar atalho, sem virar instalador
-- [ ] 2.6 Na aba Repositórios, conectar GitHub e GitLab sem mostrar a chave
-- [ ] 2.7 Na aba MCP e plugins, listar servidores e plugins como no Cursor, sem comando, endereço nem segredo
+- [ ] 2.6 Na aba Repositórios, conectar GitHub e GitLab da conta em uso, sem mostrar a chave. O token guarda a conta. Conectar abre o perfil `browser/<id>/` dessa conta. Relogar renova o token nesse perfil. Sair deixa os tokens no disco. Apagar remove os dessa conta
+- [ ] 2.7 Na aba MCP e plugins, listar os servidores da conta em uso, como no Cursor, sem comando, endereço nem segredo. Cada servidor em `mcp.json` guarda a conta que entrou e o segredo dela. Entrar abre o perfil `browser/<id>/` dessa conta. A run chama só os ligados dessa conta e abre site nesse perfil. Relogar renova a sessão no mesmo perfil. Sair deixa servidores, tokens, conversas e o perfil no disco. Apagar remove os dessa conta e deixa os da outra
 - [ ] 2.8 Na aba Skills, listar as skills instaladas por grupo, com Ligar e Desligar, sem apagar o arquivo, e Adicionar skill na pasta da pessoa
+- [ ] 2.9 Gravar cada aba no diretório desta cópia. Conta em `accounts.json`, Pastas em `folders.json`, o modelo em `model.json`, App em `phone-secret.json`, Repositórios em `repositorios.json` com a conta em cada token, MCP e plugins em `mcp.json` com a conta em cada servidor, o login de navegador em `browser/<id>/`, Skills em `skills.json` só com o interruptor. Chave, segredo e token em modo `0600`, fora da tela e do log. Tema, zoom e layout ficam em `editor/`

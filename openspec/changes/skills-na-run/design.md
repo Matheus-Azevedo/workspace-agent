@@ -28,7 +28,7 @@ O produto é o editor de código integrado ao app. O processo continua o runtime
 
 - [A skill depende de programa neste computador] → a run tenta o trabalho aqui. Se o programa falta, a resposta diz a falha. Esta change não instala pacote.
 - [A run espera a escolha] → o celular mostra a pergunta enquanto a run está em curso. Sem resposta, a run não inventa a opção.
-- [O interruptor ainda não está gravado] → esta change espera o estado da aba Skills. Sem esse estado, não há o que filtrar.
+- [O interruptor ainda não está gravado] → a aba Skills grava `skills.json` na raiz do diretório desta cópia. Esta change lê esse arquivo. Sem ele, não há o que filtrar.
 
 ## Migration Plan
 

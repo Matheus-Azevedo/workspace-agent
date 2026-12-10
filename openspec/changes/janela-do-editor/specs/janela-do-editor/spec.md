@@ -56,13 +56,55 @@ Ao abrir, a janela SHALL mostrar o editor. O chat SHALL ocupar uma metade e SHAL
 
 ### Requirement: Arranque
 
-A janela SHALL ser o Code-OSS. O processo Python SHALL continuar o runtime. Abrir esta cópia SHALL subir os dois juntos. Fechar a janela SHALL guardar conversas, pasta, arquivo aberto e configurações e SHALL encerrar o processo. A janela pequena do navegador SHALL NOT ser a janela do editor.
+A janela SHALL ser o Code-OSS. O processo Python SHALL continuar o runtime. Abrir esta cópia SHALL subir os dois juntos. Fechar a janela SHALL gravar os dados no diretório desta cópia e SHALL encerrar o processo. A janela pequena do navegador SHALL NOT ser a janela do editor.
 
 #### Scenario: Fechar encerra o processo
 
 - **WHEN** a pessoa fecha a janela do editor
-- **THEN** o estado fica gravado
+- **THEN** os arquivos do processo ficam no diretório desta cópia
+- **THEN** o estado da janela fica em `editor/`
 - **THEN** o processo Python encerra
+
+### Requirement: Dados desta cópia
+
+Esta cópia SHALL gravar os seus dados num diretório só, nesta máquina, fora do repositório que a pessoa está editando e fora do Cursor. O caminho SHALL ser `$XDG_DATA_HOME/workspace-agent` quando `XDG_DATA_HOME` estiver definido, e `~/.local/share/workspace-agent` quando não estiver.
+
+O processo Python SHALL ser o dono dos arquivos na raiz desse diretório. `accounts.json` SHALL guardar cada conta do Cursor, a chave de cada uma e qual está em uso, e SHALL ter modo `0600`. `folders.json` SHALL guardar as pastas cadastradas e a pasta escolhida. `model.json` SHALL guardar o modelo escolhido. `phone-secret.json` SHALL guardar o segredo do celular e SHALL ter modo `0600`. `repositorios.json` SHALL guardar o token de GitHub e o de GitLab de cada conta e SHALL ter modo `0600`. `mcp.json` SHALL guardar os servidores que a run chama, a conta que entrou em cada um, o alcance, o estado e o segredo de servidor, e SHALL ter modo `0600` quando houver segredo. A run SHALL chamar só os servidores ligados da conta em uso. `skills.json` SHALL guardar quais skills estão ligadas e SHALL NOT guardar o texto da skill. `conversations.json` SHALL guardar cada conversa com o id do agente, a pasta, a conta e o fio, inclusive a aba já fechada, e SHALL NOT guardar a chave, o segredo nem o token.
+
+O celular SHALL obter esses dados pela API do processo. O celular SHALL NOT abrir esses arquivos.
+
+O Code-OSS desta cópia SHALL usar o subdiretório `editor/` como diretório de dados do usuário, o `--user-data-dir`. Nesse subdiretório SHALL ficar o que é só da janela: layout, zoom, tema, ícones, extensões instaladas e os editores abertos. O processo SHALL NOT copiar o arquivo aberto para um segundo registro. O arquivo aberto SHALL voltar pelo workbench.
+
+Cada conta SHALL ter o seu perfil de navegador em `browser/<id>/`, dentro do mesmo diretório, com modo `0700`. O id SHALL ser o da conta em `accounts.json`. Esse perfil SHALL guardar o cookie e o login que ficam no navegador: Entrar de um MCP, Conectar de GitHub ou GitLab, o site que a run abre e a página da conta em cursor.com. A conta em uso SHALL usar só o perfil dela. O perfil da outra conta SHALL continuar no disco. Este perfil SHALL NOT ser o perfil do navegador do sistema e SHALL NOT ficar dentro de `editor/`. Relogar SHALL renovar a sessão nesse mesmo perfil e SHALL NOT apagá-lo. Sair SHALL tirar a conta da lista e SHALL deixar o perfil, as conversas, os servidores e os tokens no disco, no mesmo id. A mesma conta que entra de novo SHALL achar esse perfil. Apagar SHALL remover o perfil, as conversas, os servidores e os tokens dessa conta.
+
+Este diretório SHALL NOT ser `~/.config/Cursor`, SHALL NOT ser `~/.cursor` e SHALL NOT ficar dentro da pasta editada. O chat já aberto no Cursor SHALL continuar no banco do Cursor.
+
+#### Scenario: Diretório desta cópia
+
+- **WHEN** a pessoa fecha a janela
+- **THEN** conversas, contas, chaves, pastas, modelo, segredo do celular, tokens, MCP e o interruptor das skills estão na raiz de `~/.local/share/workspace-agent`, ou em `$XDG_DATA_HOME/workspace-agent` se essa variável existir
+- **THEN** o Code-OSS gravou layout, tema, extensões e editores abertos em `editor/` dentro desse diretório
+- **THEN** cada conta tem o perfil de navegador em `browser/<id>/`
+- **THEN** nada foi escrito em `~/.config/Cursor` nem em `~/.cursor`
+
+#### Scenario: Dois perfis de navegador
+
+- **WHEN** a conta pessoal entra num site e a conta da empresa entra noutro
+- **THEN** o cookie pessoal fica em `browser/` da conta pessoal
+- **THEN** o cookie da empresa fica em `browser/` da conta da empresa
+- **THEN** o perfil do navegador do sistema não recebe esses cookies
+
+#### Scenario: Celular não abre o arquivo
+
+- **WHEN** o celular lista Diretório local
+- **THEN** recebe as conversas pela API do processo
+- **THEN** não lê os arquivos no disco
+
+#### Scenario: Chave só do usuário
+
+- **WHEN** a chave da conta é gravada
+- **THEN** `accounts.json` fica com modo `0600`
+- **THEN** a chave não está em `conversations.json`
 
 ### Requirement: Barra de ícones
 
