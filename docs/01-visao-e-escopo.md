@@ -74,7 +74,7 @@ O Code-OSS desta cópia usa `editor/`, dentro desse diretório, como dados do us
 - Cada conta tem `browser/<id>/`, modo `0700`. Relogar conserva o que está no perfil. Sair tira a conta da lista e deixa perfil, conversas, servidores e tokens. Apagar remove o perfil e esses dados dessa conta.
 - Ao fechar, a raiz cria `repositorios.json`, `mcp.json`, `skills.json`, `model.json` e `conversations.json` quando ainda não existem. A conversa gravada sai da memória da run e não leva a chave. O celular continua em `GET /conversas` e não abre o arquivo.
 - `GET /` continua Configurações e Logs. O chat não está nessa rota.
-- Zoom, painéis, cores e a lista de comandos estão em `src/workspace_agent/editor_shell.py` e em `editor-extension/`. O fork do Code-OSS para a barra de título da maquete não entrou.
+- Zoom, painéis, cores e a lista de comandos estão em `src/workspace_agent/editor_shell.py` e em `editor-extension/`. A barra de título e a faixa de ícones são as do Code-OSS. O fork do workbench não entrou.
 - As abas de Configurações, o fio do chat, a busca no Open VSX e as skills na run continuam em `configuracoes-do-editor`, `chat-do-editor`, `extensoes-do-editor` e `skills-na-run`.
 
 ## Glossário

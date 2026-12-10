@@ -75,7 +75,7 @@ A página de Configurações, o chat completo, a busca no Open VSX e as skills n
 | 2.7  | busca fechada                                     | abrir a pesquisa               | o campo continua com 22 px                                                                                  |
 | 2.7  | pasta com dois nomes                              | Ctrl e P                       | a lista é a dessa pasta                                                                                     |
 | 2.7  | —                                                 | Ctrl, Shift e P                | os oito comandos                                                                                            |
-| 2.7  | janela aberta                                     | minimizar                      | some o corpo e a barra de status; o título fica                                                             |
+| 2.7  | janela aberta, processo no ar                     | minimizar                      | a janela some por inteiro e o processo continua                                                             |
 | 2.7  | maximizada                                        | restaurar                      | deixa de estar maximizada e o zoom não muda                                                                 |
 | 2.7  | pasta aberta                                      | fechar e abrir                 | a pasta é a mesma                                                                                           |
 | 2.8  | `XDG_DATA_HOME` num temporário                    | fechar                         | JSON na raiz desse diretório, `editor/` dentro, nada em `.cursor` nem em `.config/Cursor`                   |
@@ -90,7 +90,7 @@ A página de Configurações, o chat completo, a busca no Open VSX e as skills n
 
 ## 5. Riscos
 
-- O workbench não reproduz o minimizar da maquete, que esconde o corpo e deixa o título. A transição testável está em `editor_shell.py`. O fork do Code-OSS não está neste repositório e não entra.
+- Minimizar, maximizar e fechar são os controles da janela do Code-OSS. Minimizar deixa o processo no ar. Fechar grava o diretório e encerra o processo. A busca no centro é o command center. A faixa é a activity bar do Dark+. O fork do workbench não entra nesta change.
 - `code-oss` ausente no `PATH` deixa `window_open` falso e a escuta no ar, como já acontece sem Chrome.
 - Zoom de 0,1 é o do contrato. O zoom nativo do workbench tem outro passo. A extensão guarda o fator do contrato.
 
