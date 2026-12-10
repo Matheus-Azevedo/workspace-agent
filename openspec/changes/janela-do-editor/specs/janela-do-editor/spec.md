@@ -2,7 +2,7 @@
 
 ### Requirement: O desenho é o contrato
 
-A IDE SHALL seguir `docs/design/editor.html` nos painéis, na ordem, na cópia e nas cores. Dado fictício do desenho SHALL NOT virar nome fixo de produto. A barra de título e a faixa de ícones SHALL ser as do Code-OSS. Onde o controle da janela do sistema contradiz a maquete, a janela do Code-OSS SHALL vencer.
+A IDE SHALL seguir `docs/design/editor.html` nos painéis, na ordem, na cópia e nas cores. Dado fictício do desenho SHALL NOT virar nome fixo de produto. A barra de título e a faixa de ícones SHALL ser as do workbench em `Remote-Agent/code-oss`. A barra SHALL ter 38 pixels. À esquerda SHALL ficar o nome `workspace-agent` e a pasta. No centro SHALL ficar o texto «Pesquisar arquivos por nome». O fork desse código SHALL ser a casca. O marketplace da Microsoft SHALL NOT entrar.
 
 #### Scenario: Divergência
 
@@ -13,7 +13,7 @@ A IDE SHALL seguir `docs/design/editor.html` nos painéis, na ordem, na cópia e
 
 ### Requirement: Barra de comandos
 
-A barra de título SHALL ser a do Code-OSS. À esquerda e juntos SHALL ficar o nome do programa e a pasta aberta. No centro SHALL ficar o command center. À direita SHALL ficar minimizar, maximizar e fechar. O clique e Ctrl e P SHALL pesquisar os arquivos da pasta escolhida. Ctrl, Shift e P SHALL abrir os comandos. Abrir a busca SHALL NOT mudar a altura da barra nem a posição do resto da janela. Minimizar SHALL esconder a janela inteira e SHALL deixar o processo no ar. Maximizar SHALL ocupar a tela e o controle SHALL passar a restaurar. Fechar SHALL gravar o diretório desta cópia e SHALL encerrar o processo. Abrir de novo SHALL trazer a janela com a pasta que estava aberta.
+A barra de título SHALL ser a do workbench em `Remote-Agent/code-oss`. À esquerda SHALL ficar `workspace-agent` e a pasta aberta. No centro SHALL ficar «Pesquisar arquivos por nome». À direita SHALL ficar minimizar, maximizar e fechar. O clique e Ctrl e P SHALL pesquisar os arquivos da pasta escolhida. Ctrl, Shift e P SHALL abrir os comandos. Abrir a busca SHALL NOT mudar a altura da barra nem a posição do resto da janela. Minimizar SHALL esconder a janela inteira e SHALL deixar o processo no ar. Maximizar SHALL ocupar a tela e o controle SHALL passar a restaurar. Fechar SHALL gravar o diretório desta cópia e SHALL encerrar o processo. Abrir de novo SHALL trazer a janela com a pasta que estava aberta.
 
 #### Scenario: Controles da janela
 
@@ -43,7 +43,7 @@ A barra de título SHALL ser a do Code-OSS. À esquerda e juntos SHALL ficar o n
 
 ### Requirement: Duas metades
 
-Ao abrir, a janela SHALL mostrar o editor. O chat SHALL ocupar uma metade e SHALL permanecer. A outra metade SHALL mostrar exatamente um painel: Arquivos, Worktree, Terminal, Logs, Extensões ou Configurações. Abrir outro painel SHALL substituir o anterior. Arquivos, Terminal, Problemas, recuo, codificação, fim de linha e linguagem SHALL ser os do workbench do Code-OSS. A extensão SHALL NOT reimplementar o editor de texto, o terminal nem o git. O chat e as configurações que o workbench não tem SHALL ficar na extensão. A barra de título e a faixa de ícones SHALL ser as do workbench. O fork do Code-OSS SHALL NOT entrar nesta change.
+Ao abrir, a janela SHALL mostrar o editor. O chat SHALL ocupar uma metade e SHALL permanecer. A outra metade SHALL mostrar exatamente um painel: Arquivos, Worktree, Terminal, Logs, Extensões ou Configurações. Abrir outro painel SHALL substituir o anterior. Arquivos, Terminal, Problemas, recuo, codificação, fim de linha e linguagem SHALL ser os do workbench do Code-OSS. A extensão SHALL NOT reimplementar o editor de texto, o terminal nem o git. O chat e as configurações que o workbench não tem SHALL ficar na extensão. A barra de título e a faixa de ícones SHALL ser as do workbench em `Remote-Agent/code-oss`. O fork desse código SHALL entrar nesta change.
 
 #### Scenario: Editor de verdade
 
