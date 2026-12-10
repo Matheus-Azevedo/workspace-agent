@@ -12,6 +12,18 @@ Este repositório é público, licença Apache-2.0. O caderno está em [`docs/`]
 
 É preciso Python 3.11 ou mais novo, e o executável `code-oss` no `PATH`.
 
+O `code-oss` é o build do ramo `workspace-agent` de [`Matheus-Azevedo/vscode`](https://github.com/Matheus-Azevedo/vscode/tree/workspace-agent), clonado em `../code-oss`. Ele pede Node 24.22.3, `pnpm` 12.26.0 e `pkg-config`, `libx11-dev`, `libxkbfile-dev`, `libsecret-1-dev` e `libkrb5-dev`:
+
+```sh
+cd ../code-oss
+corepack enable pnpm
+pnpm install --frozen-lockfile
+pnpm run compile
+pnpm run electron
+```
+
+O comando `~/.local/bin/code-oss` chama `../code-oss/scripts/code.sh --no-sandbox`. Depois, nesta pasta:
+
 ```sh
 python3 -m venv .venv
 .venv/bin/pip install -e .

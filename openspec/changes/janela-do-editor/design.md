@@ -110,5 +110,5 @@ Ctrl e + aumentam. Ctrl e - diminuem. Cada passo é 0,1, entre 0,5 e 2. Ctrl e 0
 - Duas changes descrevem chat. Vale esta. `conversa-na-janela` não se aplica como página.
 - O Dark+ desta máquina e o Cursor Dark do tema glass não são o mesmo. A abertura usa o Dark+, porque é o tema ativo do editor nesta máquina.
 - Worktree está no desenho. Não entra implementação de worktree de git além do que o desenho mostra, até a pessoa pedir.
-- O código do workbench está em `Remote-Agent/code-oss`. A barra de título desse código segue o desenho. O executável em uso continua o instalado, até a compilação.
+- O código do workbench está em `Remote-Agent/code-oss`. A barra de título desse código segue o desenho. O comando `code-oss` sobe o build desse código, do ramo `workspace-agent` de `Matheus-Azevedo/vscode`.
 - O Open VSX não tem toda extensão que só existe na galeria da Microsoft. O caminho dessa extensão é o `.vsix` que o Cursor ou o VS Code já guardou nesta máquina.
