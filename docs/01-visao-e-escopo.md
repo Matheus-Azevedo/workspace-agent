@@ -1,13 +1,14 @@
 # Visão e escopo
 
 **Data:** 2026-12-01  
+**Atualizado:** 2026-12-10  
 **Estado:** aceite para o primeiro corte
 
 ## Por que o processo existe
 
 O que foi construído primeiro é este processo. O app no celular dirige agentes de nuvem. A pasta que está nesta máquina, com arquivo modificado e ainda não commitado, pede outro executor. Este processo é esse executor. O app irmão fala com ele. Os dois projetos andam juntos.
 
-O produto agora é um editor de código integrado com esse app. O processo continua o runtime: chave, pastas, run, comandos, modelo e a API do celular. A janela pequena de Configurações e Logs é o que está no ar hoje. O editor a substitui. O celular continua cliente do mesmo processo.
+O produto agora é um editor de código integrado com esse app. O processo continua o runtime: chave, pastas, run, comandos, modelo e a API do celular. A janela que sobe com o processo é o Code-OSS. As páginas locais ainda servem Configurações e Logs até `configuracoes-do-editor`. O celular continua cliente do mesmo processo.
 
 ## Quem usa
 
@@ -15,7 +16,7 @@ A pessoa que roda o processo no próprio computador e abre o app no próprio cel
 
 ## O que a solução faz
 
-- Sobe um processo com `cursor-sdk` em runtime local. A janela abre sem barra de endereço e sem abas do navegador. Dentro dela há Configurações e Logs.
+- Sobe um processo com `cursor-sdk` em runtime local. A janela aberta é o Code-OSS, com os dados em `editor/`. As páginas locais ainda têm Configurações e Logs.
 - Guarda as pastas cadastradas nessa janela, por exemplo um repositório da Neoron ou um projeto da Inova. A pessoa escolhe o diretório neste computador.
 - Recebe a chave da plataforma nessa janela, confirma com a conta e guarda aqui. O celular não a recebe. A tela Diretório local do app lista os modelos e os pontos. Auto é o padrão. A run local usa a escolha.
 - Fechar a janela encerra o processo. O atalho da área de trabalho abre esta cópia de novo.
@@ -62,6 +63,19 @@ O processo é dono da raiz. O celular pede pela API e não abre o arquivo.
 | `browser/<id>/`      | Cookie e login do navegador dessa conta                                                                                         | `0700`                   |
 
 O Code-OSS desta cópia usa `editor/`, dentro desse diretório, como dados do usuário. Aí ficam layout, zoom, tema, ícones, extensões instaladas e os editores abertos. O arquivo aberto volta por esse workbench. O login que fica no navegador vai para `browser/<id>/` da conta em uso: Entrar, Conectar, o site que a run abre e a página da conta em cursor.com. Não usa o perfil do navegador do sistema. Relogar renova a sessão nesse perfil. Sair deixa o perfil no disco. Apagar remove o perfil dessa conta. O contrato está em `janela-do-editor`, `configuracoes-do-editor`, `chat-do-editor` e `extensoes-do-editor`.
+
+## O que `janela-do-editor` já deixou no código
+
+**Data:** 2026-12-10. O `src/` desta change ainda espera o commit de `prosseguir`.
+
+- O processo procura `code-oss` e sobe com `--user-data-dir` em `editor/` e `--extensionDevelopmentPath` em `editor-extension/`.
+- A saída desse processo grava a raiz do diretório e encerra o runtime.
+- `accounts.json` guarda as contas. Um `platform-key.json` que ainda seja o único arquivo da chave é adotado nesse caminho no arranque sem caminho explícito.
+- Cada conta tem `browser/<id>/`, modo `0700`. Relogar conserva o que está no perfil. Sair tira a conta da lista e deixa perfil, conversas, servidores e tokens. Apagar remove o perfil e esses dados dessa conta.
+- Ao fechar, a raiz cria `repositorios.json`, `mcp.json`, `skills.json`, `model.json` e `conversations.json` quando ainda não existem. A conversa gravada sai da memória da run e não leva a chave. O celular continua em `GET /conversas` e não abre o arquivo.
+- `GET /` continua Configurações e Logs. O chat não está nessa rota.
+- Zoom, painéis, cores e a lista de comandos estão em `src/workspace_agent/editor_shell.py` e em `editor-extension/`. O fork do Code-OSS para a barra de título da maquete não entrou.
+- As abas de Configurações, o fio do chat, a busca no Open VSX e as skills na run continuam em `configuracoes-do-editor`, `chat-do-editor`, `extensoes-do-editor` e `skills-na-run`.
 
 ## Glossário
 

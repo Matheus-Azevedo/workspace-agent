@@ -17,7 +17,7 @@ Correr uma change do Remote-Agent Máquina do propose até o archive, com duas p
 | Teste manual   | `pytest`, só depois de `testar`                               |
 | Fechar         | commit do código e `/opsx-archive`, só depois de `prosseguir` |
 
-Ler `docs/CONVENCOES-APP.md` no início.
+Ler `docs/CONVENCOES-APP.md` no início. Ler também `docs/01-visao-e-escopo.md` e `docs/design/README.md`: eles dizem o que a última implementação deixou no código.
 
 ## Input
 
@@ -40,9 +40,10 @@ Nesta ordem, sem pular:
 2. `/opsx-code-spec`. Se houver `TBD` que bloqueie arquivo ou teste, parar.
 3. `/opsx-apply`.
 4. Durante o apply, se o código precisar divergir da spec, parar e anotar antes de continuar. Ver «Anotação».
-5. `/opsx-issues` sync.
-6. Enviar a documentação. Ver «Documentação no GitHub».
-7. `/opsx-review`.
+5. Atualizar a documentação para o que o código passou a fazer. Ver «Documentação a cada implementação».
+6. `/opsx-issues` sync.
+7. Enviar a documentação. Ver «Documentação no GitHub».
+8. `/opsx-review`.
 
 **Parar.** Não abrir o navegador. Não commitar código. Não arquivar.
 
@@ -66,11 +67,23 @@ Quando a construção mudar o que estava escrito:
 
 Sem `alteracoes.md` e sem o comentário, a review marca ❌ e o fluxo não chega no `testar`.
 
+## Documentação a cada implementação
+
+Depois do `/opsx-apply` e antes do `/opsx-issues`. Vale em toda implementação, também quando a spec não mudou.
+
+1. Atualizar `docs/01-visao-e-escopo.md`, `docs/03-arquitetura-e-stack.md`, `docs/CONVENCOES-APP.md`, `docs/design/README.md` e `README.md` para o que esta change deixou no código.
+2. Se a stack ou o canal mudou, atualizar o ADR.
+3. Dizer o que ficou para as changes seguintes, pelo nome. Não descrever como feito o que o código não faz.
+4. A «Anotação» continua obrigatória quando a construção diverge da spec. As duas andam juntas.
+5. Esse texto entra no commit da «Documentação no GitHub».
+
+A change seguinte lê esses arquivos no início e parte do que está escrito, sem refazer o que já está no código.
+
 ## Documentação no GitHub
 
-Depois do propose e depois de cada anotação:
+Depois do propose, depois de cada implementação e depois de cada anotação:
 
-1. Commitar `docs/` e `openspec/` com mensagem Conventional Commits em português.
+1. Commitar `docs/` e `openspec/` com mensagem Conventional Commits em português. Se o próprio fluxo mudou, incluir `.cursor/commands/opsx-fluxo.md`.
 2. `git push origin HEAD`.
 3. Não usar `--force`. Não alterar `git config`. Não usar `git add -A`.
 

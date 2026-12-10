@@ -1,10 +1,8 @@
 # Janela do workspace-agent
 
-A janela local tem duas abas: Configurações e Logs. Configurações reúne chave, com a lista de modelos abaixo da conta, celular, túnel, o atalho da área de trabalho e, por último, a lista de pastas. A run não aparece aqui. Quem dirige a run é o app. Fechar a janela encerra o processo.
+A janela que o processo abre é o Code-OSS. Fechar essa janela grava o diretório desta cópia e encerra o processo. As páginas locais ainda têm duas abas, Configurações e Logs, até `configuracoes-do-editor`. Configurações reúne chave, com a lista de modelos abaixo da conta, celular, túnel, o atalho da área de trabalho e, por último, a lista de pastas. A run não aparece nessas páginas. Quem dirige a run é o app.
 
-No produto, o processo abre essa janela sem barra de endereço e sem abas. O motor é o Chrome ou o Edge já instalado, em modo aplicativo, na origem `127.0.0.1`. O Firefox não oferece essa janela.
-
-Como ver o desenho: abra [`index.html`](index.html) no navegador. Esse arquivo, sim, aparece com barra e abas. Os dados são fictícios.
+Os HTML desta pasta são o desenho. Para ver a maquete, abra [`index.html`](index.html) no navegador. Esse arquivo aparece com barra e abas. Os dados são fictícios. O processo não abre mais o Chrome nem o Edge como janela.
 
 | Página        | Arquivo                                  | O que mostra                                                                                                     |
 | ------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -35,4 +33,4 @@ Como ver o desenho: abra [`index.html`](index.html) no navegador. Esse arquivo, 
 - Área de trabalho grava um lançador desta cópia. Não é um instalador e não é um atalho por conta.
 - O chat mostra os mesmos tipos de mensagem do Cursor: markdown, pensamento, plano, pergunta com alternativas e as linhas de ferramenta. O fio rola dentro da metade. A barra da direita é a do Cursor no Dark+: fina, sem trilho, polegar arredondado. Com a run em curso, enviar direciona essa run. O fio mostra Trabalhando, o passo atual e o texto que chega. Parar cancela.
 - Cada conversa fica na pasta e na conta em que nasceu. Trocar uma das duas troca as abas e o histórico. O chat novo nasce na pasta escolhida e na conta em uso.
-- Fechar a janela guarda as conversas em `conversations.json`, na raiz de `~/.local/share/workspace-agent` (ou `$XDG_DATA_HOME/workspace-agent`). Cada uma traz o id do agente, a pasta, a conta e o fio, sem chave nem segredo. Contas, pastas, modelo, segredo do celular, tokens, MCP e o interruptor das skills ficam em arquivos ao lado, com chave, segredo e token em modo `0600`. O celular lê pela API. Layout, tema, extensões e o arquivo aberto ficam em `editor/`, os dados do Code-OSS desta cópia. Nada disso vai para `~/.config/Cursor` nem para `~/.cursor`. Quando o processo sobe de novo, a continuação usa o mesmo agente já salvo. Isso está no contrato. O processo de hoje ainda não faz isso.
+- Fechar a janela guarda as conversas em `conversations.json`, na raiz de `~/.local/share/workspace-agent` (ou `$XDG_DATA_HOME/workspace-agent`). Cada uma traz o id do agente, a pasta, a conta e o fio, sem chave nem segredo. Contas, pastas, modelo, segredo do celular, tokens, MCP e o interruptor das skills ficam em arquivos ao lado, com chave, segredo e token em modo `0600`. O celular lê pela API. Layout, tema, extensões e o arquivo aberto ficam em `editor/`, os dados do Code-OSS desta cópia. Nada disso vai para `~/.config/Cursor` nem para `~/.cursor`. Ao fechar, `janela-do-editor` grava esses arquivos. A continuação com o mesmo agente já salvo continua em `chat-do-editor`.
