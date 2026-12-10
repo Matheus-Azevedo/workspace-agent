@@ -16,7 +16,7 @@ Os HTML desta pasta são o desenho. Para ver a maquete, abra [`index.html`](inde
 
 ## Editor
 
-`editor.html` manda sobre o editor. A change `ide` foi repartida, sem corte, em `janela-do-editor`, `configuracoes-do-editor`, `chat-do-editor` e `extensoes-do-editor`. A cópia integral da issue 14 está em `openspec/changes/archive/2026-12-09-ide/`. O que a conversa fechou, e o desenho já mostra:
+`editor.html` manda sobre o editor. A change `ide` foi repartida, sem corte, em `janela-do-editor`, `configuracoes-do-editor`, `chat-do-editor` e `extensoes-do-editor`. Depois da casca, `comandos-do-editor` abre pela lista de comandos o que o desenho não mostra e vale a pena manter: busca, git além do checkout, terminal extra, editor dividido, formatação, atalhos e depurador. Sem ícone novo. Copilot, Agents, conta Microsoft, marketplace da Microsoft e boas-vindas ficam de fora. A cópia integral da issue 14 está em `openspec/changes/archive/2026-12-09-ide/`. O que a conversa fechou, e o desenho já mostra:
 
 - O Cursor não entrega o chat já aberto nele. A IDE existe para as conversas nascidas neste processo serem as que o celular lista, continua e para, inclusive depois de a janela fechar.
 - A barra lateral tem só ícones. A outra metade mostra uma coisa por vez: Arquivos, Worktree, Terminal, Logs, Extensões ou Configurações. Problemas abre nessa mesma metade, porque não há painel inferior.
