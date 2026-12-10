@@ -40,13 +40,29 @@ A barra de título SHALL mostrar, à esquerda e juntos, o nome do programa e a p
 
 ### Requirement: Duas metades
 
-Ao abrir, a janela SHALL mostrar o editor. O chat SHALL ocupar uma metade e SHALL permanecer. A outra metade SHALL mostrar exatamente um painel: Arquivos, Worktree, Terminal, Logs, Extensões ou Configurações. Abrir outro painel SHALL substituir o anterior.
+Ao abrir, a janela SHALL mostrar o editor. O chat SHALL ocupar uma metade e SHALL permanecer. A outra metade SHALL mostrar exatamente um painel: Arquivos, Worktree, Terminal, Logs, Extensões ou Configurações. Abrir outro painel SHALL substituir o anterior. Arquivos, Terminal, Problemas, recuo, codificação, fim de linha e linguagem SHALL ser os do workbench do Code-OSS. A extensão SHALL NOT reimplementar o editor de texto, o terminal nem o git. O chat e as configurações que o workbench não tem SHALL ficar na extensão. O fork do Code-OSS SHALL entrar só se a barra de título ou a faixa de ícones não couberem no workbench.
+
+#### Scenario: Editor de verdade
+
+- **WHEN** a pessoa abre um arquivo na metade ao lado do chat
+- **THEN** o arquivo abre no editor do Code-OSS
+- **THEN** o terminal dessa metade é o terminal do workbench
 
 #### Scenario: Troca de painel
 
 - **WHEN** a metade ao lado do chat está em Terminal e a pessoa abre Configurações
 - **THEN** o terminal sai e Configurações ocupa essa metade
 - **THEN** o chat continua
+
+### Requirement: Arranque
+
+A janela SHALL ser o Code-OSS. O processo Python SHALL continuar o runtime. Abrir esta cópia SHALL subir os dois juntos. Fechar a janela SHALL guardar conversas, pasta, arquivo aberto e configurações e SHALL encerrar o processo. A janela pequena do navegador SHALL NOT ser a janela do editor.
+
+#### Scenario: Fechar encerra o processo
+
+- **WHEN** a pessoa fecha a janela do editor
+- **THEN** o estado fica gravado
+- **THEN** o processo Python encerra
 
 ### Requirement: Barra de ícones
 

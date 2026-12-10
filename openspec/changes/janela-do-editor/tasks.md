@@ -8,8 +8,8 @@
 
 ## 2. Casca
 
-- [ ] 2.1 Abrir a extensão sobre o Code-OSS, sem fork e sem o marketplace da Microsoft
-- [ ] 2.2 Fixar o chat numa metade e trocar a outra entre Arquivos, Worktree, Terminal, Logs, Extensões e Configurações
+- [ ] 2.1 Abrir o Code-OSS como a janela. A metade que troca usa o workbench: arquivos, terminal, git, problemas, recuo, codificação e linguagem. A extensão fica com o chat e as configurações que o workbench não tem. O fork só entra se a barra de título ou a faixa de ícones não couberem. Sem o marketplace da Microsoft
+- [ ] 2.2 Subir o Code-OSS e o processo Python juntos. Fixar o chat numa metade e trocar a outra entre Arquivos, Worktree, Terminal, Logs, Extensões e Configurações. Fechar a janela guarda o estado e encerra o processo
 - [ ] 2.3 Desenhar a barra de 48 pixels só com ícones, Configurações no fim, marca branca no escolhido
 - [ ] 2.4 Pintar a abertura no Dark+ e a barra de status em `#007ACC`
 - [ ] 2.5 Aplicar Ctrl e +, Ctrl e - e Ctrl e 0 no tamanho da janela
