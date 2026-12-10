@@ -1,6 +1,6 @@
 # Remote-Agent Máquina
 
-Processo local, não oficial, que abre uma run nova do Grok Build na pasta desta máquina. O app Android, no projeto irmão [`../cloud-agent`](../cloud-agent/README.md), fala com este processo e dirige a run. A janela daqui configura a conta, o celular, o túnel, o atalho e as pastas, e mostra o log. O modelo e os pontos ficam na tela Diretório local do app. Ela abre sem barra de endereço e sem abas, em `127.0.0.1`.
+Processo local, não oficial, que abre uma run nova do Grok Build na pasta desta máquina. O app Android, no projeto irmão [`../cloud-agent`](../cloud-agent/README.md), fala com este processo e dirige a run. A janela que sobe com o processo é o Code-OSS. O celular continua cliente da mesma API. O modelo e os pontos ficam na tela Diretório local do app.
 
 A chave fica neste processo e não vai para o celular. O celular autentica com o segredo mostrado na seção Cabo e Wi-Fi. Em casa ele usa o endereço dessa seção. Fora de casa, com o túnel ligado, usa o endereço da seção Túnel. A bridge do SDK permanece em `127.0.0.1`. Fechar a janela encerra o processo. Com a janela aberta, ele continua no ar mesmo quando ela não está na frente.
 
@@ -10,7 +10,7 @@ Este repositório é público, licença Apache-2.0. O caderno está em [`docs/`]
 
 ## Rodar
 
-É preciso Python 3.11 ou mais novo, e o Chrome ou o Edge instalados.
+É preciso Python 3.11 ou mais novo, e o executável `code-oss` no `PATH`.
 
 ```sh
 python3 -m venv .venv
@@ -31,7 +31,7 @@ Os testes usam o mesmo ambiente, sem rede e sem baixar o `cloudflared`:
 
 ## Recursos
 
-A janela tem duas abas.
+A janela aberta é o Code-OSS. As páginas locais, na escuta deste processo, continuam com duas abas até `configuracoes-do-editor`.
 
 **Configurações**, nesta ordem:
 
@@ -47,7 +47,7 @@ O celular, com o segredo, lista as pastas, abre uma run, acompanha a resposta, m
 
 ## Em inglês
 
-Unofficial local process that starts a new Grok Build run in a folder on this computer. Run this copy with `scripts/abrir-janela` after `pip install -e .` in `.venv`. Closing the window stops the process. Leaving the window open keeps the process up. The window, with no address bar and no tabs, has Settings and Logs. Settings cover the platform API key, the account model list, the home address and phone secret, an outbound tunnel, a desktop shortcut for this copy, and the folder list. Logs grow as each record arrives. At home the phone uses the LAN address, with `http://`. Away from home, with the tunnel on, it uses the tunnel address. The Android app talks only to this process and directs the run. The platform key stays here. An editor chat already open on the computer stays on that computer. The run does not yet load the skills that are turned on. The phone screen for a question with options is `openspec/changes/pergunta-na-conversa/` in the app. The workspace API for that question is `openspec/changes/skills-na-run/`. The product becomes a code editor integrated with this phone app. The process stays the runtime. The planned editor is `docs/design/editor.html`, split into `openspec/changes/janela-do-editor/`, `configuracoes-do-editor/`, `chat-do-editor/` and `extensoes-do-editor/`. This copy stores its data in `~/.local/share/workspace-agent` (or `$XDG_DATA_HOME/workspace-agent`): the process owns accounts, folders, the model, the phone secret, host tokens, MCP servers each tied to the account that signed in, skill switches and conversations; Code-OSS uses the `editor/` subdirectory; each account has its own browser profile at `browser/<id>/`. A run calls only the enabled MCP servers of the account in use and opens sites in that profile. That directory is not Cursor's. Account details show the period usage and open the account on cursor.com. When the other models are exhausted, the chat switches to Composer. The chat scrollbar matches Cursor's. The full text of the former `ide` change is in `openspec/changes/archive/2026-12-09-ide/`. No connection to iOS Remote Control.
+Unofficial local process that starts a new Grok Build run in a folder on this computer. Run this copy with `scripts/abrir-janela` after `pip install -e .` in `.venv`. The window opened with the process is Code-OSS (`code-oss` on `PATH`). Closing that window stops the process. Leaving the window open keeps the process up. The phone keeps the same API. Local pages still have Settings and Logs until `configuracoes-do-editor`. Settings cover the platform API key, the account model list, the home address and phone secret, an outbound tunnel, a desktop shortcut for this copy, and the folder list. Logs grow as each record arrives. At home the phone uses the LAN address, with `http://`. Away from home, with the tunnel on, it uses the tunnel address. The Android app talks only to this process and directs the run. The platform key stays here. An editor chat already open on the computer stays on that computer. The run does not yet load the skills that are turned on. The phone screen for a question with options is `openspec/changes/pergunta-na-conversa/` in the app. The workspace API for that question is `openspec/changes/skills-na-run/`. The product becomes a code editor integrated with this phone app. The process stays the runtime. The planned editor is `docs/design/editor.html`, split into `openspec/changes/janela-do-editor/`, `configuracoes-do-editor/`, `chat-do-editor/` and `extensoes-do-editor/`. This copy stores its data in `~/.local/share/workspace-agent` (or `$XDG_DATA_HOME/workspace-agent`): the process owns accounts, folders, the model, the phone secret, host tokens, MCP servers each tied to the account that signed in, skill switches and conversations; Code-OSS uses the `editor/` subdirectory; each account has its own browser profile at `browser/<id>/`. A run calls only the enabled MCP servers of the account in use and opens sites in that profile. That directory is not Cursor's. Account details show the period usage and open the account on cursor.com. When the other models are exhausted, the chat switches to Composer. The chat scrollbar matches Cursor's. The full text of the former `ide` change is in `openspec/changes/archive/2026-12-09-ide/`. No connection to iOS Remote Control.
 
 ## Documentos
 
