@@ -90,7 +90,7 @@ A página de Configurações, o chat completo, a busca no Open VSX e as skills n
 
 ## 5. Riscos
 
-- O código do workbench está em `Remote-Agent/code-oss`, commit `689f4929` de `microsoft/vscode`. A barra de título desse código mostra `workspace-agent`, a pasta e «Pesquisar arquivos por nome». O executável em uso continua o VSCodium instalado, até a compilação.
+- O código do workbench está em `Remote-Agent/code-oss`, commit `689f4929` de `microsoft/vscode`. A barra de título desse código mostra `workspace-agent`, a pasta e «Pesquisar arquivos por nome». O comando `code-oss` sobe o build desse código, do ramo `workspace-agent` de `Matheus-Azevedo/vscode`.
 - `code-oss` ausente no `PATH` deixa `window_open` falso e a escuta no ar, como já acontece sem Chrome.
 - Zoom de 0,1 é o do contrato. O zoom nativo do workbench tem outro passo. A extensão guarda o fator do contrato.
 

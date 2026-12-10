@@ -74,7 +74,7 @@ O Code-OSS desta cópia usa `editor/`, dentro desse diretório, como dados do us
 - Cada conta tem `browser/<id>/`, modo `0700`. Relogar conserva o que está no perfil. Sair tira a conta da lista e deixa perfil, conversas, servidores e tokens. Apagar remove o perfil e esses dados dessa conta.
 - Ao fechar, a raiz cria `repositorios.json`, `mcp.json`, `skills.json`, `model.json` e `conversations.json` quando ainda não existem. A conversa gravada sai da memória da run e não leva a chave. O celular continua em `GET /conversas` e não abre o arquivo.
 - `GET /` continua Configurações e Logs. O chat não está nessa rota.
-- Zoom, painéis, cores e a lista de comandos estão em `src/workspace_agent/editor_shell.py` e em `editor-extension/`. O código do workbench está em `Remote-Agent/code-oss`: a barra de título desse código mostra `workspace-agent`, a pasta e «Pesquisar arquivos por nome». O executável em uso continua o VSCodium instalado, até esse código ser compilado.
+- Zoom, painéis, cores e a lista de comandos estão em `src/workspace_agent/editor_shell.py` e em `editor-extension/`. O código do workbench está em `Remote-Agent/code-oss`: a barra de título desse código mostra `workspace-agent`, a pasta e «Pesquisar arquivos por nome». O comando `code-oss` sobe o build desse código, do ramo `workspace-agent` de `Matheus-Azevedo/vscode`. A faixa de ícones e as duas metades do desenho ainda não estão nesse código.
 - As abas de Configurações, o fio do chat, a busca no Open VSX e as skills na run continuam em `configuracoes-do-editor`, `chat-do-editor`, `extensoes-do-editor` e `skills-na-run`.
 
 ## Glossário
