@@ -10,8 +10,8 @@ O editor existe para o celular alcançar as conversas nascidas neste processo. O
 - Direcionar chama `steer` da run em curso. Se a conta recusar, a tela diz que a mensagem não entrou. O fio mostra os eventos na hora. Cada conta tem o seu cliente. Retomar chama `resume` com o agente gravado.
 - A barra da direita do fio é a do Cursor no Dark+: fina, sem trilho, com o polegar arredondado. Não é a barra do sistema.
 - No fim da faixa, o mais fica na frente do ícone de histórico. O ícone é um relógio, com o nome acessível Histórico.
-- Cada conversa fica na pasta e na conta em que nasceu. Trocar pasta ou conta troca as abas e o histórico. O chat novo nasce na pasta escolhida e na conta em uso. Sair de uma conta tira só os fios dela.
-- Fechar a janela guarda conversas, pasta escolhida, arquivo aberto e configurações. Essas conversas são as que o celular lista, continua e para em Diretório local.
+- Cada conversa fica na pasta e na conta em que nasceu. Trocar pasta ou conta troca as abas e o histórico. O chat novo nasce na pasta escolhida e na conta em uso. Sair de uma conta tira ela da lista e deixa os fios, os servidores MCP e o perfil de navegador no disco. Relogar não apaga. Apagar remove os dessa conta.
+- Fechar a janela guarda as conversas em `conversations.json`, na raiz do diretório desta cópia definido em `janela-do-editor`. Cada uma traz o id do agente, a pasta, a conta e o fio, sem chave, segredo ou token. O arquivo aberto volta pelo workbench, em `editor/`. Essas conversas são as que o celular lista, continua e para em Diretório local. O celular as recebe pela API.
 - O plano é um cartão: nome e Construir na mesma linha, tarefas abaixo. Não é o selo do plano da conta. A imagem gerada é uma prévia no fio.
 - A pergunta com alternativas desta IDE está aqui. A escuta que entrega essa pergunta ao celular e recebe a escolha fica em `skills-na-run`. A tela fica no app.
 - Quando o processo encerra e sobe de novo, a continuação usa o mesmo agente já salvo. Não abre um agente novo nem cola o texto antigo. A lista do celular é a dessas conversas, a mesma do editor.

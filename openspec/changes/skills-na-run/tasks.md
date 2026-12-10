@@ -2,7 +2,7 @@
 
 ## 1. Skills ligadas
 
-- [ ] 1.1 Criar o agente local com as skills ligadas do usuário, da pasta e dos plugins, sem colar a lista no prompt e sem apagar a skill desligada. Cobre o requisito Skills ligadas na run local, com os testes dos cenários Skill ligada, Skill desligada e Log sem a skill.
+- [ ] 1.1 Criar o agente local com as skills ligadas do usuário, da pasta e dos plugins, lidas de `skills.json` no diretório desta cópia, sem colar a lista no prompt e sem apagar a skill desligada. Cobre o requisito Skills ligadas na run local, com os testes dos cenários Skill ligada, Skill desligada e Log sem a skill.
 
 ## 2. Pergunta para o celular
 

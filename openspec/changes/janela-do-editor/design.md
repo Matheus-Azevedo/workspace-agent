@@ -19,7 +19,7 @@ O que foi construído primeiro é o processo Python: chave, pastas, run local co
 - Construir o chat em `GET /`. Isso era a change `conversa-na-janela`.
 - Importar o chat aberto no editor do Cursor. RNF-003 continua.
 - Skills na run e a pergunta no celular. Continuam em `skills-na-run`.
-- Conectores de browser, Postman e Jira. O `/` pode listar o comando. O conector não entra aqui.
+- Construir o conector de browser, Postman e Jira. O `/` pode listar o comando. O perfil que guarda o login de cada conta entra nesta change. O conector em si não.
 - Subagentes, até o SDK local expôr o mesmo recurso.
 - Transformar a Área de trabalho num instalador. Por enquanto ela continua o lançador desta cópia.
 - Gravar um atalho de área de trabalho por conta. A troca na aba Conta substitui esse contorno. O lançador continua um só, desta cópia.
@@ -35,7 +35,31 @@ O que foi construído primeiro é o processo Python: chave, pastas, run local co
 
 ### Uma metade fica, a outra troca
 
-O programa abre como o editor. O Code-OSS é a janela e sobe junto com o processo Python. Fechar essa janela guarda conversas, pasta, arquivo e configurações e encerra o processo. A janela pequena do navegador deixa de ser a superfície.
+O programa abre como o editor. O Code-OSS é a janela e sobe junto com o processo Python. Fechar essa janela grava o diretório desta cópia e encerra o processo. A janela pequena do navegador deixa de ser a superfície.
+
+### Onde os dados ficam
+
+Um diretório só, nesta máquina, fora do repositório que a pessoa está editando e fora do Cursor. O caminho é `$XDG_DATA_HOME/workspace-agent` quando a variável existe, e `~/.local/share/workspace-agent` quando não existe. Não é `~/.config/Cursor`, não é `~/.cursor` e não é o `state.vscdb` do Cursor. O chat já aberto no Cursor continua nesse banco.
+
+O processo Python é o dono da raiz. O celular nunca abre esses arquivos: pede pela API.
+
+| Arquivo              | O que guarda                                                                                                                    | Modo                     |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `accounts.json`      | Cada conta do Cursor, a chave de cada uma e qual está em uso                                                                    | `0600`                   |
+| `folders.json`       | Pastas cadastradas e a pasta escolhida                                                                                          | o da umask               |
+| `model.json`         | Modelo escolhido                                                                                                                | o da umask               |
+| `phone-secret.json`  | Segredo do celular                                                                                                              | `0600`                   |
+| `repositorios.json`  | Token de GitHub e token de GitLab de cada conta                                                                                 | `0600`                   |
+| `mcp.json`           | Servidores que a run chama, a conta que entrou em cada um, alcance, estado e segredo. A run chama só os ligados da conta em uso | `0600` se houver segredo |
+| `skills.json`        | Quais skills estão ligadas, sem o texto da skill                                                                                | o da umask               |
+| `conversations.json` | Cada conversa: id do agente, pasta, conta e o fio, inclusive aba fechada. Sem chave, segredo ou token                           | o da umask               |
+| `browser/<id>/`      | Cookie e login do navegador dessa conta: Entrar, Conectar, site que a run abre e a página em cursor.com                         | `0700`                   |
+
+O Code-OSS desta cópia sobe com `--user-data-dir` em `editor/`, dentro desse mesmo diretório. Aí ficam layout, zoom, tema, ícones, extensões instaladas e os editores abertos. O arquivo aberto volta por esse workbench. O processo não guarda uma segunda cópia dele. Tema e zoom não vão para os JSON da raiz: a aba Temas escreve no `editor/`.
+
+O que fica logado no navegador não entra em `editor/` nem no perfil do Chrome ou do Edge do sistema. Cada conta tem `browser/<id>/`, e o id é o da conta em `accounts.json`. Entrar num MCP, conectar GitHub ou GitLab, abrir um site na run e abrir a conta em cursor.com usam o perfil da conta em uso. Trocar de conta troca o perfil. O outro continua no disco. Relogar renova a sessão nesse perfil e não apaga cookie, conversa, servidor nem token. Sair tira a conta da lista e deixa o perfil no disco, no mesmo id. Apagar é o que remove o perfil e os dados dessa conta.
+
+Fechar grava os JSON do processo, deixa o `editor/` como o Code-OSS o grava e encerra o processo. Abrir de novo lê esses arquivos. A memória só do processo não cumpre este contrato.
 
 O chat ocupa uma metade e não sai. A outra metade mostra exatamente um destes: Arquivos, Worktree, Terminal, Logs, Extensões, Configurações. Abrir outro substitui o que estava. O anterior sai. Não há colunas extras. Arquivos, terminal, git, problemas, recuo, codificação, fim de linha e linguagem são os do workbench. A extensão não reimplementa o editor de texto. Ela fica com o chat e com as configurações que o workbench não tem. O fork só entra se a barra de título ou a faixa de ícones não couberem nesse workbench.
 

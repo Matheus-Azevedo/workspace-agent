@@ -7,7 +7,7 @@ A busca de extensões do editor consulta o Open VSX. O marketplace é de cada pr
 - A busca da metade Extensões consulta o Open VSX. A metade mostra Instaladas e Recomendadas.
 - O marketplace da Microsoft fica de fora. A base é Code-OSS e o termo daquela galeria reserva o catálogo aos produtos oficiais.
 - O VS Code guarda as extensões em `~/.vscode/extensions`. O Cursor guarda as suas em `~/.cursor/extensions`. Esta IDE não lista essas pastas sozinha.
-- O `.vsix` que já está numa dessas pastas instala uma cópia aqui. A IDE não chama a galeria da Microsoft para obter o arquivo.
+- O `.vsix` que já está numa dessas pastas instala uma cópia aqui, em `editor/extensions`, dentro do diretório de dados do Code-OSS desta cópia. A IDE não chama a galeria da Microsoft para obter o arquivo e não escreve em `~/.cursor/extensions` nem em `~/.vscode/extensions`.
 - Extensão que usa API só do Cursor ou só do VS Code da Microsoft não roda.
 - Plugin de MCP, regra e skill continua na aba MCP e plugins, em `configuracoes-do-editor`. A origem «marketplace» dessa aba é o catálogo de plugins, separado desta galeria.
 

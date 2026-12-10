@@ -2,7 +2,7 @@
 
 ### Requirement: Skills ligadas na run local
 
-Ao criar o agente local, o processo SHALL carregar as skills que estão ligadas: as do usuário, as da pasta escolhida e as dos plugins. Uma skill desligada SHALL NOT entrar na run e o arquivo SHALL continuar. O prompt SHALL NOT receber a lista de skills colada como texto. O log SHALL NOT trazer o texto da skill, a chave nem o segredo.
+Ao criar o agente local, o processo SHALL carregar as skills que estão ligadas: as do usuário, as da pasta escolhida e as dos plugins. O interruptor SHALL ser lido de `skills.json`, na raiz do diretório desta cópia definido em `janela-do-editor`. Uma skill desligada SHALL NOT entrar na run e o arquivo SHALL continuar. O prompt SHALL NOT receber a lista de skills colada como texto. O log SHALL NOT trazer o texto da skill, a chave nem o segredo.
 
 #### Scenario: Skill ligada
 
