@@ -17,11 +17,11 @@ workspace-agent (este processo)
         │
         ├── cursor-sdk, runtime local, cwd da pasta
         ├── bridge em 127.0.0.1
-        ├── túnel de saída, ligado na janela
-        └── janela em 127.0.0.1, sem barra de endereço: Configurações e Logs
+        ├── túnel de saída, ligado na página local
+        └── janela Code-OSS, dados em editor/, junto com este processo
 ```
 
-O app não importa este código. A janela configura a chave, o modelo, o segredo, o túnel, o atalho e as pastas, e mostra o log. Ela não desenha a run. Para subir esta cópia, o caminho está no [README](../README.md).
+O app não importa este código. A janela aberta é o Code-OSS. O processo continua o runtime: chave, modelo, segredo, túnel, atalho, pastas e a API do celular. A página local não desenha a run. Para subir esta cópia, o caminho está no [README](../README.md).
 
 ## Camadas
 

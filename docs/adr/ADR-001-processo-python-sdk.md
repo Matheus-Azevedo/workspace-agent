@@ -2,7 +2,7 @@
 
 **Estado:** aceite  
 **Data:** 2026-12-01  
-**Atualizado:** 2026-12-02
+**Atualizado:** 2026-12-10
 
 ## Contexto
 
@@ -11,7 +11,7 @@ A run na pasta desta máquina precisa do runtime local do SDK oficial. O cliente
 ## Decisão
 
 1. Este repositório é o `workspace-agent`: um processo Python com `cursor-sdk`.
-2. Quem dirige a run é o app. Este processo abre uma janela para o que se configura aqui. A janela tem a aba Configurações, com chave, a lista de modelos da conta confirmada, celular, túnel, o atalho da área de trabalho e, por último, a lista de pastas, e a aba Logs, com cada ação, cada falha, o retorno e a resposta da run. Auto é o modelo padrão. Ao subir, a janela aparece sem barra de endereço e sem abas do navegador. O motor é o Chrome ou o Edge, em modo aplicativo, na origem `127.0.0.1`. Fechar a janela encerra o processo. A janela não tem uma tela de conversa. A chave, o segredo, a URL do túnel e o prompt não entram no log. O atalho abre esta cópia do projeto.
+2. Quem dirige a run é o app. Este processo abre o Code-OSS como janela, com `--user-data-dir` em `editor/` dentro do diretório desta cópia, e carrega a extensão da casca. O executável é `code-oss`. Fechar essa janela grava o diretório e encerra o processo. O celular continua cliente da mesma API. As páginas locais ainda têm Configurações e Logs até a change `configuracoes-do-editor`. Auto é o modelo padrão. A chave, o segredo, a URL do túnel e o prompt não entram no log. O atalho abre esta cópia do projeto.
 3. O agente nasce com runtime `local` e `cwd` numa pasta cadastrada.
 4. A change `fundacao` deste repositório não espera a do app.
 
