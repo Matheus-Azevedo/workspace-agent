@@ -31,7 +31,7 @@ O que foi construído primeiro é o processo Python: chave, pastas, run local co
 
 ### O desenho manda
 
-`docs/design/editor.html` é a lei visual. Texto desta change só explica o comportamento. Se um implementador divergir do HTML, o HTML ganha. Ordem das abas, cópia, cores, o que cada clique abre e o arranjo de cada cartão são os do arquivo. Dados de Ana, `loja-api` e Farmácia digital são fictícios. A estrutura não é. O cartão do plano não é o selo do plano da conta: o nome e Construir ficam na mesma linha, e as tarefas ficam abaixo. A imagem gerada é uma prévia no fio, não um retângulo vazio. Os controles da janela ficam à direita da barra de título. O nome do programa e a pasta ficam juntos à esquerda, separados por um fio.
+`docs/design/editor.html` é a lei dos painéis, da ordem, da cópia e das cores. Onde o controle da janela do sistema contradiz a maquete, vale a janela do Code-OSS. Dados de Ana, `loja-api` e Farmácia digital são fictícios. A estrutura não é. O cartão do plano não é o selo do plano da conta: o nome e Construir ficam na mesma linha, e as tarefas ficam abaixo. A imagem gerada é uma prévia no fio, não um retângulo vazio. Os controles da janela são os do Code-OSS, à direita da barra de título. O nome do programa e a pasta ficam juntos à esquerda, separados por um fio.
 
 ### Uma metade fica, a outra troca
 
@@ -61,11 +61,11 @@ O que fica logado no navegador não entra em `editor/` nem no perfil do Chrome o
 
 Fechar grava os JSON do processo, deixa o `editor/` como o Code-OSS o grava e encerra o processo. Abrir de novo lê esses arquivos. A memória só do processo não cumpre este contrato.
 
-O chat ocupa uma metade e não sai. A outra metade mostra exatamente um destes: Arquivos, Worktree, Terminal, Logs, Extensões, Configurações. Abrir outro substitui o que estava. O anterior sai. Não há colunas extras. Arquivos, terminal, git, problemas, recuo, codificação, fim de linha e linguagem são os do workbench. A extensão não reimplementa o editor de texto. Ela fica com o chat e com as configurações que o workbench não tem. O fork só entra se a barra de título ou a faixa de ícones não couberem nesse workbench.
+O chat ocupa uma metade e não sai. A outra metade mostra exatamente um destes: Arquivos, Worktree, Terminal, Logs, Extensões, Configurações. Abrir outro substitui o que estava. O anterior sai. Não há colunas extras. Arquivos, terminal, git, problemas, recuo, codificação, fim de linha e linguagem são os do workbench. A extensão não reimplementa o editor de texto. Ela fica com o chat e com as configurações que o workbench não tem. A barra de título e a faixa de ícones também são as do workbench. O fork não entra nesta change.
 
 ### Barra de ícones
 
-A faixa tem 48 pixels, fundo `#333333`. Só ícones, de cima para baixo: Arquivos, Worktree, Terminal, Logs, Extensões. Configurações fica no fim, separada. O ícone escolhido fica branco, com a marca branca na borda esquerda. Os outros ficam em branco a 50%. O nome continua no rótulo acessível.
+A faixa é a activity bar do Dark+. Ela tem 48 pixels e fundo `#333333`. As vistas são, de cima para baixo: Arquivos, Worktree, Terminal, Logs, Extensões. Configurações fica no fim. O ícone escolhido fica branco, com a marca do item ativo. Os outros ficam em branco a 50%. O nome continua no rótulo acessível.
 
 ### Cores de abertura
 
@@ -99,7 +99,7 @@ A lista abre no centro da barra de título, no mesmo lugar do seletor do Cursor.
 
 ### Barra de comandos
 
-À esquerda da barra de título, `workspace-agent` e o nome da pasta ficam juntos, separados por um fio. No centro fica a busca do Cursor. À direita ficam minimizar, maximizar e fechar. Minimizar esconde o corpo e a barra de status. Maximizar ocupa a página e o botão passa a restaurar. Fechar esconde a janela e deixa conversas, pasta e arquivo. Abrir de novo traz a janela. A busca é um campo de 22 pixels, raio 6, fundo branco a 5% e borda branca a 20%, com a lupa e o texto «Pesquisar arquivos por nome». O clique e Ctrl e P abrem a pesquisa dos arquivos da pasta escolhida. Ctrl, Shift e P abre os comandos: Arquivos, Worktree, Terminal, Logs, Extensões, Configurações, Problemas e Ir para a linha. A lista desce desse mesmo campo e cobre o que está abaixo. O lugar do campo fica reservado com 22 pixels. Esconder o botão de repouso não encolhe a barra nem empurra o corpo, a faixa, as metades, o chat nem a barra de status. As cores são as do Dark+ em uso nesta máquina, não as do tema Cursor Dark.
+À esquerda da barra de título, `workspace-agent` e o nome da pasta ficam juntos, separados por um fio. No centro fica o command center. À direita ficam minimizar, maximizar e fechar, os controles da janela do Code-OSS. Minimizar esconde a janela inteira e deixa o processo no ar. Maximizar ocupa a tela e o controle passa a restaurar. Fechar grava o diretório desta cópia e encerra o processo. Abrir de novo traz a janela com a pasta que estava aberta. Ctrl e P pesquisam os arquivos da pasta escolhida. Ctrl, Shift e P abre os comandos: Arquivos, Worktree, Terminal, Logs, Extensões, Configurações, Problemas e Ir para a linha. Abrir a busca não muda a altura da barra nem empurra o corpo. As cores são as do Dark+ em uso nesta máquina, não as do tema Cursor Dark.
 
 ### Zoom
 
@@ -110,4 +110,5 @@ Ctrl e + aumentam. Ctrl e - diminuem. Cada passo é 0,1, entre 0,5 e 2. Ctrl e 0
 - Duas changes descrevem chat. Vale esta. `conversa-na-janela` não se aplica como página.
 - O Dark+ desta máquina e o Cursor Dark do tema glass não são o mesmo. A abertura usa o Dark+, porque é o tema ativo do editor nesta máquina.
 - Worktree está no desenho. Não entra implementação de worktree de git além do que o desenho mostra, até a pessoa pedir.
+- O fork do workbench não entra nesta change. A barra de título e a faixa de ícones são as do Code-OSS.
 - O Open VSX não tem toda extensão que só existe na galeria da Microsoft. O caminho dessa extensão é o `.vsix` que o Cursor ou o VS Code já guardou nesta máquina.
