@@ -1303,6 +1303,55 @@
         height: 100%;
         background: #007acc;
       }
+      .bar.cheia i {
+        background: #cca700;
+      }
+      .usage + .usage {
+        margin-top: 10px;
+      }
+      .conta-site {
+        margin: 10px 0 0;
+        font-size: 12px;
+      }
+      .conta-site a {
+        color: #3794ff;
+        text-decoration: none;
+      }
+      .conta-site a:hover {
+        text-decoration: underline;
+      }
+      .uso-aviso {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0 0 8px;
+        padding: 8px 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #252526;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .uso-aviso[hidden] {
+        display: none !important;
+      }
+      .uso-aviso p {
+        margin: 0;
+        flex: 1;
+      }
+      .uso-aviso a {
+        color: #3794ff;
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .uso-aviso a:hover {
+        text-decoration: underline;
+      }
+      .uso-aviso .fechar {
+        padding: 0 6px;
+        background: transparent;
+        color: var(--muted);
+      }
       .actions {
         display: flex;
         gap: 8px;
@@ -1556,26 +1605,26 @@
         Abre como o editor. O chat ocupa uma metade e fica. A outra metade mostra uma coisa só:
         arquivos, worktree, terminal, logs, extensões e, no fim, configurações. O menu lateral é só
         de ícones. Configurações tem um menu horizontal: Conta (várias contas do Cursor; o clique
-        troca a conta em uso e Detalhes abre a página daquela conta; a volta é o texto Contas com a
-        seta), Pastas, Repositórios, MCP e plugins, Skills, Temas, App e Área de trabalho.
-        Repositórios conecta GitHub e GitLab. MCP e plugins ligam os servidores e os plugins do
-        Cursor. Skills lista as skills deste Cursor, as do plugin e as da pasta da pessoa. App reúne
-        o cabo, o Wi-Fi e o túnel que o celular já usa. Área de trabalho grava o lançador desta
-        cópia. O tema de ícone de arquivo pinta a lista, a aba aberta e a busca de arquivos. None
-        deixa só o nome. A busca de extensões consulta o Open VSX. As cópias já instaladas no Cursor
-        e no VS Code não aparecem sozinhas. Um pacote que já está na máquina instala de novo aqui. A
-        pasta escolhida em Configurações é a que os arquivos e a worktree mostram. O botão troca
-        essa metade. A anterior sai. As cores são as do Dark+, o tema deste Cursor. Fechar a janela
-        guarda as conversas, a pasta escolhida, o arquivo aberto e as configurações. A barra azul
-        faz o que a do Cursor e a do VS Code fazem: checkout, problemas, ir para a linha, recuo,
-        codificação, fim de linha e linguagem. No centro da barra do título fica a busca do Cursor.
-        O nome e a pasta ficam juntos à esquerda. Minimizar, maximizar e fechar ficam à direita.
-        Cada conversa fica na pasta e na conta em que nasceu. Trocar uma das duas troca as abas e o
-        histórico. O chat novo nasce na pasta escolhida e na conta em uso. Ctrl e P pesquisa
-        arquivos. Ctrl, Shift e P abre os comandos. Com a run em curso, enviar direciona essa run e
-        o fio mostra Trabalhando, o passo atual e o texto que chega. Parar cancela. Abrir a busca
-        não muda a altura da barra. Ctrl e + aumentam a janela. Ctrl e - diminuem. Ctrl e 0 volta ao
-        tamanho. Os dados são fictícios. Clique nos botões.
+        troca a conta em uso e Detalhes abre a página daquela conta, com o consumo lido da conta e o
+        link para o cursor.com; a volta é o texto Contas com a seta), Pastas, Repositórios, MCP e
+        plugins, Skills, Temas, App e Área de trabalho. Repositórios conecta GitHub e GitLab. MCP e
+        plugins ligam os servidores e os plugins do Cursor. Skills lista as skills deste Cursor, as
+        do plugin e as da pasta da pessoa. App reúne o cabo, o Wi-Fi e o túnel que o celular já usa.
+        Área de trabalho grava o lançador desta cópia. O tema de ícone de arquivo pinta a lista, a
+        aba aberta e a busca de arquivos. None deixa só o nome. A busca de extensões consulta o Open
+        VSX. As cópias já instaladas no Cursor e no VS Code não aparecem sozinhas. Um pacote que já
+        está na máquina instala de novo aqui. A pasta escolhida em Configurações é a que os arquivos
+        e a worktree mostram. O botão troca essa metade. A anterior sai. As cores são as do Dark+, o
+        tema deste Cursor. Fechar a janela guarda as conversas, a pasta escolhida, o arquivo aberto
+        e as configurações. A barra azul faz o que a do Cursor e a do VS Code fazem: checkout,
+        problemas, ir para a linha, recuo, codificação, fim de linha e linguagem. No centro da barra
+        do título fica a busca do Cursor. O nome e a pasta ficam juntos à esquerda. Minimizar,
+        maximizar e fechar ficam à direita. Cada conversa fica na pasta e na conta em que nasceu.
+        Trocar uma das duas troca as abas e o histórico. O chat novo nasce na pasta escolhida e na
+        conta em uso. Ctrl e P pesquisa arquivos. Ctrl, Shift e P abre os comandos. Com a run em
+        curso, enviar direciona essa run e o fio mostra Trabalhando, o passo atual e o texto que
+        chega. Parar cancela. Abrir a busca não muda a altura da barra. Ctrl e + aumentam a janela.
+        Ctrl e - diminuem. Ctrl e 0 volta ao tamanho. Os dados são fictícios. Clique nos botões.
       </p>
 
       <div class="ide" data-icons="material" aria-label="Janela do editor">
@@ -2796,6 +2845,18 @@ export function health() {
                   O atraso está na espera do estoque. O próximo passo é limitar esse tempo.
                 </p>
               </div>
+              <div class="uso-aviso" id="uso-aviso" hidden>
+                <p>Trocou para o Composer. O limite dos outros modelos acabou.</p>
+                <a
+                  href="https://cursor.com/dashboard?tab=spending"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Mais uso</a
+                >
+                <button class="fechar" id="uso-dispensar" type="button" aria-label="Dispensar">
+                  ×
+                </button>
+              </div>
               <form class="composer">
                 <div class="menu mode-menu" id="menu-modo" hidden>
                   <button class="menu-item on" type="button" data-mode="Agente">
@@ -3136,7 +3197,9 @@ export function health() {
           papel: "Pessoal",
           email: "ana@example.com",
           plano: "Pro",
-          uso: 32,
+          auto: 41,
+          api: 100,
+          sobDemanda: { usado: 4, limite: 20 },
           renova: "8 de janeiro",
         },
         empresa: {
@@ -3145,7 +3208,8 @@ export function health() {
           papel: "Empresa",
           email: "ana@empresa.example",
           plano: "Business",
-          uso: 18,
+          auto: 12,
+          api: 18,
           renova: "2 de fevereiro",
         },
       };
@@ -3158,6 +3222,46 @@ export function health() {
           row.classList.toggle("on", row.getAttribute("data-conta") === id);
         });
         mostraConversas();
+        conduzComposer();
+      }
+      function barraConsumo(rotulo, valor) {
+        var cheia = valor >= 100 ? " cheia" : "";
+        return (
+          '<div class="usage"><div class="usage-top"><span>' +
+          rotulo +
+          "</span><span>" +
+          valor +
+          '%</span></div><div class="bar' +
+          cheia +
+          '" role="img" aria-label="' +
+          valor +
+          "% de " +
+          rotulo +
+          '"><i style="width:' +
+          Math.min(100, valor) +
+          '%"></i></div></div>'
+        );
+      }
+      function modeloBasico(nome) {
+        return nome === "Auto" || nome.indexOf("Composer") === 0;
+      }
+      function aplicaModelo(nome) {
+        chipModelo.textContent = nome;
+        menuModelo.querySelectorAll("[data-model]").forEach(function (other) {
+          other.classList.toggle("on", other.getAttribute("data-model") === nome);
+        });
+        menuModelo.querySelector(".model-params").hidden = nome !== "Grok 4.7";
+      }
+      var avisoDispensado = {};
+      function conduzComposer() {
+        var conta = contas[contaAtual];
+        var aviso = document.getElementById("uso-aviso");
+        if (!conta || conta.api < 100 || avisoDispensado[contaAtual]) {
+          aviso.hidden = true;
+          return;
+        }
+        if (!modeloBasico(chipModelo.textContent.trim())) aplicaModelo("Composer 2.5");
+        aviso.hidden = false;
       }
       function abreFicha(id) {
         var conta = contas[id];
@@ -3175,17 +3279,25 @@ export function health() {
           '</small></div><span class="plan">' +
           conta.plano +
           "</span></div>" +
-          '<div class="usage"><div class="usage-top"><span>Uso incluído</span><span>' +
-          conta.uso +
-          '%</span></div><div class="bar" role="img" aria-label="' +
-          conta.uso +
-          '% do uso incluído"><i style="width:' +
-          conta.uso +
-          '%"></i></div><small class="hint">Renova em ' +
+          barraConsumo("Auto e Composer", conta.auto) +
+          barraConsumo("Outros modelos", conta.api) +
+          (conta.sobDemanda
+            ? '<div class="usage"><div class="usage-top"><span>Sob demanda</span><span>$' +
+              conta.sobDemanda.usado +
+              " / $" +
+              conta.sobDemanda.limite +
+              '</span></div><div class="bar" role="img" aria-label="$' +
+              conta.sobDemanda.usado +
+              " de $" +
+              conta.sobDemanda.limite +
+              ' sob demanda"><i style="width:' +
+              Math.min(100, Math.round((conta.sobDemanda.usado / conta.sobDemanda.limite) * 100)) +
+              '%"></i></div></div>'
+            : "") +
+          '<small class="hint">Renova em ' +
           conta.renova +
-          "</small></div>" +
-          '<div class="actions"><button class="novo" type="button">Abrir painel</button>' +
-          '<button class="fechar" type="button" data-sair>Sair</button></div></div>' +
+          '</small><p class="conta-site"><a href="https://cursor.com/dashboard" target="_blank" rel="noopener noreferrer">Abrir a conta no Cursor</a></p>' +
+          '<div class="actions"><button class="fechar" type="button" data-sair>Sair</button></div></div>' +
           "<h2>Chave</h2>" +
           '<p class="hint">Gravada neste computador para esta conta. O celular não a recebe. A chave em si não aparece.</p>' +
           '<div class="actions"><button class="novo" type="button">Trocar</button>' +
@@ -3230,7 +3342,8 @@ export function health() {
           papel: "Nova",
           email: "nova" + contaNova + "@example.com",
           plano: "Pro",
-          uso: 0,
+          auto: 0,
+          api: 0,
           renova: "—",
         };
         var row = document.createElement("div");
@@ -3346,12 +3459,13 @@ export function health() {
         event.stopPropagation();
         var item = event.target.closest("[data-model]");
         if (!item) return;
-        chipModelo.textContent = item.getAttribute("data-model");
-        menuModelo.querySelectorAll("[data-model]").forEach(function (other) {
-          other.classList.toggle("on", other === item);
-        });
-        menuModelo.querySelector(".model-params").hidden =
-          item.getAttribute("data-model") !== "Grok 4.7";
+        var nome = item.getAttribute("data-model");
+        var conta = contas[contaAtual];
+        if (conta && conta.api >= 100 && !modeloBasico(nome)) {
+          avisoDispensado[contaAtual] = false;
+          aplicaModelo("Composer 2.5");
+          document.getElementById("uso-aviso").hidden = false;
+        } else aplicaModelo(nome);
         fechaMenus();
       });
       menuModelo.querySelector(".menu-search").addEventListener("input", function (event) {
@@ -3359,6 +3473,10 @@ export function health() {
         menuModelo.querySelectorAll("[data-model]").forEach(function (item) {
           item.hidden = item.textContent.toLowerCase().indexOf(query) < 0;
         });
+      });
+      document.getElementById("uso-dispensar").addEventListener("click", function () {
+        avisoDispensado[contaAtual] = true;
+        document.getElementById("uso-aviso").hidden = true;
       });
       menuModelo.querySelector(".menu-search").addEventListener("click", function (event) {
         event.stopPropagation();
@@ -3432,6 +3550,7 @@ export function health() {
       var statusAberto = "";
       var pastaAtual = "loja";
       var contaAtual = "pessoal";
+      conduzComposer();
       var ramos = { loja: "main", farmacia: "main" };
       var ramosDaPasta = { loja: ["main", "health"], farmacia: ["main", "estoque"] };
       var recuo = { modo: "espaços", tamanho: 2 };

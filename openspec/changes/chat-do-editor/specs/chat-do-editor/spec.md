@@ -33,6 +33,19 @@ O chat SHALL usar abas, com uma conversa visível. No fim da faixa, mais SHALL f
 - **WHEN** a pessoa para
 - **THEN** a run deixa de estar em curso e o botão volta a enviar
 
+#### Scenario: Limite dos outros modelos
+
+- **WHEN** o consumo dos outros modelos da conta em uso esgotou e o modelo marcado não é Auto nem Composer
+- **THEN** o compositor passa a Composer
+- **THEN** o chat avisa que trocou para o Composer porque o limite dos outros modelos acabou
+- **THEN** dispensar o aviso deixa o modelo em Composer
+
+#### Scenario: Sem consumo
+
+- **WHEN** Auto e Composer e os outros modelos estão esgotados
+- **THEN** o chat diz que não há consumo e oferece a conta em cursor.com
+- **THEN** um modelo nomeado não começa
+
 #### Scenario: Modelo
 
 - **WHEN** a pessoa aciona o modelo
