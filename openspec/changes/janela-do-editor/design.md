@@ -35,7 +35,9 @@ O que foi construído primeiro é o processo Python: chave, pastas, run local co
 
 ### Uma metade fica, a outra troca
 
-O programa abre como o editor. O chat ocupa uma metade e não sai. A outra metade mostra exatamente um destes: Arquivos, Worktree, Terminal, Logs, Extensões, Configurações. Abrir outro substitui o que estava. O anterior sai. Não há colunas extras.
+O programa abre como o editor. O Code-OSS é a janela e sobe junto com o processo Python. Fechar essa janela guarda conversas, pasta, arquivo e configurações e encerra o processo. A janela pequena do navegador deixa de ser a superfície.
+
+O chat ocupa uma metade e não sai. A outra metade mostra exatamente um destes: Arquivos, Worktree, Terminal, Logs, Extensões, Configurações. Abrir outro substitui o que estava. O anterior sai. Não há colunas extras. Arquivos, terminal, git, problemas, recuo, codificação, fim de linha e linguagem são os do workbench. A extensão não reimplementa o editor de texto. Ela fica com o chat e com as configurações que o workbench não tem. O fork só entra se a barra de título ou a faixa de ícones não couberem nesse workbench.
 
 ### Barra de ícones
 
