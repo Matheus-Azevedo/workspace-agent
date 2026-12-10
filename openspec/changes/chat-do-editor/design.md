@@ -45,6 +45,8 @@ Agente abre o menu de modos, para cima: Agente (edita arquivos e executa comando
 
 O modelo abre o seletor do Cursor: busca «Buscar modelos...», Auto como padrão da conta, o modelo marcado e os parâmetros dele. No desenho o marcado é Grok 4.7, com Contexto 256K, Esforço Medium e Fast ligado, e os outros modelos desta conta: Composer 2.5, Sonnet 4.5, Opus 4.5 e Grok 4.6. A lista real vem da conta. O arranjo é o do desenho.
 
+A barra da direita do fio copia a do Cursor no Dark+, não a barra do sistema. Tem 10px, o trilho é transparente e o polegar é uma cápsula. A cor parada é `#79797966`. Com o ponteiro em cima fica `#646464b3`. Ao arrastar fica `#bfbfbf66`. O aviso «Trocou para o Composer. O limite dos outros modelos acabou.» fica acima do compositor e na mesma largura dele: os dois recuam 14px de cada lado da metade. Não ocupa a largura inteira do chat.
+
 Quando o período da conta esgota os outros modelos, o chat faz o que o Cursor faz no estágio de troca automática. O modelo marcado deixa de ser o nomeado e passa a ser o Composer, o modelo básico da conta. O aviso fica acima do compositor: «Trocou para o Composer. O limite dos outros modelos acabou.» O texto «Mais uso» abre `https://cursor.com/dashboard?tab=spending`. Dispensar esconde o aviso e o Composer continua. Escolher de novo um modelo nomeado, com o limite ainda esgotado, troca outra vez para o Composer. Auto e Composer não disparam essa troca. Se os dois bolsos incluídos esgotam, o aviso é de que não há consumo e a run nomeada não começa. O número vem da mesma leitura da conta, não de uma conta local. No desenho a conta Pessoal está com os outros modelos em 100%, então a janela já abre no Composer com o aviso.
 
 ### Persistência

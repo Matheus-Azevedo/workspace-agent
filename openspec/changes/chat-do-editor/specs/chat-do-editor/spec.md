@@ -38,6 +38,8 @@ O chat SHALL usar abas, com uma conversa visível. No fim da faixa, mais SHALL f
 - **WHEN** o consumo dos outros modelos da conta em uso esgotou e o modelo marcado não é Auto nem Composer
 - **THEN** o compositor passa a Composer
 - **THEN** o chat avisa que trocou para o Composer porque o limite dos outros modelos acabou
+- **THEN** o aviso tem a mesma largura do compositor
+- **THEN** Mais uso abre https://cursor.com/dashboard?tab=spending
 - **THEN** dispensar o aviso deixa o modelo em Composer
 
 #### Scenario: Sem consumo
@@ -53,7 +55,13 @@ O chat SHALL usar abas, com uma conversa visível. No fim da faixa, mais SHALL f
 
 ### Requirement: Mensagens do chat
 
-O chat SHALL mostrar os mesmos tipos de mensagem do Cursor. O pedido SHALL poder ter código curto. O pensamento SHALL ficar recolhido e SHALL abrir ao clique. A resposta SHALL renderizar markdown: ênfase, lista, código em linha, bloco com a linguagem e Copiar, tabela e citação de arquivo e linha. A citação SHALL abrir o arquivo. A ferramenta SHALL aparecer numa linha, com a conta de linhas quando edita, e SHALL marcar falha, chamada MCP e imagem gerada. O plano SHALL ser um cartão com o nome e Construir na mesma linha e as tarefas abaixo, com o passo feito e o passo em andamento. A imagem gerada SHALL aparecer como prévia no fio. A pergunta SHALL oferecer alternativas, Outro, Pular e Continuar. Continuar SHALL gravar a alternativa escolhida. O fio SHALL rolar dentro da metade.
+O chat SHALL mostrar os mesmos tipos de mensagem do Cursor. O pedido SHALL poder ter código curto. O pensamento SHALL ficar recolhido e SHALL abrir ao clique. A resposta SHALL renderizar markdown: ênfase, lista, código em linha, bloco com a linguagem e Copiar, tabela e citação de arquivo e linha. A citação SHALL abrir o arquivo. A ferramenta SHALL aparecer numa linha, com a conta de linhas quando edita, e SHALL marcar falha, chamada MCP e imagem gerada. O plano SHALL ser um cartão com o nome e Construir na mesma linha e as tarefas abaixo, com o passo feito e o passo em andamento. A imagem gerada SHALL aparecer como prévia no fio. A pergunta SHALL oferecer alternativas, Outro, Pular e Continuar. Continuar SHALL gravar a alternativa escolhida. O fio SHALL rolar dentro da metade. A barra da direita do fio SHALL ser a do Cursor no Dark+: 10px, sem trilho, com o polegar arredondado em `#79797966`. Ao passar o ponteiro o polegar SHALL ir para `#646464b3`. Ao arrastar SHALL ir para `#bfbfbf66`. SHALL NOT ser a barra do sistema. O aviso de troca de modelo SHALL ter a mesma largura do compositor, com o mesmo recuo lateral.
+
+#### Scenario: Barra do fio
+
+- **WHEN** a conversa passa da altura do fio
+- **THEN** a barra da direita é fina, sem trilho, com o polegar arredondado
+- **THEN** não é a barra do sistema
 
 #### Scenario: Markdown e plano
 
