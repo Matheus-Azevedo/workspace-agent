@@ -5,7 +5,7 @@ O editor precisa das configurações que a janela pequena já fazia, e das que o
 ## What Changes
 
 - O menu horizontal segue esta ordem: Conta, Pastas, Repositórios, MCP e plugins, Skills, Temas, App e Área de trabalho.
-- A aba Conta guarda mais de uma conta do Cursor. O clique troca a conta em uso sem sair da outra. Detalhes abre a página dessa conta. A volta é o texto Contas com a seta, sem botão cheio. Sair tira só essa conta. A chave não aparece. Essa troca substitui o contorno de um atalho de área de trabalho por conta.
+- A aba Conta guarda mais de uma conta do Cursor. O clique troca a conta em uso sem sair da outra. Detalhes abre a página dessa conta, com o consumo do período lido da conta: Auto e Composer, outros modelos e, quando houver, o gasto sob demanda. O editor não inventa esse número. Se a leitura falhar, a página diz isso e o link fica. O link Abrir a conta no Cursor é texto, com o ícone de abrir fora, e abre https://cursor.com/dashboard. A volta é o texto Contas com a seta, sem botão cheio. Sair tira só essa conta. A chave não aparece. Essa troca substitui o contorno de um atalho de área de trabalho por conta.
 - O cadastro de pastas fica na aba Pastas. A pasta escolhida é a que Arquivos e Worktree mostram, e o nome dela fica na barra de título.
 - Repositórios conecta GitHub e GitLab. GitHub aparece ligada e GitLab sem conexão. A chave não aparece. Bitbucket e Azure não entram.
 - MCP e plugins lista servidores e plugins como no Cursor. O comando, o endereço e o segredo não aparecem.

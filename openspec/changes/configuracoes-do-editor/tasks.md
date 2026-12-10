@@ -8,7 +8,7 @@
 ## 2. Abas
 
 - [ ] 2.1 Montar o menu horizontal Conta, Pastas, Repositórios, MCP e plugins, Skills, Temas, App e Área de trabalho
-- [ ] 2.2 Guardar mais de uma conta do Cursor. O clique troca a conta em uso sem sair da outra. Detalhes abre a página dessa conta, com plano, o consumo lido da conta e a chave oculta. O link Abrir a conta no Cursor abre cursor.com/dashboard, sem botão cheio. A volta é o texto Contas com a seta, sem botão cheio
+- [ ] 2.2 Guardar mais de uma conta do Cursor. O clique troca a conta em uso sem sair da outra. Detalhes abre a página dessa conta, com plano, o consumo lido da conta e a chave oculta. O link Abrir a conta no Cursor abre cursor.com/dashboard, em texto, com o ícone de abrir fora, sem botão cheio. Se a leitura falhar, a página diz isso e o link fica. A volta é o texto Contas com a seta, sem botão cheio
 - [ ] 2.3 Oferecer Dark+, Cursor Dark e Cursor Light, File Icon Theme e Product Icon Theme como no desenho. A escolha do ícone de arquivo pinta a lista, a aba e a busca. None tira o ícone
 - [ ] 2.4 Na aba App, mostrar Cabo e Wi-Fi e o túnel desligado, com o mesmo segredo e sem a chave
 - [ ] 2.5 Na aba Área de trabalho, gravar o lançador desta cópia com Criar atalho, sem virar instalador
