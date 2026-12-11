@@ -11,3 +11,7 @@ A casca igual ao desenho precisa do código do workbench. O clone raso de `micro
 ## 2026-12-10 — duas metades fixas
 
 A faixa e as duas metades passaram a existir nesse workbench. A faixa mostra só Arquivos, Worktree, Terminal, Logs, Extensões e, no fim, Configurações. A metade da esquerda troca o painel. A metade do chat fica ao lado, na mesma largura, e não sai: não há botão de esconder nem de maximizar, e o divisor entre as duas não arrasta. Boas-vindas, Copilot, Agents, Sign In e o marketplace da Microsoft continuam fora. O texto do chat, as telas de Configurações e a galeria Open VSX continuam em `chat-do-editor`, `configuracoes-do-editor` e `extensoes-do-editor`.
+
+## 2026-12-10 — listagem de Arquivos
+
+Em Arquivos, a listagem recolhe e volta. O ícone fica na barra do editor, imediatamente antes de Open Changes, com o mesmo desenho dos outros ícones dessa barra: o painel `layout-sidebar-left`, 16 pixels, a mesma cor. O primeiro clique esconde a listagem e o editor ocupa a metade da esquerda. O segundo clique devolve a listagem na largura de antes. O chat continua na mesma largura. Worktree, Terminal, Logs, Extensões e Configurações não usam esse recolhimento.
