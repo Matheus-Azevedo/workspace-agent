@@ -1,0 +1,152 @@
+{
+  "name": "workspace-agent-shell",
+  "displayName": "workspace-agent",
+  "description": "Casca da janela: chat, faixa e comandos que o workbench não desenha.",
+  "version": "0.1.0",
+  "publisher": "workspace-agent",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "activationEvents": [
+    "*"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "workspaceAgent.arquivos",
+        "title": "Arquivos"
+      },
+      {
+        "command": "workspaceAgent.worktree",
+        "title": "Worktree"
+      },
+      {
+        "command": "workspaceAgent.terminal",
+        "title": "Terminal"
+      },
+      {
+        "command": "workspaceAgent.logs",
+        "title": "Logs"
+      },
+      {
+        "command": "workspaceAgent.extensoes",
+        "title": "Extensões"
+      },
+      {
+        "command": "workspaceAgent.configuracoes",
+        "title": "Configurações"
+      },
+      {
+        "command": "workspaceAgent.problemas",
+        "title": "Problemas"
+      },
+      {
+        "command": "workspaceAgent.linha",
+        "title": "Ir para a linha"
+      },
+      {
+        "command": "workspaceAgent.zoomIn",
+        "title": "Aumentar"
+      },
+      {
+        "command": "workspaceAgent.zoomOut",
+        "title": "Diminuir"
+      },
+      {
+        "command": "workspaceAgent.zoomReset",
+        "title": "Tamanho 1"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "workspaceAgent.zoomIn",
+        "key": "ctrl+oem_plus"
+      },
+      {
+        "command": "workspaceAgent.zoomIn",
+        "key": "ctrl+="
+      },
+      {
+        "command": "workspaceAgent.zoomOut",
+        "key": "ctrl+oem_minus"
+      },
+      {
+        "command": "workspaceAgent.zoomOut",
+        "key": "ctrl+-"
+      },
+      {
+        "command": "workspaceAgent.zoomReset",
+        "key": "ctrl+0"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "wa-worktree",
+          "title": "Worktree",
+          "icon": "$(git-branch)"
+        },
+        {
+          "id": "wa-logs",
+          "title": "Logs",
+          "icon": "$(output)"
+        },
+        {
+          "id": "wa-extensoes",
+          "title": "Extensões",
+          "icon": "$(extensions)"
+        },
+        {
+          "id": "wa-configuracoes",
+          "title": "Configurações",
+          "icon": "$(settings-gear)"
+        }
+      ],
+      "secondarySidebar": [
+        {
+          "id": "wa-chat",
+          "title": "Chat",
+          "icon": "$(comment-discussion)"
+        }
+      ]
+    },
+    "views": {
+      "wa-worktree": [
+        {
+          "type": "webview",
+          "id": "workspaceAgent.worktree",
+          "name": "Worktree"
+        }
+      ],
+      "wa-logs": [
+        {
+          "type": "webview",
+          "id": "workspaceAgent.logs",
+          "name": "Logs"
+        }
+      ],
+      "wa-extensoes": [
+        {
+          "type": "webview",
+          "id": "workspaceAgent.extensoes",
+          "name": "Extensões"
+        }
+      ],
+      "wa-configuracoes": [
+        {
+          "type": "webview",
+          "id": "workspaceAgent.configuracoes",
+          "name": "Configurações"
+        }
+      ],
+      "wa-chat": [
+        {
+          "type": "webview",
+          "id": "workspaceAgent.chat",
+          "name": "Chat"
+        }
+      ]
+    }
+  }
+}

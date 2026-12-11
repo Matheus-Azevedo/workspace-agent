@@ -1,0 +1,37 @@
+{
+  "railPx": 48,
+  "railColor": "#333333",
+  "fieldPx": 22,
+  "statusPx": 22,
+  "statusColor": "#007ACC",
+  "zoomMin": 0.5,
+  "zoomMax": 2,
+  "zoomStep": 0.1,
+  "panes": ["arquivos", "worktree", "terminal", "logs", "extensoes", "configuracoes"],
+  "commands": [
+    "Arquivos",
+    "Worktree",
+    "Terminal",
+    "Logs",
+    "Extensões",
+    "Configurações",
+    "Problemas",
+    "Ir para a linha"
+  ],
+  "extensionSections": ["Instaladas", "Recomendadas"],
+  "problemsEmpty": "Nenhum problema foi detectado no workspace.",
+  "colors": {
+    "editor": "#1E1E1E",
+    "title": "#3C3C3C",
+    "tree": "#252526",
+    "text": "#CCCCCC",
+    "code": "#D4D4D4",
+    "selection": "#04395E",
+    "status": "#007ACC",
+    "keyword": "#569CD6",
+    "function": "#DCDCAA",
+    "border": "#454545",
+    "rail": "#333333",
+    "mark": "#FFFFFF"
+  }
+}

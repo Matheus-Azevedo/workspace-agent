@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
+from workspace_agent.copy_store import data_home
 from workspace_agent.domain import Catalog, Folder
 
 Pick = Callable[[], str | None]
@@ -23,9 +23,7 @@ _SELECTORS = (
 
 
 def default_folders_path() -> Path:
-    base = os.environ.get("XDG_DATA_HOME")
-    root = Path(base) if base else Path.home() / ".local" / "share"
-    return root / "workspace-agent" / "folders.json"
+    return data_home() / "folders.json"
 
 
 def load_catalog(path: Path) -> Catalog:
@@ -33,13 +31,19 @@ def load_catalog(path: Path) -> Catalog:
         return Catalog()
     data = json.loads(path.read_text(encoding="utf-8"))
     folders = tuple(Folder(item["name"], item["path"]) for item in data["folders"])
-    return Catalog(folders)
+    chosen = data.get("chosen")
+    if not isinstance(chosen, str) or chosen.strip() == "":
+        chosen = None
+    else:
+        chosen = chosen.strip()
+    return Catalog(folders, chosen)
 
 
 def save_catalog(path: Path, catalog: Catalog) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
-        "folders": [{"name": item.name, "path": item.path} for item in catalog.list()]
+        "folders": [{"name": item.name, "path": item.path} for item in catalog.list()],
+        "chosen": catalog.chosen,
     }
     temporary = path.with_suffix(".json.tmp")
     temporary.write_text(
