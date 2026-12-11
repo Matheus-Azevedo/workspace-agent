@@ -43,7 +43,7 @@ Os testes usam o mesmo ambiente, sem rede e sem baixar o `cloudflared`:
 
 ## Recursos
 
-A janela aberta é o Code-OSS. As páginas locais, na escuta deste processo, continuam com duas abas até `configuracoes-do-editor`.
+A janela aberta é o Code-OSS. A faixa mostra Arquivos, Worktree, Terminal, Logs, Extensões e Configurações. A metade da esquerda troca entre esses painéis. A metade do chat fica ao lado, na mesma largura. O texto do chat, as telas de Configurações e a galeria de extensões ainda vêm nas changes seguintes. As páginas locais, na escuta deste processo, continuam com duas abas até `configuracoes-do-editor`.
 
 **Configurações**, nesta ordem:
 

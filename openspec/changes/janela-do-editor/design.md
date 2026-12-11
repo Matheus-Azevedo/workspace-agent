@@ -61,7 +61,7 @@ O que fica logado no navegador não entra em `editor/` nem no perfil do Chrome o
 
 Fechar grava os JSON do processo, deixa o `editor/` como o Code-OSS o grava e encerra o processo. Abrir de novo lê esses arquivos. A memória só do processo não cumpre este contrato.
 
-O chat ocupa uma metade e não sai. A outra metade mostra exatamente um destes: Arquivos, Worktree, Terminal, Logs, Extensões, Configurações. Abrir outro substitui o que estava. O anterior sai. Não há colunas extras. Arquivos, terminal, git, problemas, recuo, codificação, fim de linha e linguagem são os do workbench. A extensão não reimplementa o editor de texto. Ela fica com o chat e com as configurações que o workbench não tem. O código desse workbench é o clone de `microsoft/vscode` em `Remote-Agent/code-oss`. A barra de título desse código tem o nome e a pasta à esquerda e a busca no centro.
+O chat ocupa uma metade, na mesma largura da outra, e não sai: não se esconde e não cobre a outra metade. A outra metade mostra exatamente um destes: Arquivos, Worktree, Terminal, Logs, Extensões, Configurações. Abrir outro substitui o que estava. O anterior sai. Não há colunas extras. Arquivos, terminal, git, problemas, recuo, codificação, fim de linha e linguagem são os do workbench. A extensão não reimplementa o editor de texto. Ela fica com o chat e com as configurações que o workbench não tem. O código desse workbench é o clone de `microsoft/vscode` em `Remote-Agent/code-oss`. A barra de título desse código tem o nome e a pasta à esquerda e a busca no centro.
 
 ### Barra de ícones
 
