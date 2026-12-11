@@ -1,6 +1,6 @@
 # Code spec — `janela-do-editor`
 
-Rastreio: tasks `1.1`–`2.8`. Lei visual: `docs/design/editor.html`.
+Rastreio: tasks `1.1`–`2.9`. Lei visual: `docs/design/editor.html`.
 
 ## 1. Código atual (lido)
 
@@ -49,6 +49,7 @@ Não há `accounts.json`, `editor/`, `browser/<id>/`, `repositorios.json`, `mcp.
 | `editor-extension/shell.json`                                                                                      | criar — números e cópia desta change                                          |
 | `editor-extension/package.json`                                                                                    | criar — comandos, teclas e vistas                                             |
 | `editor-extension/extension.js`                                                                                    | criar — zoom, vistas e comandos do workbench                                  |
+| `Remote-Agent/code-oss/src/vs/workbench/contrib/workspaceAgent/browser/shell.contribution.ts`                      | editar — a listagem de Arquivos recolhe e volta na barra do editor            |
 | `tests/test_janela.py`                                                                                             | criar — um teste por cenário                                                  |
 | `tests/test_processo.py`                                                                                           | editar — o lançador deixa de esperar `--app`                                  |
 | `docs/CONVENCOES-APP.md`, `docs/03-arquitetura-e-stack.md`, `docs/adr/ADR-001-processo-python-sdk.md`, `README.md` | editar — a janela é o Code-OSS                                                |
@@ -87,6 +88,7 @@ A página de Configurações, o chat completo, a busca no Open VSX e as skills n
 | 2.8  | chave gravada e um fio                            | fechar                         | `accounts.json` em `0600`; a chave não está em `conversations.json`                                         |
 | 2.8  | MCP de duas contas                                | filtrar a run                  | só os ligados da conta em uso                                                                               |
 | 2.8  | arquivo legado `platform-key.json`                | adotar                         | a chave passa para `accounts.json` e o legado sai                                                           |
+| 2.9  | Arquivos aberto                                   | ícone antes de Open Changes    | a listagem some e volta; o chat fica na mesma largura                                                       |
 
 ## 5. Riscos
 
