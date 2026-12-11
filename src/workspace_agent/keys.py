@@ -3,14 +3,20 @@
 from __future__ import annotations
 
 import json
-import os
+import secrets
 import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
+from workspace_agent.copy_store import (
+    data_home,
+    existing_active_id,
+    read_accounts,
+    remove_profile,
+    write_accounts,
+)
 from workspace_agent.domain import KeyGate, KeyRecord
-from workspace_agent.folders import default_folders_path
 
 ACCOUNT_URL = "https://api.cursor.com/v1/me"
 
@@ -31,7 +37,7 @@ class Confirmation:
 
 
 def default_key_path() -> Path:
-    return default_folders_path().parent / "platform-key.json"
+    return data_home() / "accounts.json"
 
 
 def load_gate(path: Path) -> KeyGate:
@@ -70,18 +76,16 @@ def read_platform_key(path: Path) -> str | None:
 
 
 def write_key(path: Path, secret: str, name: str, email: str | None) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"name": name, "email": email, "key": secret}
-    raw = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
-    temporary = path.with_suffix(".json.tmp")
-    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    try:
-        os.write(descriptor, raw)
-    finally:
-        os.close(descriptor)
-    os.chmod(temporary, 0o600)
-    temporary.replace(path)
-    os.chmod(path, 0o600)
+    doc = read_accounts(path)
+    account_id = existing_active_id(path) or secrets.token_hex(8)
+    raw_accounts = doc.get("accounts")
+    accounts = [
+        item
+        for item in raw_accounts
+        if isinstance(item, dict) and item.get("id") != account_id
+    ] if isinstance(raw_accounts, list) else []
+    accounts.append({"id": account_id, "name": name, "email": email, "key": secret})
+    write_accounts(path, accounts, account_id)
 
 
 def confirm_account(secret: str, open_url: OpenUrl | None = None) -> Confirmation:
@@ -165,9 +169,13 @@ class PlatformKeys:
         return self.reason
 
     def delete(self) -> None:
+        account_id = existing_active_id(self.path)
+        root = self.path.parent
         self.gate.forget()
         if self.path.is_file():
             self.path.unlink()
+        if account_id:
+            remove_profile(root, account_id)
         self.notice = None
         self.reason = None
         self.dialog = None

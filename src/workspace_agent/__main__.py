@@ -10,11 +10,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from workspace_agent.copy_store import adopted_key_path, existing_active_id, persist_copy, secrets_in
 from workspace_agent.domain import Process, mark_process_up
 from workspace_agent.folders import Folders, Pick, default_folders_path, default_pick, load_catalog
 from workspace_agent.http import HOME_PORT, HomeListener, Listener, lan_ipv4
 from workspace_agent.journal import Journal
-from workspace_agent.keys import Confirm, confirm_account, default_key_path, load_gate, PlatformKeys, read_platform_key
+from workspace_agent.keys import Confirm, confirm_account, load_gate, PlatformKeys, read_platform_key
 from workspace_agent.models import default_model_path, fetch_models, load_choice
 from workspace_agent.phone import default_phone_path, load_phone
 from workspace_agent.runs import Runs
@@ -33,6 +34,9 @@ class Running:
     home: HomeListener | None
     tunnel: Tunnel
     runs: Runs
+    copy_root: Path
+    editor: object | None
+    key_path: Path
 
 
 def start(
@@ -59,7 +63,7 @@ def start(
     mark_process_up(process)
     stored = folders_path if folders_path is not None else default_folders_path()
     folders = Folders(load_catalog(stored), stored)
-    stored_key = key_path if key_path is not None else default_key_path()
+    stored_key = key_path if key_path is not None else adopted_key_path()
     keys = PlatformKeys(load_gate(stored_key), stored_key)
     stored_model = default_model_path(stored_key)
     stored_phone = phone_path if phone_path is not None else default_phone_path()
@@ -119,11 +123,11 @@ def start(
         stored_model,
     )
     listener.serve()
-    window_open = open_window(
-        listener.url,
+    window_open, editor = open_window(
         launch=launch,
         which=which,
         profile_dir=profile_dir if profile_dir is not None else default_profile_dir(),
+        folder=folders.catalog.chosen,
     )
     return Running(
         process=process,
@@ -132,16 +136,39 @@ def start(
         home=home_listener,
         tunnel=tunnel,
         runs=runs,
+        copy_root=stored.parent,
+        editor=editor,
+        key_path=stored_key,
     )
 
 
+def editor_has_left(editor: object | None) -> bool:
+    if editor is None:
+        return False
+    poll = getattr(editor, "poll", None)
+    if not callable(poll):
+        return False
+    return poll() is not None
+
+
 def stop(running: Running) -> None:
-    running.runs.close()
-    running.tunnel.disconnect()
-    running.listener.close()
-    if running.home is not None:
-        running.home.close()
-    running.process.mark_stopped()
+    try:
+        redact = list(secrets_in(running.key_path))
+        if running.home is not None and running.home.phone.secret:
+            redact.append(running.home.phone.secret)
+        persist_copy(
+            running.copy_root,
+            running.runs,
+            tuple(redact),
+            existing_active_id(running.key_path),
+        )
+    finally:
+        running.runs.close()
+        running.tunnel.disconnect()
+        running.listener.close()
+        if running.home is not None:
+            running.home.close()
+        running.process.mark_stopped()
 
 
 def main() -> None:
@@ -151,7 +178,7 @@ def main() -> None:
     def watch() -> None:
         while not closed.is_set():
             time.sleep(1)
-            if running.listener.window_left():
+            if running.listener.window_left() or editor_has_left(running.editor):
                 closed.set()
 
     threading.Thread(target=watch, name="workspace-agent-window", daemon=True).start()

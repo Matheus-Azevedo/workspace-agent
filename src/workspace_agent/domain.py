@@ -54,8 +54,9 @@ class Folder:
 
 
 class Catalog:
-    def __init__(self, folders: tuple[Folder, ...] = ()) -> None:
+    def __init__(self, folders: tuple[Folder, ...] = (), chosen: str | None = None) -> None:
         self._folders = list(folders)
+        self.chosen = chosen if isinstance(chosen, str) and chosen.strip() else None
 
     def list(self) -> tuple[Folder, ...]:
         return tuple(self._folders)

@@ -23,9 +23,9 @@ def _no_browser(_name: str) -> None:
     return None
 
 
-def _chrome(name: str) -> str | None:
-    if name == "google-chrome":
-        return "/usr/bin/google-chrome"
+def _code_oss(name: str) -> str | None:
+    if name == "code-oss":
+        return "/usr/bin/code-oss"
     return None
 
 
@@ -121,11 +121,11 @@ def test_stop_closes_listener(tmp_path) -> None:
         socket.create_connection((host, port), timeout=1)
 
 
-def test_launcher_receives_app_flag(tmp_path) -> None:
+def test_launcher_opens_code_oss(tmp_path) -> None:
     calls, launch = _recorder()
     running = start(
         launch=launch,
-        which=_chrome,
+        which=_code_oss,
         profile_dir=tmp_path,
         folders_path=tmp_path / "folders.json",
         key_path=tmp_path / "platform-key.json",
@@ -135,8 +135,11 @@ def test_launcher_receives_app_flag(tmp_path) -> None:
     try:
         assert calls
         args = calls[0]
-        assert any(arg.startswith("--app=") and "127.0.0.1" in arg for arg in args)
-        assert running.listener.url in args[1]
+        assert args[0] == "/usr/bin/code-oss"
+        assert f"--user-data-dir={tmp_path}" in args
+        assert any(arg.startswith("--extensionDevelopmentPath=") and arg.endswith("editor-extension") for arg in args)
+        assert not any(arg.startswith("--app=") for arg in args)
+        assert running.window_open is True
     finally:
         stop(running)
 
