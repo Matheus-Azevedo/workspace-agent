@@ -43,7 +43,7 @@ A barra de título SHALL ser a do workbench em `Remote-Agent/code-oss`. À esque
 
 ### Requirement: Duas metades
 
-Ao abrir, a janela SHALL mostrar o editor. O chat SHALL ocupar uma metade e SHALL permanecer. A outra metade SHALL mostrar exatamente um painel: Arquivos, Worktree, Terminal, Logs, Extensões ou Configurações. Abrir outro painel SHALL substituir o anterior. Arquivos, Terminal, Problemas, recuo, codificação, fim de linha e linguagem SHALL ser os do workbench do Code-OSS. A extensão SHALL NOT reimplementar o editor de texto, o terminal nem o git. O chat e as configurações que o workbench não tem SHALL ficar na extensão. A barra de título e a faixa de ícones SHALL ser as do workbench em `Remote-Agent/code-oss`. O fork desse código SHALL entrar nesta change.
+Ao abrir, a janela SHALL mostrar o editor. O chat SHALL ocupar uma metade e SHALL permanecer, com a mesma largura da outra metade. Essa largura SHALL NOT mudar ao trocar o painel, e o chat SHALL NOT ser escondido nem maximizado por cima da outra metade. A outra metade SHALL mostrar exatamente um painel: Arquivos, Worktree, Terminal, Logs, Extensões ou Configurações. Abrir outro painel SHALL substituir o anterior. Arquivos, Terminal, Problemas, recuo, codificação, fim de linha e linguagem SHALL ser os do workbench do Code-OSS. A extensão SHALL NOT reimplementar o editor de texto, o terminal nem o git. O chat e as configurações que o workbench não tem SHALL ficar na extensão. A barra de título e a faixa de ícones SHALL ser as do workbench em `Remote-Agent/code-oss`. O fork desse código SHALL entrar nesta change.
 
 #### Scenario: Editor de verdade
 

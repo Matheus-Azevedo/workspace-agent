@@ -19,7 +19,7 @@ Fonte: [visão](01-visao-e-escopo.md), [requisitos](02-requisitos.md), [arquitet
 
 ## Stack
 
-- Python e `cursor-sdk`. A janela que sobe com o processo é o Code-OSS (`code-oss`). O código do workbench é o clone em `Remote-Agent/code-oss`. O celular continua cliente da mesma API. Sem outro SDK. A run não aparece na página local.
+- Python e `cursor-sdk`. A janela que sobe com o processo é o Code-OSS (`code-oss`). O código do workbench é o clone em `Remote-Agent/code-oss`. A janela tem a faixa de ícones e duas metades da mesma largura: a esquerda troca o painel e o chat fica. O celular continua cliente da mesma API. Sem outro SDK. A run não aparece na página local.
 - A bridge permanece em `127.0.0.1`.
 - Não instalar biblioteca por se.
 
