@@ -4,7 +4,7 @@ O que existe hoje é o processo Python e a janela pequena de configuração. O p
 
 ## What Changes
 
-- A superfície do produto passa a ser o editor. O chat ocupa uma metade, na mesma largura da outra, e fica. A outra metade mostra uma coisa só por vez: Arquivos, Worktree, Terminal, Logs, Extensões ou Configurações.
+- A superfície do produto passa a ser o editor. O chat ocupa uma metade, na mesma largura da outra, e fica. A outra metade mostra uma coisa só por vez: Arquivos, Worktree, Terminal, Logs, Extensões ou Configurações. Em Arquivos, a listagem recolhe e volta por um ícone na barra do editor, antes de Open Changes.
 - O menu lateral é a activity bar do Dark+. As vistas seguem a ordem do desenho, com Configurações no fim. O fundo é `#333333` e o ícone escolhido fica marcado.
 - As cores de abertura são as do Dark+. A barra azul faz checkout, problemas, ir para a linha, recuo, codificação, fim de linha e linguagem. Problemas abre na metade ao lado do chat.
 - A busca no centro da barra de título é o command center. O nome do programa e a pasta ficam juntos à esquerda. Minimizar, maximizar e fechar são os controles da janela do Code-OSS. Minimizar deixa o processo no ar. Fechar grava o diretório e encerra o processo. Ctrl e P pesquisa arquivos. Ctrl, Shift e P abre os comandos. Abrir a busca não muda a altura da barra.

@@ -21,7 +21,7 @@ workspace-agent (este processo)
         └── janela Code-OSS, dados em editor/, junto com este processo
 ```
 
-O app não importa este código. A janela aberta é o Code-OSS. Ela tem duas metades da mesma largura: a da esquerda troca o painel e a do chat fica. O processo continua o runtime: chave, modelo, segredo, túnel, atalho, pastas e a API do celular. A página local não desenha a run. Para subir esta cópia, o caminho está no [README](../README.md).
+O app não importa este código. A janela aberta é o Code-OSS. Ela tem duas metades da mesma largura: a da esquerda troca o painel e a do chat fica. Em Arquivos, a listagem recolhe e volta por um ícone na barra do editor. O processo continua o runtime: chave, modelo, segredo, túnel, atalho, pastas e a API do celular. A página local não desenha a run. Para subir esta cópia, o caminho está no [README](../README.md).
 
 ## Camadas
 

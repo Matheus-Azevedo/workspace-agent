@@ -57,6 +57,13 @@ Ao abrir, a janela SHALL mostrar o editor. O chat SHALL ocupar uma metade e SHAL
 - **THEN** o terminal sai e Configurações ocupa essa metade
 - **THEN** o chat continua
 
+#### Scenario: Listagem de Arquivos
+
+- **WHEN** a pessoa está em Arquivos e clica o ícone da listagem na barra do editor, antes de Open Changes
+- **THEN** a listagem some e o editor ocupa essa metade
+- **THEN** o mesmo ícone, clicado de novo, devolve a listagem
+- **THEN** o chat continua na mesma largura
+
 ### Requirement: Arranque
 
 A janela SHALL ser o Code-OSS. O processo Python SHALL continuar o runtime. Abrir esta cópia SHALL subir os dois juntos. Fechar a janela SHALL gravar os dados no diretório desta cópia e SHALL encerrar o processo. A janela pequena do navegador SHALL NOT ser a janela do editor.
