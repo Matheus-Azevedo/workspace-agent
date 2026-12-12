@@ -72,7 +72,7 @@ O Code-OSS desta cópia usa `editor/`, dentro desse diretório, como dados do us
 - `GET /` diz que a janela é o editor. Não desenha mais Configurações e Logs. O processo continua dono de contas, pastas, modelo, segredo do celular, túnel e da API do celular.
 - A aba App mostra o segredo do celular. A chave da plataforma, o token e o segredo de MCP não aparecem.
 - A troca para o Composer, sem o sinal do período, fica bloqueada. O fio do chat não entra nesta change.
-- A prévia do ícone de arquivo pinta pasta e TypeScript na aba. O desenho no workbench espera o tema instalado.
+- A aba Skills lista o que está instalado nesta máquina: `~/.cursor/skills-cursor`, cada plugin em `~/.cursor/plugins/cache` e `~/.agents/skills`. A pasta da pessoa começa vazia. A escolha do ícone grava `editor/` e o workbench aplica o tema. Material Icon Theme e VSCode Icons pintam quando a extensão está instalada, em `extensoes-do-editor`.
 - O chat, a galeria de extensões, as skills na run e os comandos do editor continuam em `chat-do-editor`, `extensoes-do-editor`, `skills-na-run` e `comandos-do-editor`. A galeria reutiliza a tela de extensões do Code-OSS e aponta a busca para o Open VSX, sem o marketplace da Microsoft.
 
 ## O que `janela-do-editor` já deixou no código
