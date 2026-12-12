@@ -12,6 +12,7 @@ Ordem de leitura:
 6. [ADR-001 — processo Python e SDK](adr/ADR-001-processo-python-sdk.md)
 7. [ADR-002 — rede e segredo](adr/ADR-002-rede-e-segredo.md)
 8. [ADR-003 — túnel de saída](adr/ADR-003-tunel-de-saida.md)
-9. [Janela](design/README.md)
+9. [ADR-004 — um aplicativo](adr/ADR-004-aplicativo-unico.md)
+10. [Janela](design/README.md)
 
 O app irmão está em [`../../cloud-agent`](../../cloud-agent/README.md).

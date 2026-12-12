@@ -15,6 +15,8 @@ A run na pasta desta máquina precisa do runtime local do SDK oficial. O cliente
 3. O agente nasce com runtime `local` e `cwd` numa pasta cadastrada.
 4. A change `fundacao` deste repositório não espera a do app.
 
+A embalagem no código está no [ADR-004](ADR-004-aplicativo-unico.md): a janela e o runtime sobem e encerram juntos. O SDK, o runtime local e a API do celular continuam os desta decisão.
+
 ## Consequências
 
 - O computador fica ligado enquanto o processo atende o app.
