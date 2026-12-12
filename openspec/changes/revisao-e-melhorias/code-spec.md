@@ -1,6 +1,6 @@
 # Code spec — `revisao-e-melhorias`
 
-Rastreio: tasks `1.1` a `10.1`. A janela é o Code-OSS em `Remote-Agent/code-oss` mais a extensão em `editor-extension/`. Os dois gits continuam separados.
+Rastreio: tasks `1.1` a `14.8`. A janela é o Code-OSS em `Remote-Agent/code-oss` mais a extensão em `editor-extension/`. Os dois gits continuam separados.
 
 ## 1. Código atual (lido)
 
@@ -23,6 +23,22 @@ Rastreio: tasks `1.1` a `10.1`. A janela é o Code-OSS em `Remote-Agent/code-oss
 - `Remote-Agent/code-oss/src/vs/workbench/common/theme.ts` — `statusBar.noFolderBackground` é `#68217A`
 - `Remote-Agent/code-oss/out/...` — os `.js` acima são o que `scripts/code.sh` carrega com `VSCODE_DEV=1`
 
+### Tarefas 11 a 14
+
+- `src/workspace_agent/editor_settings.py` — `_connect` troca o token do par conta e serviço; `_repositories` devolve uma linha fixa por serviço; `_add_server` grava nome, tipo e segredo, sem comando nem endereço; `_enter` só cria o perfil; plugins são nome e origem; não há remover nem pesquisar
+- `src/workspace_agent/copy_store.py` — `sign_out` tira só a conta; `erase` filtra `mcp.json` e `repositorios.json`; `servers_for_run` existe e ninguém chama na run; `_mcp_private` olha só `secret`
+- `src/workspace_agent/sdk_run.py` — `_open` cria o agente com `model`, `api_key`, `local` e `mode`; sem `mcp_servers`, sem `custom_tools`, sem `setting_sources`; `_tool_counts` lê `result.added`, e o SDK manda `result.value.linesAdded`; imagem só com o nome `generate_image`, e o SDK manda `generateImage`
+- `src/workspace_agent/runs.py` — só `follow` (API do celular) chama `port.pull`; `editor_document` não puxa; `_answer` com a run em curso manda a escolha como mensagem nova
+- `src/workspace_agent/chat.py` — `render_markdown` cobre parágrafo, lista com hífen, tabela, bloco, negrito, código e citação; imagem vira só «Gerou uma imagem»; `_plan` conta «N de N» sem olhar o estado; ferramentas aparecem no topo enquanto a run corre e somem do fio
+- `editor-extension/extension.js` — `ChatPage` só responde a mensagens, sem atualizar sozinha; `openFile` abre o caminho como veio, relativo ou não
+- `editor-extension/chat.html` — redesenha o fio inteiro a cada documento; Copiar usa `navigator.clipboard`
+- `editor-extension/configuracoes.html` — Repositórios desenha uma linha por serviço; MCP sem pesquisa, sem remover, formulário só com nome; plugin sem pesquisa e sem remover
+- `.venv/.../cursor_sdk/types.py` — `AgentOptions.mcp_servers`, `SendOptions.mcp_servers` e `mode`, `LocalAgentOptions.custom_tools` e `setting_sources`; `StdioMcpServerConfig`, `HttpMcpServerConfig`
+- `.venv/.../cursor_sdk/_tool_callback.py` — a ferramenta própria corre numa thread do servidor de callback; o retorno síncrono pode esperar
+- `.venv/.../@cursor/sdk/dist/esm/931.js` — `askQuestionInteractionQuery` é recusada nas runs locais; sem `setting_sources` nenhuma fonte é lida
+- `.venv/.../cursor-sdk-shared/tool-call-types.d.ts` — nomes `shell`, `write`, `delete`, `glob`, `grep`, `read`, `edit`, `ls`, `readLints`, `mcp`, `generateImage`, `semSearch`, `createPlan`, `updateTodos`, `task`; resultado em `{status, value}`
+- `github.com/cursor/plugins` — `.cursor-plugin/marketplace.json` lista os plugins do marketplace, cada um numa subpasta com `.cursor-plugin/plugin.json`
+
 ## 2. ANTES / DEPOIS
 
 **ANTES (`shell.contribution.ts`):** a listagem de Arquivos volta a 188 px ao trocar de painel, recolher ou reabrir.
@@ -39,6 +55,18 @@ Rastreio: tasks `1.1` a `10.1`. A janela é o Code-OSS em `Remote-Agent/code-oss
 
 **ANTES (`extension.js` zoom):** Ctrl e +, Ctrl e - e Ctrl e 0 não mudam o tamanho da janela.
 **DEPOIS:** o comando no workbench redimensiona a janela a partir do tamanho em zoom 1.
+
+**ANTES (Repositórios):** um token por conta e serviço; a linha não mostra o usuário; nada lista repositórios.
+**DEPOIS:** `src/workspace_agent/repos.py` grava uma conexão por conta, serviço e usuário, pergunta ao serviço o usuário do token e lista os repositórios sob pedido. A aba desenha uma linha por conexão e a linha de conectar mais uma.
+
+**ANTES (MCP e plugins):** o servidor é só um nome; o plugin é só um nome; a run não recebe servidor.
+**DEPOIS:** `src/workspace_agent/mcp_servers.py` grava comando ou endereço, lê estado e ferramentas do servidor, faz o login OAuth e monta os `mcp_servers` da conta em uso. `src/workspace_agent/plugins.py` pesquisa o marketplace, instala do marketplace, de um repositório ou desta máquina, lê skills e servidores do plugin e remove. A aba ganha pesquisa e Remover.
+
+**ANTES (Skills e pergunta na run):** a run não recebe skill; a pergunta nativa é recusada pelo SDK.
+**DEPOIS:** `src/workspace_agent/questions.py` guarda a pergunta pendente de cada agente. `sdk_run.py` cria o agente e retoma com duas ferramentas próprias: `skills` (lista e lê as ligadas) e `ask_question` (espera a resposta do chat).
+
+**ANTES (fio):** a metade não atualiza sozinha; o markdown é curto; imagem, plano, diff e verbo leem campos que o SDK não manda.
+**DEPOIS:** `runs.editor_document` puxa as linhas da run em curso; `extension.js` pergunta a cada 700 ms enquanto há run; `chat.py` cobre o markdown completo, a imagem por `/editor/imagem/<n>`, o plano com estado, a pergunta respondida e os verbos de cada ferramenta; `chat.html` só redesenha quando muda e guarda o pensamento aberto; Construir envia em modo Agente.
 
 ## 3. Arquivos impactados
 
@@ -59,6 +87,21 @@ Rastreio: tasks `1.1` a `10.1`. A janela é o Code-OSS em `Remote-Agent/code-oss
 | `Remote-Agent/code-oss/.../searchQuickAccess.contribution.ts` e o `.js` | editar — placeholder em português                                     |
 | `Remote-Agent/code-oss/.../theme.ts` e o `.js`                          | editar — barra `#007ACC` sem pasta                                    |
 | `tests/test_revisao.py`                                                 | criar — um teste por cenário                                          |
+| `src/workspace_agent/repos.py`                                          | criar — conexões, usuário do token e lista de repositórios            |
+| `src/workspace_agent/mcp_servers.py`                                    | criar — registro, leitura das ferramentas, login OAuth e run          |
+| `src/workspace_agent/plugins.py`                                        | criar — marketplace, repositório, máquina, skills e servidores        |
+| `src/workspace_agent/questions.py`                                      | criar — pergunta pendente por agente                                  |
+| `src/workspace_agent/editor_settings.py`                                | editar — ações de conexões, servidores, plugins e skills da run       |
+| `src/workspace_agent/copy_store.py`                                     | editar — `mcp.json` em `0600` com variável, cabeçalho ou acesso       |
+| `src/workspace_agent/sdk_run.py`                                        | editar — `mcp_servers`, ferramentas próprias e linhas do SDK          |
+| `src/workspace_agent/runs.py`                                           | editar — puxar na metade, pergunta pendente, Construir                |
+| `src/workspace_agent/chat.py`                                           | editar — markdown, imagem, plano, pergunta e ferramentas              |
+| `src/workspace_agent/http.py`                                           | editar — `/editor/imagem/<n>`, `/mcp/retorno` e rede real             |
+| `src/workspace_agent/__main__.py`                                       | editar — ligar servidores, skills e perguntas à porta do SDK          |
+| `editor-extension/extension.js`                                         | editar — atualizar o chat, copiar, abrir citação e link               |
+| `editor-extension/chat.html`                                            | editar — redesenho só quando muda, pergunta, imagem                   |
+| `editor-extension/configuracoes.html`                                   | editar — conexões, pesquisa, remover, formulários                     |
+| `tests/test_melhorias.py`                                               | criar — um teste por cenário das tarefas 11 a 14                      |
 
 ## 4. Testes
 
@@ -76,12 +119,34 @@ Rastreio: tasks `1.1` a `10.1`. A janela é o Code-OSS em `Remote-Agent/code-oss
 | 8.1  | pasta escolhida                                            | abrir Arquivos                                                                                   | a árvore é a do caminho; o recolhimento fica na barra do editor antes de Open Changes                                                                           |
 | 9.1  | conta com chave                                            | abrir Detalhes                                                                                   | consumo ou «Não leu o consumo.»; link azul; volta Contas; Trocar e Apagar; a chave não está no documento                                                        |
 | 10.1 | pasta da pessoa vazia                                      | Adicionar skill e Desligar                                                                       | o arquivo nasce na pasta; Desligar não apaga                                                                                                                    |
+| 11.1 | serviço falso que devolve `ana` e `ana-empresa`            | conectar dois GitHub, desconectar um                                                             | duas linhas com usuário e Desconectar; a outra fica; token fora do documento e do log; `0600`                                                                   |
+| 11.1 | serviço falso que recusa                                   | conectar                                                                                         | nada grava; a aba diz que o token não foi aceito                                                                                                                |
+| 11.1 | duas contas do Cursor com conexões                         | Sair e Apagar                                                                                    | Sair tira da lista e da run; Apagar tira do arquivo                                                                                                             |
+| 11.2 | lista falsa de repositórios                                | abrir os repositórios da conexão                                                                 | a aba lista os nomes lidos com o token dessa conexão                                                                                                            |
+| 12.1 | página de Configurações                                    | ler a pesquisa                                                                                   | campo de pesquisa nos servidores e nos plugins, e pesquisa do marketplace                                                                                       |
+| 12.2 | servidor com segredo e plugin baixado                      | remover cada um                                                                                  | o servidor sai com o segredo; a cópia do plugin sai e os servidores dele também; a pasta desta máquina fica                                                     |
+| 12.3 | servidor falso por stdio e endereço que responde 401       | adicionar e ler                                                                                  | estado e ferramentas; precisa entrar; o comando não aparece                                                                                                     |
+| 12.3 | servidor de autorização falso                              | Entrar e retorno com o código                                                                    | conectado; o acesso em `mcp.json` `0600`                                                                                                                        |
+| 12.4 | catálogo falso e pasta com `.cursor-plugin/plugin.json`    | pesquisar e adicionar                                                                            | origem Marketplace; skills em Skills; servidores em MCP                                                                                                         |
+| 12.5 | ligado e desligado na conta em uso, ligado na outra        | montar a run                                                                                     | só o ligado da conta em uso; nada de comando, endereço ou segredo no fio, no log ou no celular                                                                  |
+| 13.1 | skill ligada, desligada e da pasta da pessoa               | criar a run e chamar a ferramenta                                                                | a ligada e a da pessoa entram; a desligada não; o prompt não traz a lista                                                                                       |
+| 14.1 | markdown com cada elemento                                 | renderizar                                                                                       | `h1`–`h3`, `ol`, lista aninhada, caixas, `em`, `del`, `a`, `blockquote`, `hr`                                                                                   |
+| 14.2 | `generateImage` com `filePath`                             | ler a linha e renderizar                                                                         | `<img>` com `/editor/imagem/<n>`; a escuta devolve o arquivo                                                                                                    |
+| 14.3 | pergunta pendente                                          | escolher, Outro, Pular                                                                           | a ferramenta devolve a resposta; a pergunta mostra a resposta                                                                                                   |
+| 14.4 | `createPlan` e `updateTodos`                               | renderizar e Construir                                                                           | estados certos; «1 de 3 tarefas»; envio em modo agente                                                                                                          |
+| 14.5 | fio com pensamento                                         | ler chat.html e o fio                                                                            | botão que abre e fecha; o estado aberto sobrevive ao redesenho                                                                                                  |
+| 14.6 | `edit` com `linesAdded`, `shell` com erro                  | ler as linhas                                                                                    | «Editou», `+3 −1`, falha em vermelho                                                                                                                            |
+| 14.7 | run em curso com linhas novas na porta                     | pedir o documento do chat                                                                        | Trabalhando, passo atual e o texto novo; Parar cancela; a extensão atualiza sozinha                                                                             |
+| 14.8 | chat.html e extension.js                                   | ler Copiar e citação                                                                             | Copiar vai para a área de transferência do editor; citação relativa abre na pasta                                                                               |
 
 ## 5. Riscos
 
 - O workbench que a janela abre é o `out/` de `code-oss`. Mudar só o `.ts` não aparece. O `.js` correspondente muda junto. Os gits não se juntam.
 - Sem ícone na ficha, a linha fica sem imagem. A letra não substitui.
 - Checkout usa `git` local. Sem repositório, a lista fica vazia e não inventa nome.
+- Conectar, listar repositórios, ler ferramentas, entrar e o marketplace usam rede. O teste injeta o serviço falso; a classe sem rede não valida, e a escuta liga a rede real.
+- A ferramenta própria depende do servidor de callback do SDK. Sem resposta, a pergunta espera até a pessoa responder, pular ou parar a run.
+- `run.messages()` entrega o texto em pedaços, que `coalesce` junta. A saída do shell enquanto corre só vem por `on_delta`, que esta change não liga; a linha de shell mostra o comando e o fim.
 
 ## 6. TBD
 

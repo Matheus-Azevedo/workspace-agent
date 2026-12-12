@@ -41,3 +41,31 @@
 ## 10. Skills
 
 - [x] 10.1 Skills lista editor, plugin, agente e a pasta da pessoa, que começa vazia. Adicionar skill cria nessa pasta. Desligar não apaga o arquivo.
+
+## 11. Repositórios
+
+- [ ] 11.1 A mesma conta do Cursor liga várias contas do GitHub e várias do GitLab. Conectar confere o token no serviço e a linha mostra o usuário. Cada conexão tem o próprio Desconectar. Conectar outra conta do mesmo serviço não apaga a anterior; o mesmo usuário conectado de novo troca só o token dele. O token não aparece na tela, no log nem no celular, e repositorios.json fica em 0600. Sair tira as conexões da conta da lista e da run; Apagar remove do disco.
+- [ ] 11.2 Cada conexão lista os repositórios daquele usuário com o próprio token.
+
+## 12. MCP e plugins
+
+- [ ] 12.1 Pesquisar servidores MCP e plugins pelo nome, e pesquisar o marketplace ao adicionar plugin.
+- [ ] 12.2 Remover servidor e plugin, diferente de Desligar. Remover o servidor apaga o registro e o segredo dele. Remover o plugin apaga a cópia baixada e os servidores que ele trouxe; a pasta desta máquina continua no disco.
+- [ ] 12.3 Adicionar servidor deste computador (comando e variáveis) ou de endereço (URL e cabeçalho). A linha mostra o estado e o número de ferramentas lidos do servidor. Entrar faz o login do servidor que pede, no perfil do navegador da conta em uso. Ligar e Desligar.
+- [ ] 12.4 Adicionar plugin do marketplace do Cursor, de um repositório git ou de uma pasta desta máquina. O plugin traz os servidores MCP e as skills dele.
+- [ ] 12.5 A run chama só os servidores ligados da conta em uso. O comando, o endereço e o segredo não aparecem na tela, no log nem no celular.
+
+## 13. Skills na run
+
+- [ ] 13.1 A run do chat recebe as skills ligadas do editor, dos plugins, do agente e da pasta da pessoa, lidas de skills.json a cada envio. A skill desligada fica fora da run e o arquivo continua. A lista não é colada no prompt.
+
+## 14. Chat
+
+- [ ] 14.1 O markdown mostra títulos, lista numerada, lista aninhada, itálico, tachado, link, citação em bloco, linha horizontal e lista de tarefas, além do que já mostrava.
+- [ ] 14.2 A imagem que a run gera aparece no fio.
+- [ ] 14.3 A pergunta com alternativas segura a run. A escolha, o campo Outro, Pular e Continuar entregam a resposta à run, e depois a pergunta mostra a resposta.
+- [ ] 14.4 O plano e as tarefas mostram o estado de cada tarefa e a contagem pelo estado. Construir passa a conversa para Agente e executa o plano.
+- [ ] 14.5 O pensamento abre e fecha, e continua aberto quando o fio atualiza.
+- [ ] 14.6 Cada linha de ferramenta tem o verbo da ferramenta, o diff +/− quando houver e a falha em vermelho.
+- [ ] 14.7 Com a run em curso, o fio atualiza sozinho: Trabalhando, o passo atual e o texto chegando. Parar cancela.
+- [ ] 14.8 Copiar copia o bloco de código. A citação arquivo:linha abre o arquivo da pasta escolhida naquela linha.

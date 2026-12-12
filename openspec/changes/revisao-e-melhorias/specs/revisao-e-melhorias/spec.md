@@ -198,3 +198,148 @@ Skills SHALL listar editor, plugin, agente e a pasta da pessoa. A pasta da pesso
 - **WHEN** a pessoa abre Skills
 - **THEN** editor, plugin, agente e a pasta da pessoa aparecem separados
 - **THEN** a pasta da pessoa começa vazia
+
+### Requirement: Várias contas de repositório
+
+A mesma conta do Cursor SHALL ligar várias contas do GitHub e várias do GitLab. Conectar SHALL conferir o token no serviço, e a linha SHALL mostrar o usuário do serviço. Cada conexão SHALL ter o próprio Desconectar. Conectar outra conta do mesmo serviço SHALL NOT apagar a anterior. O mesmo usuário conectado de novo SHALL trocar só o token dele. O token SHALL NOT aparecer na tela, no log nem no celular, e `repositorios.json` SHALL ficar em modo `0600`. Sair da conta do Cursor SHALL tirar as conexões dela da lista e da run, e Apagar SHALL removê-las do disco. Cada conexão SHALL listar os repositórios daquele usuário com o próprio token. A lista SHALL seguir o estilo das linhas `.account` do desenho, com uma linha por conexão.
+
+#### Scenario: Duas contas do GitHub
+
+- **WHEN** a pessoa conecta um GitHub pessoal e depois um GitHub da empresa na mesma conta do Cursor
+- **THEN** as duas conexões aparecem, cada uma com o usuário e o próprio Desconectar
+- **THEN** o token não aparece na tela nem no log, e `repositorios.json` fica em `0600`
+
+#### Scenario: Desconectar uma
+
+- **WHEN** a pessoa desconecta uma das conexões do mesmo serviço
+- **THEN** só essa sai e a outra continua
+
+#### Scenario: Token recusado
+
+- **WHEN** o serviço recusa o token
+- **THEN** a conexão não entra e a aba diz que o token não foi aceito
+
+#### Scenario: Sair e Apagar
+
+- **WHEN** a pessoa sai da conta do Cursor
+- **THEN** as conexões dessa conta deixam a lista e a run
+- **WHEN** a pessoa apaga a conta
+- **THEN** as conexões dessa conta saem de `repositorios.json`
+
+#### Scenario: Repositórios da conexão
+
+- **WHEN** a pessoa abre os repositórios de uma conexão
+- **THEN** a aba lista os repositórios daquele usuário, lidos com o token dessa conexão
+
+### Requirement: Pesquisar e remover em MCP e plugins
+
+A aba MCP e plugins SHALL pesquisar os servidores e os plugins pelo nome. Adicionar plugin do marketplace SHALL pesquisar o catálogo. Remover SHALL ser diferente de Desligar: remover o servidor SHALL apagar o registro e o segredo dele; remover o plugin SHALL apagar a cópia baixada e os servidores que ele trouxe, e a pasta desta máquina SHALL continuar no disco.
+
+#### Scenario: Pesquisar
+
+- **WHEN** a pessoa escreve na pesquisa de servidores ou de plugins
+- **THEN** a lista mostra só os nomes que contêm o texto
+
+#### Scenario: Remover servidor
+
+- **WHEN** a pessoa remove um servidor
+- **THEN** ele sai da lista e de `mcp.json`, com o segredo
+- **THEN** Desligar, ao contrário, deixa o servidor na lista
+
+#### Scenario: Remover plugin
+
+- **WHEN** a pessoa remove um plugin
+- **THEN** ele sai da lista, a cópia baixada sai do disco e os servidores dele saem do MCP
+- **THEN** um plugin desta máquina deixa a pasta no lugar
+
+### Requirement: Servidores e plugins como no Cursor
+
+Adicionar servidor SHALL aceitar este computador, com comando e variáveis, ou endereço, com URL e cabeçalho. A linha SHALL mostrar o estado e o número de ferramentas lidos do próprio servidor. O servidor que pede login SHALL mostrar Entrar, e Entrar SHALL fazer o login no perfil do navegador da conta em uso. Ligar e Desligar SHALL valer para o próximo envio. Adicionar plugin SHALL aceitar o marketplace do Cursor, um repositório git ou uma pasta desta máquina, e o plugin SHALL trazer os servidores MCP e as skills dele. A run SHALL chamar só os servidores ligados da conta em uso. O comando, o endereço e o segredo SHALL NOT aparecer na tela, no log nem no celular.
+
+#### Scenario: Servidor deste computador
+
+- **WHEN** a pessoa adiciona um servidor com comando
+- **THEN** a linha mostra o estado e o número de ferramentas que o servidor listou
+- **THEN** o comando e as variáveis não aparecem na tela
+
+#### Scenario: Servidor que pede login
+
+- **WHEN** o endereço responde que precisa de login
+- **THEN** a linha mostra precisa entrar e o botão Entrar
+- **WHEN** a pessoa entra e o serviço devolve o acesso
+- **THEN** o servidor fica conectado e o acesso fica em `mcp.json` em `0600`
+
+#### Scenario: Plugin do marketplace
+
+- **WHEN** a pessoa pesquisa o marketplace e adiciona um plugin
+- **THEN** o plugin aparece na lista com a origem Marketplace
+- **THEN** as skills e os servidores dele aparecem em Skills e em MCP
+
+#### Scenario: A run chama os ligados da conta
+
+- **WHEN** a conta em uso tem um servidor ligado e outro desligado, e outra conta tem um servidor ligado
+- **THEN** a run recebe só o ligado da conta em uso
+- **THEN** o comando, o endereço e o segredo não aparecem no fio, no log nem na resposta do celular
+
+### Requirement: Skills ligadas na run do chat
+
+A run do chat SHALL receber as skills ligadas do editor, dos plugins, do agente e da pasta da pessoa. O interruptor SHALL ser lido de `skills.json` a cada envio. A skill desligada SHALL ficar fora da run e o arquivo SHALL continuar. A skill criada por Adicionar skill SHALL entrar na run. A lista SHALL NOT ser colada no prompt.
+
+#### Scenario: Skill ligada e desligada
+
+- **WHEN** uma skill está ligada e outra desligada, e a pessoa envia no chat
+- **THEN** a run recebe a ligada e não recebe a desligada
+- **THEN** o prompt enviado não traz a lista
+
+#### Scenario: Skill da pasta da pessoa
+
+- **WHEN** a pessoa cria uma skill por Adicionar skill
+- **THEN** a run seguinte recebe essa skill
+
+### Requirement: Fio do chat como o Cursor
+
+O fio SHALL mostrar com a formatação certa tudo o que a run entrega. O markdown SHALL cobrir parágrafo, títulos, lista com hífen, lista numerada, lista aninhada, lista de tarefas, tabela, bloco de código, negrito, itálico, tachado, código em linha, link, citação em bloco, linha horizontal e citação arquivo:linha. A imagem gerada SHALL aparecer no fio. A pergunta com alternativas SHALL segurar a run até a escolha, Outro, Pular ou Continuar, e depois SHALL mostrar a resposta. O plano SHALL mostrar o estado de cada tarefa e a contagem pelo estado, e Construir SHALL passar a conversa para Agente e executar o plano. O pensamento SHALL abrir e fechar. Cada linha de ferramenta SHALL ter o verbo da ferramenta, o diff +/− quando houver e a falha em vermelho. Com a run em curso, o fio SHALL atualizar sozinho com Trabalhando, o passo atual e o texto chegando, e Parar SHALL cancelar. Copiar SHALL copiar o bloco, e a citação arquivo:linha SHALL abrir o arquivo da pasta escolhida naquela linha.
+
+#### Scenario: Markdown
+
+- **WHEN** a resposta traz títulos, listas numeradas e aninhadas, lista de tarefas, itálico, tachado, link, citação em bloco e linha horizontal
+- **THEN** cada um aparece com a formatação dele
+
+#### Scenario: Imagem
+
+- **WHEN** a run gera uma imagem
+- **THEN** o fio mostra a imagem, não só a frase
+
+#### Scenario: Pergunta
+
+- **WHEN** a run faz uma pergunta com alternativas
+- **THEN** a run espera e o fio mostra as alternativas, Outro, Pular e Continuar
+- **WHEN** a pessoa escolhe e continua, ou pula
+- **THEN** a run recebe a resposta e segue, e a pergunta mostra a resposta
+
+#### Scenario: Plano
+
+- **WHEN** a run entrega um plano e atualiza as tarefas
+- **THEN** cada tarefa aparece com o estado dela e a contagem soma só as concluídas
+- **WHEN** a pessoa clica Construir
+- **THEN** a conversa passa para Agente e a run executa o plano
+
+#### Scenario: Pensamento e ferramentas
+
+- **WHEN** o fio tem pensamento e linhas de ferramenta
+- **THEN** o pensamento abre e fecha e continua aberto quando o fio atualiza
+- **THEN** cada linha tem o verbo da ferramenta, o diff +/− quando houver, e a falha fica em vermelho
+
+#### Scenario: Run em curso
+
+- **WHEN** a run está em curso
+- **THEN** o fio atualiza sozinho com Trabalhando, o passo atual e o texto chegando
+- **WHEN** a pessoa clica Parar
+- **THEN** a run é cancelada
+
+#### Scenario: Copiar e citação
+
+- **WHEN** a pessoa clica Copiar num bloco de código
+- **THEN** o texto do bloco vai para a área de transferência
+- **WHEN** a pessoa clica numa citação arquivo:linha
+- **THEN** o arquivo da pasta escolhida abre naquela linha
