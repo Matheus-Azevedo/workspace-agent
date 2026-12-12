@@ -1020,6 +1020,7 @@ class Listener:
         self._lock = threading.Lock()
         self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self._thread: threading.Thread | None = None
+        self.on_close: Callable[[], None] | None = None
 
     def settings_document(self) -> dict[str, object]:
         return self.editor_settings.document(
@@ -1194,6 +1195,12 @@ class Listener:
 
             def do_POST(self) -> None:
                 parsed = urlparse(self.path)
+                if parsed.path == "/aplicativo/fechar":
+                    self._send(b"", "text/plain; charset=utf-8", 204)
+                    closer = listener.on_close
+                    if closer is not None:
+                        closer()
+                    return
                 if parsed.path == "/pulso":
                     self._pulse()
                     return

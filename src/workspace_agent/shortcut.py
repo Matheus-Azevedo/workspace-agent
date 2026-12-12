@@ -49,7 +49,7 @@ def _entry(script: Path) -> str:
     return (
         "[Desktop Entry]\n"
         "Name=workspace-agent\n"
-        "Comment=Abre a janela local do workspace-agent\n"
+        "Comment=Abre o aplicativo desta cópia\n"
         f"Exec={script}\n"
         "Terminal=false\n"
         "Type=Application\n"

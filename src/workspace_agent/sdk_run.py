@@ -8,6 +8,9 @@ import threading
 from workspace_agent.domain import RunLine
 from workspace_agent.runs import Opened, RunRequest
 
+SDK_NAME = "cursor-sdk"
+RUNTIME = "local"
+
 
 class RunStartError(Exception):
     pass
