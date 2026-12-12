@@ -197,7 +197,7 @@ def test_get_celular_creates_readonly_secret(tmp_path: Path) -> None:
     assert "Copiar segredo" in body
     assert _field(body, "segredo") != ""
     for tag in re.findall(r"<input[^>]*>", body):
-        if "hidden" in tag:
+        if "hidden" in tag or 'id="chave"' in tag:
             continue
         assert "readonly" in tag
     assert path.is_file()

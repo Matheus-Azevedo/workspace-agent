@@ -15,6 +15,7 @@ from html import escape
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from workspace_agent.editor_settings import EditorSettings, machine_skill_roots
 from workspace_agent.folders import Folders
 from workspace_agent.journal import Journal
 from workspace_agent.keys import Confirm, PlatformKeys, read_platform_key
@@ -37,6 +38,11 @@ from workspace_agent.runs import Outcome, Runs
 from workspace_agent.tunnel import Tunnel
 
 HOME_PORT = 8765
+ROOT_PAGE = (
+    "<!DOCTYPE html><html lang=\"pt\"><head><meta charset=\"utf-8\">"
+    "<title>workspace-agent</title></head><body>"
+    "<p>A janela é o editor.</p></body></html>"
+).encode("utf-8")
 _WEBSOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 Pick = Callable[[], str | None]
@@ -1004,12 +1010,47 @@ class Listener:
         self._models: list[ModelOption] | None = None
         self._models_failed = False
         self.model_notice: str | None = None
+        self.editor_settings = EditorSettings(
+            self.keys.path.parent,
+            skill_roots=machine_skill_roots(),
+        )
         self.last_pulse: float | None = None
         self._holds = 0
         self._holds_lock = threading.Lock()
         self._lock = threading.Lock()
         self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self._thread: threading.Thread | None = None
+
+    def settings_document(self) -> dict[str, object]:
+        return self.editor_settings.document(
+            self.folders,
+            self.phone,
+            self.address,
+            self.tunnel,
+        )
+
+    def apply_settings(self, action: dict[str, object]) -> dict[str, object]:
+        self.editor_settings.apply(
+            action,
+            folders=self.folders,
+            phone=self.phone,
+            tunnel=self.tunnel,
+            pick=self.pick,
+            desktop=self.desktop if self.desktop is not None else default_desktop(),
+            script=self.shortcut_script if self.shortcut_script is not None else repo_script(),
+            home_port=self.home_port,
+        )
+        self._refresh_gate()
+        return self.settings_document()
+
+    def _refresh_gate(self) -> None:
+        from workspace_agent.keys import load_gate
+
+        record = load_gate(self.keys.path).record
+        if record is None:
+            self.keys.gate.forget()
+            return
+        self.keys.gate.remember(record.name, record.email)
 
     def _view(self, confirm: str | None = None) -> bytes:
         return render_settings(
@@ -1062,6 +1103,14 @@ class Listener:
 
             def do_GET(self) -> None:
                 parsed = urlparse(self.path)
+                if parsed.path == "/editor/configuracoes":
+                    with listener._lock:
+                        body = json.dumps(
+                            listener.settings_document(),
+                            ensure_ascii=False,
+                        ).encode("utf-8")
+                    self._send(body, "application/json; charset=utf-8")
+                    return
                 if parsed.path == "/pulso":
                     self._hold_pulse()
                     return
@@ -1141,14 +1190,28 @@ class Listener:
                 if parsed.path != "/":
                     self.send_error(404)
                     return
-                with listener._lock:
-                    body = listener._view()
-                self._send(body)
+                self._send(ROOT_PAGE)
 
             def do_POST(self) -> None:
                 parsed = urlparse(self.path)
                 if parsed.path == "/pulso":
                     self._pulse()
+                    return
+                if parsed.path == "/editor/configuracoes":
+                    length = int(self.headers.get("Content-Length", "0") or "0")
+                    raw = self.rfile.read(length)
+                    try:
+                        action = json.loads(raw.decode("utf-8"))
+                    except (UnicodeError, json.JSONDecodeError):
+                        action = {}
+                    if not isinstance(action, dict):
+                        action = {}
+                    with listener._lock:
+                        body = json.dumps(
+                            listener.apply_settings(action),
+                            ensure_ascii=False,
+                        ).encode("utf-8")
+                    self._send(body, "application/json; charset=utf-8")
                     return
                 form = self._form()
                 with listener._lock:

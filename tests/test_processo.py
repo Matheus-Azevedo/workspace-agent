@@ -93,9 +93,10 @@ def test_root_names_process_without_product_fields(tmp_path) -> None:
     text = body.decode("utf-8").lower()
     assert _status_code(head) == b"200"
     assert "workspace-agent" in text
-    assert "escolher pasta" in text
-    assert "configurações" in text
-    assert "logs" in text
+    assert "a janela é o editor" in text
+    assert "escolher pasta" not in text
+    assert ">configurações</a>" not in text
+    assert ">logs</a>" not in text
     for forbidden in (
         "api_key",
         "cursor_api_key",
@@ -189,7 +190,9 @@ def test_window_pulse_marks_the_open_page(tmp_path) -> None:
                 if not chunk:
                     break
                 page += chunk
-        assert b"/pulso" in page
+        assert "A janela é o editor".encode() in page
+        assert b"/pulso" not in page
+        assert ">Configurações</a>".encode() not in page
         assert running.listener.last_pulse is None
         with socket.create_connection((host, port), timeout=2) as conn:
             conn.sendall(b"POST /pulso HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")

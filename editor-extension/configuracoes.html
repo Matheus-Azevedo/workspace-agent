@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="pt">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';"
+    />
+    <style>
+      :root {
+        --bg: #1e1e1e;
+        --fg: #cccccc;
+        --muted: #858585;
+        --line: #454545;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          13px/1.4 system-ui,
+          sans-serif;
+      }
+      .cfg-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        padding: 0 10px;
+        background: #252526;
+        border-bottom: 1px solid var(--line);
+      }
+      .cfg-tabs [role="tab"] {
+        height: 36px;
+        padding: 0 10px;
+        border: 0;
+        border-bottom: 2px solid transparent;
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        cursor: pointer;
+      }
+      .cfg-tabs [role="tab"].on {
+        color: #ffffff;
+        font-weight: 600;
+        border-bottom-color: #007acc;
+      }
+      .cfg-body {
+        padding: 14px;
+      }
+      .cfg-body[hidden] {
+        display: none !important;
+      }
+      .hint {
+        color: var(--muted);
+      }
+      .acao,
+      .novo,
+      .fechar {
+        height: 28px;
+        padding: 0 10px;
+        border: 0;
+        border-radius: 8px;
+        font: inherit;
+        cursor: pointer;
+      }
+      .acao {
+        background: #0e639c;
+        color: #fff;
+      }
+      .novo,
+      .fechar {
+        background: #3c3c3c;
+        color: #cccccc;
+      }
+      .account,
+      .skill-row,
+      .work {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .conta-row.on {
+        background: #04395e;
+        border-radius: 10px;
+        padding: 8px;
+      }
+      .conta-voltar {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        height: 22px;
+        margin: 0 0 12px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: #cccccc;
+        font: inherit;
+        cursor: pointer;
+      }
+      .conta-site a {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        color: #3794ff;
+        background: transparent;
+        text-decoration: none;
+      }
+      .theme-card {
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+      }
+      .theme-card.on .swatch {
+        outline: 2px solid #007fd4;
+        outline-offset: 4px;
+      }
+      .swatch {
+        display: block;
+        width: 112px;
+        height: 72px;
+        border: 1px solid #3c3c3c;
+      }
+      .pick-list {
+        margin: 0;
+        padding: 4px;
+        list-style: none;
+        background: #252526;
+      }
+      .pick-list button.on {
+        background: #04395e;
+        color: #ffffff;
+      }
+      .cfg-field input {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="cfg">
+      <div class="cfg-tabs" role="tablist" aria-label="Configurações">
+        <button class="on" type="button" role="tab" data-cfg="conta">Conta</button>
+        <button type="button" role="tab" data-cfg="pastas">Pastas</button>
+        <button type="button" role="tab" data-cfg="repositorios">Repositórios</button>
+        <button type="button" role="tab" data-cfg="mcp">MCP e plugins</button>
+        <button type="button" role="tab" data-cfg="skills">Skills</button>
+        <button type="button" role="tab" data-cfg="temas">Temas</button>
+        <button type="button" role="tab" data-cfg="app">App</button>
+        <button type="button" role="tab" data-cfg="atalho">Área de trabalho</button>
+      </div>
+      <div id="painel">
+        <p class="hint">
+          Grava um lançador que abre esta cópia. Uma alteração no código vale no próximo clique.
+        </p>
+        <ul class="pick-list">
+          <li>None</li>
+          <li>Minimal (Cursor)</li>
+          <li>Seti (Cursor)</li>
+          <li>Material Icon Theme</li>
+          <li>VSCode Icons</li>
+        </ul>
+      </div>
+    </div>
+    <script>
+      const vscode = acquireVsCodeApi();
+      let doc = null;
+      let tab = "conta";
+      const tabs = document.querySelector(".cfg-tabs");
+      tabs.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-cfg]");
+        if (!button) return;
+        tab = button.getAttribute("data-cfg");
+        tabs.querySelectorAll("[role='tab']").forEach((item) => {
+          item.classList.toggle("on", item === button);
+        });
+        draw();
+      });
+      window.addEventListener("message", (event) => {
+        doc = event.data;
+        draw();
+      });
+      function post(action) {
+        vscode.postMessage(action);
+      }
+      function esc(value) {
+        return String(value ?? "")
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;");
+      }
+      function draw() {
+        const painel = document.getElementById("painel");
+        if (!doc) {
+          painel.innerHTML = '<p class="hint">A aba espera o processo.</p>';
+          return;
+        }
+        if (tab === "conta") painel.innerHTML = conta();
+        else if (tab === "pastas") painel.innerHTML = pastas();
+        else if (tab === "repositorios") painel.innerHTML = repos();
+        else if (tab === "mcp") painel.innerHTML = mcp();
+        else if (tab === "skills") painel.innerHTML = skills();
+        else if (tab === "temas") painel.innerHTML = temas();
+        else if (tab === "app") painel.innerHTML = app();
+        else painel.innerHTML = atalho();
+        painel.querySelectorAll("[data-post]").forEach((button) => {
+          button.addEventListener("click", () => {
+            post(JSON.parse(button.getAttribute("data-post")));
+          });
+        });
+      }
+      function conta() {
+        if (doc.detail) {
+          const uso = doc.detail.usage || {};
+          const leitura = uso.unread
+            ? '<p class="hint">Não leu o consumo.</p>'
+            : "<p>Auto e Composer " +
+              esc(uso.auto) +
+              "%</p><p>Outros modelos " +
+              esc(uso.other) +
+              "%</p>";
+          return (
+            '<button class="conta-voltar" type="button" data-post=\'{"action":"back"}\'>' +
+            '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6 9 12l6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>' +
+            "Contas</button>" +
+            "<p>" +
+            esc(doc.detail.initial) +
+            " " +
+            esc(doc.detail.name) +
+            " " +
+            esc(doc.detail.email) +
+            " " +
+            esc(doc.detail.plan) +
+            "</p>" +
+            leitura +
+            (uso.renews ? "<p>Renova em " + esc(uso.renews) + "</p>" : "") +
+            '<p class="conta-site"><a href="https://cursor.com/dashboard"><span>Abrir a conta no Cursor</span>' +
+            '<svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5H3.5v9h9V10" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8.5 3.5H12.5V7.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M12.2 3.8 7.2 8.8" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></a></p>' +
+            '<button class="fechar" type="button" data-post=\'{"action":"signOut","id":"' +
+            esc(doc.detail.id) +
+            "\"}'>Sair</button>"
+          );
+        }
+        const rows = (doc.accounts || [])
+          .map(
+            (item) =>
+              '<div class="account conta-row' +
+              (item.active ? " on" : "") +
+              '"><button class="conta-switch" type="button" data-post=\'{"action":"activate","id":"' +
+              esc(item.id) +
+              "\"}'><b>" +
+              esc(item.name) +
+              "</b><small>" +
+              esc(item.label) +
+              " · " +
+              esc(item.email) +
+              '</small></button><span class="conta-uso">Em uso</span><button class="novo conta-detalhe" type="button" data-post=\'{"action":"detail","id":"' +
+              esc(item.id) +
+              "\"}'>Detalhes</button></div>",
+          )
+          .join("");
+        return (
+          '<p class="hint">As contas ficam ligadas ao mesmo tempo. O clique troca a conta em uso, sem sair da outra.</p>' +
+          rows +
+          '<button class="acao" type="button" id="conta-adicionar">Adicionar conta</button>'
+        );
+      }
+      function pastas() {
+        const rows = (doc.folders || [])
+          .map(
+            (item) =>
+              '<div class="work folder-row' +
+              (item.chosen ? " on" : "") +
+              '"><button type="button" data-post=\'{"action":"selectFolder","name":"' +
+              esc(item.name) +
+              "\"}'><b>" +
+              esc(item.name) +
+              "</b><small>" +
+              esc(item.path) +
+              '</small></button><button class="fechar" type="button" data-post=\'{"action":"removeFolder","name":"' +
+              esc(item.name) +
+              "\"}'>Retirar</button></div>",
+          )
+          .join("");
+        return (
+          '<h2>Pastas</h2><p class="hint">A pasta escolhida é a que os arquivos e a worktree mostram.</p>' +
+          rows +
+          '<button class="novo" type="button" data-post=\'{"action":"pickFolder"}\'>Escolher pasta</button>'
+        );
+      }
+      function repos() {
+        const rows = (doc.repositories || [])
+          .map(
+            (item) =>
+              '<div class="account"><b>' +
+              esc(item.label) +
+              "</b><small>" +
+              (item.connected ? "conectada" : "Não conectada") +
+              '</small><button type="button" data-post=\'{"action":"' +
+              (item.connected ? "disconnect" : "connect") +
+              '","host":"' +
+              esc(item.host) +
+              "\"}'>" +
+              esc(item.action) +
+              "</button></div>",
+          )
+          .join("");
+        return (
+          '<h2>Repositórios</h2><p class="hint">Conecte GitHub e GitLab para a conta listar os repositórios. A chave da plataforma continua neste computador e não aparece aqui.</p>' +
+          rows
+        );
+      }
+      function mcp() {
+        const servers = (doc.mcp || [])
+          .map(
+            (item) =>
+              '<div class="account"><b>' +
+              esc(item.name) +
+              "</b><small>" +
+              esc(item.scope) +
+              " · " +
+              esc(item.state) +
+              "</small></div>",
+          )
+          .join("");
+        const plugins = (doc.plugins || [])
+          .map(
+            (item) =>
+              '<div class="account"><b>' +
+              esc(item.name) +
+              "</b><small>" +
+              esc(item.origin) +
+              " · " +
+              (item.enabled ? "ligado" : "desligado") +
+              "</small></div>",
+          )
+          .join("");
+        return (
+          '<h2>MCP</h2><p class="hint">O comando, o endereço e o segredo não aparecem.</p>' +
+          servers +
+          '<button class="acao" type="button">Novo servidor MCP</button><h2>Plugins</h2>' +
+          plugins +
+          '<button class="acao" type="button">Adicionar plugin</button>'
+        );
+      }
+      function skills() {
+        const skillsDoc = doc.skills || { groups: [], emptyText: "", add: "" };
+        const groups = (skillsDoc.groups || [])
+          .map((group) => {
+            const rows = (group.items || [])
+              .map(
+                (item) =>
+                  '<div class="skill-row"><b>' +
+                  esc(item.name) +
+                  "</b><small>" +
+                  esc(item.summary) +
+                  '</small><button type="button" data-post=\'{"action":"toggleSkill","name":"' +
+                  esc(item.name) +
+                  "\"}'>" +
+                  (item.enabled ? "Desligar" : "Ligar") +
+                  "</button></div>",
+              )
+              .join("");
+            const empty =
+              group.id === "personal" && skillsDoc.personalEmpty
+                ? '<p class="hint">' + esc(skillsDoc.emptyText) + "</p>"
+                : "";
+            return '<p class="skill-group">' + esc(group.id) + "</p>" + empty + rows;
+          })
+          .join("");
+        return (
+          "<h2>Skills</h2>" +
+          groups +
+          '<button class="acao" type="button">' +
+          esc(skillsDoc.add) +
+          "</button>"
+        );
+      }
+      function temas() {
+        const theme = doc.themes || {};
+        const cards = (theme.options || [])
+          .map(
+            (item) =>
+              '<button class="theme-card' +
+              (item.id === theme.current ? " on" : "") +
+              '" type="button" data-post=\'{"action":"theme","id":"' +
+              esc(item.id) +
+              '"}\'><span class="swatch"></span>' +
+              esc(item.label) +
+              "</button>",
+          )
+          .join("");
+        const icons = (theme.fileIcons || [])
+          .map(
+            (name) =>
+              '<li><button type="button" class="' +
+              (name === theme.fileIcon ? "on" : "") +
+              '" data-post=\'{"action":"fileIcon","name":"' +
+              esc(name) +
+              "\"}'>" +
+              esc(name) +
+              "</button></li>",
+          )
+          .join("");
+        return (
+          '<h2>Temas</h2><div class="theme-row">' +
+          cards +
+          '</div><div class="theme-field"><span>File Icon Theme</span><ul class="pick-list">' +
+          icons +
+          '</ul></div><div class="theme-field"><span>Product Icon Theme</span><ul class="pick-list"><li><button class="on" type="button">' +
+          esc(theme.productIcon) +
+          "</button></li></ul></div>"
+        );
+      }
+      function app() {
+        const data = doc.app || {};
+        return (
+          '<h2>Cabo e Wi-Fi</h2><p class="hint">O segredo é este. Ele não é a chave da plataforma.</p>' +
+          '<label class="cfg-field">Endereço para o celular<input readonly value="' +
+          esc(data.address) +
+          '"></label><label class="cfg-field">Segredo<input readonly value="' +
+          esc(data.secret) +
+          '"></label><button class="novo" type="button">Copiar segredo</button>' +
+          '<button class="fechar" type="button" data-post=\'{"action":"replaceSecret"}\'>Gerar outro</button>' +
+          "<h2>Túnel</h2><p>" +
+          (data.tunnel === "on" ? "Ligado" : "desligado") +
+          '</p><button class="acao" type="button" data-post=\'{"action":"tunnelOn"}\'>Ligar túnel</button>' +
+          '<button class="novo" type="button" data-post=\'{"action":"tunnelCheck"}\'>Verificar cloudflared</button>'
+        );
+      }
+      function atalho() {
+        const data = doc.desktop || {};
+        return (
+          '<h2>Área de trabalho</h2><p class="hint">' +
+          esc(data.text) +
+          '</p><button class="acao" type="button" data-post=\'{"action":"shortcut"}\'>' +
+          esc(data.button) +
+          "</button>"
+        );
+      }
+      post({ action: "load" });
+    </script>
+  </body>
+</html>
