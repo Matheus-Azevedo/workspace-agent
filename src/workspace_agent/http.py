@@ -1021,6 +1021,19 @@ class Listener:
         self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self._thread: threading.Thread | None = None
         self.on_close: Callable[[], None] | None = None
+        self.chat_runs = None
+
+    def chat_document(self) -> dict[str, object]:
+        runs = self.chat_runs
+        if runs is None:
+            return {"tabs": [], "history": [], "threadHtml": "", "empty": True}
+        return runs.editor_document()
+
+    def chat_act(self, action: dict[str, object]) -> dict[str, object]:
+        runs = self.chat_runs
+        if runs is None:
+            return self.chat_document()
+        return runs.editor_act(action)
 
     def settings_document(self) -> dict[str, object]:
         return self.editor_settings.document(
@@ -1104,6 +1117,11 @@ class Listener:
 
             def do_GET(self) -> None:
                 parsed = urlparse(self.path)
+                if parsed.path == "/editor/chat":
+                    with listener._lock:
+                        body = json.dumps(listener.chat_document(), ensure_ascii=False).encode("utf-8")
+                    self._send(body, "application/json; charset=utf-8")
+                    return
                 if parsed.path == "/editor/configuracoes":
                     with listener._lock:
                         body = json.dumps(
@@ -1204,6 +1222,22 @@ class Listener:
                 if parsed.path == "/pulso":
                     self._pulse()
                     return
+                if parsed.path == "/editor/chat":
+                    length = int(self.headers.get("Content-Length", "0") or "0")
+                    raw = self.rfile.read(length)
+                    try:
+                        action = json.loads(raw.decode("utf-8"))
+                    except (UnicodeError, json.JSONDecodeError):
+                        action = {}
+                    if not isinstance(action, dict):
+                        action = {}
+                    with listener._lock:
+                        body = json.dumps(
+                            listener.chat_act(action),
+                            ensure_ascii=False,
+                        ).encode("utf-8")
+                    self._send(body, "application/json; charset=utf-8")
+                    return
                 if parsed.path == "/editor/configuracoes":
                     length = int(self.headers.get("Content-Length", "0") or "0")
                     raw = self.rfile.read(length)
@@ -1218,6 +1252,10 @@ class Listener:
                             listener.apply_settings(action),
                             ensure_ascii=False,
                         ).encode("utf-8")
+                    if action.get("action") == "erase":
+                        runs = listener.chat_runs
+                        if runs is not None:
+                            runs.drop_account(str(action.get("id") or ""))
                     self._send(body, "application/json; charset=utf-8")
                     return
                 form = self._form()
