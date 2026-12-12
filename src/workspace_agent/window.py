@@ -46,6 +46,7 @@ def open_window(
         editor,
         "--wait",
         f"--user-data-dir={profile_dir}",
+        f"--extensions-dir={profile_dir / 'extensions'}",
         f"--extensionDevelopmentPath={extension}",
     ]
     if folder and folder.strip():

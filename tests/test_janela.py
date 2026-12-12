@@ -221,8 +221,10 @@ def test_rail_order_and_colors() -> None:
     assert titles[-1] == "Configurações"
     assert data["extensionSections"] == ["Instaladas", "Recomendadas"]
     source = (EXTENSION / "extension.js").read_text(encoding="utf-8")
-    assert "Instaladas" in source
-    assert "Recomendadas" in source
+    page = (EXTENSION / "extensoes.html").read_text(encoding="utf-8")
+    assert "INSTALADAS" in page
+    assert "RECOMENDADAS" in page
+    assert "Buscar extensões no Open VSX" in page
     assert "workbench.actions.view.problems" in source
     assert "workbench.action.gotoLine" in source
     assert "workbench.view.explorer" in source

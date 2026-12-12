@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, urlparse
 
 from workspace_agent.editor_settings import EditorSettings, machine_skill_roots
 from workspace_agent.folders import Folders
+from workspace_agent.gallery import EmptyGallery, gallery_view
 from workspace_agent.journal import Journal
 from workspace_agent.keys import Confirm, PlatformKeys, read_platform_key
 from workspace_agent.models import (
@@ -1014,6 +1015,9 @@ class Listener:
             self.keys.path.parent,
             skill_roots=machine_skill_roots(),
         )
+        self.extensions_dir = self.editor_settings.extensions_dir
+        self.gallery_client = EmptyGallery()
+        self.gallery_home = Path.home()
         self.last_pulse: float | None = None
         self._holds = 0
         self._holds_lock = threading.Lock()
@@ -1034,6 +1038,12 @@ class Listener:
         if runs is None:
             return self.chat_document()
         return runs.editor_act(action)
+
+    def gallery_document(self) -> dict[str, object]:
+        return gallery_view(self.extensions_dir, self.gallery_client, {"action": "load"}, self.gallery_home)
+
+    def gallery_act(self, action: dict[str, object]) -> dict[str, object]:
+        return gallery_view(self.extensions_dir, self.gallery_client, action, self.gallery_home)
 
     def settings_document(self) -> dict[str, object]:
         return self.editor_settings.document(
@@ -1120,6 +1130,11 @@ class Listener:
                 if parsed.path == "/editor/chat":
                     with listener._lock:
                         body = json.dumps(listener.chat_document(), ensure_ascii=False).encode("utf-8")
+                    self._send(body, "application/json; charset=utf-8")
+                    return
+                if parsed.path == "/editor/extensoes":
+                    with listener._lock:
+                        body = json.dumps(listener.gallery_document(), ensure_ascii=False).encode("utf-8")
                     self._send(body, "application/json; charset=utf-8")
                     return
                 if parsed.path == "/editor/configuracoes":
@@ -1234,6 +1249,22 @@ class Listener:
                     with listener._lock:
                         body = json.dumps(
                             listener.chat_act(action),
+                            ensure_ascii=False,
+                        ).encode("utf-8")
+                    self._send(body, "application/json; charset=utf-8")
+                    return
+                if parsed.path == "/editor/extensoes":
+                    length = int(self.headers.get("Content-Length", "0") or "0")
+                    raw = self.rfile.read(length)
+                    try:
+                        action = json.loads(raw.decode("utf-8"))
+                    except (UnicodeError, json.JSONDecodeError):
+                        action = {}
+                    if not isinstance(action, dict):
+                        action = {}
+                    with listener._lock:
+                        body = json.dumps(
+                            listener.gallery_act(action),
                             ensure_ascii=False,
                         ).encode("utf-8")
                     self._send(body, "application/json; charset=utf-8")

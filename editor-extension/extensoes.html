@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="pt">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --fg: #cccccc;
+        --muted: #858585;
+        --line: #454545;
+      }
+      body {
+        margin: 0;
+        background: #252526;
+        color: var(--fg);
+        font: 13px/1.45 sans-serif;
+      }
+      .ext-search {
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      .ext-search input {
+        width: 100%;
+        box-sizing: border-box;
+        height: 28px;
+        padding: 0 8px;
+        border: 1px solid #3c3c3c;
+        border-radius: 2px;
+        background: #3c3c3c;
+        color: #cccccc;
+        font: inherit;
+        font-size: 13px;
+      }
+      .ext-search input::placeholder {
+        color: #a6a6a6;
+      }
+      .ext-label {
+        margin: 0;
+        padding: 10px 12px 4px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+      }
+      .ext-row {
+        display: grid;
+        grid-template-columns: 32px minmax(0, 1fr) auto;
+        gap: 10px;
+        align-items: center;
+        padding: 8px 12px;
+      }
+      .ext-row:hover {
+        background: #2a2d2e;
+      }
+      .ext-mark {
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 4px;
+        background: #007acc;
+        color: #fff;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .ext-mark.b {
+        background: #16825d;
+      }
+      .ext-mark.c {
+        background: #68217a;
+      }
+      .ext-row b {
+        display: block;
+        font-weight: 600;
+      }
+      .ext-row p {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .ext-state {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .novo {
+        height: 28px;
+        padding: 0 10px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: #3c3c3c;
+        color: var(--fg);
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .notice {
+        margin: 8px 12px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="ext-search">
+      <input
+        id="busca"
+        type="search"
+        placeholder="Buscar extensões no Open VSX"
+        aria-label="Buscar extensões"
+      />
+    </div>
+    <p id="aviso" class="notice" hidden></p>
+    <p class="ext-label">INSTALADAS</p>
+    <div id="instaladas"></div>
+    <p class="ext-label">RECOMENDADAS</p>
+    <div id="recomendadas"></div>
+    <script>
+      const vscode = acquireVsCodeApi();
+      const busca = document.getElementById("busca");
+
+      function escapeText(value) {
+        return String(value || "").replace(
+          /[&<>"]/g,
+          (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch],
+        );
+      }
+
+      function row(item) {
+        const tone = item.tone ? " " + item.tone : "";
+        const tail =
+          item.state === "active"
+            ? '<span class="ext-state">Ativa</span>'
+            : '<button class="novo" type="button" data-namespace="' +
+              escapeText(item.namespace) +
+              '" data-extension="' +
+              escapeText(item.extension) +
+              '">Instalar</button>';
+        return (
+          '<div class="ext-row"><span class="ext-mark' +
+          tone +
+          '" aria-hidden="true">' +
+          escapeText(item.mark) +
+          "</span><div><b>" +
+          escapeText(item.name) +
+          "</b><p>" +
+          escapeText(item.summary) +
+          "</p></div>" +
+          tail +
+          "</div>"
+        );
+      }
+
+      function fill(id, items) {
+        document.getElementById(id).innerHTML = (items || []).map(row).join("");
+      }
+
+      function paint(data) {
+        if (!data) return;
+        if (data.placeholder) busca.placeholder = data.placeholder;
+        const aviso = document.getElementById("aviso");
+        aviso.hidden = !data.notice;
+        aviso.textContent = data.notice || "";
+        fill("instaladas", data.installed);
+        fill("recomendadas", data.recommended);
+      }
+
+      window.addEventListener("message", (event) => paint(event.data));
+      busca.addEventListener("input", () => {
+        vscode.postMessage({ action: "search", query: busca.value });
+      });
+      document.body.addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-namespace]");
+        if (!button) return;
+        vscode.postMessage({
+          action: "install",
+          namespace: button.getAttribute("data-namespace"),
+          extension: button.getAttribute("data-extension"),
+        });
+      });
+      vscode.postMessage({ action: "load" });
+    </script>
+  </body>
+</html>

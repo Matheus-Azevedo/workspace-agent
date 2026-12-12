@@ -19,6 +19,7 @@ from workspace_agent.copy_store import (
 )
 from workspace_agent.editor_shell import files_of
 from workspace_agent.folders import Folders, save_catalog
+from workspace_agent.gallery import icon_theme_paints
 from workspace_agent.phone import Phone
 from workspace_agent.shortcut import install_shortcut
 from workspace_agent.tunnel import Tunnel
@@ -192,6 +193,7 @@ class EditorSettings:
         if skill_roots is not None and not installed:
             installed = discover_skills(*skill_roots)
         self.installed = installed
+        self.extensions_dir = self.root / "editor" / "extensions"
         self.detail_id: str | None = None
         self.last_profile: Path | None = None
 
@@ -689,6 +691,7 @@ class EditorSettings:
             "options": [{"id": key, "label": label} for key, label in THEMES],
             "fileIcon": file_icon,
             "fileIconId": _ICON_ID[file_icon],
+            "fileIconPaints": icon_theme_paints(file_icon, self.extensions_dir),
             "colorTheme": _THEME_NAME[current],
             "fileIcons": list(FILE_ICONS),
             "productIcon": "Default" if product_icon == "Default" else product_icon,
