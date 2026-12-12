@@ -36,7 +36,7 @@ A pessoa que roda o processo no próprio computador e abre o app no próprio cel
 
 ## Fora do primeiro corte
 
-- A evolução da ferramenta é o editor de código integrado ao app. O contrato visual continua `docs/design/editor.html` e a implementação segue esse desenho à risca. A janela é o Code-OSS junto com o runtime. A metade que edita é o workbench. A extensão fica com o chat. A change `ide` e a issue 14 foram repartidas, sem corte, nesta ordem: `janela-do-editor`, `configuracoes-do-editor`, `aplicativo-unico`, `chat-do-editor` e `extensoes-do-editor`. `aplicativo-unico` já pôs a janela e o runtime no mesmo aplicativo. O desenho `docs/design/editor.html` permanece. O celular continua cliente da mesma API. `chat-do-editor` vem a seguir. Depois da casca, `comandos-do-editor` devolve pela lista de comandos a busca, o git além do checkout, o terminal extra, o editor dividido, a formatação, os atalhos e o depurador, sem ícone novo. A cópia integral está em `openspec/changes/archive/2026-12-09-ide/`. O Cursor não entrega o chat já aberto nele. As conversas nascidas neste processo são as que o celular lista, continua e para. Cada conversa fica na pasta e na conta em que nasceu. Os detalhes da conta mostram o consumo do período, lido da conta, e abrem a conta no cursor.com com o ícone de abrir fora. A barra do fio é a do Cursor. Quando os outros modelos esgotam, o chat troca para o Composer e o aviso fica na mesma largura do compositor. A galeria de extensões é o Open VSX. As extensões já instaladas no Cursor e no VS Code não aparecem sozinhas. O `.vsix` que já está na máquina instala uma cópia aqui. O marketplace da Microsoft fica de fora. A change `conversa-na-janela` descreveu esse agente na janela pequena e foi retirada: o chat não entra em `GET /`. A run continua no app até o chat do editor.
+- A evolução da ferramenta é o editor de código integrado ao app. O contrato visual continua `docs/design/editor.html` e a implementação segue esse desenho à risca. A janela é o Code-OSS junto com o runtime. A metade que edita é o workbench. A extensão fica com o chat. A change `ide` e a issue 14 foram repartidas, sem corte, nesta ordem: `janela-do-editor`, `configuracoes-do-editor`, `aplicativo-unico`, `chat-do-editor` e `extensoes-do-editor`. `aplicativo-unico` já pôs a janela e o runtime no mesmo aplicativo. `chat-do-editor` já pôs o chat das conversas nascidas neste processo. O desenho `docs/design/editor.html` permanece. O celular continua cliente da mesma API. `extensoes-do-editor` vem a seguir. Depois da casca, `comandos-do-editor` devolve pela lista de comandos a busca, o git além do checkout, o terminal extra, o editor dividido, a formatação, os atalhos e o depurador, sem ícone novo. A cópia integral está em `openspec/changes/archive/2026-12-09-ide/`. O Cursor não entrega o chat já aberto nele. As conversas nascidas neste processo são as que o celular lista, continua e para. Cada conversa fica na pasta e na conta em que nasceu. Os detalhes da conta mostram o consumo do período, lido da conta, e abrem a conta no cursor.com com o ícone de abrir fora. A barra do fio é a do Cursor. Quando os outros modelos esgotam, o chat troca para o Composer e o aviso fica na mesma largura do compositor. A galeria de extensões é o Open VSX. As extensões já instaladas no Cursor e no VS Code não aparecem sozinhas. O `.vsix` que já está na máquina instala uma cópia aqui. O marketplace da Microsoft fica de fora. A change `conversa-na-janela` descreveu esse agente na janela pequena e foi retirada: o chat não entra em `GET /`. A run continua no app até o chat do editor.
 - Retomar a conversa já aberta no editor do Grok Build.
 - Remote Control, pareamento do app de iOS e `/remote`.
 - Escolher pasta fora da lista cadastrada.
@@ -73,7 +73,7 @@ O Code-OSS desta cópia usa `editor/`, dentro desse diretório, como dados do us
 - A aba App mostra o segredo do celular. A chave da plataforma, o token e o segredo de MCP não aparecem.
 - A troca para o Composer, sem o sinal do período, fica bloqueada. O fio do chat não entra nesta change.
 - A aba Skills lista o que está instalado nesta máquina: `~/.cursor/skills-cursor`, cada plugin em `~/.cursor/plugins/cache` e `~/.agents/skills`. A pasta da pessoa começa vazia. A escolha do ícone grava `editor/` e o workbench aplica o tema. Material Icon Theme e VSCode Icons pintam quando a extensão está instalada, em `extensoes-do-editor`.
-- O chat, a galeria de extensões, as skills na run e os comandos do editor continuam em `chat-do-editor`, `extensoes-do-editor`, `skills-na-run` e `comandos-do-editor`. A galeria reutiliza a tela de extensões do Code-OSS e aponta a busca para o Open VSX, sem o marketplace da Microsoft.
+- O chat das conversas deste processo já está no código. A galeria de extensões, as skills na run e os comandos do editor continuam em `extensoes-do-editor`, `skills-na-run` e `comandos-do-editor`. A galeria reutiliza a tela de extensões do Code-OSS e aponta a busca para o Open VSX, sem o marketplace da Microsoft.
 
 ## O que `aplicativo-unico` deixou no código
 
@@ -84,7 +84,20 @@ O Code-OSS desta cópia usa `editor/`, dentro desse diretório, como dados do us
 - O runtime continua `cursor-sdk`, local, com `cwd` numa pasta cadastrada. Não entrou outro SDK. Os gits continuam separados: este repositório e `Remote-Agent/code-oss`.
 - O celular continua na mesma API, com o mesmo segredo. A bridge e o túnel ficam em `127.0.0.1`. A chave não vai para a resposta nem para o log.
 - O desenho permanece o de `docs/design/editor.html`. Faixa, metades, listagem de Arquivos e Configurações no último ícone não mudaram.
-- O chat, a galeria, as skills na run e os comandos continuam em `chat-do-editor`, `extensoes-do-editor`, `skills-na-run` e `comandos-do-editor`.
+- O chat das conversas deste processo já está no código. A galeria, as skills na run e os comandos continuam em `extensoes-do-editor`, `skills-na-run` e `comandos-do-editor`.
+
+## O que `chat-do-editor` deixou no código
+
+**Data:** 2026-12-12. O `src/` desta change ainda espera o commit de `prosseguir`.
+
+- A metade do chat mostra as conversas nascidas neste processo. Abas, histórico, modos Agente, Plan, Debug e Ask, e o seletor de modelo com busca, Auto e os parâmetros do modelo marcado. A faixa, as metades, a listagem de Arquivos, as abas de Configurações e `docs/design/editor.html` não mudaram.
+- Com a run em curso, enviar chama `steer` dessa run. O fio mostra Trabalhando, o passo atual e o texto que chega. Parar cancela. Se a conta recusar o `steer`, a tela diz que a mensagem não entrou. Outro agente não abre. Um `POST /runs` que abriria outro agente, com uma run em curso, continua em 409.
+- Quando os outros modelos do período esgotam, o modelo nomeado passa ao Composer e o aviso fica na mesma largura do compositor. Mais uso abre a página de gasto. Se Auto, Composer e os outros esgotam, a run nomeada não começa.
+- Cada conversa fica na pasta e na conta em que nasceu. Trocar pasta ou conta troca as abas e o histórico. Sair deixa os fios no disco. Apagar tira os dessa conta.
+- Fechar grava `conversations.json` na raiz da cópia: id do agente, pasta, conta e o fio, inclusive aba fechada, sem chave, segredo ou token. O arquivo aberto continua em `editor/`. O celular lista, continua e para essas conversas pela mesma API. Ao subir de novo, a continuação chama `resume` com o agente gravado. O chat já aberto no Cursor não entra.
+- A pergunta com alternativas aparece no chat. A escuta que entrega essa pergunta ao celular não entra aqui: fica em `skills-na-run`.
+- O runtime continua Python e `cursor-sdk`, local. Cada conta e cada pasta usam o seu cliente. A bridge segue em `127.0.0.1`. A chave não vai para o celular nem para o log.
+- A galeria, as skills na run e os comandos continuam em `extensoes-do-editor`, `skills-na-run` e `comandos-do-editor`.
 
 ## O que `janela-do-editor` já deixou no código
 
@@ -97,7 +110,7 @@ O Code-OSS desta cópia usa `editor/`, dentro desse diretório, como dados do us
 - Ao fechar, a raiz cria `repositorios.json`, `mcp.json`, `skills.json`, `model.json` e `conversations.json` quando ainda não existem. A conversa gravada sai da memória da run e não leva a chave. O celular continua em `GET /conversas` e não abre o arquivo.
 - `GET /` era Configurações e Logs. `configuracoes-do-editor` tirou essa tela. O chat não está nessa rota.
 - Zoom, painéis, cores e a lista de comandos estão em `src/workspace_agent/editor_shell.py` e em `editor-extension/`. O código do workbench está em `Remote-Agent/code-oss`: a barra de título desse código mostra `workspace-agent`, a pasta e «Pesquisar arquivos por nome». A faixa tem Arquivos, Worktree, Terminal, Logs, Extensões e Configurações no fim. A metade da esquerda troca o painel. Em Arquivos, a listagem recolhe e volta por um ícone na barra do editor, antes de Open Changes. A metade do chat fica ao lado, na mesma largura, e não sai. O comando `code-oss` sobe o build desse código, do ramo `workspace-agent` de `Matheus-Azevedo/vscode`.
-- As abas de Configurações passaram para o editor em `configuracoes-do-editor`. O fio do chat, a busca no Open VSX e as skills na run continuam em `chat-do-editor`, `extensoes-do-editor` e `skills-na-run`.
+- As abas de Configurações passaram para o editor em `configuracoes-do-editor`. O fio do chat passou para `chat-do-editor`. A busca no Open VSX e as skills na run continuam em `extensoes-do-editor` e `skills-na-run`.
 
 ## Glossário
 
