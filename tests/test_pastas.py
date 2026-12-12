@@ -181,12 +181,12 @@ def test_list_survives_new_start(tmp_path: Path) -> None:
 
     first = _up(tmp_path)
     try:
-        page = _get(first.listener.host, first.listener.port)
+        page = _get(first.listener.host, first.listener.port, "/editor/configuracoes")
     finally:
         stop(first)
     second = _up(tmp_path)
     try:
-        again = _get(second.listener.host, second.listener.port)
+        again = _get(second.listener.host, second.listener.port, "/editor/configuracoes")
     finally:
         stop(second)
 
@@ -199,11 +199,11 @@ def test_list_survives_new_start(tmp_path: Path) -> None:
 def test_empty_list_says_none(tmp_path: Path) -> None:
     running = _up(tmp_path)
     try:
-        page = _get(running.listener.host, running.listener.port)
+        page = _get(running.listener.host, running.listener.port, "/editor/configuracoes")
     finally:
         stop(running)
 
-    assert "Nenhuma pasta ainda." in page
+    assert '"folders": []' in page
     assert "Escolher pasta" in page
 
 
@@ -284,21 +284,24 @@ def test_root_uses_design_screen(tmp_path: Path) -> None:
     running = _up(tmp_path)
     try:
         page = _get(running.listener.host, running.listener.port)
+        settings = _get(running.listener.host, running.listener.port, "/editor/configuracoes")
     finally:
         stop(running)
 
-    assert 'class="screen"' in page
-    assert 'class="topbar"' in page
-    assert 'href="/base.css"' in page
-    assert "workspace-agent" in page
-    assert "Nenhuma pasta ainda." in page
-    assert "Escolher pasta" in page
-    assert '>Configurações</a>' in page
-    assert '>Logs</a>' in page
-    assert page.find("<h2>Chave</h2>") < page.find("<h2>Cabo e Wi-Fi</h2>")
-    assert page.find("<h2>Cabo e Wi-Fi</h2>") < page.find("<h2>Túnel</h2>")
-    assert page.find("<h2>Túnel</h2>") < page.find("<h2>Pastas</h2>")
-    assert page.find("Ligar túnel") < page.find("Nenhuma pasta ainda.")
+    assert "A janela é o editor" in page
+    assert 'class="topbar"' not in page
+    assert ">Configurações</a>" not in page
+    tabs = json.loads(settings)["tabs"]
+    assert tabs == [
+        "Conta",
+        "Pastas",
+        "Repositórios",
+        "MCP e plugins",
+        "Skills",
+        "Temas",
+        "App",
+        "Área de trabalho",
+    ]
 
 
 def test_register_dialog_uses_design_copy(tmp_path: Path) -> None:

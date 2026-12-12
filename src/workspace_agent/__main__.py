@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import os
 import shutil
 import subprocess
 import threading
@@ -123,10 +125,17 @@ def start(
         stored_model,
     )
     listener.serve()
+    os.environ["WORKSPACE_AGENT_LISTENER"] = listener.url
+    profile = profile_dir if profile_dir is not None else default_profile_dir()
+    profile.mkdir(parents=True, exist_ok=True)
+    (profile / "workspace-agent-listener.json").write_text(
+        json.dumps({"url": listener.url}, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
     window_open, editor = open_window(
         launch=launch,
         which=which,
-        profile_dir=profile_dir if profile_dir is not None else default_profile_dir(),
+        profile_dir=profile,
         folder=folders.catalog.chosen,
     )
     return Running(

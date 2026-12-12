@@ -72,11 +72,20 @@ class Catalog:
         self._folders.append(Folder(cleaned, path))
         return None
 
+    def select(self, name: str) -> str | None:
+        cleaned = name.strip()
+        if not any(item.name == cleaned for item in self._folders):
+            return "missing_name"
+        self.chosen = cleaned
+        return None
+
     def remove(self, name: str) -> str | None:
         cleaned = name.strip()
         for index, item in enumerate(self._folders):
             if item.name == cleaned:
                 del self._folders[index]
+                if self.chosen == cleaned:
+                    self.chosen = None
                 return None
         return "missing_name"
 

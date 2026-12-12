@@ -1,3 +1,4 @@
+import json
 import socket
 from pathlib import Path
 
@@ -23,7 +24,7 @@ def _exchange(host: str, port: int, raw: bytes) -> str:
 
 
 def _get(host: str, port: int) -> str:
-    raw = f"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n".encode()
+    raw = f"GET /editor/configuracoes HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n".encode()
     return _exchange(host, port, raw)
 
 
@@ -57,9 +58,11 @@ def test_settings_offers_desktop_shortcut(tmp_path: Path) -> None:
     finally:
         stop(running)
 
-    assert page.find("<h2>Túnel</h2>") < page.find("<h2>Área de trabalho</h2>")
-    assert page.find("<h2>Área de trabalho</h2>") < page.find("<h2>Pastas</h2>")
-    assert "Criar atalho" in page
+    payload = json.loads(page)
+    tabs = payload["tabs"]
+    assert tabs.index("App") < tabs.index("Área de trabalho")
+    assert payload["desktop"]["text"].startswith("Grava um lançador que abre esta cópia.")
+    assert payload["desktop"]["button"] == "Criar atalho"
 
 
 def test_shortcut_button_writes_this_copy(tmp_path: Path) -> None:

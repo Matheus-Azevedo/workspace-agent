@@ -66,7 +66,7 @@ def _exchange(host: str, port: int, raw: bytes) -> str:
 
 
 def _get(host: str, port: int) -> str:
-    raw = b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+    raw = b"GET /editor/configuracoes HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
     return _exchange(host, port, raw)
 
 
@@ -127,9 +127,10 @@ def test_models_stay_hidden_without_account(tmp_path: Path) -> None:
     finally:
         stop(running)
 
-    assert "Validar e gravar" in page
-    assert "Atualizar" not in page
-    assert 'id="modelo"' not in page
+    payload = json.loads(page)
+    assert payload["accounts"] == []
+    assert "models" not in payload
+    assert "crsr_" not in page
 
 
 def test_window_does_not_offer_models(tmp_path: Path) -> None:
@@ -140,9 +141,10 @@ def test_window_does_not_offer_models(tmp_path: Path) -> None:
     finally:
         stop(running)
 
-    assert "Ana" in page
-    assert 'id="modelo"' not in page
-    assert "Grok 4.7" not in page
+    payload = json.loads(page)
+    assert payload["accounts"][0]["name"] == "Ana"
+    assert "chave-da-conta-123456" not in page
+    assert "models" not in payload
     assert calls == []
 
 
