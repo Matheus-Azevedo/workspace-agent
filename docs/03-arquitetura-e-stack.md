@@ -24,7 +24,7 @@ workspace-agent (este aplicativo)
 
 O app não importa este código. A janela aberta é o Code-OSS. Ela tem duas metades da mesma largura: a da esquerda troca o painel e a do chat fica. Em Arquivos, a listagem recolhe e volta por um ícone na barra do editor. Configurações é o último ícone dessa faixa. O runtime continua neste processo: chave, modelo, segredo, túnel, atalho, pastas e a API do celular. `GET /` não desenha essa tela. Para subir esta cópia, o caminho está no [README](../README.md).
 
-O desenho acima é o que o código faz hoje. `aplicativo-unico` já juntou a janela e o runtime. O desenho da janela permanece. O celular continua cliente da mesma API. A decisão está no [ADR-004](adr/ADR-004-aplicativo-unico.md). `chat-do-editor` vem a seguir.
+O desenho acima é o que o código faz hoje. `aplicativo-unico` já juntou a janela e o runtime. `chat-do-editor` pôs o chat nessa metade: as conversas nascidas neste processo, com `steer` enquanto a run corre, `resume` depois que o processo sobe de novo, e `conversations.json` sem a chave. O desenho da janela permanece. O celular continua cliente da mesma API. A decisão de um aplicativo está no [ADR-004](adr/ADR-004-aplicativo-unico.md). `extensoes-do-editor` vem a seguir.
 
 ## Camadas
 
