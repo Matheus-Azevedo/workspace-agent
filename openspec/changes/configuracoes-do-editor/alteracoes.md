@@ -1,5 +1,13 @@
 # Alterações durante a construção
 
+## 2026-12-12 — Skills instaladas e o tema no workbench
+
+A aba Skills lê as pastas desta máquina, sem o catálogo fixo do desenho. O editor vem de `~/.cursor/skills-cursor`. Cada plugin vem de `~/.cursor/plugins/cache`. O agente vem de `~/.agents/skills`. A pasta da pessoa continua só o que ela adiciona, em `skills.json`, e começa vazia. A cópia `v1` do mesmo plugin não entra. O texto da skill não entra no documento: só o nome e a linha do que faz. Desligar não apaga o arquivo.
+
+A escolha de tema e de ícone de arquivo grava `editor/User/settings.json` e a extensão aplica `workbench.iconTheme` e `workbench.colorTheme` no workbench. A lista, a aba aberta e a busca passam a usar o tema que o Code-OSS já tem. Material Icon Theme e VSCode Icons pintam quando a extensão está instalada. Essa instalação continua em `extensoes-do-editor`.
+
+As rotas `/chave`, `/pastas`, `/celular`, `/tunel`, `/atalho` e `/logs` continuam a responder. Nenhuma change seguinte as retira, e os testes das changes anteriores dependem delas. A janela não as abre.
+
 ## 2026-12-12 — A tela sai de `GET /`, as rotas antigas ficam
 
 `GET /` deixou de desenhar Configurações e Logs. As oito abas ficam no último ícone da faixa e gravam no diretório desta cópia.

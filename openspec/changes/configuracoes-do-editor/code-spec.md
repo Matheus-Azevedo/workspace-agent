@@ -24,7 +24,7 @@ Rastreio: tasks `1.1`–`2.9`. Lei visual: `docs/design/editor.html`.
 **DEPOIS:** o webview do último ícone lista as oito abas e fala com `GET` e `POST /editor/configuracoes`. Escolher uma pasta pede ao workbench para abrir esse diretório. Worktree lista as árvores que o processo devolveu.
 
 **ANTES:** não havia leitura pública das abas sem a chave.
-**DEPOIS:** `editor_settings.py` monta o documento. A chave, o token e o segredo de MCP ficam de fora. O segredo do celular aparece na aba App, como o HTML. Tema e ícone vão para `editor/User/settings.json`.
+**DEPOIS:** `editor_settings.py` monta o documento. A chave, o token e o segredo de MCP ficam de fora. O segredo do celular aparece na aba App, como o HTML. Tema e ícone vão para `editor/User/settings.json` e a extensão aplica esses valores no workbench. As skills vêm das pastas instaladas nesta máquina, não de uma lista fixa.
 
 ## 3. Arquivos impactados
 
