@@ -293,9 +293,76 @@ def _redact(text: str, redactions: tuple[str, ...]) -> str:
     return text
 
 
+_HIDDEN = {"key", "secret", "token", "api_key", "apiKey"}
+
+
+def read_conversations(path: Path) -> list[dict[str, object]]:
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return []
+    if not isinstance(data, dict):
+        return []
+    raw = data.get("conversations")
+    if not isinstance(raw, list):
+        return []
+    kept: list[dict[str, object]] = []
+    for item in raw:
+        if not isinstance(item, dict) or item.get("source") == "cursor":
+            continue
+        agent_id = item.get("agentId")
+        if not isinstance(agent_id, str) or not agent_id:
+            continue
+        kept.append({key: value for key, value in item.items() if key not in _HIDDEN})
+    return kept
+
+
+def _line_record(line: object, redactions: tuple[str, ...]) -> dict[str, object]:
+    extra = getattr(line, "extra", {}) or {}
+    clean: dict[str, object] = {}
+    if isinstance(extra, dict):
+        for key, value in extra.items():
+            if str(key) in _HIDDEN:
+                continue
+            if isinstance(value, str):
+                clean[str(key)] = _redact(value, redactions)
+            else:
+                clean[str(key)] = value
+    record: dict[str, object] = {
+        "kind": line.kind,
+        "text": _redact(line.text, redactions),
+        "name": line.name,
+        "state": line.state,
+    }
+    if line.state == "steer":
+        record["mark"] = "Direcionamento"
+    if clean:
+        record["extra"] = clean
+    return record
+
+
+def _conversation_record(item: object, board: object, account_id: str | None, redactions: tuple[str, ...]) -> dict[str, object]:
+    lines = board.thread(item.agent_id) if board is not None else item.lines
+    return {
+        "agentId": item.agent_id,
+        "runId": item.run_id,
+        "folder": item.folder,
+        "account": item.account or account_id or "",
+        "title": _redact(item.title, redactions),
+        "open": item.tab_open,
+        "mode": item.mode,
+        "model": item.model_id,
+        "status": item.status,
+        "thread": [_line_record(line, redactions) for line in lines],
+    }
+
+
 def _write_conversations(root: Path, runs: object | None, account_id: str | None, redactions: tuple[str, ...]) -> None:
     path = root / "conversations.json"
     listed = ()
+    board = None
     if runs is not None:
         board = getattr(runs, "board", None)
         if board is not None:
@@ -303,27 +370,19 @@ def _write_conversations(root: Path, runs: object | None, account_id: str | None
     if not listed:
         _ensure(path, {"conversations": []}, False)
         return
-    conversations = []
+    order: list[str] = []
+    by_id: dict[str, dict[str, object]] = {}
+    for item in read_conversations(path):
+        agent = item.get("agentId")
+        if isinstance(agent, str) and agent not in by_id:
+            order.append(agent)
+            by_id[agent] = item
     for item in listed:
-        thread = []
-        for line in item.lines:
-            thread.append(
-                {
-                    "kind": line.kind,
-                    "text": _redact(line.text, redactions),
-                    "name": line.name,
-                    "state": line.state,
-                }
-            )
-        conversations.append(
-            {
-                "agentId": item.agent_id,
-                "folder": item.folder,
-                "account": account_id or "",
-                "thread": thread,
-            }
-        )
-    _write(path, {"conversations": conversations}, False)
+        record = _conversation_record(item, board, account_id, redactions)
+        if item.agent_id not in by_id:
+            order.append(item.agent_id)
+        by_id[item.agent_id] = record
+    _write(path, {"conversations": [by_id[agent] for agent in order]}, False)
 
 
 def persist_copy(

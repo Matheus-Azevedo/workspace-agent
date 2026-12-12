@@ -18,7 +18,7 @@ from workspace_agent.folders import Folders, Pick, default_folders_path, default
 from workspace_agent.http import HOME_PORT, HomeListener, Listener, lan_ipv4
 from workspace_agent.journal import Journal
 from workspace_agent.keys import Confirm, confirm_account, load_gate, PlatformKeys, read_platform_key
-from workspace_agent.models import default_model_path, fetch_models, load_choice
+from workspace_agent.models import ModelChoice, default_model_path, fetch_models, load_choice, save_choice
 from workspace_agent.phone import default_phone_path, load_phone
 from workspace_agent.runs import Runs
 from workspace_agent.sdk_run import SdkPort
@@ -26,6 +26,21 @@ from workspace_agent.tunnel import Opener, Tunnel, open_cloudflared
 from workspace_agent.window import Launch, Which, default_profile_dir, open_window
 
 Lan = Callable[[], str | None]
+
+
+def _period(listener: object, key_path: Path) -> dict[str, object] | None:
+    settings = getattr(listener, "editor_settings", None)
+    usage = getattr(settings, "usage", None)
+    account = existing_active_id(key_path) or ""
+    if usage is None or not account:
+        return None
+    try:
+        period = usage(account)
+    except Exception:
+        return None
+    if not isinstance(period, dict):
+        return None
+    return period
 
 
 @dataclass
@@ -81,6 +96,17 @@ def start(
         run_port if run_port is not None else SdkPort(),
         lambda: load_choice(stored_model).for_run(),
     )
+    runs.restore(stored.parent / "conversations.json")
+    runs.read_account = lambda: existing_active_id(stored_key) or ""
+
+    def _save_model(choice: object) -> None:
+        if choice in (None, "auto", ""):
+            save_choice(stored_model, ModelChoice(None, ()))
+            return
+        if isinstance(choice, str):
+            save_choice(stored_model, ModelChoice(choice, ()))
+
+    runs.save_model = _save_model
     journal = Journal()
     journal.record("Processo no ar. A janela e a escuta da casa subiram.", part="Processo")
     try:
@@ -125,6 +151,9 @@ def start(
         list_models if list_models is not None else fetch_models,
         stored_model,
     )
+    listener.chat_runs = runs
+    runs.read_period = lambda: _period(listener, stored_key)
+    runs.read_models = lambda: list(listener._models or [])
     listener.serve()
     os.environ["WORKSPACE_AGENT_LISTENER"] = listener.url
     profile = profile_dir if profile_dir is not None else default_profile_dir()

@@ -90,20 +90,44 @@ class Catalog:
         return "missing_name"
 
 
+class AgentGone(Exception):
+    """O agente gravado não existe mais no SDK."""
+
+
 class RunLine:
-    def __init__(self, kind: str, text: str = "", name: str = "", state: str = "") -> None:
+    def __init__(
+        self,
+        kind: str,
+        text: str = "",
+        name: str = "",
+        state: str = "",
+        extra: dict[str, object] | None = None,
+    ) -> None:
         self.kind = kind
         self.text = text
         self.name = name
         self.state = state
+        self.extra = dict(extra or {})
 
 
 class LocalRun:
-    def __init__(self, agent_id: str, run_id: str, status: str, folder: str = "") -> None:
+    def __init__(
+        self,
+        agent_id: str,
+        run_id: str,
+        status: str,
+        folder: str = "",
+        account: str = "",
+    ) -> None:
         self.agent_id = agent_id
         self.run_id = run_id
         self.status = status
         self.folder = folder
+        self.account = account
+        self.title = ""
+        self.tab_open = True
+        self.mode = "Agente"
+        self.model_id = ""
         self.lines: list[RunLine] = []
 
 
@@ -152,3 +176,26 @@ class RunBoard:
     def release(self, agent_id: str, run_id: str) -> None:
         if self._active.get(agent_id) == run_id:
             del self._active[agent_id]
+
+    def hold(self, item: LocalRun) -> None:
+        run_id = item.run_id or item.agent_id
+        item.run_id = run_id
+        self._runs[(item.agent_id, run_id)] = item
+        if item.status == "running":
+            self._active[item.agent_id] = run_id
+
+    def any_running(self) -> bool:
+        return any(item.status == "running" for item in self._runs.values())
+
+    def drop_agent(self, agent_id: str) -> None:
+        doomed = [key for key in self._runs if key[0] == agent_id]
+        for key in doomed:
+            self._runs.pop(key, None)
+        self._active.pop(agent_id, None)
+
+    def drop_account(self, account_id: str) -> None:
+        doomed = [key for key, item in self._runs.items() if item.account == account_id]
+        for key in doomed:
+            item = self._runs.pop(key)
+            if self._active.get(item.agent_id) == item.run_id:
+                del self._active[item.agent_id]

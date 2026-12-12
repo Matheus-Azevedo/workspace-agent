@@ -24,6 +24,8 @@ class _Port:
         self.sent: list[tuple[str, str]] = []
         self.cancelled: list[tuple[str, str]] = []
         self.events: list[RunLine] = []
+        self.steered: list[tuple[str, str, str]] = []
+        self.accept_steer = True
         self._count = 0
 
     def open(self, request: RunRequest) -> Opened:
@@ -38,6 +40,10 @@ class _Port:
 
     def pull(self, _agent_id: str, _run_id: str) -> list[RunLine]:
         return list(self.events)
+
+    def steer(self, agent_id: str, run_id: str, text: str) -> bool:
+        self.steered.append((agent_id, run_id, text))
+        return self.accept_steer
 
     def cancel(self, agent_id: str, run_id: str) -> None:
         self.cancelled.append((agent_id, run_id))
@@ -499,9 +505,13 @@ def test_post_follow_up_while_running(tmp_path: Path) -> None:
     finally:
         stop(running)
 
-    assert status == 409
-    assert "Já existe uma run." in body
-    assert port.sent == []
+    assert status == 200
+    assert status != 409
+    payload = json.loads(body)
+    assert payload["agentId"] == "agent-local"
+    assert payload["status"] == "running"
+    assert port.steered
+    assert len(port.opened) == 1
 
 
 def test_cancel_run(tmp_path: Path) -> None:

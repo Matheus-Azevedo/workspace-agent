@@ -121,6 +121,31 @@ class SettingsPage {
   }
 }
 
+class ChatPage {
+  resolveWebviewView(webviewView) {
+    const html = fs.readFileSync(path.join(__dirname, "chat.html"), "utf8");
+    webviewView.webview.options = { enableScripts: true };
+    webviewView.webview.html = html;
+    webviewView.webview.onDidReceiveMessage(async (message) => {
+      if (message && message.action === "openFile" && message.path) {
+        const line = Math.max(1, Number(message.line) || 1) - 1;
+        vscode.window.showTextDocument(vscode.Uri.file(message.path), {
+          selection: new vscode.Range(line, 0, line, 0),
+        });
+        return;
+      }
+      const base = listenerUrl();
+      if (!base) return;
+      const url = base + "editor/chat";
+      const data =
+        !message || message.action === "load"
+          ? await requestJson(url)
+          : await requestJson(url, message);
+      if (data) webviewView.webview.postMessage(data);
+    });
+  }
+}
+
 function applyTheme(message, data) {
   const theme = data && data.themes;
   if (!theme || !message) return;
@@ -209,12 +234,12 @@ function activate(context) {
     "workspaceAgent.logs": "<h2>Logs</h2>",
     "workspaceAgent.extensoes":
       '<section><input type="search" aria-label="Buscar extensões" placeholder="Buscar extensões no Open VSX" /><h2>Instaladas</h2><h2>Recomendadas</h2></section>',
-    "workspaceAgent.chat": '<section aria-label="Chat"></section>',
   };
   for (const [id, html] of Object.entries(pages)) {
     context.subscriptions.push(vscode.window.registerWebviewViewProvider(id, new Page(html)));
   }
   context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider("workspaceAgent.chat", new ChatPage()),
     vscode.window.registerWebviewViewProvider("workspaceAgent.worktree", new WorktreePage()),
     vscode.window.registerWebviewViewProvider(
       "workspaceAgent.configuracoes",
