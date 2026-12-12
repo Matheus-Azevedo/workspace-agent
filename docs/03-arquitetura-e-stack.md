@@ -2,7 +2,7 @@
 
 **Data:** 2026-12-01  
 **Estado:** aceite para o primeiro corte  
-**Decisões:** [ADR-001](adr/ADR-001-processo-python-sdk.md), [ADR-002](adr/ADR-002-rede-e-segredo.md), [ADR-003](adr/ADR-003-tunel-de-saida.md)
+**Decisões:** [ADR-001](adr/ADR-001-processo-python-sdk.md), [ADR-002](adr/ADR-002-rede-e-segredo.md), [ADR-003](adr/ADR-003-tunel-de-saida.md), [ADR-004](adr/ADR-004-aplicativo-unico.md)
 
 ## Peças
 
@@ -13,15 +13,18 @@ cloud-agent (app Android)
         └── fora de casa ────► endereço da página Túnel
                                     │
                                     ▼
-workspace-agent (este processo)
+workspace-agent (este aplicativo)
         │
+        ├── janela Code-OSS e runtime Python no mesmo tempo de vida
         ├── cursor-sdk, runtime local, cwd da pasta
         ├── bridge em 127.0.0.1
         ├── túnel de saída, ligado na página local
-        └── janela Code-OSS, dados em editor/, junto com este processo
+        └── dados da janela em editor/
 ```
 
-O app não importa este código. A janela aberta é o Code-OSS. Ela tem duas metades da mesma largura: a da esquerda troca o painel e a do chat fica. Em Arquivos, a listagem recolhe e volta por um ícone na barra do editor. Configurações é o último ícone dessa faixa. O processo continua o runtime: chave, modelo, segredo, túnel, atalho, pastas e a API do celular. `GET /` não desenha essa tela. Para subir esta cópia, o caminho está no [README](../README.md).
+O app não importa este código. A janela aberta é o Code-OSS. Ela tem duas metades da mesma largura: a da esquerda troca o painel e a do chat fica. Em Arquivos, a listagem recolhe e volta por um ícone na barra do editor. Configurações é o último ícone dessa faixa. O runtime continua neste processo: chave, modelo, segredo, túnel, atalho, pastas e a API do celular. `GET /` não desenha essa tela. Para subir esta cópia, o caminho está no [README](../README.md).
+
+O desenho acima é o que o código faz hoje. `aplicativo-unico` já juntou a janela e o runtime. O desenho da janela permanece. O celular continua cliente da mesma API. A decisão está no [ADR-004](adr/ADR-004-aplicativo-unico.md). `chat-do-editor` vem a seguir.
 
 ## Camadas
 
@@ -41,4 +44,4 @@ O app não importa este código. A janela aberta é o Code-OSS. Ela tem duas met
 | Teste     | pytest, SDK falso, sem rede e sem chave |
 | Código    | `src/workspace_agent/` e `tests/`       |
 
-`scripts/abrir-janela` sobe o pacote desta cópia com o Python de `.venv`. Fechar a janela encerra o processo.
+`scripts/abrir-janela` abre o aplicativo desta cópia com o Python de `.venv`. A escuta sobe antes da janela. Fechar grava o diretório e encerra a janela e o runtime. Minimizar deixa os dois no ar.

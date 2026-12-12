@@ -1,6 +1,6 @@
 ## Why
 
-O editor existe para o celular alcançar as conversas nascidas neste processo. O Cursor não entrega o chat já aberto nele. Esta change é essa metade, integrada com o app. O processo continua o runtime e a run usa a chave da conta em uso. Esta change vem depois de `janela-do-editor` e de `configuracoes-do-editor`. O texto veio da change `ide` e da issue 14, sem corte. A cópia integral está em `openspec/changes/archive/2026-12-09-ide/`.
+O editor existe para o celular alcançar as conversas nascidas neste processo. O Cursor não entrega o chat já aberto nele. Esta change é essa metade, integrada com o app. O processo continua o runtime e a run usa a chave da conta em uso. Esta change vem depois de `aplicativo-unico`. O texto veio da change `ide` e da issue 14, sem corte. A cópia integral está em `openspec/changes/archive/2026-12-09-ide/`.
 
 ## What Changes
 
