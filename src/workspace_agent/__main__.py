@@ -15,6 +15,7 @@ from pathlib import Path
 from workspace_agent.copy_store import adopted_key_path, existing_active_id, persist_copy, secrets_in
 from workspace_agent.domain import Process, mark_process_up
 from workspace_agent.folders import Folders, Pick, default_folders_path, default_pick, load_catalog
+from workspace_agent.gallery import OpenVsxClient
 from workspace_agent.http import HOME_PORT, HomeListener, Listener, lan_ipv4
 from workspace_agent.journal import Journal
 from workspace_agent.keys import Confirm, confirm_account, load_gate, PlatformKeys, read_platform_key
@@ -154,9 +155,12 @@ def start(
     listener.chat_runs = runs
     runs.read_period = lambda: _period(listener, stored_key)
     runs.read_models = lambda: list(listener._models or [])
+    profile = profile_dir if profile_dir is not None else default_profile_dir()
+    listener.extensions_dir = profile / "extensions"
+    listener.editor_settings.extensions_dir = listener.extensions_dir
+    listener.gallery_client = OpenVsxClient()
     listener.serve()
     os.environ["WORKSPACE_AGENT_LISTENER"] = listener.url
-    profile = profile_dir if profile_dir is not None else default_profile_dir()
     profile.mkdir(parents=True, exist_ok=True)
     notice: dict[str, object] = {"url": listener.url}
     if home_listener is not None:

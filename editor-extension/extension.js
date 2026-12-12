@@ -121,6 +121,24 @@ class SettingsPage {
   }
 }
 
+class ExtensionsPage {
+  resolveWebviewView(webviewView) {
+    const html = fs.readFileSync(path.join(__dirname, "extensoes.html"), "utf8");
+    webviewView.webview.options = { enableScripts: true };
+    webviewView.webview.html = html;
+    webviewView.webview.onDidReceiveMessage(async (message) => {
+      const base = listenerUrl();
+      if (!base) return;
+      const url = base + "editor/extensoes";
+      const data =
+        !message || message.action === "load"
+          ? await requestJson(url)
+          : await requestJson(url, message);
+      if (data) webviewView.webview.postMessage(data);
+    });
+  }
+}
+
 class ChatPage {
   resolveWebviewView(webviewView) {
     const html = fs.readFileSync(path.join(__dirname, "chat.html"), "utf8");
@@ -155,7 +173,7 @@ function applyTheme(message, data) {
   }
   const config = vscode.workspace.getConfiguration();
   const target = vscode.ConfigurationTarget.Global;
-  if (action === "load" || action === "fileIcon") {
+  if ((action === "load" || action === "fileIcon") && theme.fileIconPaints !== false) {
     config.update("workbench.iconTheme", theme.fileIconId || undefined, target);
   }
   if (action === "load" || action === "theme") {
@@ -232,13 +250,12 @@ function activate(context) {
   let zoom = 1;
   const pages = {
     "workspaceAgent.logs": "<h2>Logs</h2>",
-    "workspaceAgent.extensoes":
-      '<section><input type="search" aria-label="Buscar extensões" placeholder="Buscar extensões no Open VSX" /><h2>Instaladas</h2><h2>Recomendadas</h2></section>',
   };
   for (const [id, html] of Object.entries(pages)) {
     context.subscriptions.push(vscode.window.registerWebviewViewProvider(id, new Page(html)));
   }
   context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider("workspaceAgent.extensoes", new ExtensionsPage()),
     vscode.window.registerWebviewViewProvider("workspaceAgent.chat", new ChatPage()),
     vscode.window.registerWebviewViewProvider("workspaceAgent.worktree", new WorktreePage()),
     vscode.window.registerWebviewViewProvider(

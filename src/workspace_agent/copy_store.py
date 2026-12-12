@@ -255,6 +255,7 @@ def adopted_key_path(root: Path | None = None) -> Path:
 def ensure_editor_dir(editor: Path) -> None:
     user = editor / "User"
     user.mkdir(parents=True, exist_ok=True)
+    (editor / "extensions").mkdir(parents=True, exist_ok=True)
     settings = user / "settings.json"
     if settings.is_file():
         return
