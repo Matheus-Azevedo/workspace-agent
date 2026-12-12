@@ -110,13 +110,13 @@ A aba Skills SHALL listar as skills instaladas em grupos: as do editor, as de ca
 
 ### Requirement: Pasta escolhida
 
-Configurações SHALL cadastrar pastas na aba Pastas, com nome, caminho, Retirar e Escolher pasta. A pasta escolhida SHALL ser a única cujos arquivos e worktrees aparecem. A barra de título SHALL mostrar o nome dela. Arquivos SHALL NOT percorrer o disco fora das pastas cadastradas.
+Configurações SHALL cadastrar pastas na aba Pastas, com nome, caminho, Retirar e Escolher pasta. A pasta escolhida SHALL ser a única cujos arquivos e worktrees do Cursor aparecem. A barra de título SHALL mostrar o nome dela. Arquivos SHALL NOT percorrer o disco fora das pastas cadastradas.
 
 #### Scenario: Troca de pasta
 
 - **WHEN** a pessoa escolhe outra pasta cadastrada
 - **THEN** Arquivos passa a listar só os arquivos dessa pasta
-- **THEN** Worktree passa a listar só as árvores dessa pasta
+- **THEN** Worktree passa a mostrar só as worktrees do Cursor dessa pasta
 
 ### Requirement: Conta e chave
 

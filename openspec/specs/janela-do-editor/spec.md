@@ -49,7 +49,7 @@ A barra de título SHALL ser a do workbench em `Remote-Agent/code-oss`. À esque
 
 ### Requirement: Duas metades
 
-Ao abrir, a janela SHALL mostrar o editor. O chat SHALL ocupar uma metade e SHALL permanecer, com a mesma largura da outra metade. Essa largura SHALL NOT mudar ao trocar o painel, e o chat SHALL NOT ser escondido nem maximizado por cima da outra metade. A outra metade SHALL mostrar exatamente um painel: Arquivos, Worktree, Terminal, Logs, Extensões ou Configurações. Abrir outro painel SHALL substituir o anterior. Arquivos, Terminal, Problemas, recuo, codificação, fim de linha e linguagem SHALL ser os do workbench do Code-OSS. A extensão SHALL NOT reimplementar o editor de texto, o terminal nem o git. O chat e as configurações que o workbench não tem SHALL ficar na extensão. A barra de título e a faixa de ícones SHALL ser as do workbench em `Remote-Agent/code-oss`. O fork desse código SHALL entrar nesta change.
+Ao abrir, a janela SHALL mostrar o editor. O chat SHALL ocupar uma metade e SHALL permanecer, com a mesma largura da outra metade. Essa largura SHALL NOT mudar ao trocar o painel, e o chat SHALL NOT ser escondido nem maximizado por cima da outra metade. A outra metade SHALL mostrar exatamente um painel: Arquivos, Worktree, Terminal, Logs, Extensões ou Configurações. Abrir outro painel SHALL substituir o anterior. Arquivos, Terminal, Problemas, recuo, codificação, fim de linha e linguagem SHALL ser os do workbench do Code-OSS. A extensão SHALL NOT reimplementar o editor de texto, o terminal nem o git. O painel Worktree SHALL ser a worktree do Cursor na pasta escolhida: um checkout git isolado, com a pasta principal intocada até a pessoa trazer o resultado. `/worktree` SHALL continuar a conversa nesse checkout. `/apply-worktree` SHALL trazer as alterações para a pasta principal. `/delete-worktree` SHALL remover o checkout. `/best-of-n` SHALL dar um checkout a cada modelo. A preparação SHALL ler `.cursor/worktrees.json`. As duas linhas do desenho SHALL NOT ser o painel. O chat e as configurações que o workbench não tem SHALL ficar na extensão. A barra de título e a faixa de ícones SHALL ser as do workbench em `Remote-Agent/code-oss`. O fork desse código SHALL entrar nesta change.
 
 #### Scenario: Editor de verdade
 
@@ -62,6 +62,13 @@ Ao abrir, a janela SHALL mostrar o editor. O chat SHALL ocupar uma metade e SHAL
 - **WHEN** a metade ao lado do chat está em Terminal e a pessoa abre Configurações
 - **THEN** o terminal sai e Configurações ocupa essa metade
 - **THEN** o chat continua
+
+#### Scenario: Worktree do Cursor
+
+- **WHEN** a pessoa abre Worktree na pasta escolhida
+- **THEN** o painel é a worktree do Cursor dessa pasta: um checkout git isolado, com a pasta principal intocada até `/apply-worktree`
+- **THEN** `/worktree` continua a conversa nesse checkout, `/delete-worktree` remove o checkout e `/best-of-n` dá um checkout a cada modelo
+- **THEN** a preparação lê `.cursor/worktrees.json`
 
 #### Scenario: Listagem de Arquivos
 
