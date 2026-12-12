@@ -2,7 +2,7 @@
 
 **Estado:** aceite  
 **Data:** 2026-12-01  
-**Atualizado:** 2026-12-10
+**Atualizado:** 2026-12-12
 
 ## Contexto
 
@@ -11,7 +11,7 @@ A run na pasta desta máquina precisa do runtime local do SDK oficial. O cliente
 ## Decisão
 
 1. Este repositório é o `workspace-agent`: um processo Python com `cursor-sdk`.
-2. Quem dirige a run é o app. Este processo abre o Code-OSS como janela, com `--user-data-dir` em `editor/` dentro do diretório desta cópia, e carrega a extensão da casca. O código do workbench é o clone de `microsoft/vscode` em `Remote-Agent/code-oss`. O executável procurado continua `code-oss`. A barra de título desse código mostra `workspace-agent`, a pasta e a busca. Minimizar deixa o processo no ar. Fechar grava o diretório e encerra o processo. O celular continua cliente da mesma API. As páginas locais ainda têm Configurações e Logs até a change `configuracoes-do-editor`. Auto é o modelo padrão. A chave, o segredo, a URL do túnel e o prompt não entram no log. O atalho abre esta cópia do projeto.
+2. Quem dirige a run é o app. Este processo abre o Code-OSS como janela, com `--user-data-dir` em `editor/` dentro do diretório desta cópia, e carrega a extensão da casca. O código do workbench é o clone de `microsoft/vscode` em `Remote-Agent/code-oss`. O executável procurado continua `code-oss`. A barra de título desse código mostra `workspace-agent`, a pasta e a busca. Minimizar deixa o processo no ar. Fechar grava o diretório e encerra o processo. O celular continua cliente da mesma API. Configurações fica no último ícone da faixa. `GET /` não é a tela do produto. Auto é o modelo padrão. A chave, o segredo, a URL do túnel e o prompt não entram no log. O atalho abre esta cópia do projeto.
 3. O agente nasce com runtime `local` e `cwd` numa pasta cadastrada.
 4. A change `fundacao` deste repositório não espera a do app.
 

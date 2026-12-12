@@ -29,6 +29,10 @@ O que foi construído primeiro é o processo Python: chave, pastas, run local co
 
 ## Decisions
 
+### A tela do produto é o editor
+
+`GET /` deixa de desenhar Configurações e Logs. O último ícone da faixa abre as abas. O processo continua dono de contas, pastas, modelo, segredo do celular, túnel e da API do celular. As rotas que as changes anteriores já usavam (`/chave`, `/pastas`, `/celular`, `/tunel`, `/atalho`, `/logs`) continuam a responder, para o processo seguir executando essas ações. A janela não abre essas rotas. A aba App mostra o segredo do celular, como o HTML e o cenário dessa aba pedem. A chave da plataforma, o token e o segredo de MCP não entram na tela nem no log.
+
 ### O desenho manda
 
 `docs/design/editor.html` é a lei visual. Texto desta change só explica o comportamento. Se um implementador divergir do HTML, o HTML ganha. Ordem das abas, cópia, cores, o que cada clique abre e o arranjo de cada cartão são os do arquivo. Dados de Ana, `loja-api` e Farmácia digital são fictícios. A estrutura não é. O cartão do plano não é o selo do plano da conta: o nome e Construir ficam na mesma linha, e as tarefas ficam abaixo. A imagem gerada é uma prévia no fio, não um retângulo vazio. Os controles da janela ficam à direita da barra de título. O nome do programa e a pasta ficam juntos à esquerda, separados por um fio.
