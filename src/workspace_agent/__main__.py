@@ -60,6 +60,7 @@ def start(
     desktop: Path | None = None,
     shortcut_script: Path | None = None,
     list_models: object | None = None,
+    launch_window: bool = True,
 ) -> Running:
     process = Process()
     mark_process_up(process)
@@ -128,16 +129,22 @@ def start(
     os.environ["WORKSPACE_AGENT_LISTENER"] = listener.url
     profile = profile_dir if profile_dir is not None else default_profile_dir()
     profile.mkdir(parents=True, exist_ok=True)
+    notice: dict[str, object] = {"url": listener.url}
+    if home_listener is not None:
+        notice["homePort"] = home_listener.port
     (profile / "workspace-agent-listener.json").write_text(
-        json.dumps({"url": listener.url}, ensure_ascii=False) + "\n",
+        json.dumps(notice, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
-    window_open, editor = open_window(
-        launch=launch,
-        which=which,
-        profile_dir=profile,
-        folder=folders.catalog.chosen,
-    )
+    if launch_window:
+        window_open, editor = open_window(
+            launch=launch,
+            which=which,
+            profile_dir=profile,
+            folder=folders.catalog.chosen,
+        )
+    else:
+        window_open, editor = False, None
     return Running(
         process=process,
         listener=listener,
@@ -181,13 +188,18 @@ def stop(running: Running) -> None:
 
 
 def main() -> None:
-    running = start()
+    from workspace_agent.application import close_application, open_application
+
+    app = open_application(joined=os.environ.get("WORKSPACE_AGENT_JOINED") == "1")
     closed = threading.Event()
+    app.running.listener.on_close = closed.set
 
     def watch() -> None:
         while not closed.is_set():
-            time.sleep(1)
-            if running.listener.window_left() or editor_has_left(running.editor):
+            time.sleep(0.5)
+            if editor_has_left(app.running.editor):
+                closed.set()
+            elif not app.minimized and app.running.listener.window_left():
                 closed.set()
 
     threading.Thread(target=watch, name="workspace-agent-window", daemon=True).start()
@@ -197,7 +209,7 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     finally:
-        stop(running)
+        close_application(app)
 
 
 if __name__ == "__main__":

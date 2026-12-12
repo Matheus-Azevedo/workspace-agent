@@ -1,5 +1,7 @@
+const { spawn } = require("child_process");
 const fs = require("fs");
 const http = require("http");
+const os = require("os");
 const path = require("path");
 const vscode = require("vscode");
 const shell = require("./shell.json");
@@ -147,7 +149,61 @@ function show(command) {
   return Promise.resolve(vscode.commands.executeCommand(command)).then(keepChat, keepChat);
 }
 
+function listenerFile() {
+  const base = process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share");
+  return path.join(base, "workspace-agent", "editor", "workspace-agent-listener.json");
+}
+
+function readListenerUrl() {
+  if (process.env.WORKSPACE_AGENT_LISTENER) return process.env.WORKSPACE_AGENT_LISTENER;
+  try {
+    const data = JSON.parse(fs.readFileSync(listenerFile(), "utf8"));
+    return typeof data.url === "string" ? data.url : "";
+  } catch (_error) {
+    return "";
+  }
+}
+
+function startRuntime() {
+  if (process.env.WORKSPACE_AGENT_LISTENER) return;
+  const python = path.join(__dirname, "..", ".venv", "bin", "python");
+  if (!fs.existsSync(python)) return;
+  const root = path.join(__dirname, "..");
+  const child = spawn(python, ["-m", "workspace_agent"], {
+    cwd: root,
+    env: {
+      ...process.env,
+      WORKSPACE_AGENT_JOINED: "1",
+      PYTHONPATH: path.join(root, "src"),
+    },
+    detached: true,
+    stdio: "ignore",
+  });
+  child.unref();
+}
+
+function askRuntimeToStop() {
+  if (process.env.WORKSPACE_AGENT_LISTENER) return;
+  const base = readListenerUrl();
+  if (!base) return;
+  let target;
+  try {
+    target = new URL(base);
+  } catch (_error) {
+    return;
+  }
+  const req = http.request({
+    hostname: target.hostname,
+    port: target.port,
+    path: "/aplicativo/fechar",
+    method: "POST",
+  });
+  req.on("error", () => {});
+  req.end();
+}
+
 function activate(context) {
+  startRuntime();
   let zoom = 1;
   const pages = {
     "workspaceAgent.logs": "<h2>Logs</h2>",
@@ -194,6 +250,8 @@ function activate(context) {
   );
 }
 
-function deactivate() {}
+function deactivate() {
+  askRuntimeToStop();
+}
 
-module.exports = { activate, deactivate, zoomTo };
+module.exports = { activate, deactivate, zoomTo, startRuntime, askRuntimeToStop };

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Abre a janela com o código atual deste repositório.
+# Abre o aplicativo desta cópia: a janela Code-OSS e o runtime Python sobem juntos.
 set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
