@@ -15,8 +15,8 @@ from workspace_agent.mcp_servers import Logins, run_servers
 from workspace_agent.phone import Phone
 from workspace_agent.plugins import catalog, search
 from workspace_agent.questions import Questions
-from workspace_agent.runs import BUILD_PROMPT, Runs
-from workspace_agent.sdk_run import SdkPort, lines_from_message
+from workspace_agent.runs import BUILD_PROMPT, Runs, absorb, coalesce
+from workspace_agent.sdk_run import SdkPort, lines_from_delta, lines_from_message
 from workspace_agent.tunnel import Tunnel
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -509,8 +509,52 @@ def test_14_7_editor_document_pulls_while_running() -> None:
     assert doc["working"] is True
     assert "Trabalhando" in str(doc["threadHtml"])
     assert "chegando" in str(doc["threadHtml"])
-    assert "700" in EXTENSION
+    assert "wait=1" in EXTENSION
     assert "Parar" in CHAT
+    assert "on_delta" in (ROOT / "src" / "workspace_agent" / "sdk_run.py").read_text(encoding="utf-8")
+    assert "0.016" in (ROOT / "src" / "workspace_agent" / "http.py").read_text(encoding="utf-8")
+    assert "_streamed" in (ROOT / "src" / "workspace_agent" / "sdk_run.py").read_text(encoding="utf-8")
+
+
+def test_stream_deltas_merge_like_cursor() -> None:
+    class _Text:
+        type = "text-delta"
+        text = "Olá"
+
+    class _More:
+        type = "text-delta"
+        text = " mundo"
+
+    class _Think:
+        type = "thinking-delta"
+        text = "hmm"
+
+    class _Done:
+        type = "thinking-completed"
+        thinking_duration_ms = 1200
+
+    assert coalesce(lines_from_delta(_Text()) + lines_from_delta(_More()))[0].text == "Olá mundo"
+    think = coalesce(lines_from_delta(_Think()) + lines_from_delta(_Done()))
+    assert think[0].text == "hmm"
+    assert think[0].extra.get("ms") == 1200
+    # Mensagem completa do messages() após os deltas: absorb não duplica.
+    merged: list[RunLine] = []
+    for line in [
+        RunLine("assistant", text="Olá"),
+        RunLine("assistant", text=" mundo"),
+        RunLine("assistant", text="Olá mundo"),
+    ]:
+        absorb(merged, line)
+    assert len(merged) == 1 and merged[0].text == "Olá mundo"
+    # Pensamento fechado + eco da mesma mensagem não cria segundo "Pensou".
+    thought: list[RunLine] = [
+        RunLine("thinking", text="hmm", extra={"ms": 1200}),
+    ]
+    absorb(thought, RunLine("thinking", text="hmm", extra={"ms": 1200}))
+    absorb(thought, RunLine("thinking", text="", extra={"ms": 1200}))
+    assert len(thought) == 1
+    # Prefixo repetido (delta cumulativo) não concatena.
+    assert coalesce([RunLine("assistant", text="12"), RunLine("assistant", text="12")])[0].text == "12"
 
 
 def test_14_8_copy_and_citation_wiring() -> None:

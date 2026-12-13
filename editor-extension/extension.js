@@ -37,7 +37,7 @@ function requestJson(url, body) {
       {
         hostname: target.hostname,
         port: target.port,
-        path: target.pathname,
+        path: target.pathname + target.search,
         method: payload ? "POST" : "GET",
         headers: payload
           ? {
@@ -165,17 +165,19 @@ class ChatPage {
     const paint = async (message) => {
       const base = listenerUrl();
       if (!base) return;
-      const url = base + "editor/chat";
+      const wait = !message || message.action === "load";
+      const url = base + "editor/chat" + (wait ? "?wait=1" : "");
       const data =
         !message || message.action === "load"
           ? await requestJson(url)
-          : await requestJson(url, message);
+          : await requestJson(base + "editor/chat", message);
       if (!data) return;
       webviewView.webview.postMessage(data);
       if (timer) clearTimeout(timer);
       timer = null;
       if (webviewView.visible && (data.working || data.modelsPending)) {
-        timer = setTimeout(() => paint(null), data.working ? 700 : 400);
+        // Com wait=1 a escuta segura até haver texto novo; o próximo ciclo começa já.
+        timer = setTimeout(() => paint(null), data.working ? 0 : 200);
       }
     };
     webviewView.webview.onDidReceiveMessage(async (message) => {

@@ -121,8 +121,21 @@ def absorb(lines: list[RunLine], line: RunLine) -> None:
     if line.kind == "assistant" and previous is not None and previous.kind == "assistant":
         previous.text = _join_answer(previous.text, line.text)
         return
-    if line.kind == "thinking" and previous is not None and previous.kind == "thinking" and "ms" not in previous.extra:
-        previous.text = _join_answer(previous.text, line.text) if line.text else previous.text
+    if line.kind == "thinking" and previous is not None and previous.kind == "thinking":
+        if "ms" in previous.extra:
+            # Pensamento já fechado: duração repetida ou texto igual não abre outro bloco.
+            if not line.text:
+                if "ms" in line.extra:
+                    previous.extra["ms"] = line.extra["ms"]
+                return
+            if line.text == previous.text or previous.text.startswith(line.text) or line.text.startswith(previous.text):
+                if "ms" in line.extra:
+                    previous.extra["ms"] = line.extra["ms"]
+                return
+            lines.append(line)
+            return
+        if line.text:
+            previous.text = _join_answer(previous.text, line.text)
         if "ms" in line.extra:
             previous.extra["ms"] = line.extra["ms"]
         return
@@ -130,7 +143,17 @@ def absorb(lines: list[RunLine], line: RunLine) -> None:
 
 
 def _join_answer(previous: str, incoming: str) -> str:
-    if incoming.startswith(previous):
+    if not incoming:
+        return previous
+    if not previous:
+        return incoming
+    if incoming == previous or incoming.startswith(previous):
+        return incoming
+    if previous.startswith(incoming):
+        return previous
+    if incoming in previous:
+        return previous
+    if previous in incoming:
         return incoming
     return previous + incoming
 

@@ -57,6 +57,27 @@ def lines_from_message(message: object) -> list[RunLine]:
     return []
 
 
+def lines_from_delta(update: object) -> list[RunLine]:
+    """Pedacos do on_delta: texto e pensamento entram no fio antes da mensagem completa."""
+    kind = getattr(update, "type", None)
+    if kind == "text-delta":
+        text = getattr(update, "text", "")
+        if isinstance(text, str) and text:
+            return [RunLine("assistant", text=text)]
+        return []
+    if kind == "thinking-delta":
+        text = getattr(update, "text", "")
+        if isinstance(text, str) and text:
+            return [RunLine("thinking", text=text)]
+        return []
+    if kind == "thinking-completed":
+        duration = getattr(update, "thinking_duration_ms", None)
+        if isinstance(duration, int):
+            return [RunLine("thinking", text="", extra={"ms": duration})]
+        return []
+    return []
+
+
 def _tool_lines(message: object) -> list[RunLine]:
     name = getattr(message, "name", "")
     state = getattr(message, "status", "")
@@ -177,6 +198,7 @@ class SdkPort:
         self._runs: dict[str, object] = {}
         self._inbox: dict[str, list[RunLine]] = {}
         self._readers: set[str] = set()
+        self._streamed: dict[str, set[str]] = {}
         self._lock = threading.Lock()
         self._accounts: dict[str, str] = {}
         self.questions: Questions | None = None
@@ -331,8 +353,40 @@ class SdkPort:
         self._lanes[slot] = {"bridge": bridge, "client": client}
         self._current = slot
 
+    def _delta_pair(self) -> tuple[Callable[[object], None], Callable[[str], None]]:
+        """on_delta pode disparar antes do send devolver o run_id; guarda os pedaços até ligar."""
+        pending: list[RunLine] = []
+        flags: set[str] = set()
+        bound: dict[str, str] = {"id": ""}
+
+        def on_delta(update: object) -> None:
+            kind = getattr(update, "type", None)
+            if kind == "text-delta":
+                flags.add("assistant")
+            elif kind in {"thinking-delta", "thinking-completed"}:
+                flags.add("thinking")
+            lines = lines_from_delta(update)
+            if not lines:
+                return
+            run_id = bound["id"]
+            if not run_id:
+                pending.extend(lines)
+                return
+            self._streamed.setdefault(run_id, set()).update(flags)
+            self._inbox.setdefault(run_id, []).extend(lines)
+
+        def bind(run_id: str) -> None:
+            bound["id"] = run_id
+            if flags:
+                self._streamed.setdefault(run_id, set()).update(flags)
+            if pending:
+                self._inbox.setdefault(run_id, []).extend(pending)
+                pending.clear()
+
+        return on_delta, bind
+
     async def _open(self, request: RunRequest) -> tuple[str, str]:
-        from cursor_sdk import AgentOptions, LocalAgentOptions
+        from cursor_sdk import AgentOptions, LocalAgentOptions, SendOptions
 
         client = self._client()
         if client is None:
@@ -350,7 +404,14 @@ class SdkPort:
         agent_id = agent.agent_id
         holder["agent"] = agent_id
         self._accounts[agent_id] = request.account
-        run = await agent.send(request.prompt)
+        on_delta, bind = self._delta_pair()
+        send = SendOptions(
+            mcp_servers=servers or None,
+            mode="plan" if request.mode == "plan" else None,
+            on_delta=on_delta,
+        )
+        run = await agent.send(request.prompt, send)  # type: ignore[attr-defined]
+        bind(run.id)
         self._agents[agent_id] = agent
         self._runs[run.id] = run
         self._arm(run.id)
@@ -362,8 +423,14 @@ class SdkPort:
         agent = self._agents.get(agent_id)
         if agent is None:
             raise RunStartError
-        options = SendOptions(mcp_servers=self._servers(agent_id), mode=mode or None)  # type: ignore[arg-type]
+        on_delta, bind = self._delta_pair()
+        options = SendOptions(
+            mcp_servers=self._servers(agent_id),
+            mode=mode or None,
+            on_delta=on_delta,
+        )  # type: ignore[arg-type]
         run = await agent.send(prompt, options)  # type: ignore[attr-defined]
+        bind(run.id)
         self._runs[run.id] = run
         self._arm(run.id)
         return run.id
@@ -389,7 +456,12 @@ class SdkPort:
             raise
         self._accounts[agent.agent_id] = request.account
         mode = "plan" if request.mode == "plan" else "agent"
-        run = await agent.send(request.prompt, SendOptions(mcp_servers=servers or None, mode=mode))  # type: ignore[arg-type]
+        on_delta, bind = self._delta_pair()
+        run = await agent.send(
+            request.prompt,
+            SendOptions(mcp_servers=servers or None, mode=mode, on_delta=on_delta),  # type: ignore[arg-type]
+        )
+        bind(run.id)
         self._agents[agent.agent_id] = agent
         self._runs[run.id] = run
         self._arm(run.id)
@@ -430,6 +502,16 @@ class SdkPort:
             return
         try:
             async for message in run.messages():  # type: ignore[attr-defined]
+                kind = getattr(message, "type", None)
+                streamed = self._streamed.get(run_id, set())
+                # on_delta já mostrou o texto; messages() repetiria e gerava 1212 / dois "Pensou".
+                if kind == "assistant" and "assistant" in streamed:
+                    continue
+                if kind == "thinking" and "thinking" in streamed:
+                    duration = getattr(message, "thinking_duration_ms", None)
+                    if isinstance(duration, int):
+                        bucket.append(RunLine("thinking", text="", extra={"ms": duration}))
+                    continue
                 bucket.extend(lines_from_message(message))
             state = getattr(run, "status", "")
             if not isinstance(state, str) or state in {"", "running"}:
@@ -437,6 +519,7 @@ class SdkPort:
         except Exception:
             state = "error"
         bucket.append(RunLine("status", state=state))
+        self._streamed.pop(run_id, None)
 
     async def _pull(self, run_id: str) -> list[RunLine]:
         if run_id not in self._runs:
