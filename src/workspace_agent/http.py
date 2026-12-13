@@ -454,17 +454,18 @@ class Listener:
         return out
 
     def chat_wait(self, since: str, agent: str, wait: bool) -> dict[str, object]:
-        """Long-poll: com a run em curso e o cliente em dia, segura até o fio mudar.
+        """Long-poll: com o cliente em dia, segura até o documento mudar.
 
-        Acorda no aviso da porta (on_delta, mensagens, fim da run) ou de uma ação, nunca por
-        relógio. Cliente atrasado (revisão diferente) recebe a resposta na hora.
+        Acorda no aviso da porta (on_delta, mensagens, fim da run), troca de conta/pasta ou
+        outra ação — nunca por relógio. Cliente atrasado (revisão diferente) recebe na hora.
         """
         runs = self.chat_runs
         with self._lock:
             seen = runs.changes.count if runs is not None else 0
             document = self.chat_document()
-            if runs is None or not (wait and since and document.get("working") and document.get("rev") == since):
+            if runs is None or not wait or not since or document.get("rev") != since:
                 return self.chat_payload(document, since, agent)
+            mark = Listener._chat_mark(document)
         deadline = time.monotonic() + self.CHAT_WAIT
         while True:
             remaining = deadline - time.monotonic()
@@ -473,8 +474,19 @@ class Listener:
             with self._lock:
                 seen = runs.changes.count
                 document = self.chat_document()
-                if remaining <= 0 or document.get("rev") != since or not document.get("working"):
+                if remaining <= 0 or Listener._chat_mark(document) != mark:
                     return self.chat_payload(document, since, agent)
+
+    @staticmethod
+    def _chat_mark(document: dict[str, object]) -> tuple[object, ...]:
+        return (
+            document.get("rev"),
+            document.get("account"),
+            document.get("folder"),
+            document.get("focused"),
+            document.get("working"),
+            document.get("modelsPending"),
+        )
 
     def gallery_document(self) -> dict[str, object]:
         return gallery_view(self.extensions_dir, self.gallery_client, {"action": "load"}, self.gallery_home)
@@ -521,6 +533,10 @@ class Listener:
             self.tunnel,
         )
 
+    _CHAT_SCOPE_ACTIONS = frozenset(
+        {"activate", "addAccount", "signOut", "erase", "selectFolder", "pickFolder"}
+    )
+
     def apply_settings(self, action: dict[str, object]) -> dict[str, object]:
         self.editor_settings.apply(
             action,
@@ -531,6 +547,10 @@ class Listener:
             home_port=self.home_port,
         )
         self._refresh_gate()
+        if action.get("action") in self._CHAT_SCOPE_ACTIONS:
+            runs = self.chat_runs
+            if runs is not None:
+                runs.changes.bump()
         document = self.settings_document()
         package = self._icon_package(action)
         if package:

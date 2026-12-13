@@ -962,6 +962,17 @@
           post({ action: "replaceKey", id: doc.detail.id, key: field("chave-nova") });
           open.chave = false;
         });
+        bind("conta-editar-gravar", () => {
+          const name = field("conta-editar-nome");
+          if (!name.trim()) return;
+          post({
+            action: "editAccount",
+            id: doc.detail.id,
+            name,
+            email: field("conta-editar-email"),
+          });
+          open.editar = false;
+        });
         bind("skill-adicionar", () => {
           post({ action: "addSkill", name: field("skill-nome") });
           open.skill = false;
@@ -1203,7 +1214,18 @@
           "</span>" +
           OUT +
           "</a></p>" +
-          '<div class="actions"><button class="fechar" type="button"' +
+          (open.editar
+            ? '<div class="mcp-form"><label>Nome<input id="conta-editar-nome" type="text" value="' +
+              esc(detail.name) +
+              '" /></label>' +
+              '<label>E-mail<input id="conta-editar-email" type="email" value="' +
+              esc(detail.email || "") +
+              '" /></label>' +
+              '<button class="acao" id="conta-editar-gravar" type="button">Gravar</button></div>'
+            : "") +
+          '<div class="actions"><button class="novo" type="button" data-open="editar">' +
+          (open.editar ? "Cancelar" : "Editar") +
+          '</button><button class="fechar" type="button"' +
           act({ action: "signOut", id: detail.id }) +
           ">Sair</button></div></div>" +
           "<h2>Chave</h2>" +

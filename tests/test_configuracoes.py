@@ -128,6 +128,30 @@ def test_click_switches_the_account_without_leaving(tmp_path: Path) -> None:
     assert "crsr_empresa" not in json.dumps(rows)
 
 
+def test_edit_account_renames_without_touching_the_key(tmp_path: Path) -> None:
+    put_account(tmp_path / "accounts.json", "pessoal", "Ana", "ana@example.com", "crsr_pessoal")
+    board, folders, phone = _settings(tmp_path)
+    kwargs = dict(folders=folders, phone=phone, tunnel=_tunnel(), pick=lambda: None)
+    board.apply({"action": "detail", "id": "pessoal"}, **kwargs)
+    assert (
+        board.apply(
+            {"action": "editAccount", "id": "pessoal", "name": "Casa", "email": "casa@example.com"},
+            **kwargs,
+        )
+        is None
+    )
+    detail = _doc(board, folders, phone)["detail"]
+    assert isinstance(detail, dict)
+    assert detail["name"] == "Casa"
+    assert detail["email"] == "casa@example.com"
+    assert board.key_of("pessoal") == "crsr_pessoal"
+    assert "crsr_pessoal" not in json.dumps(detail)
+    assert 'id="conta-editar-nome"' in PAGE
+    assert "editAccount" in PAGE
+    assert board.apply({"action": "editAccount", "id": "pessoal", "name": ""}, **kwargs) == "empty"
+    assert board.apply({"action": "editAccount", "id": "sumiu", "name": "X"}, **kwargs) == "missing"
+
+
 def test_details_hide_the_key_and_keep_the_link(tmp_path: Path) -> None:
     put_account(tmp_path / "accounts.json", "pessoal", "Ana", "ana@example.com", "crsr_pessoal")
     board, folders, phone = _settings(

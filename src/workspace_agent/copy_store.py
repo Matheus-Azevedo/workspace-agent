@@ -252,6 +252,7 @@ WINDOW_SETTINGS: dict[str, object] = {
     "workbench.layoutControl.enabled": False,
     "workbench.tips.enabled": False,
     "workbench.startupEditor": "none",
+    "workbench.activityBar.location": "top",
     "chat.disableAIFeatures": True,
     "chat.agentsControl.enabled": "hidden",
 }
@@ -279,6 +280,10 @@ def dark_plus_colors() -> dict[str, object]:
         "activityBar.background": colors.get("rail"),
         "activityBar.foreground": colors.get("mark"),
         "activityBar.activeBorder": colors.get("mark"),
+        "activityBarTop.background": colors.get("rail"),
+        "activityBarTop.foreground": colors.get("mark"),
+        "activityBarTop.activeBorder": colors.get("mark"),
+        "activityBarTop.inactiveForeground": "#FFFFFF99",
     }
 
 
