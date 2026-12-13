@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import html
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 MODES = (
     ("Agente", "Edita arquivos e executa comandos."),
@@ -22,8 +22,33 @@ EMPTY = "Nenhum chat aberto nesta pasta e nesta conta."
 PLACEHOLDER = "Pedir uma continuação"
 SEARCH = "Buscar modelos..."
 
-_CITE = re.compile(r"(?<![\w/])((?:[\w.-]+/)*[\w.-]+\.[A-Za-z0-9]+):(\d+)")
-_FENCE = re.compile(r"```(\w*)\n(.*?)```", re.S)
+_CITE = re.compile(r"(?<![\w/])((?:[\w.-]+/)*[\w.-]+\.[A-Za-z0-9]+):(\d+)(?:-\d+)?")
+_FENCE = re.compile(r"^\s*(`{3,}|~{3,})\s*([^\s`]*)")
+_RANGE = re.compile(r"^(\d+):(\d+):(.+)$")
+_LIST = re.compile(r"^(\s*)([-*+]|\d+[.)])\s+(.*)$")
+_TASK = re.compile(r"^\[([ xX])\]\s+(.*)$")
+_HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+_RULE = re.compile(r"^([-*_])(\s*\1){2,}$")
+_VERBS = {
+    "read": ("Lendo", "Leu"),
+    "edit": ("Editando", "Editou"),
+    "write": ("Criando", "Criou"),
+    "delete": ("Apagando", "Apagou"),
+    "grep": ("Buscando", "Buscou"),
+    "glob": ("Procurando", "Procurou"),
+    "ls": ("Listando", "Listou"),
+    "shell": ("Executando", "Executou"),
+    "mcp": ("Chamando MCP", "Chamou MCP"),
+    "semsearch": ("Buscando", "Buscou"),
+    "readlints": ("Lendo os problemas", "Leu os problemas"),
+    "task": ("Delegando", "Delegou"),
+    "websearch": ("Pesquisando na web", "Pesquisou na web"),
+    "webfetch": ("Abrindo", "Abriu"),
+    "skill": ("Lendo a skill", "Leu a skill"),
+    "generateimage": ("Gerando imagem", "Gerou imagem"),
+    "recordscreen": ("Gravando a tela", "Gravou a tela"),
+    "computeruse": ("Usando o computador", "Usou o computador"),
+}
 _STEPS = (
     ("read", "Lendo", "Leu"),
     ("grep", "Buscando", "Buscou"),
@@ -33,6 +58,9 @@ _STEPS = (
     ("shell", "Executando", "Executou"),
     ("mcp", "Chamando MCP", "Chamou MCP"),
 )
+_DONE = {"done", "completed", "complete"}
+_NOW = {"now", "inprogress", "in_progress", "running"}
+_CANCEL = {"cancelled", "canceled"}
 
 
 def model_identity(choice: object) -> str | None:
@@ -120,70 +148,178 @@ def model_rows(models: Sequence[object], marked: object) -> list[dict[str, objec
 def step_phrase(name: str, target: str, running: bool) -> str:
     key = name.lower()
     verb = name or "Passo"
-    for prefix, now, done in _STEPS:
-        if key.startswith(prefix):
-            verb = now if running else done
-            break
-    label = f"{verb} {target}".strip()
-    return label
+    pair = _VERBS.get(key)
+    if pair is None:
+        for prefix, now, done in _STEPS:
+            if key.startswith(prefix):
+                pair = (now, done)
+                break
+    if pair is not None:
+        verb = pair[0] if running else pair[1]
+    return f"{verb} {target}".strip()
 
 
 def render_markdown(text: str) -> str:
-    parts: list[str] = []
-    cursor = 0
-    for match in _FENCE.finditer(text):
-        parts.append(_blocks(text[cursor : match.start()]))
-        lang = html.escape(match.group(1) or "texto")
-        code = html.escape(match.group(2).strip("\n"))
-        parts.append(
-            '<div class="codeblock"><div class="codehead"><span>'
-            + lang
-            + '</span><button type="button" data-copy>Copiar</button></div><pre>'
-            + code
-            + "</pre></div>"
-        )
-        cursor = match.end()
-    parts.append(_blocks(text[cursor:]))
-    return "".join(parts)
+    return _blocks(text.replace("\r\n", "\n").split("\n"))
 
 
-def _blocks(text: str) -> str:
-    lines = text.splitlines()
+def _codeblock(info: str, code: str) -> str:
+    ranged = _RANGE.match(info)
+    if ranged:
+        path = html.escape(ranged.group(3), quote=True)
+        line = ranged.group(1)
+        head = f'<button class="cite" type="button" data-path="{path}" data-line="{line}">{path}:{line}</button>'
+    else:
+        head = "<span>" + html.escape(info or "texto") + "</span>"
+    return (
+        '<div class="codeblock"><div class="codehead">'
+        + head
+        + '<button type="button" data-copy>Copiar</button></div><pre>'
+        + html.escape(code)
+        + "</pre></div>"
+    )
+
+
+def _starts_block(line: str) -> bool:
+    stripped = line.strip()
+    return bool(
+        _FENCE.match(line)
+        or _HEADING.match(stripped)
+        or _RULE.match(stripped)
+        or stripped.startswith(">")
+        or _LIST.match(line)
+        or stripped.startswith("|")
+    )
+
+
+def _blocks(lines: list[str]) -> str:
     built: list[str] = []
     index = 0
     while index < len(lines):
         line = lines[index]
-        if (
-            line.strip().startswith("|")
-            and index + 1 < len(lines)
-            and _rule(lines[index + 1])
-        ):
-            header = _cells(line)
-            index += 2
-            body: list[str] = []
-            while index < len(lines) and lines[index].strip().startswith("|"):
-                body.append(
-                    "<tr>"
-                    + "".join(f"<td>{_inline(cell)}</td>" for cell in _cells(lines[index]))
-                    + "</tr>"
-                )
-                index += 1
-            head = "".join(f"<th>{_inline(cell)}</th>" for cell in header)
-            built.append("<table><tr>" + head + "</tr>" + "".join(body) + "</table>")
-            continue
-        if line.startswith("- "):
-            items: list[str] = []
-            while index < len(lines) and lines[index].startswith("- "):
-                items.append("<li>" + _inline(lines[index][2:]) + "</li>")
-                index += 1
-            built.append("<ul>" + "".join(items) + "</ul>")
-            continue
-        if line.strip() == "":
+        stripped = line.strip()
+        if stripped == "":
             index += 1
             continue
-        built.append("<p>" + _inline(line) + "</p>")
+        fence = _FENCE.match(line)
+        if fence:
+            marker = fence.group(1)
+            body: list[str] = []
+            index += 1
+            while index < len(lines) and not lines[index].strip().startswith(marker):
+                body.append(lines[index])
+                index += 1
+            index += 1
+            built.append(_codeblock(fence.group(2), "\n".join(body)))
+            continue
+        heading = _HEADING.match(stripped)
+        if heading:
+            level = len(heading.group(1))
+            built.append(f"<h{level}>{_inline(heading.group(2))}</h{level}>")
+            index += 1
+            continue
+        if _RULE.match(stripped):
+            built.append("<hr />")
+            index += 1
+            continue
+        if stripped.startswith(">"):
+            quoted: list[str] = []
+            while index < len(lines) and lines[index].strip().startswith(">"):
+                quoted.append(re.sub(r"^\s*>\s?", "", lines[index]))
+                index += 1
+            built.append("<blockquote>" + _blocks(quoted) + "</blockquote>")
+            continue
+        if stripped.startswith("|") and index + 1 < len(lines) and _rule(lines[index + 1]):
+            header = _cells(line)
+            index += 2
+            rows: list[str] = []
+            while index < len(lines) and lines[index].strip().startswith("|"):
+                rows.append("<tr>" + "".join(f"<td>{_inline(cell)}</td>" for cell in _cells(lines[index])) + "</tr>")
+                index += 1
+            head = "".join(f"<th>{_inline(cell)}</th>" for cell in header)
+            built.append("<table><tr>" + head + "</tr>" + "".join(rows) + "</table>")
+            continue
+        opening = _LIST.match(line)
+        if opening:
+            block = [line]
+            base = len(opening.group(1).expandtabs(4))
+            ordered = opening.group(2)[0].isdigit()
+
+            def sibling_kind_changes(candidate: str) -> bool:
+                match = _LIST.match(candidate)
+                if not match or len(match.group(1).expandtabs(4)) > base + 1:
+                    return False
+                return match.group(2)[0].isdigit() != ordered
+
+            index += 1
+            while index < len(lines):
+                follow = lines[index]
+                if follow.strip() == "":
+                    ahead = lines[index + 1] if index + 1 < len(lines) else ""
+                    if ahead.startswith((" ", "\t")) or (_LIST.match(ahead) and not sibling_kind_changes(ahead)):
+                        block.append(follow)
+                        index += 1
+                        continue
+                    break
+                if sibling_kind_changes(follow):
+                    break
+                if _LIST.match(follow) or follow.startswith((" ", "\t")):
+                    block.append(follow)
+                    index += 1
+                    continue
+                break
+            built.append(_list(block))
+            continue
+        paragraph = [stripped]
         index += 1
+        while index < len(lines) and lines[index].strip() and not _starts_block(lines[index]):
+            paragraph.append(lines[index].strip())
+            index += 1
+        built.append("<p>" + "<br />".join(_inline(part) for part in paragraph) + "</p>")
     return "".join(built)
+
+
+def _list(lines: list[str]) -> str:
+    first = _LIST.match(lines[0])
+    assert first is not None
+    base = len(first.group(1).expandtabs(4))
+    ordered = first.group(2)[0].isdigit()
+    items: list[dict[str, object]] = []
+    for line in lines:
+        match = _LIST.match(line)
+        indent = len(match.group(1).expandtabs(4)) if match else -1
+        if match and indent <= base + 1:
+            items.append({"text": match.group(3), "children": []})
+        elif items:
+            children = items[-1]["children"]
+            assert isinstance(children, list)
+            children.append(line)
+    rendered: list[str] = []
+    for item in items:
+        text = str(item["text"])
+        children = item["children"]
+        assert isinstance(children, list)
+        nested = _blocks(_dedent(children)) if any(child.strip() for child in children) else ""
+        task = _TASK.match(text)
+        if task:
+            checked = " checked" if task.group(1) in {"x", "X"} else ""
+            rendered.append(
+                f'<li class="task"><input type="checkbox" disabled{checked} /> {_inline(task.group(2))}{nested}</li>'
+            )
+        else:
+            rendered.append(f"<li>{_inline(text)}{nested}</li>")
+    tag = "ol" if ordered else "ul"
+    start = ""
+    if ordered:
+        number = int(re.match(r"\d+", first.group(2)).group(0))  # type: ignore[union-attr]
+        start = f' start="{number}"' if number != 1 else ""
+    return f"<{tag}{start}>" + "".join(rendered) + f"</{tag}>"
+
+
+def _dedent(lines: list[str]) -> list[str]:
+    indents = [len(line) - len(line.lstrip()) for line in lines if line.strip()]
+    cut = min(indents) if indents else 0
+    return [line[cut:] if len(line) >= cut else line.strip() for line in lines]
 
 
 def _rule(line: str) -> bool:
@@ -194,32 +330,93 @@ def _cells(line: str) -> list[str]:
     return [cell.strip() for cell in line.strip().strip("|").split("|")]
 
 
+def _cite(path: str, line: str, code: bool = False) -> str:
+    safe = html.escape(path, quote=True)
+    klass = "cite code" if code else "cite"
+    return f'<button class="{klass}" type="button" data-path="{safe}" data-line="{line}">{safe}:{line}</button>'
+
+
+def _link(label: str, url: str) -> str:
+    target = url.strip()
+    if target.startswith(("http://", "https://", "mailto:")):
+        return f'<a href="{html.escape(target, quote=True)}" data-link>{label}</a>'
+    cited = _CITE.fullmatch(target)
+    if cited:
+        return _cite(cited.group(1), cited.group(2))
+    return label
+
+
 def _inline(text: str) -> str:
-    pieces: list[str] = []
-    cursor = 0
-    for match in _CITE.finditer(text):
-        pieces.append(_format(text[cursor : match.start()]))
-        path = html.escape(match.group(1), quote=True)
-        line = match.group(2)
-        pieces.append(
-            f'<button class="cite" type="button" data-path="{path}" data-line="{line}">{path}:{line}</button>'
-        )
-        cursor = match.end()
-    pieces.append(_format(text[cursor:]))
-    return "".join(pieces)
+    stash: list[str] = []
+
+    def keep(piece: str) -> str:
+        stash.append(piece)
+        return f"\x00{len(stash) - 1}\x00"
+
+    def code(match: re.Match[str]) -> str:
+        inner = match.group(2).strip()
+        cited = _CITE.fullmatch(inner)
+        if cited:
+            return keep(_cite(cited.group(1), cited.group(2), code=True))
+        return keep(f"<code>{html.escape(inner)}</code>")
+
+    def image(match: re.Match[str]) -> str:
+        alt, url = match.group(1), match.group(2)
+        if url.startswith(("http://", "https://")):
+            return keep(f'<img src="{html.escape(url, quote=True)}" alt="{html.escape(alt, quote=True)}" />')
+        return keep(html.escape(alt))
+
+    def link(match: re.Match[str]) -> str:
+        return keep(_link(_format(match.group(1)), match.group(2)))
+
+    def bare(match: re.Match[str]) -> str:
+        url = match.group(1)
+        return keep(_link(html.escape(url), url))
+
+    def cite(match: re.Match[str]) -> str:
+        return keep(_cite(match.group(1), match.group(2)))
+
+    text = re.sub(r"(`+)(.+?)\1", code, text)
+    text = re.sub(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)", image, text)
+    text = re.sub(r"\[([^\]]+)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)", link, text)
+    text = re.sub(r"<(https?://[^>\s]+)>", bare, text)
+    text = re.sub(r"(?<![\w\"'=/])(https?://[^\s<>()]+[^\s<>().,;:!?'\"])", bare, text)
+    text = _CITE.sub(cite, text)
+    formatted = _format(text)
+    return re.sub(r"\x00(\d+)\x00", lambda match: stash[int(match.group(1))], formatted)
 
 
 def _format(text: str) -> str:
-    escaped = html.escape(text)
-    escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
-    escaped = re.sub(r"`([^`]+)`", r"<code>\1</code>", escaped)
+    escaped = html.escape(text, quote=False)
+    escaped = re.sub(r"\*\*(?=\S)(.+?)(?<=\S)\*\*", r"<strong>\1</strong>", escaped)
+    escaped = re.sub(r"(?<!\w)__(?=\S)(.+?)(?<=\S)__(?!\w)", r"<strong>\1</strong>", escaped)
+    escaped = re.sub(r"~~(?=\S)(.+?)(?<=\S)~~", r"<del>\1</del>", escaped)
+    escaped = re.sub(r"(?<![*\w])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![*\w])", r"<em>\1</em>", escaped)
+    escaped = re.sub(r"(?<![\w])_(?=\S)(.+?)(?<=\S)_(?![\w])", r"<em>\1</em>", escaped)
     return escaped
 
 
-def thread_view(lines: Sequence[object], status: str) -> dict[str, object]:
+def _state(value: object) -> str:
+    key = str(value or "").lower()
+    if key in _DONE:
+        return "done"
+    if key in _NOW:
+        return "now"
+    if key in _CANCEL:
+        return "cancel"
+    return ""
+
+
+def thread_view(
+    lines: Sequence[object],
+    status: str,
+    pending: dict[str, object] | None = None,
+    image_url: Callable[[str], str] | None = None,
+) -> dict[str, object]:
     running = status == "running"
     steps = []
     tools = [line for line in lines if getattr(line, "kind", "") == "tool"]
+    current_tool: object | None = None
     for index, line in enumerate(tools):
         state = getattr(line, "state", "")
         active = state == "running" or (
@@ -227,22 +424,25 @@ def thread_view(lines: Sequence[object], status: str) -> dict[str, object]:
         )
         if state == "completed":
             active = False
+        if active:
+            current_tool = line
         steps.append(
             {
-                "text": step_phrase(getattr(line, "name", ""), getattr(line, "text", ""), active),
+                "text": _tool_phrase(line, active),
                 "current": active,
                 "fail": state == "error",
             }
         )
+    kinds = [getattr(line, "kind", "") for line in lines]
+    last_todos = max((index for index, kind in enumerate(kinds) if kind == "todos"), default=-1)
+    todo_states: dict[str, str] = {}
+    if last_todos >= 0:
+        for todo in getattr(lines[last_todos], "extra", {}).get("todos") or []:
+            if isinstance(todo, dict):
+                todo_states[str(todo.get("text") or "")] = str(todo.get("state") or "")
+    last_real = max((index for index, kind in enumerate(kinds) if kind != "status"), default=-1)
     pieces: list[str] = []
-    if running:
-        pieces.append('<p class="working"><i class="spin"></i>Trabalhando</p>')
-        for step in steps:
-            klass = "tool now" if step["current"] else "tool"
-            if step["fail"]:
-                klass = "tool fail"
-            pieces.append(f'<p class="{klass}">{html.escape(str(step["text"]))}</p>')
-    for line in lines:
+    for index, line in enumerate(lines):
         kind = getattr(line, "kind", "")
         text = getattr(line, "text", "")
         if kind == "user" and getattr(line, "state", "") == "steer":
@@ -253,27 +453,30 @@ def thread_view(lines: Sequence[object], status: str) -> dict[str, object]:
         elif kind == "assistant" and text:
             pieces.append('<div class="assistant md">' + render_markdown(text) + "</div>")
         elif kind == "thinking":
-            pieces.append('<button class="think" type="button" aria-expanded="false">Pensou</button>')
-            pieces.append(f'<p class="think-body">{html.escape(text)}</p>')
+            pieces.append(_thinking(line, index, running and index == last_real))
         elif kind == "plan":
-            pieces.append(_plan(line))
-        elif kind == "question" and getattr(line, "state", "") not in {"answered", "skipped"}:
-            pieces.append(_question(line))
+            pieces.append(_plan(line, todo_states))
+        elif kind == "todos" and index == last_todos:
+            pieces.append(_todos(line))
+        elif kind == "question":
+            if getattr(line, "state", "") in {"answered", "skipped"}:
+                pieces.append(_answered(line))
+            else:
+                pieces.append(_question(line))
         elif kind == "image":
-            pieces.append(
-                '<figure class="shot"><figcaption>Gerou uma imagem</figcaption></figure>'
-            )
-        elif kind == "tool" and not running:
-            fail = " fail" if getattr(line, "state", "") == "error" else ""
-            extra = getattr(line, "extra", {}) or {}
-            diff = ""
-            if isinstance(extra.get("added"), int) and isinstance(extra.get("removed"), int):
-                diff = f' <span class="diff">+{extra["added"]} <i>−{extra["removed"]}</i></span>'
-            pieces.append(
-                f'<p class="tool{fail}">{html.escape(step_phrase(getattr(line, "name", ""), text, False))}{diff}</p>'
-            )
-    if not running and any(getattr(line, "kind", "") == "thinking" for line in lines):
-        pass
+            pieces.append(_image(line, image_url))
+        elif kind == "tool":
+            pieces.append(_tool_line(line, line is current_tool))
+    if pending is not None:
+        items = pending.get("items")
+        pieces.append(_question_form(str(pending.get("title") or ""), items if isinstance(items, list) else []))
+    if running:
+        step = html.escape(_tool_phrase(current_tool, True)) if current_tool is not None else ""
+        pieces.append(
+            '<p class="working"><i class="spin"></i>Trabalhando'
+            + (f'<span class="working-step">{step}</span>' if step else "")
+            + "</p>"
+        )
     return {
         "header": "Trabalhando" if running else "Pensou",
         "steps": steps,
@@ -282,31 +485,191 @@ def thread_view(lines: Sequence[object], status: str) -> dict[str, object]:
     }
 
 
-def _plan(line: object) -> str:
+def _tool_phrase(line: object, running: bool) -> str:
+    name = getattr(line, "name", "")
+    target = getattr(line, "text", "")
     extra = getattr(line, "extra", {}) or {}
-    tasks = extra.get("tasks") if isinstance(extra, dict) else None
-    name = getattr(line, "name", "") or getattr(line, "text", "") or "Plano"
-    items = []
-    if isinstance(tasks, list):
-        for task in tasks:
+    if name == "mcp" and isinstance(extra.get("server"), str) and extra.get("server"):
+        target = f"{extra['server']} · {target}" if target else str(extra["server"])
+    return step_phrase(name, target, running)
+
+
+def _tool_line(line: object, current: bool) -> str:
+    state = getattr(line, "state", "")
+    klass = "tool fail" if state == "error" else "tool now" if current else "tool"
+    extra = getattr(line, "extra", {}) or {}
+    diff = ""
+    if isinstance(extra.get("added"), int) and isinstance(extra.get("removed"), int):
+        diff = f' <span class="diff">+{extra["added"]} <i>−{extra["removed"]}</i></span>'
+    return f'<p class="{klass}">{html.escape(_tool_phrase(line, current))}{diff}</p>'
+
+
+def _thinking(line: object, index: int, live: bool) -> str:
+    extra = getattr(line, "extra", {}) or {}
+    ms = extra.get("ms")
+    if isinstance(ms, int) and ms > 0:
+        label = f"Pensou por {max(1, round(ms / 1000))}s"
+    elif live:
+        label = "Pensando"
+    else:
+        label = "Pensou"
+    spin = '<i class="spin"></i>' if live and not isinstance(ms, int) else ""
+    body = html.escape(getattr(line, "text", ""))
+    return (
+        f'<button class="think" type="button" data-think="{index}" aria-expanded="false">{spin}{label}</button>'
+        f'<div class="think-body">{body}</div>'
+    )
+
+
+def _frontmatter(text: str) -> tuple[dict[str, object], str]:
+    if not text.startswith("---"):
+        return {}, text
+    end = text.find("\n---", 3)
+    if end == -1:
+        return {}, text
+    head = text[3:end].strip("\n").splitlines()
+    body = text[end + 4 :].lstrip("\n")
+    meta: dict[str, object] = {}
+    todos: list[dict[str, str]] = []
+    in_todos = False
+    for raw in head:
+        if not raw.strip():
+            continue
+        if not raw.startswith((" ", "-")):
+            key, _, value = raw.partition(":")
+            in_todos = key.strip() == "todos"
+            if not in_todos:
+                meta[key.strip()] = value.strip().strip("\"'")
+            continue
+        if not in_todos:
+            continue
+        entry = raw.strip()
+        if entry.startswith("- "):
+            todos.append({})
+            entry = entry[2:]
+        if todos and ":" in entry:
+            key, _, value = entry.partition(":")
+            todos[-1][key.strip()] = value.strip().strip("\"'")
+    meta["todos"] = todos
+    return meta, body
+
+
+def _plan(line: object, todo_states: dict[str, str] | None = None) -> str:
+    todo_states = todo_states or {}
+    extra = getattr(line, "extra", {}) or {}
+    text = getattr(line, "text", "") or ""
+    tasks: list[tuple[str, str]] = []
+    body_html = ""
+    overview = ""
+    raw_tasks = extra.get("tasks") if isinstance(extra, dict) else None
+    if isinstance(raw_tasks, list):
+        name = getattr(line, "name", "") or text or "Plano"
+        for task in raw_tasks:
             if isinstance(task, dict):
-                label = html.escape(str(task.get("text") or ""))
-                state = task.get("state")
+                label = str(task.get("text") or "")
+                tasks.append((label, todo_states.get(label) or str(task.get("state") or "")))
             else:
-                label = html.escape(str(task))
-                state = ""
-            klass = "done" if state == "done" else "now" if state == "now" else ""
-            items.append(f'<li class="{klass}">{label}</li>')
-    count = len(items)
-    meta = f"{count} de {count} tarefas" if count else ""
+                tasks.append((str(task), todo_states.get(str(task), "")))
+    else:
+        meta, body = _frontmatter(text)
+        heading = re.search(r"^#{1,3}\s+(.+)$", body, re.M)
+        name = str(meta.get("name") or (heading.group(1) if heading else "") or getattr(line, "name", "") or "Plano")
+        if name == "createPlan":
+            name = "Plano"
+        overview = str(meta.get("overview") or "")
+        for todo in meta.get("todos") or []:
+            if isinstance(todo, dict):
+                label = str(todo.get("content") or todo.get("id") or "")
+                tasks.append((label, todo_states.get(label) or str(todo.get("status") or "")))
+        if body.strip() and getattr(line, "name", "") == "createPlan":
+            body_html = (
+                '<details class="plano-doc"><summary>Ver o plano</summary><div class="md">'
+                + render_markdown(body)
+                + "</div></details>"
+            )
+    items = [f'<li class="{_state(state)}">{html.escape(label)}</li>' for label, state in tasks if label]
+    done = sum(1 for label, state in tasks if label and _state(state) == "done")
+    meta_text = f"{done} de {len(items)} tarefas" if items else ""
+    built = getattr(line, "state", "") == "built"
+    button = (
+        '<button class="acao" type="button" disabled>Construindo</button>'
+        if built
+        else '<button class="acao" type="button" data-build>Construir</button>'
+    )
     return (
         '<section class="plano"><div class="plano-top"><div><b>'
         + html.escape(str(name))
         + "</b><small>"
-        + html.escape(meta)
-        + '</small></div><button class="acao" type="button">Construir</button></div><ul>'
+        + html.escape(overview or meta_text)
+        + ("</small><small>" + html.escape(meta_text) if overview and meta_text else "")
+        + "</small></div>"
+        + button
+        + "</div><ul>"
+        + "".join(items)
+        + "</ul>"
+        + body_html
+        + "</section>"
+    )
+
+
+def _todos(line: object) -> str:
+    extra = getattr(line, "extra", {}) or {}
+    todos = [todo for todo in extra.get("todos") or [] if isinstance(todo, dict)]
+    items = [
+        f'<li class="{_state(todo.get("state"))}">{html.escape(str(todo.get("text") or ""))}</li>'
+        for todo in todos
+        if todo.get("text")
+    ]
+    done = sum(1 for todo in todos if todo.get("text") and _state(todo.get("state")) == "done")
+    return (
+        '<section class="plano tarefas"><div class="plano-top"><div><b>Tarefas</b><small>'
+        + f"{done} de {len(items)} tarefas"
+        + "</small></div></div><ul>"
         + "".join(items)
         + "</ul></section>"
+    )
+
+
+def _image(line: object, image_url: Callable[[str], str] | None) -> str:
+    extra = getattr(line, "extra", {}) or {}
+    description = getattr(line, "text", "") or ""
+    path = extra.get("path") if isinstance(extra.get("path"), str) else ""
+    url = image_url(path) if image_url is not None and path else ""
+    caption = html.escape(description or "Gerou uma imagem")
+    if not url:
+        return f'<figure class="shot"><figcaption>{caption}</figcaption></figure>'
+    return (
+        f'<figure class="shot"><img src="{html.escape(url, quote=True)}" alt="{caption}" />'
+        f"<figcaption>{caption}</figcaption></figure>"
+    )
+
+
+def _question_form(title: str, items: list[object]) -> str:
+    blocks: list[str] = []
+    for position, item in enumerate(items):
+        if not isinstance(item, dict):
+            continue
+        kind = "checkbox" if item.get("multiple") else "radio"
+        options = item.get("options") if isinstance(item.get("options"), list) else []
+        labels = [
+            f'<label><input type="{kind}" name="alternativa-{position}" value="{html.escape(str(option), quote=True)}" /> '
+            f"{html.escape(str(option))}</label>"
+            for option in options
+            if str(option)
+        ]
+        labels.append(f'<label><input type="{kind}" name="alternativa-{position}" value="outro" /> Outro</label>')
+        blocks.append(
+            f'<div class="ask-item" data-q="{position}"><p>{html.escape(str(item.get("prompt") or ""))}</p>'
+            + "".join(labels)
+            + '<input class="ask-other" type="text" placeholder="Outro" hidden /></div>'
+        )
+    heading = f'<p class="ask-title">{html.escape(title)}</p>' if title and len(blocks) > 1 else ""
+    return (
+        '<form class="ask">'
+        + heading
+        + "".join(blocks)
+        + '<div class="ask-actions"><button class="novo" type="button" data-ask="skip">Pular</button>'
+        + '<button class="acao" type="button" data-ask="continue">Continuar</button></div></form>'
     )
 
 
@@ -315,23 +678,24 @@ def _question(line: object) -> str:
     options = extra.get("options") if isinstance(extra, dict) else []
     if not isinstance(options, list):
         options = []
-    labels = []
-    for option in options:
-        if isinstance(option, str) and option:
-            labels.append(
-                "<label><input type=\"radio\" name=\"alternativa\" value=\""
-                + html.escape(option, quote=True)
-                + "\" /> "
-                + html.escape(option)
-                + "</label>"
-            )
-    labels.append('<label><input type="radio" name="alternativa" value="outro" /> Outro</label>')
-    return (
-        '<form class="ask"><p>'
-        + html.escape(getattr(line, "text", ""))
-        + "</p>"
-        + "".join(labels)
-        + '<input class="ask-other" type="text" placeholder="Outro" hidden />'
-        + '<div class="ask-actions"><button class="novo" type="button" data-ask="skip">Pular</button>'
-        + '<button class="acao" type="button" data-ask="continue">Continuar</button></div></form>'
-    )
+    item = {"prompt": getattr(line, "text", ""), "options": [option for option in options if isinstance(option, str)]}
+    return _question_form("", [item])
+
+
+def _answered(line: object) -> str:
+    extra = getattr(line, "extra", {}) or {}
+    skipped = getattr(line, "state", "") == "skipped"
+    items = extra.get("items") if isinstance(extra.get("items"), list) else None
+    answers = extra.get("answers") if isinstance(extra.get("answers"), list) else None
+    if items is None:
+        items = [{"prompt": getattr(line, "text", "")}]
+        chosen = extra.get("chosen")
+        answers = [str(chosen)] if isinstance(chosen, str) else []
+    rows: list[str] = []
+    for position, item in enumerate(items):
+        prompt = str(item.get("prompt") or "") if isinstance(item, dict) else ""
+        answer = "Pulou" if skipped else (str(answers[position]) if answers and position < len(answers) else "")
+        rows.append(
+            f'<p>{html.escape(prompt)}</p><p class="ask-answer">{html.escape(answer or "Sem resposta")}</p>'
+        )
+    return '<div class="ask done">' + "".join(rows) + "</div>"

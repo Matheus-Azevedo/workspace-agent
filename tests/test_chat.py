@@ -308,8 +308,11 @@ def test_closed_tab_reopens_with_the_thread() -> None:
     _hold(runs, "agent-1", "repo", "pessoal", "fio intacto")
     runs.editor_act({"action": "close", "id": "agent-1"})
     closed = runs.editor_document()
-    assert closed["empty"] is True
+    assert closed["empty"] is False
+    assert [tab["title"] for tab in closed["tabs"]] == ["Novo chat"]
+    assert closed["focused"] == closed["tabs"][0]["id"]
     assert any(item["id"] == "agent-1" for item in closed["history"])
+    assert all(not str(item["id"]).startswith("draft-") for item in closed["history"])
     opened = runs.editor_act({"action": "open", "id": "agent-1"})
     assert opened["empty"] is False
     assert "fio intacto" in str(opened["threadHtml"])
@@ -593,3 +596,21 @@ def stop_quietly(running) -> None:
     from workspace_agent.__main__ import stop
 
     stop(running)
+
+
+def test_chat_always_has_an_open_tab_and_drafts_are_not_saved(tmp_path: Path) -> None:
+    from workspace_agent.copy_store import _write_conversations
+
+    runs, _port, _holder = _runs()
+    first = runs.editor_document()
+    assert first["empty"] is False
+    assert len(first["tabs"]) == 1
+    draft = first["tabs"][0]["id"]
+    again = runs.editor_document()
+    assert [tab["id"] for tab in again["tabs"]] == [draft]
+    closed = runs.editor_act({"action": "close", "id": draft})
+    assert len(closed["tabs"]) == 1
+    assert closed["tabs"][0]["id"] != draft
+    _write_conversations(tmp_path, runs, None, ())
+    saved = json.loads((tmp_path / "conversations.json").read_text(encoding="utf-8"))
+    assert saved["conversations"] == []
