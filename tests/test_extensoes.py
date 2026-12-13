@@ -120,7 +120,8 @@ def test_half_follows_the_drawing_and_keeps_fictional_names_there() -> None:
     assert ">Ícones<" in DESIGN
     assert SHELL["panes"] == [
         "arquivos",
-        "worktree",
+        "visualizador",
+        "source-control",
         "terminal",
         "logs",
         "extensoes",

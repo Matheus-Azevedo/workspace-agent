@@ -156,8 +156,8 @@ def test_launch_is_code_oss_without_the_marketplace(tmp_path: Path) -> None:
     finally:
         stop(running)
 
-    assert settings["workbench.colorTheme"] == "Default Dark+"
-    custom = settings["workbench.colorCustomizations"]
+    assert settings["workbench.colorTheme"] == "Dark+"
+    custom = settings["workbench.colorCustomizations"]["[Dark+]"]
     assert custom["statusBar.background"] == "#007ACC"
     assert custom["list.activeSelectionBackground"] == "#04395E"
     assert custom["activityBar.background"] == "#333333"
@@ -208,7 +208,8 @@ def test_rail_order_and_colors() -> None:
     assert data["railColor"] == "#333333"
     assert data["panes"] == [
         "arquivos",
-        "worktree",
+        "visualizador",
+        "source-control",
         "terminal",
         "logs",
         "extensoes",
@@ -253,7 +254,8 @@ def test_status_checkout_line_and_commands() -> None:
     assert line_label(chrome) == "Ln 4, Col 2"
     assert command_list() == (
         "Arquivos",
-        "Worktree",
+        "Visualizador",
+        "Source Control",
         "Terminal",
         "Logs",
         "Extensões",
