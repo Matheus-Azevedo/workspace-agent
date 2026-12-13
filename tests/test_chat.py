@@ -45,11 +45,21 @@ class _Composer:
         self.defaults: dict[str, str] = {}
 
 
+class _Value:
+    def __init__(self, value: str, display_name: str) -> None:
+        self.value = value
+        self.display_name = display_name
+
+
 class _Param:
     def __init__(self) -> None:
         self.id = "effort"
         self.display_name = "Esforço"
-        self.values = ()
+        self.values = (
+            _Value("low", "Low"),
+            _Value("medium", "Medium"),
+            _Value("high", "High"),
+        )
 
 
 class _Named:
@@ -259,19 +269,63 @@ def test_named_model_does_not_start_when_both_pockets_are_empty() -> None:
     assert document["notice"]["href"] == ACCOUNT_URL
 
 
+def test_auto_still_starts_when_both_pockets_are_empty() -> None:
+    runs, port, _holder = _runs()
+    runs.read_model = lambda: "auto"
+    runs.read_period = lambda: {"limited": True, "other": 100, "auto": 100}
+    outcome = runs.create("repo", "um prompt com auto")
+    document = runs.editor_document()
+    assert outcome.status == 201
+    assert port.opened
+    assert document["notice"]["text"] == NOTICE_EMPTY
+    assert document["working"] is True
+
+
+def test_context_usage_modal_and_composer_actions_exist() -> None:
+    assert 'id="btn-contexto"' in CHAT_HTML
+    assert 'id="btn-anexo"' in CHAT_HTML
+    assert 'id="btn-mic"' in CHAT_HTML
+    assert 'id="btn-voz"' not in CHAT_HTML
+    assert 'id="dictacao"' in CHAT_HTML
+    assert "Start voice chat" in CHAT_HTML
+    assert "Voice Input" in CHAT_HTML
+    assert 'id="menu-contexto"' in CHAT_HTML
+    assert "Context Usage" in CHAT_HTML
+    assert 'action: "transcribe"' in CHAT_HTML
+    assert "getUserMedia" in CHAT_HTML
+    assert "SpeechRecognition" not in CHAT_HTML
+    assert "editor/transcribe" in EXTENSION
+    runs, _port, _holder = _runs()
+    _hold(runs, "agent-1", "repo", "pessoal", "um fio " * 200)
+    runs.read_models = lambda: [_Named()]
+    runs._model_override = {"id": "grok-4.7", "params": [{"id": "effort", "value": "medium"}]}
+    document = runs.editor_document()
+    usage = document["contextUsage"]
+    assert usage["percent"] >= 0
+    assert usage["parts"]
+    assert any(part["id"] == "conversation" for part in usage["parts"])
+
+
 def test_model_menu_has_search_auto_and_parameters() -> None:
     assert 'placeholder="Buscar modelos..."' in CHAT_HTML
+    assert 'id="modelo-home"' in CHAT_HTML
+    assert 'id="modelo-panel"' in CHAT_HTML
+    assert "posicionaMenuModelo" in CHAT_HTML
+    assert "model-side" in CHAT_HTML
     runs, _port, _holder = _runs()
     _hold(runs, "agent-1", "repo", "pessoal", "um fio")
     runs.read_models = lambda: [_Named()]
     runs._model_override = "grok-4.7"
     document = runs.editor_document()
     assert document["search"] == "Buscar modelos..."
+    assert document["model"] == "Grok 4.7 Medium"
     assert any(item["id"] == "auto" for item in document["models"])
     marked = next(item for item in document["models"] if item["on"])
     assert marked["displayName"] == "Grok 4.7"
     assert marked["parameters"][0]["displayName"] == "Esforço"
     assert marked["parameters"][0]["value"] == "medium"
+    assert marked["parameters"][0]["displayValue"] == "Medium"
+    assert marked["parameters"][0]["kind"] == "menu"
 
 
 def test_second_agent_is_refused_while_a_run_is_going(tmp_path: Path) -> None:

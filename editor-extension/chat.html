@@ -728,36 +728,239 @@
       .composer-row {
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: 6px;
+        min-height: 28px;
       }
-      .chip,
-      .send {
-        height: 26px;
+      .composer-actions {
+        --btn: 28px;
+        --ico: 16px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-left: auto;
+        height: var(--btn);
+      }
+      .chip {
+        box-sizing: border-box;
+        height: var(--btn, 28px);
         border-radius: 999px;
         border: 0;
         background: var(--field);
         color: var(--fg);
         font: inherit;
         font-size: 12px;
+        line-height: var(--btn, 28px);
         cursor: pointer;
-        padding: 0 8px;
+        padding: 0 10px;
+      }
+      .icon-btn,
+      .send {
+        box-sizing: border-box;
+        width: var(--btn);
+        height: var(--btn);
+        min-width: var(--btn);
+        min-height: var(--btn);
+        max-width: var(--btn);
+        max-height: var(--btn);
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        display: inline-grid;
+        place-items: center;
+        flex: 0 0 var(--btn);
+        aspect-ratio: 1 / 1;
+        overflow: hidden;
+        background: #2e2e2e;
+        color: #c8c8c8;
+        font: inherit;
+        line-height: 0;
+        cursor: pointer;
+      }
+      .icon-btn:hover,
+      .icon-btn.on {
+        color: #fff;
+        background: #3a3a3a;
+      }
+      .icon-btn svg,
+      .send svg {
+        width: var(--ico);
+        height: var(--ico);
+        display: block;
       }
       .send {
-        margin-left: auto;
-        width: 26px;
-        padding: 0;
         background: var(--send-bg);
         color: var(--send-fg);
-        font-size: 14px;
-        line-height: 26px;
       }
-      #modelo-params {
+      .send:hover {
+        filter: brightness(1.05);
+      }
+      .send.voice-start {
+        background: #3a3a3a;
+        color: #d6d6d6;
+      }
+      .send.voice-start:hover,
+      .send.voice-live {
+        background: #4a4a4a;
+        color: #fff;
+      }
+      .send.voice-live {
+        background: #5a3030;
+      }
+      .dictation-bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0 10px 8px;
+        padding: 8px 10px;
+        border-radius: 10px;
+        background: #2a2a2a;
+      }
+      .dictation-bar[hidden] {
+        display: none !important;
+      }
+      .dictation-wave {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        height: 18px;
+        flex: 1;
         min-width: 0;
-        overflow: hidden;
+      }
+      .dictation-wave i {
+        display: block;
+        width: 3px;
+        height: 4px;
+        border-radius: 2px;
+        background: #8ad4ff;
+        transform-origin: center;
+      }
+      .dictation-timer {
+        font-variant-numeric: tabular-nums;
+        font-size: 12px;
+        color: var(--muted);
+        min-width: 34px;
+      }
+      .dictation-bar .icon-btn {
+        background: #3a3a3a;
+      }
+      .voice-call {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0 12px 8px;
+        padding: 6px 0 0;
         color: var(--muted);
         font-size: 12px;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+      }
+      .voice-call[hidden] {
+        display: none !important;
+      }
+      .voice-call strong {
+        color: var(--strong);
+        font-weight: 600;
+      }
+      .voice-call button {
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        cursor: pointer;
+        font: inherit;
+        padding: 0 4px;
+      }
+      .voice-call button:hover {
+        color: var(--strong);
+      }
+      .context-menu {
+        width: 320px;
+        padding: 12px;
+        right: 8px;
+        left: auto;
+        bottom: 40px;
+      }
+      .context-menu[hidden] {
+        display: none !important;
+      }
+      .context-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .context-head strong {
+        font-weight: 600;
+        color: var(--strong);
+        font-size: 13px;
+      }
+      .context-head a {
+        color: var(--muted);
+        font-size: 12px;
+        text-decoration: none;
+      }
+      .context-head a:hover {
+        color: var(--link);
+      }
+      .context-head .context-close {
+        margin-left: auto;
+        width: 22px;
+        height: 22px;
+        border: 0;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--muted);
+        cursor: pointer;
+        font: inherit;
+        line-height: 22px;
+      }
+      .context-summary {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 8px;
+        font-size: 12px;
+        color: var(--fg);
+      }
+      .context-summary b {
+        font-weight: 600;
+      }
+      .context-bar {
+        display: flex;
+        height: 6px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: #3a3a3a;
+        margin-bottom: 12px;
+      }
+      .context-bar span {
+        display: block;
+        height: 100%;
+        min-width: 0;
+      }
+      .context-parts {
+        display: grid;
+        gap: 6px;
+      }
+      .context-part {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .context-part i {
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        flex: none;
+      }
+      .context-part span {
+        flex: 1;
+        min-width: 0;
+      }
+      .context-part b {
+        color: var(--fg);
+        font-weight: 500;
       }
       .menu {
         position: absolute;
@@ -769,16 +972,69 @@
         overflow: auto;
         padding: 4px;
         border: 1px solid var(--edge);
-        border-radius: 8px;
+        border-radius: 10px;
         background: var(--soft);
         box-shadow: 0 8px 24px #00000066;
       }
       .mode-menu {
+        left: 0;
+        right: auto;
+        bottom: 40px;
         width: 250px;
+        z-index: 5;
+      }
+      .mode-menu[hidden] {
+        display: none !important;
       }
       .model-menu {
-        left: 78px;
-        width: 300px;
+        left: 0;
+        right: auto;
+        bottom: 40px;
+        display: flex;
+        flex-direction: row;
+        align-items: flex-end;
+        gap: 6px;
+        width: max-content;
+        max-width: none;
+        max-height: none;
+        overflow: visible;
+        z-index: 5;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        box-shadow: none;
+      }
+      .model-menu[hidden] {
+        display: none !important;
+      }
+      .model-home,
+      .model-side {
+        width: 220px;
+        max-height: 360px;
+        overflow: auto;
+        padding: 6px;
+        border: 1px solid var(--edge);
+        border-radius: 10px;
+        background: var(--soft);
+        box-shadow: 0 8px 24px #00000066;
+      }
+      .model-side {
+        width: 260px;
+      }
+      .model-menu .menu-search {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: var(--soft);
+      }
+      .model-row.open {
+        background: var(--pick);
+      }
+      .menu-item.on::after {
+        content: "✓";
+        float: right;
+        color: var(--link);
       }
       .menu-search {
         width: 100%;
@@ -823,22 +1079,68 @@
       .menu-item:hover small {
         color: var(--code);
       }
-      .model-params {
-        margin: 0 8px 6px 16px;
-        padding: 6px 0;
-        border-top: 1px solid var(--line);
-      }
-      .model-params div {
+      .model-row {
         display: flex;
-        justify-content: space-between;
         align-items: center;
-        padding: 3px 0;
+        justify-content: space-between;
+        gap: 10px;
+        width: 100%;
+        min-height: 32px;
+        padding: 6px 8px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--fg);
+        font: inherit;
+        font-size: 13px;
+        text-align: left;
+        cursor: pointer;
+      }
+      .model-row:hover {
+        background: var(--pick);
+      }
+      .model-row-label {
+        flex: 1;
+        min-width: 0;
+      }
+      .model-row-value {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--muted);
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      .model-row-value .chev {
         color: var(--muted);
         font-size: 12px;
+        line-height: 1;
       }
-      .model-params b {
-        color: var(--fg);
-        font-weight: 500;
+      .switch {
+        position: relative;
+        width: 32px;
+        height: 18px;
+        border-radius: 999px;
+        background: #5a5a5a;
+        flex-shrink: 0;
+      }
+      .switch::after {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #d0d0d0;
+        transition: transform 0.12s ease;
+      }
+      .switch.on {
+        background: #3d8bfd;
+      }
+      .switch.on::after {
+        transform: translateX(14px);
+        background: #fff;
       }
       #chat-recusa {
         margin: -8px 14px 10px;
@@ -903,21 +1205,184 @@
           </button>
         </div>
         <div class="menu model-menu" id="menu-modelo" hidden>
-          <input
-            class="menu-search"
-            type="search"
-            placeholder="Buscar modelos..."
-            aria-label="Buscar modelos"
-          />
-          <div id="modelos"></div>
+          <div class="model-home" id="modelo-home"></div>
+          <div class="model-side" id="modelo-panel" hidden>
+            <input
+              class="menu-search"
+              id="modelo-busca"
+              type="search"
+              placeholder="Buscar modelos..."
+              aria-label="Buscar modelos"
+              hidden
+            />
+            <div id="modelos"></div>
+          </div>
         </div>
         <label class="off" for="pedido">Pedido</label>
         <textarea id="pedido" placeholder="Pedir uma continuação"></textarea>
+        <div class="dictation-bar" id="dictacao" hidden>
+          <div class="dictation-wave" id="dictacao-wave" aria-hidden="true">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          </div>
+          <span class="dictation-timer" id="dictacao-timer">0:00</span>
+          <button
+            class="icon-btn"
+            id="dictacao-cancelar"
+            type="button"
+            aria-label="Cancelar"
+            title="Cancelar"
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                d="M4.5 4.5l7 7M11.5 4.5l-7 7"
+              ></path>
+            </svg>
+          </button>
+          <button
+            class="icon-btn"
+            id="dictacao-confirmar"
+            type="button"
+            aria-label="Confirmar"
+            title="Confirmar"
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M3.75 8.25l2.75 2.75 5.75-5.75"
+              ></path>
+            </svg>
+          </button>
+        </div>
+        <div class="voice-call" id="voz-chamada" hidden>
+          <strong>Voice chat</strong>
+          <span id="voz-estado">Listening…</span>
+          <button type="button" id="voz-mudo">Mute</button>
+          <button type="button" id="voz-desligar">Hang up</button>
+        </div>
+        <div class="menu context-menu" id="menu-contexto" hidden>
+          <div class="context-head">
+            <strong>Context Usage</strong>
+            <a
+              id="contexto-report"
+              href="https://cursor.com/dashboard?tab=usage"
+              target="_blank"
+              rel="noopener"
+              >View Report</a
+            >
+            <button class="context-close" id="contexto-fechar" type="button" aria-label="Fechar">
+              ─
+            </button>
+          </div>
+          <div class="context-summary">
+            <b id="contexto-pct">0% Full</b>
+            <span id="contexto-tokens">~0 / 256K Tokens</span>
+          </div>
+          <div class="context-bar" id="contexto-barra" aria-hidden="true"></div>
+          <div class="context-parts" id="contexto-partes"></div>
+        </div>
         <div class="composer-row">
           <button class="chip" id="chip-modo" type="button" aria-expanded="false">Agente</button>
           <button class="chip" id="chip-modelo" type="button" aria-expanded="false">Auto</button>
-          <span class="model-params" id="modelo-params" hidden></span>
-          <button class="send" id="chat-enviar" type="button" aria-label="Enviar">↑</button>
+          <div class="composer-actions">
+            <button
+              class="icon-btn context-btn"
+              id="btn-contexto"
+              type="button"
+              aria-label="Context Usage"
+              aria-expanded="false"
+              title="Context Usage"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <circle
+                  cx="8"
+                  cy="8"
+                  r="6"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  opacity="0.28"
+                ></circle>
+                <circle
+                  id="contexto-anel"
+                  cx="8"
+                  cy="8"
+                  r="6"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  transform="rotate(-90 8 8)"
+                  stroke-dasharray="37.7"
+                  stroke-dashoffset="37.7"
+                ></circle>
+              </svg>
+            </button>
+            <button
+              class="icon-btn"
+              id="btn-anexo"
+              type="button"
+              aria-label="Anexar"
+              title="Anexar"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M9.2 3.6L4.4 8.4a2.4 2.4 0 003.4 3.4l5.2-5.2a1.5 1.5 0 00-2.1-2.1L5.7 9.3"
+                ></path>
+              </svg>
+            </button>
+            <button
+              class="icon-btn"
+              id="btn-mic"
+              type="button"
+              aria-label="Voice Input"
+              title="Voice Input"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <rect
+                  x="5.75"
+                  y="2.25"
+                  width="4.5"
+                  height="7.25"
+                  rx="2.25"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                ></rect>
+                <path
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  d="M3.75 8.25a4.25 4.25 0 008.5 0M8 12.5v1.25"
+                ></path>
+              </svg>
+            </button>
+            <button class="send" id="chat-enviar" type="button" aria-label="Enviar">
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M8 12.25V3.75M4.75 7L8 3.75 11.25 7"
+                ></path>
+              </svg>
+            </button>
+          </div>
         </div>
       </form>
       <p id="chat-recusa" hidden></p>
@@ -936,9 +1401,658 @@
       const recusa = document.getElementById("chat-recusa");
 
       let fioAtual = null;
+      let modelosCache = [];
+      let modeloMarcado = null;
+      let painelAtual = "";
+      let contextoCache = null;
+      let gravacao = null;
+      let ditando = false;
+      let vozChamada = null;
+      let agenteTrabalhando = false;
+      let ultimoAssistente = "";
+      let envioPendente = "";
+      let erroAvisado = "";
+      const ICONE_ENVIAR =
+        '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M8 12.25V3.75M4.75 7L8 3.75 11.25 7"></path></svg>';
+      const ICONE_PARAR =
+        '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="4.5" width="7" height="7" rx="1" fill="currentColor"></rect></svg>';
+      const ICONE_VOICE =
+        '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.25" y="6" width="1.5" height="4" rx="0.75" fill="currentColor"></rect><rect x="5.9" y="4" width="1.5" height="8" rx="0.75" fill="currentColor"></rect><rect x="8.55" y="5.25" width="1.5" height="5.5" rx="0.75" fill="currentColor"></rect><rect x="11.2" y="3.5" width="1.5" height="9" rx="0.75" fill="currentColor"></rect></svg>';
+      const ICONE_HANGUP =
+        '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3.5 6.5c2.8-2.8 6.2-2.8 9 0M5 8c1.8-1.8 4.2-1.8 6 0M6.5 9.5c.9-.9 2.1-.9 3 0M8 12.25v0"></path></svg>';
 
       function post(message) {
         vscode.postMessage(message);
+      }
+
+      function circunferencia() {
+        return 2 * Math.PI * 6;
+      }
+
+      function desenhaContexto(usage) {
+        contextoCache = usage || null;
+        const pct = usage && typeof usage.percent === "number" ? usage.percent : 0;
+        const ring = document.getElementById("contexto-anel");
+        const full = circunferencia();
+        ring.setAttribute("stroke-dasharray", String(full));
+        ring.setAttribute(
+          "stroke-dashoffset",
+          String(full * (1 - Math.min(100, Math.max(0, pct)) / 100)),
+        );
+        document.getElementById("contexto-pct").textContent = pct + "% Full";
+        document.getElementById("contexto-tokens").textContent =
+          (usage && usage.usedDisplay ? usage.usedDisplay : "~0") +
+          " / " +
+          (usage && usage.limitDisplay ? usage.limitDisplay : "256K") +
+          " Tokens";
+        const report = document.getElementById("contexto-report");
+        if (usage && usage.reportHref) report.href = usage.reportHref;
+        const bar = document.getElementById("contexto-barra");
+        const parts = document.getElementById("contexto-partes");
+        bar.textContent = "";
+        parts.textContent = "";
+        const total = usage && usage.limit ? usage.limit : 1;
+        ((usage && usage.parts) || []).forEach(function (part) {
+          const slice = document.createElement("span");
+          slice.style.background = part.color || "#888";
+          slice.style.flex = String(Math.max(part.tokens || 0, 0));
+          bar.appendChild(slice);
+          const row = document.createElement("div");
+          row.className = "context-part";
+          const swatch = document.createElement("i");
+          swatch.style.background = part.color || "#888";
+          const label = document.createElement("span");
+          label.textContent = part.label || "";
+          const value = document.createElement("b");
+          value.textContent = part.display || "0";
+          row.appendChild(swatch);
+          row.appendChild(label);
+          row.appendChild(value);
+          parts.appendChild(row);
+        });
+        const empty = document.createElement("span");
+        empty.style.flex = String(Math.max(total - ((usage && usage.used) || 0), 0));
+        bar.appendChild(empty);
+      }
+
+      function posicionaMenuContexto() {
+        posicionaMenuChip(
+          document.getElementById("menu-contexto"),
+          document.getElementById("btn-contexto"),
+        );
+      }
+
+      function juntaFloats(parts) {
+        let total = 0;
+        for (let i = 0; i < parts.length; i += 1) total += parts[i].length;
+        const out = new Float32Array(total);
+        let offset = 0;
+        for (let i = 0; i < parts.length; i += 1) {
+          out.set(parts[i], offset);
+          offset += parts[i].length;
+        }
+        return out;
+      }
+
+      function reduzTaxa(input, inRate, outRate) {
+        if (inRate === outRate) return input;
+        const ratio = inRate / outRate;
+        const length = Math.max(1, Math.round(input.length / ratio));
+        const out = new Float32Array(length);
+        for (let i = 0; i < length; i += 1) {
+          out[i] = input[Math.min(input.length - 1, Math.floor(i * ratio))] || 0;
+        }
+        return out;
+      }
+
+      function floatParaPcm16(input) {
+        const out = new Uint8Array(input.length * 2);
+        for (let i = 0; i < input.length; i += 1) {
+          let sample = Math.max(-1, Math.min(1, input[i]));
+          sample = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+          const value = sample | 0;
+          out[i * 2] = value & 0xff;
+          out[i * 2 + 1] = (value >> 8) & 0xff;
+        }
+        return out;
+      }
+
+      function bytesParaBase64(bytes) {
+        let binary = "";
+        const step = 0x8000;
+        for (let i = 0; i < bytes.length; i += step) {
+          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+        }
+        return btoa(binary);
+      }
+
+      function rmsDe(chunk) {
+        let sum = 0;
+        for (let i = 0; i < chunk.length; i += 1) sum += chunk[i] * chunk[i];
+        return Math.sqrt(sum / Math.max(chunk.length, 1));
+      }
+
+      function paraGravacao(keepAudio) {
+        const sessao = gravacao;
+        gravacao = null;
+        if (!sessao) return null;
+        if (sessao.timer) clearInterval(sessao.timer);
+        if (sessao.waveTimer) clearInterval(sessao.waveTimer);
+        try {
+          if (sessao.processor) sessao.processor.disconnect();
+          if (sessao.source) sessao.source.disconnect();
+          if (sessao.mute) sessao.mute.disconnect();
+        } catch (_err) {}
+        if (sessao.stream) {
+          sessao.stream.getTracks().forEach(function (track) {
+            track.stop();
+          });
+        }
+        if (sessao.context && sessao.context.state !== "closed") {
+          sessao.context.close().catch(function () {});
+        }
+        if (!keepAudio) return null;
+        const merged = juntaFloats(sessao.chunks || []);
+        if (!merged.length) return null;
+        return floatParaPcm16(reduzTaxa(merged, sessao.rate || 48000, 16000));
+      }
+
+      function atualizaOnda(level) {
+        const bars = document.querySelectorAll("#dictacao-wave i");
+        bars.forEach(function (bar, index) {
+          const amp = Math.max(0.15, Math.min(1, level * (1.2 + (index % 3) * 0.35)));
+          bar.style.height = Math.round(4 + amp * 14) + "px";
+        });
+      }
+
+      function formatoTimer(ms) {
+        const total = Math.max(0, Math.floor(ms / 1000));
+        const min = Math.floor(total / 60);
+        const sec = total % 60;
+        return min + ":" + String(sec).padStart(2, "0");
+      }
+
+      function pedidoVazio() {
+        return !String(pedido.value || "").trim();
+      }
+
+      function atualizaAcaoComposer() {
+        const mic = document.getElementById("btn-mic");
+        enviar.classList.remove("voice-start", "voice-live");
+        if (vozChamada) {
+          enviar.classList.add("voice-live");
+          enviar.setAttribute("aria-label", "Send voice");
+          enviar.title = "Stop listening and send";
+          enviar.innerHTML = ICONE_PARAR;
+          mic.classList.toggle("on", !vozChamada.muted);
+          mic.setAttribute("aria-label", vozChamada.muted ? "Unmute" : "Mute");
+          mic.title = vozChamada.muted ? "Unmute" : "Mute";
+          return;
+        }
+        mic.classList.toggle("on", ditando);
+        mic.setAttribute("aria-label", ditando ? "Stop Voice Input" : "Voice Input");
+        mic.title = ditando ? "Stop and insert text" : "Voice Input";
+        if (ditando) {
+          enviar.setAttribute("aria-label", "Confirm dictation");
+          enviar.title = "Confirm dictation";
+          enviar.innerHTML =
+            '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M3.75 8.25l2.75 2.75 5.75-5.75"></path></svg>';
+          return;
+        }
+        if (agenteTrabalhando) {
+          enviar.setAttribute("aria-label", "Parar");
+          enviar.title = "Parar";
+          enviar.innerHTML = ICONE_PARAR;
+          return;
+        }
+        if (pedidoVazio()) {
+          enviar.classList.add("voice-start");
+          enviar.setAttribute("aria-label", "Start voice chat");
+          enviar.title = "Start voice chat";
+          enviar.innerHTML = ICONE_VOICE;
+          return;
+        }
+        enviar.setAttribute("aria-label", "Enviar");
+        enviar.title = "Enviar";
+        enviar.innerHTML = ICONE_ENVIAR;
+      }
+
+      function iniciaGravacao(opts) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          post({
+            action: "toast",
+            text: "Este editor não consegue abrir o microfone.",
+            error: true,
+          });
+          return Promise.reject(new Error("no-media"));
+        }
+        paraGravacao(false);
+        return navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          const context = new AudioCtx();
+          const source = context.createMediaStreamSource(stream);
+          const processor = context.createScriptProcessor(4096, 1, 1);
+          const mute = context.createGain();
+          mute.gain.value = 0;
+          const chunks = [];
+          let lastVoice = Date.now();
+          let spoke = false;
+          processor.onaudioprocess = function (event) {
+            if (opts && opts.muted && opts.muted()) return;
+            const data = new Float32Array(event.inputBuffer.getChannelData(0));
+            chunks.push(data);
+            const level = rmsDe(data);
+            if (opts && opts.onLevel) opts.onLevel(level);
+            const voiceFloor = opts && opts.voiceFloor != null ? opts.voiceFloor : 0.018;
+            const silenceFloor = opts && opts.silenceFloor != null ? opts.silenceFloor : 0.01;
+            if (level >= voiceFloor) {
+              spoke = true;
+              lastVoice = Date.now();
+            }
+            if (
+              opts &&
+              opts.onSilence &&
+              spoke &&
+              level < silenceFloor &&
+              Date.now() - lastVoice > (opts.silenceMs || 1200)
+            ) {
+              opts.onSilence();
+            }
+          };
+          source.connect(processor);
+          processor.connect(mute);
+          mute.connect(context.destination);
+          gravacao = {
+            stream: stream,
+            context: context,
+            source: source,
+            processor: processor,
+            mute: mute,
+            chunks: chunks,
+            rate: context.sampleRate || 48000,
+            startedAt: Date.now(),
+            timer: null,
+            waveTimer: null,
+          };
+          return gravacao;
+        });
+      }
+
+      function mostraDictacao(on) {
+        document.getElementById("dictacao").hidden = !on;
+        pedido.hidden = !!on;
+        ditando = !!on;
+        atualizaAcaoComposer();
+      }
+
+      function cancelaDictacao() {
+        paraGravacao(false);
+        mostraDictacao(false);
+      }
+
+      function confirmaDictacao() {
+        const pcm = paraGravacao(true);
+        mostraDictacao(false);
+        if (!pcm || pcm.length < 3200) {
+          post({
+            action: "toast",
+            text: "Fale um pouco mais e confirme de novo.",
+            error: true,
+          });
+          return;
+        }
+        post({
+          action: "transcribe",
+          audio: bytesParaBase64(pcm),
+          rate: 16000,
+          lang: "pt-BR",
+          send: false,
+        });
+      }
+
+      function iniciaDictacao() {
+        if (vozChamada) {
+          post({
+            action: "toast",
+            text: "Encerre o Voice chat antes de ditado.",
+            error: true,
+          });
+          return;
+        }
+        if (ditando) {
+          confirmaDictacao();
+          return;
+        }
+        iniciaGravacao({
+          onLevel: atualizaOnda,
+        })
+          .then(function (sessao) {
+            mostraDictacao(true);
+            document.getElementById("dictacao-timer").textContent = "0:00";
+            sessao.timer = setInterval(function () {
+              document.getElementById("dictacao-timer").textContent = formatoTimer(
+                Date.now() - sessao.startedAt,
+              );
+            }, 250);
+          })
+          .catch(function (err) {
+            const name = err && err.name ? String(err.name) : "";
+            let text = "Não foi possível iniciar o Voice Input.";
+            if (name === "NotAllowedError" || name === "SecurityError") {
+              text = "Microphone blocked. Allow it in your system or browser settings.";
+            } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+              text = "Não há microfone disponível neste computador.";
+            }
+            post({ action: "toast", text: text, error: true });
+          });
+      }
+
+      function finalizaTurnoVoz() {
+        if (!vozChamada || vozChamada.busy || agenteTrabalhando) return;
+        const pcm = paraGravacao(true);
+        enviaPcmVoz(pcm);
+      }
+
+      function falaTexto(text) {
+        if (!window.speechSynthesis || !text) return;
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = "pt-BR";
+        utter.rate = 1.05;
+        window.speechSynthesis.speak(utter);
+      }
+
+      function textoAssistenteAtual() {
+        const nodes = fio.querySelectorAll(".assistant");
+        if (!nodes.length) return "";
+        return (nodes[nodes.length - 1].innerText || "").trim();
+      }
+
+      function setVozEstado(text) {
+        const el = document.getElementById("voz-estado");
+        if (el) el.textContent = text;
+      }
+
+      function encerraVozChat() {
+        if (vozChamada && vozChamada.checkIn) clearTimeout(vozChamada.checkIn);
+        paraGravacao(false);
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+        vozChamada = null;
+        document.getElementById("voz-chamada").hidden = true;
+        atualizaAcaoComposer();
+      }
+
+      function enviaPcmVoz(pcm) {
+        if (!vozChamada || !pcm || pcm.length < 3200) {
+          if (vozChamada) escutaVozChat();
+          return;
+        }
+        setVozEstado("Transcribing…");
+        vozChamada.busy = true;
+        post({
+          action: "transcribe",
+          audio: bytesParaBase64(pcm),
+          rate: 16000,
+          lang: "pt-BR",
+          send: true,
+          voiceChat: true,
+        });
+      }
+
+      function escutaVozChat() {
+        if (!vozChamada || vozChamada.busy || agenteTrabalhando) return;
+        setVozEstado(vozChamada.muted ? "Muted" : "Listening…");
+        let ended = false;
+        const finish = function () {
+          if (ended || !vozChamada) return;
+          ended = true;
+          const pcm = paraGravacao(true);
+          enviaPcmVoz(pcm);
+        };
+        iniciaGravacao({
+          silenceMs: 1400,
+          muted: function () {
+            return !!(vozChamada && vozChamada.muted);
+          },
+          onSilence: finish,
+          onLevel: function () {},
+        })
+          .then(function (sessao) {
+            sessao.timer = setTimeout(finish, 20000);
+          })
+          .catch(function () {
+            encerraVozChat();
+            post({
+              action: "toast",
+              text: "Microphone blocked. Allow it in your system or browser settings.",
+              error: true,
+            });
+          });
+      }
+
+      function iniciaVozChat() {
+        if (ditando) cancelaDictacao();
+        if (vozChamada || agenteTrabalhando || !pedidoVazio()) return;
+        vozChamada = {
+          muted: false,
+          busy: false,
+          checkIn: setTimeout(function () {
+            if (!vozChamada || vozChamada.busy || agenteTrabalhando) return;
+            falaTexto("Pode falar.");
+          }, 3500),
+        };
+        document.getElementById("voz-chamada").hidden = false;
+        document.getElementById("voz-mudo").textContent = "Mute";
+        atualizaAcaoComposer();
+        escutaVozChat();
+      }
+
+      function alternaMudoVoz() {
+        if (!vozChamada) return;
+        vozChamada.muted = !vozChamada.muted;
+        document.getElementById("voz-mudo").textContent = vozChamada.muted ? "Unmute" : "Mute";
+        setVozEstado(vozChamada.muted ? "Muted" : "Listening…");
+        atualizaAcaoComposer();
+      }
+
+      function modeloAtivo() {
+        return (
+          modelosCache.find(function (model) {
+            return model.on;
+          }) || null
+        );
+      }
+
+      function fechaPainelModelo() {
+        document.getElementById("modelo-panel").hidden = true;
+        painelAtual = "";
+        document.querySelectorAll("#modelo-home .model-row.open").forEach(function (row) {
+          row.classList.remove("open");
+        });
+        posicionaMenuModelo();
+      }
+
+      function marcaLinhaAberta(selector) {
+        document.querySelectorAll("#modelo-home .model-row.open").forEach(function (row) {
+          row.classList.remove("open");
+        });
+        const row = document.querySelector("#modelo-home " + selector);
+        if (row) row.classList.add("open");
+      }
+
+      function posicionaMenuChip(menu, chip) {
+        const composer = menu.closest(".composer");
+        if (!composer || menu.hidden) return;
+        const chipRect = chip.getBoundingClientRect();
+        const box = composer.getBoundingClientRect();
+        const gap = 8;
+        menu.style.bottom = Math.max(0, Math.round(box.bottom - chipRect.top + gap)) + "px";
+        menu.style.left = Math.max(0, Math.round(chipRect.left - box.left)) + "px";
+        menu.style.right = "auto";
+        const menuRect = menu.getBoundingClientRect();
+        const overflow = menuRect.right - box.right + 8;
+        if (overflow > 0) {
+          menu.style.left = Math.max(0, Math.round(chipRect.left - box.left - overflow)) + "px";
+        }
+      }
+
+      function posicionaMenuModelo() {
+        posicionaMenuChip(document.getElementById("menu-modelo"), chipModelo);
+      }
+
+      function posicionaMenuModo() {
+        posicionaMenuChip(document.getElementById("menu-modo"), chipModo);
+      }
+
+      function mostraPainelModelo(kind) {
+        document.getElementById("modelo-home").hidden = false;
+        document.getElementById("modelo-panel").hidden = false;
+        painelAtual = kind;
+        const busca = document.getElementById("modelo-busca");
+        busca.hidden = kind !== "model";
+        if (kind === "model") {
+          busca.value = "";
+          filtraModelos();
+          setTimeout(function () {
+            busca.focus();
+            posicionaMenuModelo();
+          }, 0);
+        } else {
+          posicionaMenuModelo();
+        }
+      }
+
+      function desenhaHomeModelo() {
+        const home = document.getElementById("modelo-home");
+        home.textContent = "";
+        const marked = modeloAtivo();
+        modeloMarcado = marked;
+        const params = marked && marked.id !== "auto" ? marked.parameters || [] : [];
+        params.forEach(function (param) {
+          if (param.kind === "toggle") {
+            const row = document.createElement("button");
+            row.type = "button";
+            row.className = "model-row";
+            row.setAttribute("data-toggle", param.id);
+            const label = document.createElement("span");
+            label.className = "model-row-label";
+            label.textContent = param.displayName || param.id;
+            const sw = document.createElement("i");
+            sw.className = "switch" + (param.value === "true" ? " on" : "");
+            sw.setAttribute("aria-hidden", "true");
+            row.appendChild(label);
+            row.appendChild(sw);
+            row.addEventListener("click", function (event) {
+              event.stopPropagation();
+              fechaPainelModelo();
+              const next = param.value === "true" ? "false" : "true";
+              post({ action: "param", id: param.id, value: next });
+            });
+            home.appendChild(row);
+            return;
+          }
+          const row = document.createElement("button");
+          row.type = "button";
+          row.className = "model-row";
+          row.setAttribute("data-param", param.id);
+          if (painelAtual === "param:" + param.id) row.classList.add("open");
+          const label = document.createElement("span");
+          label.className = "model-row-label";
+          label.textContent = param.displayName || param.id;
+          const value = document.createElement("span");
+          value.className = "model-row-value";
+          value.textContent = param.displayValue || param.value || "";
+          const chev = document.createElement("span");
+          chev.className = "chev";
+          chev.textContent = "›";
+          value.appendChild(chev);
+          row.appendChild(label);
+          row.appendChild(value);
+          row.addEventListener("click", function (event) {
+            event.stopPropagation();
+            if (painelAtual === "param:" + param.id) {
+              fechaPainelModelo();
+              return;
+            }
+            abreParametro(param);
+          });
+          home.appendChild(row);
+        });
+        const modelRow = document.createElement("button");
+        modelRow.type = "button";
+        modelRow.className = "model-row";
+        modelRow.setAttribute("data-open-models", "1");
+        if (painelAtual === "model") modelRow.classList.add("open");
+        const modelLabel = document.createElement("span");
+        modelLabel.className = "model-row-label";
+        modelLabel.textContent = "Model";
+        const modelValue = document.createElement("span");
+        modelValue.className = "model-row-value";
+        modelValue.textContent =
+          marked && marked.id !== "auto" ? marked.displayName || marked.id : "Auto";
+        const modelChev = document.createElement("span");
+        modelChev.className = "chev";
+        modelChev.textContent = "›";
+        modelValue.appendChild(modelChev);
+        modelRow.appendChild(modelLabel);
+        modelRow.appendChild(modelValue);
+        modelRow.addEventListener("click", function (event) {
+          event.stopPropagation();
+          if (painelAtual === "model") {
+            fechaPainelModelo();
+            return;
+          }
+          abreListaModelos();
+        });
+        home.appendChild(modelRow);
+      }
+
+      function abreParametro(param) {
+        marcaLinhaAberta('[data-param="' + param.id + '"]');
+        mostraPainelModelo("param:" + param.id);
+        const box = document.getElementById("modelos");
+        box.textContent = "";
+        (param.values || []).forEach(function (item) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "menu-item";
+          button.textContent = item.displayName || item.value;
+          if (item.value === param.value) button.classList.add("on");
+          button.addEventListener("click", function () {
+            post({ action: "param", id: param.id, value: item.value });
+          });
+          box.appendChild(button);
+        });
+        posicionaMenuModelo();
+      }
+
+      function abreListaModelos() {
+        marcaLinhaAberta("[data-open-models]");
+        mostraPainelModelo("model");
+        const box = document.getElementById("modelos");
+        box.textContent = "";
+        modelosCache.forEach(function (model) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "menu-item";
+          button.setAttribute("data-model", model.displayName || model.id);
+          button.textContent = model.displayName || model.id;
+          if (model.detail) {
+            const detail = document.createElement("small");
+            detail.textContent = model.detail;
+            button.appendChild(detail);
+          }
+          if (model.on) button.classList.add("on");
+          button.addEventListener("click", function () {
+            const params = (model.parameters || []).map(function (param) {
+              return { id: param.id, value: param.value };
+            });
+            post({ action: "model", id: model.id, params: params });
+          });
+          box.appendChild(button);
+        });
+        filtraModelos();
+        posicionaMenuModelo();
       }
 
       function redesenhaFio(html) {
@@ -1014,19 +2128,31 @@
         document.querySelectorAll("#menu-modo [data-mode]").forEach(function (item) {
           item.classList.toggle("on", item.getAttribute("data-mode") === chipModo.textContent);
         });
-        const marked = (data.models || []).find(function (model) {
-          return model.on && model.parameters && model.parameters.length;
-        });
-        document.getElementById("modelo-params").textContent = marked
-          ? marked.parameters
-              .map(function (param) {
-                return param.displayName + " " + param.value;
-              })
-              .join(" · ")
-          : "";
+        modelosCache = data.models || [];
+        desenhaContexto(data.contextUsage || null);
         const working = !!data.working;
-        enviar.setAttribute("aria-label", working ? "Parar" : "Enviar");
-        enviar.textContent = working ? "■" : "↑";
+        const wasWorking = agenteTrabalhando;
+        agenteTrabalhando = working;
+        atualizaAcaoComposer();
+        if (vozChamada) {
+          if (working) {
+            vozChamada.busy = true;
+            setVozEstado("Agent working…");
+            paraGravacao(false);
+          } else if (wasWorking) {
+            const reply = textoAssistenteAtual();
+            if (reply && reply !== ultimoAssistente) {
+              ultimoAssistente = reply;
+              const spoken = reply.length > 420 ? reply.slice(0, 420) + "…" : reply;
+              setVozEstado("Speaking…");
+              falaTexto(spoken);
+            }
+            vozChamada.busy = false;
+            setTimeout(function () {
+              if (vozChamada && !agenteTrabalhando) escutaVozChat();
+            }, 600);
+          }
+        }
         if (data.notice && data.notice.text) {
           aviso.hidden = false;
           document.getElementById("uso-texto").textContent = data.notice.text;
@@ -1036,47 +2162,116 @@
         } else {
           aviso.hidden = true;
         }
-        recusa.hidden = !data.refused;
-        recusa.textContent = data.refused || "";
-        const modelos = document.getElementById("modelos");
-        modelos.textContent = "";
-        (data.models || []).forEach(function (model) {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "menu-item";
-          button.setAttribute("data-model", model.displayName || model.id);
-          button.textContent = model.displayName || model.id;
-          if (model.detail) {
-            const detail = document.createElement("small");
-            detail.textContent = model.detail;
-            button.appendChild(detail);
+        if (data.error) {
+          if (envioPendente && !String(pedido.value || "").trim()) {
+            pedido.value = envioPendente;
           }
-          if (model.on) button.classList.add("on");
-          button.addEventListener("click", function () {
-            post({ action: "model", id: model.id });
-            document.getElementById("menu-modelo").hidden = true;
+          envioPendente = "";
+          // O aviso de uso já cobre "Não há consumo."; não repetir abaixo do composer.
+          const noticeText = data.notice && data.notice.text ? String(data.notice.text) : "";
+          if (String(data.error) !== noticeText && erroAvisado !== String(data.error)) {
+            erroAvisado = String(data.error);
+            post({ action: "toast", text: String(data.error), error: true });
+          } else {
+            erroAvisado = String(data.error);
+          }
+          atualizaAcaoComposer();
+        } else {
+          envioPendente = "";
+          erroAvisado = "";
+        }
+        if (data.refused) {
+          recusa.hidden = false;
+          recusa.textContent = String(data.refused);
+        } else {
+          recusa.hidden = true;
+          recusa.textContent = "";
+        }
+        const openMenu = !document.getElementById("menu-modelo").hidden;
+        const openPanel = painelAtual;
+        desenhaHomeModelo();
+        if (openMenu && openPanel === "model") {
+          abreListaModelos();
+        } else if (openMenu && openPanel.indexOf("param:") === 0) {
+          const paramId = openPanel.slice(6);
+          const marked = modeloAtivo();
+          const param = ((marked && marked.parameters) || []).find(function (item) {
+            return item.id === paramId;
           });
-          modelos.appendChild(button);
-          if (model.on && model.parameters && model.parameters.length) {
-            const params = document.createElement("div");
-            params.className = "model-params";
-            model.parameters.forEach(function (param) {
-              const row = document.createElement("div");
-              const name = document.createElement("span");
-              const value = document.createElement("b");
-              name.textContent = param.displayName || "";
-              value.textContent = param.value || "";
-              row.appendChild(name);
-              row.appendChild(value);
-              params.appendChild(row);
-            });
-            modelos.appendChild(params);
-          }
+          if (param) abreParametro(param);
+          else fechaPainelModelo();
+        } else if (openMenu) {
+          fechaPainelModelo();
+        }
+        if (openMenu) posicionaMenuModelo();
+      }
+
+      function filtraModelos() {
+        const busca = document.getElementById("modelo-busca");
+        const query = busca ? busca.value.trim().toLowerCase() : "";
+        document.querySelectorAll("#modelos .menu-item").forEach(function (item) {
+          const name = (item.getAttribute("data-model") || item.textContent || "").toLowerCase();
+          item.hidden = query.length > 0 && name.indexOf(query) === -1;
         });
       }
 
       window.addEventListener("message", function (event) {
-        desenha(event.data);
+        const data = event.data;
+        if (data && data.action === "attached" && Array.isArray(data.paths)) {
+          const names = data.paths
+            .map(function (path) {
+              return String(path || "")
+                .split(/[/\\]/)
+                .pop();
+            })
+            .filter(Boolean);
+          if (names.length) {
+            const prefix = names
+              .map(function (name) {
+                return "@" + name;
+              })
+              .join(" ");
+            pedido.value =
+              (pedido.value ? pedido.value.replace(/\s+$/, "") + " " : "") + prefix + " ";
+            pedido.focus();
+          }
+          return;
+        }
+        if (data && data.action === "transcript") {
+          if (vozChamada) vozChamada.busy = false;
+          if (!data.ok) {
+            if (vozChamada) {
+              setVozEstado("Listening…");
+              setTimeout(function () {
+                if (vozChamada && !agenteTrabalhando) escutaVozChat();
+              }, 400);
+            } else {
+              post({
+                action: "toast",
+                text: data.text || "Não foi possível transcrever a voz.",
+                error: true,
+              });
+            }
+            return;
+          }
+          const fala = String(data.text || "").trim();
+          if (!fala) {
+            if (vozChamada) escutaVozChat();
+            return;
+          }
+          if (data.send || data.voiceChat) {
+            post({ action: "send", text: fala });
+            pedido.value = "";
+            atualizaAcaoComposer();
+            if (vozChamada) setVozEstado("Agent working…");
+            return;
+          }
+          pedido.value = (pedido.value ? pedido.value.replace(/\s+$/, "") + " " : "") + fala;
+          pedido.focus();
+          atualizaAcaoComposer();
+          return;
+        }
+        desenha(data);
       });
       document.getElementById("chat-novo").addEventListener("click", function () {
         post({ action: "new" });
@@ -1093,19 +2288,98 @@
         fechaMenus();
         menu.hidden = !abrir;
         chip.setAttribute("aria-expanded", String(abrir));
+        if (abrir) {
+          if (menuId === "menu-modo") posicionaMenuModo();
+          if (menuId === "menu-modelo") posicionaMenuModelo();
+        }
       }
       function fechaMenus() {
         document.getElementById("menu-modo").hidden = true;
         document.getElementById("menu-modelo").hidden = true;
+        document.getElementById("menu-contexto").hidden = true;
         chipModo.setAttribute("aria-expanded", "false");
         chipModelo.setAttribute("aria-expanded", "false");
+        document.getElementById("btn-contexto").setAttribute("aria-expanded", "false");
+        fechaPainelModelo();
       }
       document.addEventListener("click", function (event) {
-        if (!event.target.closest(".menu, .chip")) fechaMenus();
+        if (!event.target.closest(".menu, .chip, .context-btn")) fechaMenus();
         if (!event.target.closest("#chat-history, #chat-hist")) {
           historico.hidden = true;
           document.getElementById("chat-hist").setAttribute("aria-expanded", "false");
         }
+      });
+      window.addEventListener("resize", function () {
+        if (!document.getElementById("menu-modelo").hidden) posicionaMenuModelo();
+        if (!document.getElementById("menu-modo").hidden) posicionaMenuModo();
+        if (!document.getElementById("menu-contexto").hidden) posicionaMenuContexto();
+      });
+      document.getElementById("btn-contexto").addEventListener("click", function (event) {
+        event.stopPropagation();
+        const menu = document.getElementById("menu-contexto");
+        const abrir = menu.hidden;
+        fechaMenus();
+        if (abrir) {
+          if (contextoCache) desenhaContexto(contextoCache);
+          menu.hidden = false;
+          document.getElementById("btn-contexto").setAttribute("aria-expanded", "true");
+          posicionaMenuContexto();
+        }
+      });
+      document.getElementById("contexto-fechar").addEventListener("click", function (event) {
+        event.stopPropagation();
+        document.getElementById("menu-contexto").hidden = true;
+        document.getElementById("btn-contexto").setAttribute("aria-expanded", "false");
+      });
+      document.getElementById("contexto-report").addEventListener("click", function (event) {
+        event.preventDefault();
+        post({ action: "openLink", href: document.getElementById("contexto-report").href });
+      });
+      document.getElementById("btn-anexo").addEventListener("click", function (event) {
+        event.stopPropagation();
+        post({ action: "attach" });
+      });
+      document.getElementById("btn-mic").addEventListener("click", function (event) {
+        event.stopPropagation();
+        if (vozChamada) {
+          alternaMudoVoz();
+          return;
+        }
+        iniciaDictacao();
+      });
+      document.getElementById("dictacao-cancelar").addEventListener("click", function (event) {
+        event.stopPropagation();
+        cancelaDictacao();
+      });
+      document.getElementById("dictacao-confirmar").addEventListener("click", function (event) {
+        event.stopPropagation();
+        confirmaDictacao();
+      });
+      document.getElementById("voz-mudo").addEventListener("click", function (event) {
+        event.stopPropagation();
+        alternaMudoVoz();
+      });
+      document.getElementById("voz-desligar").addEventListener("click", function (event) {
+        event.stopPropagation();
+        encerraVozChat();
+      });
+      pedido.addEventListener("input", atualizaAcaoComposer);
+      window.addEventListener("keydown", function (event) {
+        if (ditando && event.key === "Escape") {
+          event.preventDefault();
+          cancelaDictacao();
+          return;
+        }
+        if (ditando && event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          confirmaDictacao();
+          return;
+        }
+        if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.code !== "Space") return;
+        const tag = (event.target && event.target.tagName) || "";
+        if (tag === "INPUT" && event.target.type !== "text" && event.target.id !== "pedido") return;
+        event.preventDefault();
+        iniciaDictacao();
       });
       chipModo.addEventListener("click", function () {
         abreMenu("menu-modo", chipModo);
@@ -1117,18 +2391,49 @@
         document.getElementById("menu-modo").hidden = true;
       });
       chipModelo.addEventListener("click", function () {
-        abreMenu("menu-modelo", chipModelo);
+        const menu = document.getElementById("menu-modelo");
+        const abrir = menu.hidden;
+        fechaMenus();
+        if (abrir) {
+          desenhaHomeModelo();
+          fechaPainelModelo();
+          menu.hidden = false;
+          chipModelo.setAttribute("aria-expanded", "true");
+          posicionaMenuModelo();
+        }
       });
+      document.getElementById("modelo-busca").addEventListener("input", filtraModelos);
       document.getElementById("uso-dispensar").addEventListener("click", function () {
         post({ action: "dismiss" });
       });
       enviar.addEventListener("click", function () {
-        if (enviar.getAttribute("aria-label") === "Parar") {
+        const label = enviar.getAttribute("aria-label");
+        if (label === "Confirm dictation") {
+          confirmaDictacao();
+          return;
+        }
+        if (label === "Send voice") {
+          finalizaTurnoVoz();
+          return;
+        }
+        if (label === "Start voice chat") {
+          if (!pedidoVazio()) {
+            // texto colado/sem evento input: envia em vez de abrir Voice chat
+          } else {
+            iniciaVozChat();
+            return;
+          }
+        }
+        if (label === "Parar") {
           post({ action: "stop" });
           return;
         }
-        post({ action: "send", text: pedido.value });
+        const text = String(pedido.value || "");
+        if (!text.trim()) return;
+        envioPendente = text;
+        post({ action: "send", text: text });
         pedido.value = "";
+        atualizaAcaoComposer();
       });
       fio.addEventListener("change", function (event) {
         const name = event.target.name || "";
@@ -1197,6 +2502,7 @@
         if (!answers.some(Boolean)) return;
         post({ action: "answer", answers: answers, option: answers[0] || "", other: "" });
       });
+      atualizaAcaoComposer();
       post({ action: "load" });
     </script>
   </body>

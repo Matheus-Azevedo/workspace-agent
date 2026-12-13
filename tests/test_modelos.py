@@ -167,6 +167,29 @@ def test_phone_reads_models_without_the_key(tmp_path: Path) -> None:
     assert calls == ["chave-da-conta-123456"]
 
 
+def test_chat_menu_lists_the_account_models(tmp_path: Path) -> None:
+    import time
+
+    calls: list[str] = []
+    running = _up(tmp_path, [_grok()], calls)
+    try:
+        names: list[str] = []
+        page = ""
+        for _ in range(40):
+            raw = b"GET /editor/chat HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+            page = _exchange(running.listener.host, running.listener.port, raw)
+            names = [item["displayName"] for item in json.loads(page)["models"]]
+            if "Grok 4.7" in names:
+                break
+            time.sleep(0.05)
+    finally:
+        stop(running)
+
+    assert names == ["Auto", "Grok 4.7"]
+    assert "chave-da-conta-123456" not in page
+    assert calls == ["chave-da-conta-123456"]
+
+
 def test_chosen_model_is_used_by_the_run(tmp_path: Path) -> None:
     class _Port:
         def __init__(self) -> None:

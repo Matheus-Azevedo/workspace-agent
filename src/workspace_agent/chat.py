@@ -82,19 +82,97 @@ def is_composer(ident: str | None) -> bool:
 
 
 def decide_model(choice: object, period: object, composer_id: str) -> tuple[object, str | None, bool]:
-    """Devolve o modelo do envio, o aviso e se a run nomeada fica bloqueada."""
+    """Devolve o modelo do envio, o aviso e se a run nomeada fica bloqueada.
+
+    Com os dois bolsos cheios o Cursor ainda deixa Auto (e Composer) escrever;
+    só o modelo nomeado fica bloqueado.
+    """
     if not isinstance(period, dict) or period.get("limited") is not True:
         return choice, None, False
     other = period.get("other")
     auto = period.get("auto")
     other_full = isinstance(other, int) and other >= 100
     auto_full = isinstance(auto, int) and auto >= 100
-    if other_full and auto_full:
-        return choice, NOTICE_EMPTY, True
     ident = model_identity(choice)
-    if other_full and ident is not None and not is_composer(ident):
+    named = ident is not None and not is_composer(ident)
+    if other_full and auto_full:
+        return choice, NOTICE_EMPTY, named
+    if other_full and named:
         return composer_id, NOTICE_LIMIT, False
     return choice, None, False
+
+
+def choice_param_map(choice: object) -> dict[str, str]:
+    if isinstance(choice, dict):
+        raw = choice.get("params")
+        if not isinstance(raw, list):
+            return {}
+        out: dict[str, str] = {}
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            key = item.get("id")
+            value = item.get("value")
+            if isinstance(key, str) and isinstance(value, str) and key and value:
+                out[key] = value
+        return out
+    raw_params = getattr(choice, "params", None)
+    if isinstance(raw_params, tuple):
+        return {key: value for key, value in raw_params if isinstance(key, str) and isinstance(value, str)}
+    return {}
+
+
+def _param_values(param: object) -> list[dict[str, str]]:
+    values = []
+    for item in getattr(param, "values", ()) or ():
+        value = getattr(item, "value", "")
+        if not isinstance(value, str) or not value:
+            continue
+        display = getattr(item, "display_name", "") or value
+        values.append({"value": value, "displayName": str(display)})
+    return values
+
+
+def _param_row(param: object, current: dict[str, str], defaults: dict[str, str]) -> dict[str, object]:
+    param_id = str(getattr(param, "id", ""))
+    values = _param_values(param)
+    fallback = defaults.get(param_id, values[0]["value"] if values else "")
+    value = current.get(param_id, fallback)
+    display = next((item["displayName"] for item in values if item["value"] == value), value)
+    options = {item["value"] for item in values}
+    kind = (
+        "toggle"
+        if param_id == "fast" or (options and options <= {"true", "false"})
+        else "menu"
+    )
+    return {
+        "id": param_id,
+        "displayName": getattr(param, "display_name", param_id) or param_id,
+        "value": value,
+        "displayValue": display,
+        "kind": kind,
+        "values": values,
+    }
+
+
+def _ordered_params(parameters: Sequence[object]) -> list[object]:
+    rank = {"fast": 0, "context": 1, "reasoning_effort": 2, "effort": 2}
+    indexed = list(enumerate(parameters))
+    indexed.sort(key=lambda item: (rank.get(str(getattr(item[1], "id", "")), 50), item[0]))
+    return [item[1] for item in indexed]
+
+
+def _effort_label(choice: object, model: object) -> str:
+    current = choice_param_map(choice)
+    defaults = getattr(model, "defaults", {}) or {}
+    for param in getattr(model, "parameters", ()) or ():
+        param_id = str(getattr(param, "id", ""))
+        if param_id not in {"effort", "reasoning_effort"} and "effort" not in param_id:
+            continue
+        values = _param_values(param)
+        value = current.get(param_id, defaults.get(param_id, values[0]["value"] if values else ""))
+        return next((item["displayName"] for item in values if item["value"] == value), value)
+    return ""
 
 
 def chip_label(choice: object, models: Sequence[object]) -> str:
@@ -103,8 +181,9 @@ def chip_label(choice: object, models: Sequence[object]) -> str:
         return "Auto"
     for model in models:
         if getattr(model, "id", None) == ident:
-            name = getattr(model, "display_name", "") or ident
-            return str(name)
+            name = str(getattr(model, "display_name", "") or ident)
+            effort = _effort_label(choice, model)
+            return f"{name} {effort}".strip() if effort else name
     if is_composer(ident):
         return "Composer"
     return ident
@@ -112,6 +191,7 @@ def chip_label(choice: object, models: Sequence[object]) -> str:
 
 def model_rows(models: Sequence[object], marked: object) -> list[dict[str, object]]:
     ident = model_identity(marked)
+    current = choice_param_map(marked)
     rows: list[dict[str, object]] = [
         {
             "id": "auto",
@@ -122,18 +202,16 @@ def model_rows(models: Sequence[object], marked: object) -> list[dict[str, objec
         }
     ]
     for model in models:
-        params = []
         defaults = getattr(model, "defaults", {}) or {}
-        for param in getattr(model, "parameters", ()) or ():
-            value = defaults.get(param.id, "")
-            params.append(
-                {
-                    "id": param.id,
-                    "displayName": param.display_name,
-                    "value": value,
-                }
-            )
+        chosen = current if ident == getattr(model, "id", None) else {}
+        params = [
+            _param_row(param, chosen, defaults)
+            for param in _ordered_params(getattr(model, "parameters", ()) or ())
+        ]
         model_id = str(getattr(model, "id", ""))
+        display = str(getattr(model, "display_name", "") or model_id)
+        if model_id.lower() in {"auto", "default"} or display.lower() == "auto":
+            continue
         rows.append(
             {
                 "id": model_id,
@@ -143,6 +221,147 @@ def model_rows(models: Sequence[object], marked: object) -> list[dict[str, objec
             }
         )
     return rows
+
+
+def default_params_for(model: object) -> list[dict[str, str]]:
+    defaults = getattr(model, "defaults", {}) or {}
+    rows = []
+    for param in getattr(model, "parameters", ()) or ():
+        param_id = str(getattr(param, "id", ""))
+        values = _param_values(param)
+        value = defaults.get(param_id, values[0]["value"] if values else "")
+        if param_id and value:
+            rows.append({"id": param_id, "value": value})
+    return rows
+
+
+def _tokens_of(text: str) -> int:
+    return max(0, (len(text) + 3) // 4)
+
+
+def _format_tokens(count: int) -> str:
+    if count < 1000:
+        return str(count)
+    value = count / 1000
+    if value < 10:
+        shown = f"{value:.1f}".rstrip("0").rstrip(".")
+    elif value < 100:
+        shown = f"{value:.1f}".rstrip("0").rstrip(".")
+    else:
+        shown = str(int(round(value)))
+    return f"{shown}K"
+
+
+def _context_limit(choice: object, models: Sequence[object]) -> int:
+    ident = model_identity(choice)
+    current = choice_param_map(choice)
+    for model in models:
+        if getattr(model, "id", None) != ident:
+            continue
+        defaults = getattr(model, "defaults", {}) or {}
+        for param in getattr(model, "parameters", ()) or ():
+            if str(getattr(param, "id", "")) != "context":
+                continue
+            raw = current.get("context", defaults.get("context", ""))
+            cleaned = str(raw).strip().lower().replace(",", "")
+            if cleaned.endswith("k"):
+                try:
+                    return int(float(cleaned[:-1]) * 1000)
+                except ValueError:
+                    break
+            if cleaned.endswith("m"):
+                try:
+                    return int(float(cleaned[:-1]) * 1_000_000)
+                except ValueError:
+                    break
+            try:
+                return int(cleaned)
+            except ValueError:
+                break
+        break
+    return 256_000
+
+
+def context_usage(
+    lines: Sequence[object],
+    choice: object,
+    models: Sequence[object],
+    *,
+    skills: int = 0,
+    mcp_tools: int = 0,
+    rules_text: str = "",
+) -> dict[str, object]:
+    conversation = "\n".join(
+        str(getattr(line, "text", "") or "") for line in lines if getattr(line, "text", "")
+    )
+    parts = [
+        ("system", "System prompt", "#8b8b8b", 690),
+        ("tools", "Tool definitions", "#b4a0ff", 4500),
+        ("rules", "Rules", "#7dcea0", _tokens_of(rules_text)),
+        ("skills", "Skills", "#e6c35c", max(0, skills) * 800),
+        ("mcp", "MCP & dynamic tools", "#e056a0", max(0, mcp_tools) * 180 + (7500 if mcp_tools else 0)),
+        ("subagents", "Subagent definitions", "#5b9bd5", 1400),
+        ("summary", "Summarized conversation", "#e8a0a0", 0),
+        ("conversation", "Conversation", "#e67e22", _tokens_of(conversation)),
+    ]
+    rows = []
+    used = 0
+    for key, label, color, count in parts:
+        if count <= 0 and key not in {"system", "tools", "conversation"}:
+            continue
+        rows.append(
+            {
+                "id": key,
+                "label": label,
+                "color": color,
+                "tokens": count,
+                "display": _format_tokens(count),
+            }
+        )
+        used += count
+    limit = max(1, _context_limit(choice, models))
+    percent = min(100, int(round(100 * used / limit)))
+    return {
+        "percent": percent,
+        "used": used,
+        "limit": limit,
+        "usedDisplay": f"~{_format_tokens(used)}",
+        "limitDisplay": _format_tokens(limit),
+        "parts": rows,
+        "reportHref": "https://cursor.com/dashboard?tab=usage",
+    }
+
+
+def merge_model_choice(model_id: str, params: object, models: Sequence[object]) -> object:
+    if model_id in {"", "auto"}:
+        return "auto"
+    model = next((item for item in models if getattr(item, "id", None) == model_id), None)
+    if model is None:
+        return model_id
+    incoming: dict[str, str] = {}
+    if isinstance(params, list):
+        for item in params:
+            if not isinstance(item, dict):
+                continue
+            key = item.get("id")
+            value = item.get("value")
+            if isinstance(key, str) and isinstance(value, str) and key and value:
+                incoming[key] = value
+    elif isinstance(params, dict):
+        for key, value in params.items():
+            if isinstance(key, str) and isinstance(value, str) and key and value:
+                incoming[key] = value
+    defaults = getattr(model, "defaults", {}) or {}
+    merged: list[dict[str, str]] = []
+    for param in getattr(model, "parameters", ()) or ():
+        param_id = str(getattr(param, "id", ""))
+        allowed = {item["value"] for item in _param_values(param)}
+        value = incoming.get(param_id, defaults.get(param_id, next(iter(allowed), "")))
+        if value not in allowed:
+            value = defaults.get(param_id, next(iter(allowed), ""))
+        if param_id and value:
+            merged.append({"id": param_id, "value": value})
+    return {"id": model_id, "params": merged}
 
 
 def step_phrase(name: str, target: str, running: bool) -> str:

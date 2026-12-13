@@ -20,8 +20,11 @@ from workspace_agent.chat import (
     SEARCH,
     SPENDING_URL,
     chip_label,
+    choice_param_map,
+    context_usage,
     decide_model,
     is_composer,
+    merge_model_choice,
     model_identity,
     model_rows,
     thread_view,
@@ -187,6 +190,7 @@ class Runs:
         self.read_account = lambda: ""
         self.read_period = lambda: None
         self.read_models = lambda: []
+        self.context_bits = lambda: {"skills": 0, "mcpTools": 0, "rulesText": ""}
         self.save_model = None
         self.notice: str | None = None
         self.notice_hidden = False
@@ -479,6 +483,17 @@ class Runs:
         prepared, blocked = self._prepare_model()
         models = list(self.read_models() or [])
         notice = self._notice(blocked)
+        bits = self.context_bits() if callable(self.context_bits) else {}
+        if not isinstance(bits, dict):
+            bits = {}
+        usage = context_usage(
+            lines,
+            prepared,
+            models,
+            skills=int(bits.get("skills") or 0),
+            mcp_tools=int(bits.get("mcpTools") or 0),
+            rules_text=str(bits.get("rulesText") or ""),
+        )
         return {
             "folder": folder,
             "account": account,
@@ -492,6 +507,7 @@ class Runs:
             "model": chip_label(prepared, models),
             "modelId": model_identity(prepared) or "auto",
             "models": model_rows(models, prepared),
+            "contextUsage": usage,
             "search": SEARCH,
             "placeholder": PLACEHOLDER,
             "header": view["header"],
@@ -520,7 +536,9 @@ class Runs:
         elif kind == "mode":
             self._set_mode(str(action.get("mode") or ""))
         elif kind == "model":
-            self._set_model(str(action.get("id") or "auto"))
+            self._set_model(str(action.get("id") or "auto"), action.get("params"))
+        elif kind == "param":
+            self._set_param(str(action.get("id") or ""), str(action.get("value") or ""))
         elif kind == "dismiss":
             self.notice_hidden = True
         elif kind == "send":
@@ -682,13 +700,14 @@ class Runs:
         if item is not None:
             item.mode = mode
 
-    def _set_model(self, model_id: str) -> None:
-        choice: object = "auto" if model_id in {"", "auto"} else model_id
+    def _set_model(self, model_id: str, params: object = None) -> None:
+        models = list(self.read_models() or [])
+        choice: object = merge_model_choice(model_id, params, models)
         model, notice, blocked = decide_model(choice, self.read_period(), self._composer_id())
         if notice == NOTICE_LIMIT:
             self.notice_hidden = False
             self.notice = notice
-            choice = model
+            choice = merge_model_choice(str(model_identity(model) or model), None, models)
         elif blocked:
             self.notice_hidden = False
             self.notice = NOTICE_EMPTY
@@ -703,6 +722,17 @@ class Runs:
         if item is not None:
             ident = model_identity(choice)
             item.model_id = ident or "auto"
+
+    def _set_param(self, param_id: str, value: str) -> None:
+        if not param_id or not value:
+            return
+        prepared, _blocked = self._prepare_model()
+        ident = model_identity(prepared)
+        if ident is None:
+            return
+        current = choice_param_map(prepared)
+        current[param_id] = value
+        self._set_model(ident, [{"id": key, "value": val} for key, val in current.items()])
 
     def _editor_send(self, text: str) -> None:
         parsed = interpret(text)
