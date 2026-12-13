@@ -1016,6 +1016,7 @@ class Listener:
         self.model_path = model_path if model_path is not None else default_model_path(keys.path)
         self._models: list[ModelOption] | None = None
         self._models_failed = False
+        self._models_loading = False
         self.model_notice: str | None = None
         self.editor_settings = EditorSettings(
             self.keys.path.parent,
@@ -1054,7 +1055,10 @@ class Listener:
         runs = self.chat_runs
         if runs is None:
             return {"tabs": [], "history": [], "threadHtml": "", "empty": True}
-        return runs.editor_document()
+        self._kick_models()
+        document = runs.editor_document()
+        document["modelsPending"] = self._models is None
+        return document
 
     def chat_act(self, action: dict[str, object]) -> dict[str, object]:
         runs = self.chat_runs
@@ -1163,8 +1167,21 @@ class Listener:
             self.model_notice,
         )
 
+    def _kick_models(self) -> None:
+        if self._models is not None or self._models_loading:
+            return
+        self._models_loading = True
+
+        def work() -> None:
+            try:
+                self._load_models()
+            finally:
+                self._models_loading = False
+
+        threading.Thread(target=work, daemon=True).start()
+
     def _ensure_models(self) -> None:
-        if self.keys.gate.record is None or self._models is not None:
+        if self._models is not None:
             return
         self._load_models()
 
@@ -1345,6 +1362,20 @@ class Listener:
                             listener.chat_act(action),
                             ensure_ascii=False,
                         ).encode("utf-8")
+                    self._send(body, "application/json; charset=utf-8")
+                    return
+                if parsed.path == "/editor/transcribe":
+                    length = int(self.headers.get("Content-Length", "0") or "0")
+                    raw = self.rfile.read(length)
+                    try:
+                        action = json.loads(raw.decode("utf-8"))
+                    except (UnicodeError, json.JSONDecodeError):
+                        action = {}
+                    if not isinstance(action, dict):
+                        action = {}
+                    from workspace_agent.speech import transcribe_request
+
+                    body = json.dumps(transcribe_request(action), ensure_ascii=False).encode("utf-8")
                     self._send(body, "application/json; charset=utf-8")
                     return
                 if parsed.path == "/editor/extensoes":
