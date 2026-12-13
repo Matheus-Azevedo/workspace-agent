@@ -10,34 +10,36 @@ Este repositório é público, licença Apache-2.0. O caderno está em [`docs/`]
 
 ## Rodar
 
-É preciso Python 3.11 ou mais novo, e o executável `code-oss` no `PATH`.
-
-O `code-oss` é o build do ramo `workspace-agent` de [`Matheus-Azevedo/vscode`](https://github.com/Matheus-Azevedo/vscode/tree/workspace-agent), clonado em `../code-oss`. Ele pede Node 24.22.3, `pnpm` 12.26.0 e `pkg-config`, `libx11-dev`, `libxkbfile-dev`, `libsecret-1-dev` e `libkrb5-dev`:
+Num clone novo, nesta pasta:
 
 ```sh
-cd ../code-oss
-corepack enable pnpm
-pnpm install --frozen-lockfile
-pnpm run compile
-pnpm run electron
+scripts/instalar
 ```
 
-O comando `~/.local/bin/code-oss` chama `../code-oss/scripts/code.sh --no-sandbox`. Depois, nesta pasta:
+O script verifica cada passo e só instala o que falta. Correr de novo não estraga nada; `scripts/instalar --verificar` só mostra o estado. Os passos:
+
+- Python 3.11 ou mais novo.
+- Os pacotes do sistema `pkg-config`, `libx11-dev`, `libxkbfile-dev`, `libsecret-1-dev` e `libkrb5-dev` (mais `git` e `python3-venv`, se faltarem). Só este passo pede a senha de administrador, pelo diálogo do sistema (`pkexec`), e só se faltar algum pacote.
+- O `.venv` e `pip install -e .` (com `uv pip` quando o `.venv` não tem `pip`).
+- O editor em `../code-oss`: o ramo `workspace-agent` de [`Matheus-Azevedo/vscode`](https://github.com/Matheus-Azevedo/vscode/tree/workspace-agent).
+- O Node da `.nvmrc` desse clone (24.22.3), achado no nvm (`$NVM_DIR`) sem depender do `PATH`; sem nvm, o tarball oficial vai para `~/.local/share/workspace-agent/node/`.
+- O `pnpm` 12.26.0 pelo `corepack` desse Node, `pnpm install --frozen-lockfile`, `pnpm run compile` e `pnpm run electron`.
+- O atalho `workspace-agent.desktop` na área de trabalho e em `~/.local/share/applications/`, os dois marcados como confiáveis. O ícone é `docs/design/icone.jpg`.
+
+Depois, abra pelo atalho ou com:
 
 ```sh
-python3 -m venv .venv
-.venv/bin/pip install -e .
 scripts/abrir-janela
 ```
 
-O script abre o aplicativo desta cópia. A escuta sobe antes da janela. Se já houver um processo deste repositório na porta `8765`, ele encerra esse processo e abre de novo, com o código atual. Fechar a janela grava o diretório e encerra a janela e o runtime. Minimizar, ou deixar a janela atrás de outra, mantém os dois no ar. O computador precisa continuar ligado enquanto o celular for falar com esta máquina.
+O script abre o aplicativo desta cópia. O runtime lança o Electron já compilado em `../code-oss/.build/electron/code-oss`, sem precisar de `node` no `PATH`; um `code-oss` no `PATH` fica só como alternativa. A escuta sobe antes da janela. Se já houver um processo deste repositório na porta `8765`, ele encerra esse processo e abre de novo, com o código atual. A saída fica em `~/.local/share/workspace-agent/abrir-janela.log`, sem chave, segredo, token nem endereço do túnel; se a janela não abrir, aparece uma notificação com esse caminho. Fechar a janela grava o diretório e encerra a janela e o runtime. Minimizar, ou deixar a janela atrás de outra, mantém os dois no ar. O computador precisa continuar ligado enquanto o celular for falar com esta máquina.
 
-Na aba Configurações, o botão Criar atalho grava `workspace-agent.desktop` na área de trabalho. O clique seguinte faz o mesmo que o script. O ícone é `docs/design/icone.jpg`.
+Na aba Área de trabalho das Configurações, o botão Instalar usa o mesmo script. Pergunta antes de mexer, mostra cada passo e o resultado, e pode ser repetido. Com o aplicativo aberto, as dependências, a compilação e o Electron do editor só são verificados: se faltarem, feche o aplicativo e corra `scripts/instalar` no terminal.
 
 Os testes usam o mesmo ambiente, sem rede e sem baixar o `cloudflared`:
 
 ```sh
-.venv/bin/pip install -e ".[test]"
+.venv/bin/python -m pip install -e ".[test]"   # ou: uv pip install --python .venv/bin/python -e ".[test]"
 .venv/bin/pytest
 ```
 
@@ -48,9 +50,9 @@ A janela aberta é o Code-OSS, no mesmo tempo de vida do runtime. A faixa mostra
 **Configurações**, nesta ordem:
 
 - **Chave.** A chave da conta, no formato `crsr_`, é confirmada antes de gravar e fica só neste computador. Sem ela, uma run local não começa. O app, na tela Diretório local, lista os modelos e os pontos dessa conta. Auto é o padrão. A run local usa a escolha gravada por lá.
-- **Cabo e Wi-Fi.** Mostra o endereço desta máquina na rede da casa e o segredo gerado aqui. O app copia os dois. No Wi-Fi, o endereço no app leva `http://`. Gerar outro segredo invalida o anterior na hora.
-- **Túnel.** Começa desligado. Ligar abre um caminho de saída para o celular fora de casa, sem conta e sem porta no roteador. A seção também confere o `cloudflared` e, com confirmação, instala o binário oficial em `~/.local/bin`.
-- **Área de trabalho.** Cria o atalho desta cópia.
+- **Cabo e Wi-Fi**, na aba App. Mostra o endereço desta máquina na rede da casa e o segredo gerado aqui. O app copia os dois. No Wi-Fi, o endereço no app leva `http://`. Gerar outro segredo invalida o anterior na hora.
+- **Túnel**, na aba App. Começa desligado. Ligar abre um caminho de saída para o celular fora de casa, sem conta e sem porta no roteador, e mostra o endereço de fora com Copiar endereço. Desligar túnel fecha esse caminho; a escuta da casa continua. A seção também confere o `cloudflared` e, com confirmação, instala o binário oficial em `~/.local/bin`.
+- **Área de trabalho.** O botão Instalar verifica e instala o que este computador precisa para abrir o workspace-agent, e cria o atalho na área de trabalho e no menu de aplicações.
 - **Pastas.** A pessoa escolhe um diretório deste computador. O app só lê os nomes, para abrir uma run numa pasta já cadastrada.
 
 **Logs** lista o que o processo fez, o mais recente primeiro, com hora, parte, retorno e, quando a run responde, a resposta numa linha só. A lista cresce quando chega um registro, sem recarregar a página. Erro fica marcado. A lista não traz a chave, o segredo, o endereço público do túnel nem o texto do prompt. Não dá para continuar a conversa por essa aba. Trocar de aba carrega a outra página.
@@ -59,7 +61,7 @@ O celular, com o segredo, lista as pastas, abre uma run, acompanha a resposta, m
 
 ## Em inglês
 
-Unofficial local application that starts a new Grok Build run in a folder on this computer. Run this copy with `scripts/abrir-janela` after `pip install -e .` in `.venv`. The Code-OSS window and the Python runtime start and stop together. Minimize leaves both up. Closing the window saves this copy's directory and stops both. The phone keeps the same API. The activity bar is Files, Viewer, Source Control, Terminal, Logs, Extensions and Settings. Files and Source Control fill the left half. Opening a file switches that half to the Viewer, which shows only the open editors, or the empty editor mark when none is open. Source Control is the native Code-OSS Git view. Worktree commands stay in the chat: `/worktree`, `/apply-worktree`, `/delete-worktree` and `/best-of-n`. Settings live on the last activity-bar icon and show a loading mark until the first payload arrives. The theme chosen under Themes is the one the window opens with. Account details read the Cursor billing period: plan, price, renewal, model-bucket percentages and on-demand spend when a limit exists. `GET /` is no longer that screen. Settings cover the platform API key, the account model list, the home address and phone secret, an outbound tunnel, a desktop shortcut for this copy, and the folder list. Logs grow as each record arrives. At home the phone uses the LAN address, with `http://`. Away from home, with the tunnel on, it uses the tunnel address. The Android app talks only to this process and directs the run. The platform key stays here. An editor chat already open on the computer stays on that computer. The run loads the skills that are turned on. A question with options holds the local run in the editor chat. The phone screen for that question is `openspec/changes/pergunta-na-conversa/` in the app. The workspace API that delivers it to the phone is `openspec/changes/skills-na-run/`. The product becomes a code editor integrated with this phone app. The process stays the runtime. The planned editor is `docs/design/editor.html`, split into `openspec/changes/janela-do-editor/`, `configuracoes-do-editor/`, `aplicativo-unico/`, `chat-do-editor/` and `extensoes-do-editor/`. `aplicativo-unico` already ships the window and the runtime in one application. `chat-do-editor` already ships the chat of conversations born in this process: tabs, history, modes, models, steer while a run is in progress, stop, and resume after the process starts again. The drawing stays and the phone keeps the same API. `extensoes-do-editor` already points the extension search at Open VSX and keeps the Microsoft marketplace out. This copy stores its data in `~/.local/share/workspace-agent` (or `$XDG_DATA_HOME/workspace-agent`): the process owns accounts, folders, the model, the phone secret, host tokens, MCP servers each tied to the account that signed in, skill switches and conversations; Code-OSS uses the `editor/` subdirectory; each account has its own browser profile at `browser/<id>/`. A run calls only the enabled MCP servers of the account in use and opens sites in that profile. That directory is not Cursor's. Account details show the period usage and open the account on cursor.com. When the other models are exhausted, the chat switches to Composer. The chat scrollbar matches Cursor's. The full text of the former `ide` change is in `openspec/changes/archive/2026-12-09-ide/`. No connection to iOS Remote Control.
+Unofficial local application that starts a new Grok Build run in a folder on this computer. Set up a fresh clone with `scripts/instalar` (it checks every step and installs only what is missing), then run `scripts/abrir-janela` or the desktop shortcut. The runtime launches the built Electron from `../code-oss` directly, so `node` does not need to be on the session `PATH`. The Code-OSS window and the Python runtime start and stop together. Minimize leaves both up. Closing the window saves this copy's directory and stops both. The phone keeps the same API. The activity bar is Files, Viewer, Source Control, Terminal, Logs, Extensions and Settings. Files and Source Control fill the left half. Opening a file switches that half to the Viewer, which shows only the open editors, or the empty editor mark when none is open. Source Control is the native Code-OSS Git view. Worktree commands stay in the chat: `/worktree`, `/apply-worktree`, `/delete-worktree` and `/best-of-n`. Settings live on the last activity-bar icon and show a loading mark until the first payload arrives. The theme chosen under Themes is the one the window opens with. Account details read the Cursor billing period: plan, price, renewal, model-bucket percentages and on-demand spend when a limit exists. `GET /` is no longer that screen. Settings cover the platform API key, the account model list, the home address and phone secret, an outbound tunnel (on, off, its public address and the `cloudflared` install), an Install button that repairs this computer and writes the desktop and menu shortcuts, and the folder list. Logs grow as each record arrives. At home the phone uses the LAN address, with `http://`. Away from home, with the tunnel on, it uses the tunnel address. The Android app talks only to this process and directs the run. The platform key stays here. An editor chat already open on the computer stays on that computer. The run loads the skills that are turned on. A question with options holds the local run in the editor chat. The phone screen for that question is `openspec/changes/pergunta-na-conversa/` in the app. The workspace API that delivers it to the phone is `openspec/changes/skills-na-run/`. The product becomes a code editor integrated with this phone app. The process stays the runtime. The planned editor is `docs/design/editor.html`, split into `openspec/changes/janela-do-editor/`, `configuracoes-do-editor/`, `aplicativo-unico/`, `chat-do-editor/` and `extensoes-do-editor/`. `aplicativo-unico` already ships the window and the runtime in one application. `chat-do-editor` already ships the chat of conversations born in this process: tabs, history, modes, models, steer while a run is in progress, stop, and resume after the process starts again. The drawing stays and the phone keeps the same API. `extensoes-do-editor` already points the extension search at Open VSX and keeps the Microsoft marketplace out. This copy stores its data in `~/.local/share/workspace-agent` (or `$XDG_DATA_HOME/workspace-agent`): the process owns accounts, folders, the model, the phone secret, host tokens, MCP servers each tied to the account that signed in, skill switches and conversations; Code-OSS uses the `editor/` subdirectory; each account has its own browser profile at `browser/<id>/`. A run calls only the enabled MCP servers of the account in use and opens sites in that profile. That directory is not Cursor's. Account details show the period usage and open the account on cursor.com. When the other models are exhausted, the chat switches to Composer. The chat scrollbar matches Cursor's. The full text of the former `ide` change is in `openspec/changes/archive/2026-12-09-ide/`. No connection to iOS Remote Control.
 
 ## Documentos
 
