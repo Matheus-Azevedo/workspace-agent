@@ -120,6 +120,61 @@ def test_11_2_lists_repositories_of_the_connection(tmp_path: Path) -> None:
     assert row["repos"]["items"][0]["name"] == "ana/loja-api"
 
 
+def test_repo_enter_needs_client_id(tmp_path: Path) -> None:
+    put_account(tmp_path / "accounts.json", "pessoal", "Ana", None, "crsr")
+    board, folders, phone = _settings(tmp_path)
+    board.repo_logins = repos.DeviceLogins(post=lambda *_a, **_k: {}, sleep=lambda _s: None)
+    board.open_url = lambda *_a, **_k: True
+    assert board.apply({"action": "enterRepo", "host": "github"}, **_kwargs(board, folders, phone, tmp_path)) == "need_client"
+    assert _doc(board, folders, phone)["repoNotice"] == repos.NEED_CLIENT
+
+
+def test_repo_save_client_and_enter_device_flow(tmp_path: Path) -> None:
+    put_account(tmp_path / "accounts.json", "pessoal", "Ana", None, "crsr")
+    board, folders, phone = _settings(tmp_path)
+    calls: list[str] = []
+    opened: list[str] = []
+
+    def post(url: str, payload: dict[str, str], _headers: dict[str, str]) -> object:
+        calls.append(url)
+        if "device/code" in url:
+            return {
+                "device_code": "dev-1",
+                "user_code": "ABCD-1234",
+                "verification_uri": "https://github.com/login/device",
+                "interval": 1,
+                "expires_in": 900,
+            }
+        return {"access_token": "gho_from_device"}
+
+    board.repo_logins = repos.DeviceLogins(post=post, sleep=lambda _s: None)
+    board.open_url = lambda _root, _account, url: opened.append(url) or True
+    board.whoami = lambda host, token: "ana" if host == "github" and token == "gho_from_device" else ""
+    board.background = lambda work: work()
+    kwargs = _kwargs(board, folders, phone, tmp_path)
+    board.apply({"action": "saveRepoClient", "host": "github", "clientId": "client-xyz"}, **kwargs)
+    assert repos.client_id_of(tmp_path, "github") == "client-xyz"
+    view = _doc(board, folders, phone)
+    free = next(item for item in view["repositories"] if item.get("host") == "github" and not item.get("connected"))  # type: ignore[union-attr]
+    assert free["canEnter"] is True
+    assert free["action"] == "Entrar"
+    assert free["tokenAction"] == "Usar token"
+    assert board.apply({"action": "enterRepo", "host": "github"}, **kwargs) is None
+    assert any("user_code=ABCD-1234" in url for url in opened)
+    connected = [item for item in _doc(board, folders, phone)["repositories"] if item.get("connected")]  # type: ignore[union-attr]
+    assert [(item["user"], item["host"]) for item in connected] == [("ana", "github")]
+    assert "gho_from_device" not in json.dumps(_doc(board, folders, phone))
+    assert "client-xyz" not in json.dumps(_doc(board, folders, phone))
+
+
+def test_repo_settings_page_has_enter_and_token() -> None:
+    assert 'data-repo="enter"' in PAGE
+    assert "Usar token" in PAGE
+    assert "Client ID" in PAGE
+    assert "enterRepo" in PAGE
+    assert "saveRepoClient" in PAGE
+
+
 def test_12_1_settings_page_has_search_fields() -> None:
     assert 'search("busca-mcp"' in PAGE or "busca-mcp" in PAGE
     assert "busca-plugin" in PAGE
@@ -477,6 +532,9 @@ def test_14_6_tool_line_has_verb_diff_and_error() -> None:
     html = str(thread_view([ok, fail], "finished")["html"])
     assert "Editou" in html and "+3" in html and "−1" in html
     assert "fail" in html
+    assert 'class="atividade"' in html
+    assert "Alterou 1 arquivo" in html
+    assert "Rodou 1 comando" in html
     message = type(
         "M",
         (),
@@ -491,6 +549,27 @@ def test_14_6_tool_line_has_verb_diff_and_error() -> None:
     )()
     line = lines_from_message(message)[0]
     assert line.extra["added"] == 3 and line.extra["removed"] == 1
+
+
+def test_activity_boxes_group_tools_and_shorten_paths() -> None:
+    from workspace_agent.chat import short_target
+
+    assert short_target("/home/user/proj/src/workspace_agent/runs.py") == "workspace_agent/runs.py"
+    lines = [
+        RunLine("tool", text="/home/user/proj/src/a.ts", name="read", state="completed"),
+        RunLine("tool", text="/home/user/proj/src/b.ts", name="grep", state="completed"),
+        RunLine("tool", text="pytest -q", name="shell", state="completed"),
+        RunLine("tool", text="/home/user/proj/src/c.ts", name="read", state="completed"),
+    ]
+    html = str(thread_view(lines, "finished")["html"])
+    assert html.count('class="atividade"') == 3
+    assert "Explorou 2 arquivos" in html
+    assert "Rodou 1 comando" in html
+    assert "Explorou 1 arquivo" in html
+    assert "src/a.ts" in html
+    assert "/home/user/proj/src/a.ts" not in html
+    assert "mostraEnvioOtimista" in CHAT
+    assert "atividade-top" in CHAT
 
 
 def test_14_7_editor_document_pulls_while_running() -> None:

@@ -239,6 +239,66 @@
         color: var(--muted);
         font-size: 13px;
       }
+      .atividade {
+        margin: 0;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--soft);
+      }
+      .atividade-top {
+        display: block;
+        width: 100%;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .atividade-top b {
+        display: block;
+        font-size: 13px;
+      }
+      .atividade-top::after {
+        content: " ›";
+        color: var(--muted);
+      }
+      .atividade-top[aria-expanded="true"]::after {
+        content: " ⌄";
+      }
+      .atividade-lista {
+        display: none;
+        margin: 10px 0 0;
+        padding: 0;
+        list-style: none;
+      }
+      .atividade-top[aria-expanded="true"] + .atividade-lista {
+        display: block;
+      }
+      .atividade-lista .tool {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        margin-top: 6px;
+        font-size: 13px;
+      }
+      .atividade-lista .tool::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        margin-top: 6px;
+        border-radius: 50%;
+        background: var(--muted);
+        flex: none;
+      }
+      .atividade-lista .tool.now::before {
+        background: var(--accent);
+      }
+      .atividade-lista .tool.fail::before {
+        background: var(--falha);
+      }
       .working {
         margin: 0;
         color: var(--muted);
@@ -647,9 +707,6 @@
       }
       .thread::-webkit-scrollbar-thumb:active {
         background-color: #bfbfbf66;
-      }
-      .tool::before {
-        content: "› ";
       }
       .uso-aviso {
         display: flex;
@@ -1419,7 +1476,56 @@
       let agenteTrabalhando = false;
       let ultimoAssistente = "";
       let envioPendente = "";
+      let aguardandoEnvio = false;
       let erroAvisado = "";
+
+      function escapeHtml(text) {
+        return String(text || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function blocoUsuario(text) {
+        return '<p class="user">' + escapeHtml(text) + "</p>";
+      }
+
+      function blocoTrabalhando() {
+        return '<p class="working"><i class="spin"></i>Trabalhando</p>';
+      }
+
+      function fioTemPedido(data, text) {
+        if (!text) return false;
+        const needle = blocoUsuario(text);
+        const lista = [];
+        if (Array.isArray(data.blocks)) lista.push.apply(lista, data.blocks);
+        if (data.patch && Array.isArray(data.patch.blocks))
+          lista.push.apply(lista, data.patch.blocks);
+        if (typeof data.threadHtml === "string" && data.threadHtml) lista.push(data.threadHtml);
+        if (!lista.length && blocos.length) lista.push.apply(lista, blocos);
+        return lista.some(function (item) {
+          return String(item).indexOf(needle) !== -1;
+        });
+      }
+
+      function mostraEnvioOtimista(text) {
+        const user = blocoUsuario(text);
+        const working = blocoTrabalhando();
+        const semWorking = blocos.filter(function (item) {
+          return String(item).indexOf('class="working"') === -1;
+        });
+        const jaTem = semWorking.some(function (item) {
+          return item === user;
+        });
+        const base = jaTem ? semWorking : semWorking.concat([user]);
+        const desde = Math.min(blocos.length, base.length - (jaTem ? 0 : 1));
+        blocos = base.concat([working]);
+        marcaFio(Math.max(0, desde));
+        agenteTrabalhando = true;
+        atualizaAcaoComposer();
+        vazio.hidden = true;
+      }
       const ICONE_ENVIAR =
         '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M8 12.25V3.75M4.75 7L8 3.75 11.25 7"></path></svg>';
       const ICONE_PARAR =
@@ -2103,6 +2209,12 @@
             return item.getAttribute("data-think");
           },
         );
+        const atividades = Array.from(
+          fio.querySelectorAll('.atividade-top[aria-expanded="true"]'),
+        ).map(function (item) {
+          const box = item.closest(".atividade");
+          return box ? box.getAttribute("data-atividade") : "";
+        });
         const planos = Array.from(fio.querySelectorAll(".plano-doc")).map(function (item) {
           return item.open;
         });
@@ -2128,6 +2240,11 @@
           const item = fio.querySelector('.think[data-think="' + key + '"]');
           if (item) item.setAttribute("aria-expanded", "true");
         });
+        atividades.forEach(function (key) {
+          if (!key) return;
+          const box = fio.querySelector('.atividade[data-atividade="' + key + '"] .atividade-top');
+          if (box) box.setAttribute("aria-expanded", "true");
+        });
         fio.querySelectorAll(".plano-doc").forEach(function (item, index) {
           if (planos[index]) item.open = true;
         });
@@ -2146,9 +2263,13 @@
           chaveHistorico = novaChaveHistorico;
           desenhaHistorico(data);
         }
+        if (aguardandoEnvio && envioPendente && !data.error && !fioTemPedido(data, envioPendente)) {
+          desenhaResto(data, true);
+          return;
+        }
         vazio.hidden = !data.empty;
         aplicaFio(data);
-        desenhaResto(data);
+        desenhaResto(data, false);
       }
 
       function desenhaAbas(data) {
@@ -2198,7 +2319,7 @@
         });
       }
 
-      function desenhaResto(data) {
+      function desenhaResto(data, soMeta) {
         chipModo.textContent = data.mode || "Agente";
         chipModelo.textContent = data.model || "Auto";
         document.querySelectorAll("#menu-modo [data-mode]").forEach(function (item) {
@@ -2206,7 +2327,7 @@
         });
         modelosCache = data.models || [];
         desenhaContexto(data.contextUsage || null);
-        const working = !!data.working;
+        const working = soMeta ? true : !!data.working;
         const wasWorking = agenteTrabalhando;
         agenteTrabalhando = working;
         atualizaAcaoComposer();
@@ -2243,6 +2364,7 @@
             pedido.value = envioPendente;
           }
           envioPendente = "";
+          aguardandoEnvio = false;
           // O aviso de uso já cobre "Não há consumo."; não repetir abaixo do composer.
           const noticeText = data.notice && data.notice.text ? String(data.notice.text) : "";
           if (String(data.error) !== noticeText && erroAvisado !== String(data.error)) {
@@ -2252,8 +2374,9 @@
             erroAvisado = String(data.error);
           }
           atualizaAcaoComposer();
-        } else {
+        } else if (!soMeta && (!envioPendente || fioTemPedido(data, envioPendente))) {
           envioPendente = "";
+          aguardandoEnvio = false;
           erroAvisado = "";
         }
         if (data.refused) {
@@ -2344,6 +2467,9 @@
             return;
           }
           if (data.send || data.voiceChat) {
+            envioPendente = fala;
+            aguardandoEnvio = true;
+            mostraEnvioOtimista(fala);
             post({ action: "send", text: fala });
             pedido.value = "";
             atualizaAcaoComposer();
@@ -2448,15 +2574,30 @@
         encerraVozChat();
       });
       pedido.addEventListener("input", atualizaAcaoComposer);
+      pedido.addEventListener("keydown", function (event) {
+        if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+        event.preventDefault();
+        if (ditando) {
+          confirmaDictacao();
+          return;
+        }
+        if (vozChamada) {
+          finalizaTurnoVoz();
+          return;
+        }
+        const text = String(pedido.value || "");
+        if (!text.trim()) return;
+        envioPendente = text;
+        aguardandoEnvio = true;
+        mostraEnvioOtimista(text);
+        post({ action: "send", text: text });
+        pedido.value = "";
+        atualizaAcaoComposer();
+      });
       window.addEventListener("keydown", function (event) {
         if (ditando && event.key === "Escape") {
           event.preventDefault();
           cancelaDictacao();
-          return;
-        }
-        if (ditando && event.key === "Enter" && !event.shiftKey) {
-          event.preventDefault();
-          confirmaDictacao();
           return;
         }
         if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.code !== "Space") return;
@@ -2515,6 +2656,8 @@
         const text = String(pedido.value || "");
         if (!text.trim()) return;
         envioPendente = text;
+        aguardandoEnvio = true;
+        mostraEnvioOtimista(text);
         post({ action: "send", text: text });
         pedido.value = "";
         atualizaAcaoComposer();
@@ -2539,6 +2682,14 @@
         });
       }
       fio.addEventListener("click", function (event) {
+        const atividade = event.target.closest(".atividade-top");
+        if (atividade) {
+          atividade.setAttribute(
+            "aria-expanded",
+            String(atividade.getAttribute("aria-expanded") !== "true"),
+          );
+          return;
+        }
         const think = event.target.closest(".think");
         if (think) {
           think.setAttribute(

@@ -1040,6 +1040,16 @@
         painel.querySelectorAll("[data-host]").forEach((button) => {
           button.addEventListener("click", () => {
             const host = button.getAttribute("data-host");
+            const kind = button.getAttribute("data-repo") || "token";
+            if (kind === "enter") {
+              post({ action: "enterRepo", host });
+              return;
+            }
+            if (kind === "client") {
+              post({ action: "saveRepoClient", host, clientId: field("client-" + host) });
+              open["repo-setup-" + host] = false;
+              return;
+            }
             post({ action: "connect", host, token: field("token-" + host) });
             open["repo-" + host] = false;
           });
@@ -1359,32 +1369,74 @@
                 "</div>"
               );
             }
-            const form = open["repo-" + item.host]
-              ? '<div class="mcp-form" style="margin:12px 0 0"><label>Token<input id="token-' +
-                esc(item.host) +
-                '" type="password" autocomplete="off" /></label><button class="acao" type="button" data-host="' +
-                esc(item.host) +
+            const host = esc(item.host);
+            const setup = open["repo-setup-" + item.host]
+              ? '<div class="mcp-form" style="margin:12px 0 0"><p class="hint">' +
+                esc(item.clientHint || "") +
+                (item.setupUrl
+                  ? ' <a href="' +
+                    esc(item.setupUrl) +
+                    '" target="_blank" rel="noreferrer">Criar OAuth App</a> (ative Device Flow).'
+                  : "") +
+                '</p><label>Client ID<input id="client-' +
+                host +
+                '" type="text" autocomplete="off" /></label><button class="acao" type="button" data-repo="client" data-host="' +
+                host +
+                '">Gravar Client ID</button></div>'
+              : "";
+            const tokenForm = open["repo-" + item.host]
+              ? '<div class="mcp-form" style="margin:12px 0 0"><p class="hint">' +
+                (item.tokenUrl
+                  ? '<a href="' +
+                    esc(item.tokenUrl) +
+                    '" target="_blank" rel="noreferrer">Gerar token</a> e cole abaixo.'
+                  : "Cole o token abaixo.") +
+                '</p><label>Token<input id="token-' +
+                host +
+                '" type="password" autocomplete="off" /></label><button class="acao" type="button" data-repo="token" data-host="' +
+                host +
                 '">Gravar</button></div>'
               : "";
+            const status = item.entering
+              ? "Aguardando autorização no navegador…"
+              : item.more
+                ? "Conectar outra conta"
+                : "Não conectada";
+            const enterBtn = item.entering
+              ? ""
+              : item.canEnter
+                ? '<button class="acao" type="button" data-repo="enter" data-host="' +
+                  host +
+                  '">Entrar</button>'
+                : '<button class="acao" type="button" data-open="repo-setup-' +
+                  host +
+                  '">Entrar</button>';
             return (
               '<div class="account"><div class="who"><span class="avatar" aria-hidden="true">' +
               mark +
               "</span><div><b>" +
               esc(item.label) +
               "</b><small>" +
-              (item.more ? "Conectar outra conta" : "Não conectada") +
-              '</small></div></div><div class="actions"><button class="acao" type="button" data-open="repo-' +
-              esc(item.host) +
+              esc(status) +
+              '</small></div></div><div class="actions">' +
+              enterBtn +
+              '<button class="novo" type="button" data-open="repo-' +
+              host +
               '">' +
-              esc(item.action) +
+              esc(item.tokenAction || "Usar token") +
               "</button></div>" +
-              form +
+              setup +
+              tokenForm +
               "</div>"
             );
           })
           .join("");
+        const notice = doc.repoNotice
+          ? '<p class="hint" style="margin:8px 0 0">' + esc(doc.repoNotice) + "</p>"
+          : "";
         return (
-          '<h2>Repositórios</h2><p class="hint">Conecte GitHub e GitLab para a conta listar os repositórios. A chave da plataforma continua neste computador e não aparece aqui.</p>' +
+          '<h2>Repositórios</h2><p class="hint">Entre no GitHub ou GitLab pelo navegador (como no MCP), ou use um token. A chave da plataforma continua neste computador e não aparece aqui.</p>' +
+          notice +
           rows
         );
       }

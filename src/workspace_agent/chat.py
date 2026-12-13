@@ -61,6 +61,48 @@ _STEPS = (
     ("shell", "Executando", "Executou"),
     ("mcp", "Chamando MCP", "Chamou MCP"),
 )
+_TOOL_GROUP = {
+    "read": "files",
+    "grep": "files",
+    "glob": "files",
+    "ls": "files",
+    "semsearch": "files",
+    "webfetch": "files",
+    "websearch": "files",
+    "readlints": "files",
+    "edit": "edits",
+    "write": "edits",
+    "delete": "edits",
+    "shell": "shell",
+    "mcp": "mcp",
+    "skill": "skills",
+    "task": "tasks",
+    "generateimage": "media",
+    "recordscreen": "media",
+    "computeruse": "computer",
+}
+_GROUP_LABEL = {
+    "files": ("Explorando", "Explorou"),
+    "edits": ("Alterando", "Alterou"),
+    "shell": ("Executando", "Rodou"),
+    "mcp": ("Chamando MCP", "Chamou MCP"),
+    "skills": ("Lendo skills", "Leu skills"),
+    "tasks": ("Delegando", "Delegou"),
+    "media": ("Gerando mídia", "Gerou mídia"),
+    "computer": ("Usando o computador", "Usou o computador"),
+    "other": ("Trabalhando", "Fez"),
+}
+_GROUP_UNIT = {
+    "files": ("arquivo", "arquivos"),
+    "edits": ("arquivo", "arquivos"),
+    "shell": ("comando", "comandos"),
+    "mcp": ("ferramenta", "ferramentas"),
+    "skills": ("skill", "skills"),
+    "tasks": ("tarefa", "tarefas"),
+    "media": ("item", "itens"),
+    "computer": ("ação", "ações"),
+    "other": ("passo", "passos"),
+}
 _DONE = {"done", "completed", "complete"}
 _NOW = {"now", "inprogress", "in_progress", "running"}
 _CANCEL = {"cancelled", "canceled"}
@@ -367,6 +409,22 @@ def merge_model_choice(model_id: str, params: object, models: Sequence[object]) 
     return {"id": model_id, "params": merged}
 
 
+def short_target(target: str) -> str:
+    """Caminho curto no fio: últimos segmentos, sem o prefixo absoluto."""
+    text = (target or "").strip()
+    if not text:
+        return ""
+    if "\n" in text:
+        text = text.split("\n", 1)[0].strip()
+    if " " in text and not text.startswith(("/", ".", "~")):
+        return text if len(text) <= 72 else text[:69] + "…"
+    normalized = text.replace("\\", "/")
+    parts = [part for part in normalized.split("/") if part]
+    if len(parts) <= 2:
+        return "/".join(parts)
+    return "/".join(parts[-2:])
+
+
 def step_phrase(name: str, target: str, running: bool) -> str:
     key = name.lower()
     verb = name or "Passo"
@@ -378,7 +436,27 @@ def step_phrase(name: str, target: str, running: bool) -> str:
                 break
     if pair is not None:
         verb = pair[0] if running else pair[1]
-    return f"{verb} {target}".strip()
+    shown = short_target(target)
+    return f"{verb} {shown}".strip()
+
+
+def _tool_group(name: str) -> str:
+    key = (name or "").lower()
+    found = _TOOL_GROUP.get(key)
+    if found is not None:
+        return found
+    for prefix, group in _TOOL_GROUP.items():
+        if key.startswith(prefix):
+            return group
+    return "other"
+
+
+def _group_title(group: str, count: int, running: bool) -> str:
+    now, done = _GROUP_LABEL.get(group, _GROUP_LABEL["other"])
+    one, many = _GROUP_UNIT.get(group, _GROUP_UNIT["other"])
+    unit = one if count == 1 else many
+    head = now if running else done
+    return f"{head} {count} {unit}"
 
 
 @lru_cache(maxsize=1024)
@@ -666,30 +744,56 @@ def thread_view(
                 todo_states[str(todo.get("text") or "")] = str(todo.get("state") or "")
     last_real = max((index for index, kind in enumerate(kinds) if kind != "status"), default=-1)
     pieces: list[str] = []
-    for index, line in enumerate(lines):
+    activity = 0
+    index = 0
+    while index < len(lines):
+        line = lines[index]
         kind = getattr(line, "kind", "")
         text = getattr(line, "text", "")
         if kind == "user" and getattr(line, "state", "") == "steer":
             pieces.append(f'<p class="steer-mark">{STEER_MARK}</p><p class="user">{html.escape(text)}</p>')
+            index += 1
         elif kind == "user":
             pieces.append(f'<p class="user">{html.escape(text)}</p>')
+            index += 1
         elif kind == "assistant" and text:
             pieces.append('<div class="assistant md">' + render_markdown(text) + "</div>")
+            index += 1
         elif kind == "thinking":
             pieces.append(_thinking(line, index, running and index == last_real))
+            index += 1
         elif kind == "plan":
             pieces.append(_plan(line, todo_states))
+            index += 1
         elif kind == "todos" and index == last_todos:
             pieces.append(_todos(line))
+            index += 1
+        elif kind == "todos":
+            index += 1
         elif kind == "question":
             if getattr(line, "state", "") in {"answered", "skipped"}:
                 pieces.append(_answered(line))
             else:
                 pieces.append(_question(line))
+            index += 1
         elif kind == "image":
             pieces.append(_image(line, image_url))
+            index += 1
         elif kind == "tool":
-            pieces.append(_tool_line(line, line is current_tool))
+            group = _tool_group(str(getattr(line, "name", "") or ""))
+            batch = [line]
+            cursor = index + 1
+            while cursor < len(lines) and getattr(lines[cursor], "kind", "") == "tool":
+                next_group = _tool_group(str(getattr(lines[cursor], "name", "") or ""))
+                if next_group != group:
+                    break
+                batch.append(lines[cursor])
+                cursor += 1
+            pieces.append(_activity_box(batch, current_tool, activity, running))
+            activity += 1
+            index = cursor
+        else:
+            index += 1
     if pending is not None:
         items = pending.get("items")
         pieces.append(_question_form(str(pending.get("title") or ""), items if isinstance(items, list) else []))
@@ -785,7 +889,22 @@ def _tool_line(line: object, current: bool) -> str:
     diff = ""
     if isinstance(extra.get("added"), int) and isinstance(extra.get("removed"), int):
         diff = f' <span class="diff">+{extra["added"]} <i>−{extra["removed"]}</i></span>'
-    return f'<p class="{klass}">{html.escape(_tool_phrase(line, current))}{diff}</p>'
+    return f'<li class="{klass}">{html.escape(_tool_phrase(line, current))}{diff}</li>'
+
+
+def _activity_box(batch: Sequence[object], current_tool: object | None, box_id: int, _running: bool) -> str:
+    group = _tool_group(str(getattr(batch[0], "name", "") or ""))
+    live = any(line is current_tool for line in batch)
+    title = _group_title(group, len(batch), live)
+    spin = '<i class="spin"></i>' if live else ""
+    items = "".join(_tool_line(line, line is current_tool) for line in batch)
+    expanded = "true" if live else "false"
+    return (
+        f'<section class="atividade{" now" if live else ""}" data-atividade="{box_id}">'
+        f'<button class="atividade-top" type="button" aria-expanded="{expanded}">'
+        f"<div><b>{spin}{html.escape(title)}</b></div></button>"
+        f'<ul class="atividade-lista">{items}</ul></section>'
+    )
 
 
 def _thinking(line: object, index: int, live: bool) -> str:
