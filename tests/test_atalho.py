@@ -80,7 +80,7 @@ def test_shortcut_button_writes_this_copy(tmp_path: Path) -> None:
     assert "Atalho criado na área de trabalho." in page
 
 
-def test_settings_shortcut_says_where_it_landed(tmp_path: Path) -> None:
+def test_settings_shortcut_announces_without_the_path(tmp_path: Path) -> None:
     from workspace_agent.domain import Catalog
     from workspace_agent.editor_settings import EditorSettings
     from workspace_agent.folders import Folders
@@ -106,9 +106,12 @@ def test_settings_shortcut_says_where_it_landed(tmp_path: Path) -> None:
         )
         is None
     )
-    shown = board.document(folders, phone, None, Tunnel(lambda *_args: None))["desktop"]
-    assert isinstance(shown, dict)
-    assert str(desktop / "workspace-agent.desktop") in str(shown["notice"])
+    shown = board.document(folders, phone, None, Tunnel(lambda *_args: None))
+    assert shown["toast"] == {"text": "Atalho criado na área de trabalho.", "error": False}
+    assert "Desktop" not in str(shown["toast"]["text"])
+    assert "/" not in str(shown["toast"]["text"])
+    again = board.document(folders, phone, None, Tunnel(lambda *_args: None))
+    assert again["toast"] is None
     assert (desktop / "workspace-agent.desktop").is_file()
 
 
