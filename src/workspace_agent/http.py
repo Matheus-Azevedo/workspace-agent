@@ -17,7 +17,13 @@ from urllib.parse import parse_qs, urlparse
 
 from workspace_agent.editor_settings import EditorSettings, machine_skill_roots
 from workspace_agent.folders import Folders
-from workspace_agent.gallery import EmptyGallery, gallery_view
+from workspace_agent.gallery import (
+    EmptyGallery,
+    fetch_vsix,
+    gallery_view,
+    icon_theme_paints,
+    icon_theme_source,
+)
 from workspace_agent.journal import Journal
 from workspace_agent.keys import Confirm, PlatformKeys, read_platform_key
 from workspace_agent.models import (
@@ -1026,6 +1032,23 @@ class Listener:
         self._thread: threading.Thread | None = None
         self.on_close: Callable[[], None] | None = None
         self.chat_runs = None
+        self._wire_network()
+
+    def _wire_network(self) -> None:
+        """A rede real das Configurações. Fora daqui, a classe não valida nem sai para a rede."""
+        from workspace_agent import mcp_servers, plugins, repos, usage
+
+        settings = self.editor_settings
+        settings.usage = usage.PeriodCache(settings.key_of)
+        settings.whoami = lambda host, token: repos.whoami(host, token)
+        settings.list_repos = lambda host, token: repos.list_repos(host, token)
+        settings.probe = lambda item: mcp_servers.probe(item)
+        settings.probe_http = lambda url, headers: mcp_servers.probe_http(url, headers)
+        settings.logins = mcp_servers.Logins()
+        settings.open_url = mcp_servers.open_in_profile
+        settings.redirect = self.url + "mcp/retorno"
+        settings.fetch_index = plugins.fetch_index
+        settings.note = lambda text, part, error: self.journal.record(text, error=error, part=part)
 
     def chat_document(self) -> dict[str, object]:
         runs = self.chat_runs
@@ -1044,6 +1067,32 @@ class Listener:
 
     def gallery_act(self, action: dict[str, object]) -> dict[str, object]:
         return gallery_view(self.extensions_dir, self.gallery_client, action, self.gallery_home)
+
+    def logs_document(self) -> dict[str, object]:
+        hidden: list[str] = []
+        secret = self.phone.secret or ""
+        if secret:
+            hidden.append(secret)
+        key = read_platform_key(self.keys.path) or ""
+        if key:
+            hidden.append(key)
+        address = self.tunnel.view().address
+        if address:
+            hidden.append(address)
+        entries = []
+        for note in self.journal.entries():
+            text = _hide(note.text, hidden)
+            if not text:
+                continue
+            entries.append(
+                {
+                    "when": note.when,
+                    "part": note.part,
+                    "text": text,
+                    "error": note.error,
+                }
+            )
+        return {"title": "Logs", "entries": entries}
 
     def settings_document(self) -> dict[str, object]:
         return self.editor_settings.document(
@@ -1065,7 +1114,29 @@ class Listener:
             home_port=self.home_port,
         )
         self._refresh_gate()
-        return self.settings_document()
+        document = self.settings_document()
+        package = self._icon_package(action)
+        if package:
+            document["installVsix"] = package
+        return document
+
+    def _icon_package(self, action: dict[str, object]) -> str:
+        """O tema de ícone que vem de pacote desce do Open VSX para a janela instalar."""
+        if action.get("action") != "fileIcon":
+            return ""
+        name = str(action.get("name") or "")
+        source = icon_theme_source(name)
+        if source is None or icon_theme_paints(name, self.extensions_dir):
+            return ""
+        blob = fetch_vsix(source[0], source[1], self.gallery_client)
+        if isinstance(blob, str) or not blob:
+            self.journal.record(f"O tema {name} não desceu do Open VSX.", part="Temas", error=True)
+            return ""
+        folder = self.editor_settings.root / "editor" / "vsix"
+        folder.mkdir(parents=True, exist_ok=True)
+        package = folder / f"{source[0]}.{source[1]}.vsix"
+        package.write_bytes(blob)
+        return str(package)
 
     def _refresh_gate(self) -> None:
         from workspace_agent.keys import load_gate
@@ -1135,6 +1206,29 @@ class Listener:
                 if parsed.path == "/editor/extensoes":
                     with listener._lock:
                         body = json.dumps(listener.gallery_document(), ensure_ascii=False).encode("utf-8")
+                    self._send(body, "application/json; charset=utf-8")
+                    return
+                if parsed.path.startswith("/editor/imagem/"):
+                    runs = listener.chat_runs
+                    tail = parsed.path.rsplit("/", 1)[-1]
+                    image = runs.image_file(int(tail)) if runs is not None and tail.isdigit() else None
+                    kinds = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}
+                    if image is None or image.suffix.lower() not in kinds:
+                        self.send_error(404)
+                        return
+                    self._send(image.read_bytes(), kinds[image.suffix.lower()])
+                    return
+                if parsed.path == "/mcp/retorno":
+                    query = parse_qs(parsed.query)
+                    entered = listener.editor_settings.finish_login(
+                        query.get("state", [""])[0],
+                        query.get("code", [""])[0],
+                    )
+                    text = "Pronto. O servidor entrou. Pode fechar esta aba." if entered else "O login não terminou. Volte à janela e tente Entrar de novo."
+                    self._send(f"<!doctype html><meta charset=utf-8><p>{escape(text)}</p>".encode("utf-8"))
+                    return
+                if parsed.path == "/editor/logs":
+                    body = json.dumps(listener.logs_document(), ensure_ascii=False).encode("utf-8")
                     self._send(body, "application/json; charset=utf-8")
                     return
                 if parsed.path == "/editor/configuracoes":
