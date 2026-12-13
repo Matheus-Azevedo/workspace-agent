@@ -1550,7 +1550,8 @@
           act({ action: "shortcut" }) +
           ">" +
           esc(data.button || "Criar atalho") +
-          "</button>"
+          "</button>" +
+          notice(data.notice)
         );
       }
       post({ action: "load" });

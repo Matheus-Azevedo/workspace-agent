@@ -1515,7 +1515,11 @@ class Listener:
                         )
                         desktop = listener.desktop if listener.desktop is not None else default_desktop()
                         error = install_shortcut(desktop, script)
-                        if error:
+                        if error == "untrusted":
+                            listener.shortcut_failed = True
+                            listener.shortcut_notice = "Atalho gravado na área de trabalho. O ambiente não marcou o lançador como confiável."
+                            listener.journal.record(listener.shortcut_notice, part="Área de trabalho", error=True)
+                        elif error:
                             listener.shortcut_failed = True
                             listener.shortcut_notice = "Não foi possível criar o atalho."
                             listener._remember(
