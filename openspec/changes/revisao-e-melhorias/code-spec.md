@@ -23,32 +23,34 @@ Rastreio: tasks `1.1` a `14.8`. A janela é o Code-OSS em `Remote-Agent/code-oss
 - `Remote-Agent/code-oss/src/vs/workbench/common/theme.ts` — `statusBar.noFolderBackground` é `#68217A`
 - `Remote-Agent/code-oss/out/...` — os `.js` acima são o que `scripts/code.sh` carrega com `VSCODE_DEV=1`
 
-### Tarefas 11 a 14
+### Tarefas 11 a 14 (depois desta passagem)
 
-- `src/workspace_agent/editor_settings.py` — `_connect` troca o token do par conta e serviço; `_repositories` devolve uma linha fixa por serviço; `_add_server` grava nome, tipo e segredo, sem comando nem endereço; `_enter` só cria o perfil; plugins são nome e origem; não há remover nem pesquisar
-- `src/workspace_agent/copy_store.py` — `sign_out` tira só a conta; `erase` filtra `mcp.json` e `repositorios.json`; `servers_for_run` existe e ninguém chama na run; `_mcp_private` olha só `secret`
-- `src/workspace_agent/sdk_run.py` — `_open` cria o agente com `model`, `api_key`, `local` e `mode`; sem `mcp_servers`, sem `custom_tools`, sem `setting_sources`; `_tool_counts` lê `result.added`, e o SDK manda `result.value.linesAdded`; imagem só com o nome `generate_image`, e o SDK manda `generateImage`
-- `src/workspace_agent/runs.py` — só `follow` (API do celular) chama `port.pull`; `editor_document` não puxa; `_answer` com a run em curso manda a escolha como mensagem nova
-- `src/workspace_agent/chat.py` — `render_markdown` cobre parágrafo, lista com hífen, tabela, bloco, negrito, código e citação; imagem vira só «Gerou uma imagem»; `_plan` conta «N de N» sem olhar o estado; ferramentas aparecem no topo enquanto a run corre e somem do fio
-- `editor-extension/extension.js` — `ChatPage` só responde a mensagens, sem atualizar sozinha; `openFile` abre o caminho como veio, relativo ou não
-- `editor-extension/chat.html` — redesenha o fio inteiro a cada documento; Copiar usa `navigator.clipboard`
-- `editor-extension/configuracoes.html` — Repositórios desenha uma linha por serviço; MCP sem pesquisa, sem remover, formulário só com nome; plugin sem pesquisa e sem remover
-- `.venv/.../cursor_sdk/types.py` — `AgentOptions.mcp_servers`, `SendOptions.mcp_servers` e `mode`, `LocalAgentOptions.custom_tools` e `setting_sources`; `StdioMcpServerConfig`, `HttpMcpServerConfig`
-- `.venv/.../cursor_sdk/_tool_callback.py` — a ferramenta própria corre numa thread do servidor de callback; o retorno síncrono pode esperar
-- `.venv/.../@cursor/sdk/dist/esm/931.js` — `askQuestionInteractionQuery` é recusada nas runs locais; sem `setting_sources` nenhuma fonte é lida
-- `.venv/.../cursor-sdk-shared/tool-call-types.d.ts` — nomes `shell`, `write`, `delete`, `glob`, `grep`, `read`, `edit`, `ls`, `readLints`, `mcp`, `generateImage`, `semSearch`, `createPlan`, `updateTodos`, `task`; resultado em `{status, value}`
-- `github.com/cursor/plugins` — `.cursor-plugin/marketplace.json` lista os plugins do marketplace, cada um numa subpasta com `.cursor-plugin/plugin.json`
+- `src/workspace_agent/repos.py` — conexão por conta, serviço e usuário; `whoami` e `list_repos`; `rows` com uma linha por conexão
+- `src/workspace_agent/mcp_servers.py` — registro, `probe`, login OAuth, `run_servers` no formato do SDK
+- `src/workspace_agent/plugins.py` — marketplace, repositório, máquina, skills e servidores do plugin
+- `src/workspace_agent/questions.py` — pergunta pendente que segura a run
+- `src/workspace_agent/editor_settings.py` — várias conexões, pesquisa, remover, formulários, `servers_for_run`, `run_skills`
+- `src/workspace_agent/sdk_run.py` — `mcp_servers`, `read_skill` e `ask_question`; lê `linesAdded` / `generateImage`
+- `src/workspace_agent/runs.py` — `editor_document` puxa a run; pergunta pendente; Construir
+- `src/workspace_agent/chat.py` — markdown completo, imagem, plano com estado, pergunta e verbos
+- `editor-extension/extension.js` — atualiza o chat a cada 700 ms; Copiar e citação relativa
+- `editor-extension/chat.html` — redesenho só quando muda; pensamento aberto sobrevive
+- `editor-extension/configuracoes.html` — linhas por conexão, pesquisa, remover, formulários
+- `tests/test_melhorias.py` — um teste por cenário das tarefas 11 a 14
+- `.venv/.../cursor_sdk/types.py` — `AgentOptions.mcp_servers`, `SendOptions.mcp_servers` e `mode`, `LocalAgentOptions.custom_tools` e `setting_sources`
+- `.venv/.../@cursor/sdk/dist/esm/931.js` — `askQuestionInteractionQuery` continua recusada nas runs locais; a pergunta própria do processo cobre o caso
+- `github.com/cursor/plugins` — `.cursor-plugin/marketplace.json` lista os plugins do marketplace
 
 ## 2. ANTES / DEPOIS
 
 **ANTES (`shell.contribution.ts`):** a listagem de Arquivos volta a 188 px ao trocar de painel, recolher ou reabrir.
-**DEPOIS:** a largura arrastada fica em `workspaceAgent.filesTreeWidth` e os três caminhos devolvem esse valor.
+**DEPOIS:** Arquivos e Source Control ocupam a metade esquerda inteira, sem o editor ao lado. `onWillOpenEditor` leva ao Visualizador (`wa-visualizador`), que esconde a barra lateral e mostra só o editor. O recolhimento e a largura guardada saem.
 
 **ANTES (`gallery.py` e `extensoes.html`):** cada item mostra uma letra.
 **DEPOIS:** a busca e as instaladas mostram a imagem da ficha no Open VSX. Sem imagem na ficha, a janela não inventa letra.
 
 **ANTES (Worktree):** o painel lista nomes e não cria checkout. O chat não tem os quatro comandos.
-**DEPOIS:** `src/workspace_agent/worktrees.py` cria o checkout fora da pasta principal, lê `.cursor/worktrees.json` e o chat trata os quatro comandos. A lista é só a da pasta escolhida.
+**DEPOIS:** `src/workspace_agent/worktrees.py` cria o checkout fora da pasta principal, lê `.cursor/worktrees.json` e o chat trata os quatro comandos. A lista é só a da pasta escolhida. O ícone Worktree sai da faixa e `worktree.html` é apagado; a faixa abre `workbench.view.scm`.
 
 **ANTES (título e barra azul):** o centro mostra `[Extension Development Host] Search` e, sem pasta, a barra é `#68217A`.
 **DEPOIS:** Agents fica oculto, o centro fica «Pesquisar arquivos por nome», o prefixo de Extension Development Host sai do produto, Ctrl+P usa o mesmo texto e a barra fica `#007ACC`. A pasta escolhida abre pelo caminho.
@@ -72,7 +74,8 @@ Rastreio: tasks `1.1` a `14.8`. A janela é o Code-OSS em `Remote-Agent/code-oss
 
 | Path                                                                    | Alteração                                                             |
 | ----------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `src/workspace_agent/worktrees.py`                                      | criar — checkout, preparação, aplicar, apagar, best-of-n              |
+| `src/workspace_agent/worktrees.py`                                      | criar — checkout, preparação, aplicar, apagar, best-of-n, `panel`     |
+| `editor-extension/worktree.html`                                        | apagar — a faixa usa a Source Control nativa                          |
 | `src/workspace_agent/runs.py`                                           | editar — comandos no chat e cwd do checkout                           |
 | `src/workspace_agent/editor_settings.py`                                | editar — checkouts da pasta, bloco da chave, skills em quatro origens |
 | `src/workspace_agent/gallery.py`                                        | editar — ícone da ficha                                               |
@@ -108,7 +111,9 @@ Rastreio: tasks `1.1` a `14.8`. A janela é o Code-OSS em `Remote-Agent/code-oss
 | Task | Setup                                                      | Ação                                                                                             | Esperado                                                                                                                                                        |
 | ---- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1.1  | repositório git temporário e `.cursor/worktrees.json`      | abrir Worktree, `/worktree`, `/apply-worktree`, `/delete-worktree`, `/best-of-n`, trocar a pasta | checkout fora da pasta principal; a principal só muda no apply; a preparação lê as três chaves e no Unix corre a de Unix; a outra pasta não lista esse checkout |
-| 2.1  | largura guardada 372                                       | trocar de painel, recolher e reabrir a janela                                                    | a listagem volta a 372, não a 188                                                                                                                               |
+| 1.2  | pasta sem `.git` na raiz e dois git em subpastas           | abrir Worktree, `/worktree` sem nome, `/worktree loja-api`                                       | lista os dois; sem nome não cria; com o nome cria o checkout desse repositório                                                                                  |
+| 1.3  | manifesto e shell da faixa                                 | ler a faixa                                                                                      | sem `wa-worktree` nem `worktree.html`; `workbench.view.scm` na faixa                                                                                            |
+| 2.1  | shell da faixa                                             | abrir Arquivos, Source Control e um arquivo                                                      | Arquivos e Source Control sem editor; abrir arquivo leva ao Visualizador                                                                                        |
 | 3.1  | ficha com `files.icon` em `https://open-vsx.org`           | listar e buscar                                                                                  | o item traz a URL da imagem; a página não desenha a letra; marketplace da Microsoft não entra                                                                   |
 | 4.1  | pasta escolhida pelo nome                                  | lançar a janela                                                                                  | o argumento é o caminho; o centro e o Ctrl+P dizem «Pesquisar arquivos por nome»; o rótulo Extension Development Host não entra                                 |
 | 4.2  | zoom 1 e tamanho base                                      | Ctrl e +, Ctrl e - e Ctrl e 0                                                                    | o tamanho muda e 0 devolve o tamanho base                                                                                                                       |
@@ -116,7 +121,7 @@ Rastreio: tasks `1.1` a `14.8`. A janela é o Code-OSS em `Remote-Agent/code-oss
 | 6.1  | contrato da barra                                          | ler a cor e o comando de Problemas                                                               | `#007ACC`, 22 px, e Problemas abre na metade da esquerda                                                                                                        |
 | 7.1  | chat.html                                                  | ler o menu                                                                                       | os modos nascem fechados e cada um tem a linha de descrição                                                                                                     |
 | 7.2  | fio com markdown, pensamento, plano, pergunta e ferramenta | renderizar                                                                                       | esses tipos entram; a barra é fina; o aviso tem a margem do compositor; o modelo marcado lista os parâmetros                                                    |
-| 8.1  | pasta escolhida                                            | abrir Arquivos                                                                                   | a árvore é a do caminho; o recolhimento fica na barra do editor antes de Open Changes                                                                           |
+| 8.1  | pasta escolhida                                            | abrir Arquivos                                                                                   | a árvore é a do caminho; a barra do editor tem Open Changes e não tem recolhimento                                                                              |
 | 9.1  | conta com chave                                            | abrir Detalhes                                                                                   | consumo ou «Não leu o consumo.»; link azul; volta Contas; Trocar e Apagar; a chave não está no documento                                                        |
 | 10.1 | pasta da pessoa vazia                                      | Adicionar skill e Desligar                                                                       | o arquivo nasce na pasta; Desligar não apaga                                                                                                                    |
 | 11.1 | serviço falso que devolve `ana` e `ana-empresa`            | conectar dois GitHub, desconectar um                                                             | duas linhas com usuário e Desconectar; a outra fica; token fora do documento e do log; `0600`                                                                   |

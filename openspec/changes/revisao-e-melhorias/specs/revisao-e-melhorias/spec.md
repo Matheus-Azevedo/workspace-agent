@@ -1,19 +1,13 @@
 ## ADDED Requirements
 
-### Requirement: Worktree do Cursor
+### Requirement: Worktree do Cursor no chat
 
-A Worktree da faixa SHALL ser a worktree do Cursor na pasta escolhida. O painel SHALL criar um checkout git isolado. A pasta principal SHALL permanecer intocada até a pessoa trazer o resultado. No chat do editor, `/worktree` SHALL continuar a conversa nesse checkout, `/apply-worktree` SHALL trazer as alterações para a pasta principal, `/delete-worktree` SHALL remover o checkout e `/best-of-n` SHALL dar um checkout a cada modelo. A preparação SHALL ler `.cursor/worktrees.json`, nas chaves `setup-worktree`, `setup-worktree-unix` e `setup-worktree-windows`. Trocar a pasta em Configurações SHALL mostrar só as worktrees dessa pasta. As duas linhas do desenho SHALL ser fictícias e SHALL NOT ser o painel. Uma lista de dois nomes SHALL NOT cumprir o painel. A Agents Window do Cursor SHALL NOT entrar.
-
-#### Scenario: Checkout isolado
-
-- **WHEN** a pessoa abre Worktree na pasta escolhida
-- **THEN** o painel cria um checkout git isolado dessa pasta
-- **THEN** a pasta principal permanece intocada até `/apply-worktree`
+A worktree SHALL ser a do Cursor na pasta escolhida. Ela SHALL identificar os repositórios git na pasta escolhida e nas subpastas (cada `.git`). A pasta principal do repositório SHALL permanecer intocada até a pessoa trazer o resultado. No chat do editor, `/worktree` SHALL continuar a conversa num checkout git isolado, `/apply-worktree` SHALL trazer as alterações para a pasta principal, `/delete-worktree` SHALL remover o checkout e `/best-of-n` SHALL dar um checkout a cada modelo. Com vários repositórios, o comando SHALL usar o nome ou caminho indicado, ou o único repositório quando só houver um. A preparação SHALL ler `.cursor/worktrees.json`, nas chaves `setup-worktree`, `setup-worktree-unix` e `setup-worktree-windows`. A faixa SHALL NOT ter um ícone Worktree.
 
 #### Scenario: Comandos no chat
 
 - **WHEN** a pessoa usa o chat do editor
-- **THEN** `/worktree` continua a conversa nesse checkout
+- **THEN** `/worktree` continua a conversa num checkout fora da pasta principal
 - **THEN** `/apply-worktree` traz as alterações para a pasta principal
 - **THEN** `/delete-worktree` remove o checkout
 - **THEN** `/best-of-n` dá um checkout a cada modelo
@@ -23,35 +17,37 @@ A Worktree da faixa SHALL ser a worktree do Cursor na pasta escolhida. O painel 
 - **WHEN** o checkout é preparado
 - **THEN** a preparação lê `.cursor/worktrees.json` nas chaves `setup-worktree`, `setup-worktree-unix` e `setup-worktree-windows`
 
-#### Scenario: Troca de pasta
+#### Scenario: Git na pasta e nas subpastas
 
-- **WHEN** a pessoa troca a pasta em Configurações
-- **THEN** Worktree mostra só as worktrees dessa pasta
+- **WHEN** a pasta escolhida não tem `.git` na raiz, mas uma ou mais subpastas têm
+- **THEN** `/worktree` com um só repositório, ou com o nome do repositório, cria o checkout fora da pasta principal desse repositório
 
-#### Scenario: Linhas fictícias
+#### Scenario: Vários repositórios sem nome
 
-- **WHEN** a maquete mostra duas linhas de worktree
-- **THEN** esses nomes não são o painel
-- **THEN** uma lista de dois nomes não cumpre a worktree do Cursor
+- **WHEN** a pasta escolhida tem vários repositórios git e a pessoa manda `/worktree` sem nome
+- **THEN** a conversa diz que há vários repositórios e pede o nome
+- **THEN** nenhum checkout novo nasce só por essa mensagem
 
-### Requirement: Largura da listagem de Arquivos
+### Requirement: Source Control, Arquivos e Visualizador
 
-A aba lateral de Arquivos SHALL guardar a largura que a pessoa escolheu ao arrastar a borda. Trocar de painel e voltar, recolher e abrir a listagem, e fechar e reabrir a janela SHALL NOT devolver essa aba à largura inicial. Recolher SHALL NOT descartar a largura guardada. Ao abrir de novo, a aba SHALL aparecer no tamanho que a pessoa escolheu.
+A faixa SHALL ter Arquivos, Visualizador, Source Control, Terminal, Logs, Extensões e Configurações, nessa ordem. Source Control SHALL ser a nativa do Code-OSS, com o Git do workbench, e SHALL NOT ser reimplementada numa página da extensão. Arquivos e Source Control SHALL ocupar a metade esquerda inteira, sem o editor ao lado. O Visualizador SHALL mostrar só os arquivos abertos, na metade esquerda inteira. Abrir um arquivo SHALL levar ao Visualizador. Sem arquivo aberto, o Visualizador SHALL mostrar a marca vazia do editor. O chat SHALL continuar na outra metade, na mesma largura.
 
-#### Scenario: Troca de painel
+#### Scenario: Arquivos e Source Control inteiros
 
-- **WHEN** a pessoa arrasta a borda da aba de Arquivos, abre outro painel da faixa e volta a Arquivos
-- **THEN** a aba abre na largura que a pessoa deixou
+- **WHEN** a pessoa clica em Arquivos ou em Source Control
+- **THEN** a metade esquerda mostra só esse painel
+- **THEN** o editor não aparece ao lado
 
-#### Scenario: Recolher e abrir
+#### Scenario: Abrir um arquivo
 
-- **WHEN** a pessoa recolhe a listagem e a abre de novo
-- **THEN** a aba abre na largura guardada
+- **WHEN** a pessoa abre um arquivo em Arquivos, em Source Control, no chat ou em Problemas
+- **THEN** a metade esquerda passa ao Visualizador com esse arquivo
+- **THEN** o ícone Visualizador fica marcado na faixa
 
-#### Scenario: Fechar e reabrir a janela
+#### Scenario: Visualizador vazio
 
-- **WHEN** a pessoa fecha a janela e a abre de novo
-- **THEN** a aba de Arquivos abre na mesma largura
+- **WHEN** a pessoa abre o Visualizador sem arquivo aberto
+- **THEN** a metade mostra a marca vazia do editor
 
 ### Requirement: Ícone da extensão no Open VSX
 
@@ -152,19 +148,17 @@ Os modos Agente, Plan, Debug e Ask SHALL ficar fechados e SHALL abrir ao clique,
 
 ### Requirement: Árvore de Arquivos
 
-A listagem SHALL mostrar a árvore da pasta com o tema de ícone. A barra do editor SHALL ter o recolhimento da listagem antes de Open Changes.
+A listagem SHALL mostrar a árvore da pasta com o tema de ícone. A barra do editor SHALL ter Open Changes.
 
 #### Scenario: Árvore
 
 - **WHEN** a pessoa abre Arquivos numa pasta
 - **THEN** a árvore mostra os arquivos com o tema de ícone
-- **THEN** a barra do editor tem o recolhimento antes de Open Changes
 
 #### Scenario: Pasta escolhida
 
 - **WHEN** a pessoa abre Arquivos com a pasta escolhida
 - **THEN** a listagem mostra a árvore dessa pasta
-- **THEN** a barra do editor tem o recolhimento antes de Open Changes
 
 ### Requirement: Detalhes da conta
 

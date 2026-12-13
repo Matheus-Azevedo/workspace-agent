@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A janela do produto é o Code-OSS. O chat fica numa metade, na mesma largura, e não sai. A outra metade troca o painel. Em Arquivos, a listagem recolhe e volta por um ícone na barra do editor, antes de Open Changes.
+A janela do produto é o Code-OSS. O chat fica numa metade, na mesma largura, e não sai. A outra metade troca o painel inteiro. Arquivos e Source Control ocupam essa metade sem o editor ao lado. Abrir um arquivo leva ao Visualizador.
 
 ## Requirements
 
@@ -49,7 +49,7 @@ A barra de título SHALL ser a do workbench em `Remote-Agent/code-oss`. À esque
 
 ### Requirement: Duas metades
 
-Ao abrir, a janela SHALL mostrar o editor. O chat SHALL ocupar uma metade e SHALL permanecer, com a mesma largura da outra metade. Essa largura SHALL NOT mudar ao trocar o painel, e o chat SHALL NOT ser escondido nem maximizado por cima da outra metade. A outra metade SHALL mostrar exatamente um painel: Arquivos, Worktree, Terminal, Logs, Extensões ou Configurações. Abrir outro painel SHALL substituir o anterior. Arquivos, Terminal, Problemas, recuo, codificação, fim de linha e linguagem SHALL ser os do workbench do Code-OSS. A extensão SHALL NOT reimplementar o editor de texto, o terminal nem o git. O painel Worktree SHALL ser a worktree do Cursor na pasta escolhida: um checkout git isolado, com a pasta principal intocada até a pessoa trazer o resultado. `/worktree` SHALL continuar a conversa nesse checkout. `/apply-worktree` SHALL trazer as alterações para a pasta principal. `/delete-worktree` SHALL remover o checkout. `/best-of-n` SHALL dar um checkout a cada modelo. A preparação SHALL ler `.cursor/worktrees.json`. As duas linhas do desenho SHALL NOT ser o painel. O chat e as configurações que o workbench não tem SHALL ficar na extensão. A barra de título e a faixa de ícones SHALL ser as do workbench em `Remote-Agent/code-oss`. O fork desse código SHALL entrar nesta change.
+Ao abrir, a janela SHALL mostrar o editor. O chat SHALL ocupar uma metade e SHALL permanecer, com a mesma largura da outra metade. Essa largura SHALL NOT mudar ao trocar o painel, e o chat SHALL NOT ser escondido nem maximizado por cima da outra metade. A outra metade SHALL mostrar exatamente um painel: Arquivos, Visualizador, Source Control, Terminal, Logs, Extensões ou Configurações. Abrir outro painel SHALL substituir o anterior. Arquivos e Source Control SHALL ocupar a metade inteira, sem o editor ao lado. Abrir um arquivo SHALL levar ao Visualizador, que SHALL mostrar só os arquivos abertos, ou a marca vazia do editor quando não houver arquivo. Source Control SHALL ser a nativa do Code-OSS. A extensão SHALL NOT reimplementar o editor de texto, o terminal nem o git. A worktree do Cursor SHALL ficar no chat: `/worktree` SHALL continuar a conversa num checkout isolado, `/apply-worktree` SHALL trazer as alterações para a pasta principal, `/delete-worktree` SHALL remover o checkout e `/best-of-n` SHALL dar um checkout a cada modelo. A preparação SHALL ler `.cursor/worktrees.json`. A faixa SHALL NOT ter um ícone Worktree. O chat e as configurações que o workbench não tem SHALL ficar na extensão. A barra de título e a faixa de ícones SHALL ser as do workbench em `Remote-Agent/code-oss`. O fork desse código SHALL entrar nesta change.
 
 #### Scenario: Editor de verdade
 
@@ -63,18 +63,20 @@ Ao abrir, a janela SHALL mostrar o editor. O chat SHALL ocupar uma metade e SHAL
 - **THEN** o terminal sai e Configurações ocupa essa metade
 - **THEN** o chat continua
 
-#### Scenario: Worktree do Cursor
+#### Scenario: Source Control e Visualizador
 
-- **WHEN** a pessoa abre Worktree na pasta escolhida
-- **THEN** o painel é a worktree do Cursor dessa pasta: um checkout git isolado, com a pasta principal intocada até `/apply-worktree`
-- **THEN** `/worktree` continua a conversa nesse checkout, `/delete-worktree` remove o checkout e `/best-of-n` dá um checkout a cada modelo
-- **THEN** a preparação lê `.cursor/worktrees.json`
+- **WHEN** a pessoa abre Source Control
+- **THEN** a metade mostra só o Git nativo do Code-OSS
+- **WHEN** a pessoa abre um arquivo
+- **THEN** essa metade passa ao Visualizador com o arquivo
+- **WHEN** a pessoa manda `/worktree` no chat
+- **THEN** a conversa segue num checkout fora da pasta principal, até `/apply-worktree`
 
 #### Scenario: Listagem de Arquivos
 
-- **WHEN** a pessoa está em Arquivos e clica o ícone da listagem na barra do editor, antes de Open Changes
-- **THEN** a listagem some e o editor ocupa essa metade
-- **THEN** o mesmo ícone, clicado de novo, devolve a listagem
+- **WHEN** a pessoa abre Arquivos
+- **THEN** a metade mostra só a árvore da pasta escolhida
+- **THEN** o editor não aparece ao lado
 - **THEN** o chat continua na mesma largura
 
 ### Requirement: Arranque
@@ -131,7 +133,7 @@ Este diretório SHALL NOT ser `~/.config/Cursor`, SHALL NOT ser `~/.cursor` e SH
 
 ### Requirement: Barra de ícones
 
-A faixa SHALL ser a activity bar do Dark+. SHALL ter 48 pixels e fundo `#333333`. SHALL oferecer, nesta ordem, Arquivos, Worktree, Terminal, Logs, Extensões e, no fim, Configurações. O ícone escolhido SHALL ficar branco com a marca do item ativo.
+A faixa SHALL ser a activity bar do Dark+. SHALL ter 48 pixels e fundo `#333333`. SHALL oferecer, nesta ordem, Arquivos, Visualizador, Source Control, Terminal, Logs, Extensões e, no fim, Configurações. O ícone escolhido SHALL ficar branco com a marca do item ativo.
 
 #### Scenario: Extensões pelo ícone
 

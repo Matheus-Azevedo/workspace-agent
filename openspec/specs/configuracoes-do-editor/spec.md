@@ -116,7 +116,7 @@ Configurações SHALL cadastrar pastas na aba Pastas, com nome, caminho, Retirar
 
 - **WHEN** a pessoa escolhe outra pasta cadastrada
 - **THEN** Arquivos passa a listar só os arquivos dessa pasta
-- **THEN** Worktree passa a mostrar só as worktrees do Cursor dessa pasta
+- **THEN** Arquivos e a Source Control passam a mostrar só essa pasta
 
 ### Requirement: Conta e chave
 
