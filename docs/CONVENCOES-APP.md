@@ -15,7 +15,7 @@ Fonte: [visão](01-visao-e-escopo.md), [requisitos](02-requisitos.md), [arquitet
 - Nunca commitar `CURSOR_API_KEY`, o segredo do processo, credencial do túnel, `.env` nem token da bridge.
 - Commit em `main` é permitido. Push de `src/` e `tests/` só se for pedido. Push de `docs/` e `openspec/` faz parte do fluxo, quando o remoto existir.
 - Mensagens em português, Conventional Commits.
-- O Husky já está na raiz. O pre-commit roda o Prettier nos arquivos staged. O gancho da mensagem recusa commit fora desse padrão.
+- O Husky já está na raiz. O pre-commit roda o Prettier e o ESLint `--fix` nos JS staged; o restante formatado pelo Prettier permanece. O Python fica no pytest. O gancho da mensagem recusa commit fora desse padrão.
 
 ## Stack
 
