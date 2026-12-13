@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import threading
 from collections.abc import Callable
@@ -28,10 +29,22 @@ from workspace_agent.chat import (
 from workspace_agent.commands import expand_command, listed_commands
 from workspace_agent.copy_store import read_conversations
 from workspace_agent.domain import AgentGone, Catalog, KeyGate, LocalRun, RunBoard, RunLine
+from workspace_agent.questions import Questions
+from workspace_agent.worktrees import AMBIGUOUS, interpret
+
+BUILD_PROMPT = "Construa o plano."
 
 IsDir = Callable[[str], bool]
 ReadKey = Callable[[], str | None]
 ReadModel = Callable[[], object]
+
+
+def _worktree_hint(rest: str) -> tuple[str, str]:
+    cleaned = rest.strip()
+    if not cleaned:
+        return "", ""
+    first, _, follow = cleaned.partition(" ")
+    return first.strip(), follow.strip()
 
 
 class RunRequest:
@@ -89,12 +102,28 @@ def coalesce(lines: list[RunLine]) -> list[RunLine]:
     for line in lines:
         if line.kind == "assistant" and line.text == "":
             continue
-        previous = merged[-1] if merged else None
-        if line.kind == "assistant" and previous is not None and previous.kind == "assistant":
-            merged[-1] = RunLine("assistant", text=_join_answer(previous.text, line.text))
-            continue
-        merged.append(line)
+        absorb(merged, line)
     return merged
+
+
+def absorb(lines: list[RunLine], line: RunLine) -> None:
+    """Junta o pedaço que continua a linha anterior: texto, pensamento ou a mesma ferramenta."""
+    call = line.extra.get("call")
+    if call:
+        for index, old in enumerate(lines):
+            if old.extra.get("call") == call:
+                lines[index] = line
+                return
+    previous = next((old for old in reversed(lines) if old.kind != "status"), None)
+    if line.kind == "assistant" and previous is not None and previous.kind == "assistant":
+        previous.text = _join_answer(previous.text, line.text)
+        return
+    if line.kind == "thinking" and previous is not None and previous.kind == "thinking" and "ms" not in previous.extra:
+        previous.text = _join_answer(previous.text, line.text) if line.text else previous.text
+        if "ms" in line.extra:
+            previous.extra["ms"] = line.extra["ms"]
+        return
+    lines.append(line)
 
 
 def _join_answer(previous: str, incoming: str) -> str:
@@ -131,6 +160,9 @@ def render_line(line: RunLine) -> str:
         }
     elif line.kind == "image":
         payload = {"kind": "image", "text": line.text or "Gerou uma imagem"}
+    elif line.kind == "todos":
+        todos = line.extra.get("todos")
+        payload = {"kind": "todos", "todos": list(todos) if isinstance(todos, list) else []}
     else:
         payload = {"kind": "status", "state": line.state}
     return json.dumps(payload, ensure_ascii=False)
@@ -165,7 +197,12 @@ class Runs:
         self._error = ""
         self.composer_fallback = "composer-2"
         self.board = RunBoard()
+        self.worktrees = None
+        self._checkout: dict[str, str] = {}
         self._pulls = threading.Lock()
+        self.questions = Questions()
+        self.image_base = ""
+        self._images: list[str] = []
 
     def close(self) -> None:
         closer = getattr(self.port, "close", None)
@@ -215,7 +252,10 @@ class Runs:
         prepared, blocked = self._prepare_model()
         if blocked:
             return _text(403, NOTICE_EMPTY)
-        request = RunRequest(key, folder.path, self._for_agent(folder.path, prompt))
+        cwd = self._checkout.get(folder.name) or folder.path
+        if not self.is_dir(cwd):
+            cwd = folder.path
+        request = RunRequest(key, cwd, self._for_agent(cwd, prompt))
         request.model = prepared
         request.account = self.read_account() or ""
         request.mode = self._sdk_mode(self._next_mode())
@@ -249,29 +289,42 @@ class Runs:
         }
         return _json(200, payload)
 
+    def _take(self, agent_id: str, run_id: str) -> bool:
+        """Puxa da porta as linhas novas da run em curso. Falso quando a porta falha."""
+        with self._pulls:
+            item = self.board.get(agent_id, run_id)
+            if item is None or item.status != "running":
+                return True
+            try:
+                fresh = coalesce(list(self.port.pull(agent_id, run_id)))  # type: ignore[attr-defined]
+            except Exception:
+                return False
+            folder = self._path_of(agent_id)
+            for line in fresh:
+                if line.kind == "image" and isinstance(line.extra.get("path"), str) and folder:
+                    path = Path(str(line.extra["path"]))
+                    line.extra["path"] = str(path if path.is_absolute() else Path(folder) / path)
+                if line.kind == "status":
+                    item.lines.append(line)
+                    if line.state:
+                        item.status = line.state
+                    continue
+                absorb(item.lines, line)
+            if item.status != "running":
+                self.board.release(agent_id, run_id)
+                self.questions.skip(agent_id)
+            return True
+
     def follow(self, agent_id: str, run_id: str) -> Outcome:
         item = self.board.get(agent_id, run_id)
         if item is None:
             return _text(404, "Essa run não existe.")
         if item.status == "running":
-            with self._pulls:
-                current = self.board.get(agent_id, run_id)
-                if current is None:
-                    return _text(404, "Essa run não existe.")
-                item = current
-                if item.status == "running":
-                    try:
-                        fresh = coalesce(list(self.port.pull(agent_id, run_id)))  # type: ignore[attr-defined]
-                    except Exception:
-                        return _text(502, "A run não começou.")
-                    for line in fresh:
-                        item.lines.append(line)
-                        if line.kind == "status" and line.state:
-                            item.status = line.state
-                    if item.status != "running":
-                        self.board.release(agent_id, run_id)
-                    if not item.lines or item.lines[-1].kind != "status":
-                        item.lines.append(RunLine("status", state=item.status))
+            if not self._take(agent_id, run_id):
+                return _text(502, "A run não começou.")
+            item = self.board.get(agent_id, run_id) or item
+            if not item.lines or item.lines[-1].kind != "status":
+                item.lines.append(RunLine("status", state=item.status))
         body = "\n".join(render_line(line) for line in self.board.thread(agent_id))
         if body:
             body += "\n"
@@ -314,6 +367,7 @@ class Runs:
             return _text(404, "Essa run não existe.")
         if item.status != "running":
             return _text(409, "Essa run já não pode ser cancelada.")
+        self.questions.skip(agent_id)
         try:
             self.port.cancel(agent_id, run_id)  # type: ignore[attr-defined]
         except Exception:
@@ -366,7 +420,24 @@ class Runs:
                     break
         return folder, self.read_account() or ""
 
+    def _ensure_tab(self) -> None:
+        folder, account = self.scope()
+        items = [
+            item
+            for item in self.board.listed()
+            if item.folder == folder and item.account == account
+        ]
+        if any(item.tab_open for item in items):
+            return
+        draft = next((item for item in items if item.agent_id.startswith("draft-")), None)
+        if draft is None:
+            self._new_tab()
+            return
+        draft.tab_open = True
+        self._focus[(folder, account)] = draft.agent_id
+
     def editor_document(self) -> dict[str, object]:
+        self._ensure_tab()
         folder, account = self.scope()
         items = [
             item
@@ -374,8 +445,13 @@ class Runs:
             if item.folder == folder and item.account == account
         ]
         focus = self._focused(items)
+        if focus is not None:
+            active = self.board.active(focus.agent_id)
+            if active is not None and active.status == "running":
+                self._take(active.agent_id, active.run_id)
+                focus = self._focused()
         opened = [item for item in items if item.tab_open]
-        history = [
+        listed = [
             {
                 "id": item.agent_id,
                 "title": item.title or "Novo chat",
@@ -385,10 +461,21 @@ class Runs:
             }
             for item in items
         ]
-        tabs = [item for item in history if item["open"]]
+        tabs = [item for item in listed if item["open"]]
+        history = [item for item in listed if not str(item["id"]).startswith("draft-")]
         lines = self.board.thread(focus.agent_id) if focus is not None else []
         status = focus.status if focus is not None else "idle"
-        view = thread_view(lines, status)
+        if focus is not None:
+            current = self.board.active(focus.agent_id)
+            if current is not None:
+                status = current.status
+        pending = self.questions.pending(focus.agent_id) if focus is not None else None
+        view = thread_view(
+            lines,
+            status,
+            pending={"title": pending.title, "items": pending.items} if pending is not None else None,
+            image_url=self._image_url,
+        )
         prepared, blocked = self._prepare_model()
         models = list(self.read_models() or [])
         notice = self._notice(blocked)
@@ -398,6 +485,7 @@ class Runs:
             "empty": not opened,
             "emptyText": EMPTY,
             "tabs": tabs,
+            "focused": focus.agent_id if focus is not None else "",
             "history": history,
             "mode": focus.mode if focus is not None else "Agente",
             "modes": [{"name": name, "detail": detail} for name, detail in MODES],
@@ -411,6 +499,7 @@ class Runs:
             "threadHtml": view["html"],
             "sendLabel": view["sendLabel"],
             "working": status == "running",
+            "asking": pending is not None,
             "notice": notice,
             "refused": self._refused,
             "error": self._error,
@@ -439,10 +528,29 @@ class Runs:
         elif kind == "stop":
             self._editor_stop()
         elif kind == "answer":
-            self._answer(str(action.get("option") or ""), str(action.get("other") or ""))
+            raw = action.get("answers")
+            answers = [str(item) for item in raw] if isinstance(raw, list) else None
+            self._answer(str(action.get("option") or ""), str(action.get("other") or ""), answers)
         elif kind == "skip":
             self._skip_question()
+        elif kind == "build":
+            self._build()
         return self.editor_document()
+
+    def image_file(self, index: int) -> Path | None:
+        if 0 <= index < len(self._images):
+            path = Path(self._images[index])
+            if path.is_file():
+                return path
+        return None
+
+    def _image_url(self, path: str) -> str:
+        if not path or not self.image_base:
+            return ""
+        if path not in self._images:
+            self._images.append(path)
+        base = self.image_base if self.image_base.endswith("/") else self.image_base + "/"
+        return f"{base}editor/imagem/{self._images.index(path)}"
 
     def _steer(self, agent_id: str, active: LocalRun, prompt: str) -> Outcome:
         steer = getattr(self.port, "steer", None)
@@ -471,7 +579,15 @@ class Runs:
             request.agent_id = agent_id
             request.mode = self._sdk_mode(owned.mode if owned is not None else "Agente")
             return self.port.resume(request)  # type: ignore[attr-defined]
-        return self.port.send(agent_id, expanded)  # type: ignore[attr-defined]
+        mode = self._sdk_mode(owned.mode if owned is not None else "Agente") or "agent"
+        sender = self.port.send  # type: ignore[attr-defined]
+        try:
+            takes_mode = "mode" in inspect.signature(sender).parameters
+        except (TypeError, ValueError):
+            takes_mode = False
+        if takes_mode:
+            return sender(agent_id, expanded, mode=mode)
+        return sender(agent_id, expanded)
 
     def _should_resume(self, agent_id: str) -> bool:
         if getattr(self.port, "resume", None) is None:
@@ -537,6 +653,8 @@ class Runs:
         self._focus[(folder, account)] = agent_id
 
     def _close_tab(self, agent_id: str) -> None:
+        if agent_id.startswith("draft-"):
+            self.board.drop_agent(agent_id)
         for item in self.board.listed():
             if item.agent_id == agent_id:
                 item.tab_open = False
@@ -587,6 +705,10 @@ class Runs:
             item.model_id = ident or "auto"
 
     def _editor_send(self, text: str) -> None:
+        parsed = interpret(text)
+        if parsed is not None:
+            self._worktree_command(parsed[0], parsed[1])
+            return
         folder, account = self.scope()
         focus = self._focused()
         if focus is None or focus.agent_id.startswith("draft-"):
@@ -608,9 +730,22 @@ class Runs:
         outcome = self.cancel(focus.agent_id, active.run_id)
         self._keep(outcome)
 
-    def _answer(self, option: str, other: str) -> None:
+    def _answer(self, option: str, other: str, answers: list[str] | None = None) -> None:
         focus = self._focused()
         if focus is None:
+            return
+        pending = self.questions.pending(focus.agent_id)
+        if pending is not None:
+            given = [item.strip() for item in answers] if answers else []
+            if not given:
+                single = other.strip() if option == "outro" else option.strip()
+                given = [single] if single else []
+            if not given or not any(given):
+                return
+            while len(given) < len(pending.items):
+                given.append("")
+            self.questions.answer(focus.agent_id, given)
+            self._record_question(focus.agent_id, pending.title, pending.items, given, "answered")
             return
         chosen = other.strip() if option == "outro" else option.strip()
         if not chosen:
@@ -633,9 +768,51 @@ class Runs:
                 line.extra["chosen"] = chosen
                 break
 
+    def _record_question(
+        self,
+        agent_id: str,
+        title: str,
+        items: list[dict[str, object]],
+        answers: list[str],
+        state: str,
+    ) -> None:
+        target = self.board.active(agent_id) or next(
+            (item for item in self.board.listed() if item.agent_id == agent_id), None
+        )
+        if target is None:
+            return
+        first = str(items[0].get("prompt") or "") if items else ""
+        target.lines.append(
+            RunLine(
+                "question",
+                text=title or first,
+                state=state,
+                extra={"items": items, "answers": answers},
+            )
+        )
+
+    def _build(self) -> None:
+        """Construir: a conversa passa para Agente e a run executa o plano."""
+        focus = self._focused()
+        if focus is None or focus.agent_id.startswith("draft-"):
+            return
+        for line in reversed(self.board.thread(focus.agent_id)):
+            if line.kind == "plan":
+                line.state = "built"
+                break
+        focus.mode = "Agente"
+        for item in self.board.listed():
+            if item.agent_id == focus.agent_id:
+                item.mode = "Agente"
+        self._keep(self.send(focus.agent_id, BUILD_PROMPT))
+
     def _skip_question(self) -> None:
         focus = self._focused()
         if focus is None:
+            return
+        pending = self.questions.skip(focus.agent_id)
+        if pending is not None:
+            self._record_question(focus.agent_id, pending.title, pending.items, [], "skipped")
             return
         for line in self.board.thread(focus.agent_id):
             if line.kind == "question" and line.state not in {"answered", "skipped"}:
@@ -662,11 +839,84 @@ class Runs:
     def _folder(self, folder_name: str):
         return next((item for item in self.catalog.list() if item.name == folder_name.strip()), None)
 
+    def _worktree_command(self, command: str, rest: str) -> None:
+        folder_name, _account = self.scope()
+        folder = self._folder(folder_name)
+        trees = self.worktrees
+        if folder is None or trees is None:
+            self._note_worktree("A pasta escolhida não tem checkout.")
+            return
+        hint, follow = _worktree_hint(rest)
+        if command == "/worktree":
+            if trees.ambiguous(folder.path, hint):
+                self._note_worktree(AMBIGUOUS)
+                return
+            if not trees.discover(folder.path):
+                self._note_worktree("Nenhum repositório git nesta pasta nem nas subpastas.")
+                return
+            if hint and trees.pick_repo(folder.path, hint) is None:
+                self._note_worktree("Não achou esse repositório nesta pasta.")
+                return
+            checkout = trees.open_for_chat(folder.path, hint)
+            if not checkout:
+                self._note_worktree("Não criou o checkout.")
+                return
+            self._checkout[folder.name] = checkout
+            self._note_worktree("A conversa continua no checkout. A pasta principal permanece intocada.")
+            if follow:
+                self._editor_send(follow)
+            return
+        if command == "/apply-worktree":
+            checkout = hint or self._checkout.get(folder.name, "")
+            if not checkout and trees.rows(folder.path):
+                checkout = trees.rows(folder.path)[-1]["path"]
+            if not trees.apply_to_main(folder.path, checkout):
+                self._note_worktree("Não há checkout para trazer.")
+                return
+            self._note_worktree("As alterações entraram na pasta principal.")
+            return
+        if command == "/delete-worktree":
+            checkout = hint or self._checkout.get(folder.name, "")
+            if not checkout and trees.rows(folder.path):
+                checkout = trees.rows(folder.path)[-1]["path"]
+            if not trees.delete(folder.path, checkout):
+                self._note_worktree("Não há checkout para remover.")
+                return
+            if self._checkout.get(folder.name) == checkout:
+                self._checkout.pop(folder.name, None)
+            self._note_worktree("O checkout foi removido.")
+            return
+        if trees.ambiguous(folder.path, hint):
+            self._note_worktree(AMBIGUOUS)
+            return
+        models = []
+        for model in self.read_models() or []:
+            ident = getattr(model, "id", "")
+            if isinstance(ident, str):
+                models.append(ident)
+        made = trees.best_of_n(folder.path, models, hint)
+        self._note_worktree(f"Cada modelo ficou com um checkout. {len(made)} no total.")
+
+    def _note_worktree(self, text: str) -> None:
+        focus = self._focused()
+        if focus is None:
+            self._new_tab()
+            focus = self._focused()
+        if focus is None:
+            return
+        focus.lines.append(RunLine("assistant", text=text))
+
     def _path_of(self, agent_id: str) -> str:
         name = next((item.folder for item in self.board.listed() if item.agent_id == agent_id), "")
         folder = self._folder(name)
         if folder is None:
+            folder_name, _account = self.scope()
+            folder = self._folder(folder_name)
+        if folder is None:
             return ""
+        checkout = self._checkout.get(folder.name, "")
+        if checkout:
+            return checkout
         return folder.path
 
     def _for_agent(self, folder_path: str, prompt: str) -> str:
