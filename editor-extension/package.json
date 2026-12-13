@@ -12,14 +12,30 @@
   ],
   "main": "./extension.js",
   "contributes": {
+    "themes": [
+      {
+        "label": "Cursor Dark",
+        "uiTheme": "vs-dark",
+        "path": "./themes/cursor-dark.json"
+      },
+      {
+        "label": "Cursor Light",
+        "uiTheme": "vs",
+        "path": "./themes/cursor-light.json"
+      }
+    ],
     "commands": [
       {
         "command": "workspaceAgent.arquivos",
         "title": "Arquivos"
       },
       {
-        "command": "workspaceAgent.worktree",
-        "title": "Worktree"
+        "command": "workspaceAgent.visualizador",
+        "title": "Visualizador"
+      },
+      {
+        "command": "workspaceAgent.sourceControl",
+        "title": "Source Control"
       },
       {
         "command": "workspaceAgent.terminal",
@@ -83,9 +99,9 @@
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "wa-worktree",
-          "title": "Worktree",
-          "icon": "$(git-branch)"
+          "id": "wa-visualizador",
+          "title": "Visualizador",
+          "icon": "$(preview)"
         },
         {
           "id": "wa-logs",
@@ -112,11 +128,11 @@
       ]
     },
     "views": {
-      "wa-worktree": [
+      "wa-visualizador": [
         {
           "type": "webview",
-          "id": "workspaceAgent.worktree",
-          "name": "Worktree"
+          "id": "workspaceAgent.visualizador",
+          "name": "Visualizador"
         }
       ],
       "wa-logs": [

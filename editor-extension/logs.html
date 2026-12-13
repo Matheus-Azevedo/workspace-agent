@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="pt">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';"
+    />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #1e1e1e;
+        --fg: #cccccc;
+        --muted: #858585;
+        --line: #3c3c3c;
+        --field: #3c3c3c;
+        --soft: #252526;
+        --raised: #2d2d2d;
+        --edge: #454545;
+        --pick: #04395e;
+        --strong: #ffffff;
+        --tab-muted: #ffffff80;
+        --accent: #007acc;
+        --button: #0e639c;
+        --link: #3794ff;
+        --cite: #569cd6;
+        --hover: #2a2d2e;
+        --placeholder: #a6a6a6;
+        --code: #d4d4d4;
+        --send-bg: #e8e8e8;
+        --send-fg: #1e1e1e;
+        --falha: #f48771;
+      }
+      body[data-vscode-theme-id="Cursor Dark"] {
+        color-scheme: dark;
+        --bg: #191919;
+        --fg: #cccccc;
+        --muted: #8a8a8a;
+        --line: #2a2a2a;
+        --field: #232323;
+        --soft: #141414;
+        --raised: #232323;
+        --edge: #333333;
+        --pick: #2a2a2a;
+        --strong: #ffffff;
+        --tab-muted: #ffffff80;
+        --accent: #4c9df3;
+        --button: #2f6fd6;
+        --link: #4c9df3;
+        --cite: #4c9df3;
+        --hover: #1f1f1f;
+        --placeholder: #8a8a8a;
+        --code: #d4d4d4;
+        --send-bg: #e8e8e8;
+        --send-fg: #141414;
+        --falha: #f48771;
+      }
+      body[data-vscode-theme-id="Cursor Light"] {
+        color-scheme: light;
+        --bg: #ffffff;
+        --fg: #3b3b3b;
+        --muted: #6e6e6e;
+        --line: #e4e4e7;
+        --field: #f3f3f5;
+        --soft: #fcfcfc;
+        --raised: #f3f3f5;
+        --edge: #d4d4d8;
+        --pick: #dbe8f8;
+        --strong: #141414;
+        --tab-muted: #14141480;
+        --accent: #1a73e8;
+        --button: #1a73e8;
+        --link: #1a73e8;
+        --cite: #1a73e8;
+        --hover: #f3f3f5;
+        --placeholder: #8a8a8a;
+        --code: #3b3b3b;
+        --send-bg: #141414;
+        --send-fg: #ffffff;
+        --falha: #d1242f;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          400 14px/1.45 Inter,
+          ui-sans-serif,
+          system-ui,
+          sans-serif;
+      }
+      .pane {
+        padding: 14px;
+      }
+      h2 {
+        margin: 0 0 10px;
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .log {
+        padding: 8px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .log b {
+        font-weight: 600;
+      }
+      .log.falha b {
+        color: var(--falha);
+      }
+      .log small,
+      .hint {
+        color: var(--muted);
+      }
+      .hint {
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="pane">
+      <h2>Logs</h2>
+      <div id="lista"><p class="hint">A aba espera o processo.</p></div>
+    </div>
+    <script>
+      const vscode = acquireVsCodeApi();
+      const root = document.getElementById("lista");
+      window.addEventListener("message", (event) => {
+        const rows = (event.data && event.data.entries) || [];
+        root.textContent = "";
+        if (!rows.length) {
+          const empty = document.createElement("p");
+          empty.className = "hint";
+          empty.textContent = "Nenhuma ação registrada ainda.";
+          root.append(empty);
+          return;
+        }
+        rows.forEach((item) => {
+          const line = document.createElement("div");
+          line.className = item.error ? "log falha" : "log";
+          const title = document.createElement("b");
+          title.textContent = item.text || "";
+          const small = document.createElement("small");
+          small.textContent = [item.part, item.when].filter(Boolean).join(" · ");
+          line.append(title, document.createElement("br"), small);
+          root.append(line);
+        });
+      });
+      vscode.postMessage({ action: "load" });
+    </script>
+  </body>
+</html>

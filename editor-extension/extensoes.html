@@ -2,18 +2,99 @@
 <html lang="pt">
   <head>
     <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src https://open-vsx.org https://openvsx.eclipsecontent.org data:; style-src 'unsafe-inline'; script-src 'unsafe-inline';"
+    />
     <style>
       :root {
         color-scheme: dark;
+        --bg: #1e1e1e;
         --fg: #cccccc;
         --muted: #858585;
-        --line: #454545;
+        --line: #3c3c3c;
+        --field: #3c3c3c;
+        --soft: #252526;
+        --raised: #2d2d2d;
+        --edge: #454545;
+        --pick: #04395e;
+        --strong: #ffffff;
+        --tab-muted: #ffffff80;
+        --accent: #007acc;
+        --button: #0e639c;
+        --link: #3794ff;
+        --cite: #569cd6;
+        --hover: #2a2d2e;
+        --placeholder: #a6a6a6;
+        --code: #d4d4d4;
+        --send-bg: #e8e8e8;
+        --send-fg: #1e1e1e;
+        --falha: #f48771;
+      }
+      body[data-vscode-theme-id="Cursor Dark"] {
+        color-scheme: dark;
+        --bg: #191919;
+        --fg: #cccccc;
+        --muted: #8a8a8a;
+        --line: #2a2a2a;
+        --field: #232323;
+        --soft: #141414;
+        --raised: #232323;
+        --edge: #333333;
+        --pick: #2a2a2a;
+        --strong: #ffffff;
+        --tab-muted: #ffffff80;
+        --accent: #4c9df3;
+        --button: #2f6fd6;
+        --link: #4c9df3;
+        --cite: #4c9df3;
+        --hover: #1f1f1f;
+        --placeholder: #8a8a8a;
+        --code: #d4d4d4;
+        --send-bg: #e8e8e8;
+        --send-fg: #141414;
+        --falha: #f48771;
+      }
+      body[data-vscode-theme-id="Cursor Light"] {
+        color-scheme: light;
+        --bg: #ffffff;
+        --fg: #3b3b3b;
+        --muted: #6e6e6e;
+        --line: #e4e4e7;
+        --field: #f3f3f5;
+        --soft: #fcfcfc;
+        --raised: #f3f3f5;
+        --edge: #d4d4d8;
+        --pick: #dbe8f8;
+        --strong: #141414;
+        --tab-muted: #14141480;
+        --accent: #1a73e8;
+        --button: #1a73e8;
+        --link: #1a73e8;
+        --cite: #1a73e8;
+        --hover: #f3f3f5;
+        --placeholder: #8a8a8a;
+        --code: #3b3b3b;
+        --send-bg: #141414;
+        --send-fg: #ffffff;
+        --falha: #d1242f;
+      }
+      * {
+        box-sizing: border-box;
       }
       body {
         margin: 0;
-        background: #252526;
+        padding: 0;
+        background: var(--soft);
         color: var(--fg);
-        font: 13px/1.45 sans-serif;
+        font:
+          400 14px/1.45 Inter,
+          ui-sans-serif,
+          system-ui,
+          sans-serif;
+      }
+      [hidden] {
+        display: none !important;
       }
       .ext-search {
         padding: 10px 12px;
@@ -24,15 +105,15 @@
         box-sizing: border-box;
         height: 28px;
         padding: 0 8px;
-        border: 1px solid #3c3c3c;
+        border: 1px solid var(--line);
         border-radius: 2px;
-        background: #3c3c3c;
-        color: #cccccc;
+        background: var(--field);
+        color: var(--fg);
         font: inherit;
         font-size: 13px;
       }
       .ext-search input::placeholder {
-        color: #a6a6a6;
+        color: var(--placeholder);
       }
       .ext-label {
         margin: 0;
@@ -50,7 +131,7 @@
         padding: 8px 12px;
       }
       .ext-row:hover {
-        background: #2a2d2e;
+        background: var(--hover);
       }
       .ext-mark {
         display: grid;
@@ -58,16 +139,14 @@
         width: 32px;
         height: 32px;
         border-radius: 4px;
-        background: #007acc;
-        color: #fff;
-        font-size: 14px;
-        font-weight: 600;
+        overflow: hidden;
+        background: transparent;
       }
-      .ext-mark.b {
-        background: #16825d;
-      }
-      .ext-mark.c {
-        background: #68217a;
+      .ext-mark img {
+        width: 32px;
+        height: 32px;
+        object-fit: cover;
+        border-radius: 4px;
       }
       .ext-row b {
         display: block;
@@ -87,7 +166,7 @@
         padding: 0 10px;
         border-radius: 8px;
         border: 1px solid var(--line);
-        background: #3c3c3c;
+        background: var(--field);
         color: var(--fg);
         font: inherit;
         font-size: 13px;
@@ -126,7 +205,6 @@
       }
 
       function row(item) {
-        const tone = item.tone ? " " + item.tone : "";
         const tail =
           item.state === "active"
             ? '<span class="ext-state">Ativa</span>'
@@ -135,11 +213,10 @@
               '" data-extension="' +
               escapeText(item.extension) +
               '">Instalar</button>';
+        const icon = item.icon ? '<img alt="" src="' + escapeText(item.icon) + '">' : "";
         return (
-          '<div class="ext-row"><span class="ext-mark' +
-          tone +
-          '" aria-hidden="true">' +
-          escapeText(item.mark) +
+          '<div class="ext-row"><span class="ext-mark" aria-hidden="true">' +
+          icon +
           "</span><div><b>" +
           escapeText(item.name) +
           "</b><p>" +
