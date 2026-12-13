@@ -1216,8 +1216,28 @@ class Listener:
             def do_GET(self) -> None:
                 parsed = urlparse(self.path)
                 if parsed.path == "/editor/chat":
-                    with listener._lock:
-                        body = json.dumps(listener.chat_document(), ensure_ascii=False).encode("utf-8")
+                    query = parse_qs(parsed.query)
+                    wait = query.get("wait", [""])[0] in {"1", "true", "yes"}
+
+                    def _chat_snap() -> tuple[dict[str, object], str]:
+                        with listener._lock:
+                            doc = listener.chat_document()
+                        mark = (
+                            f"{doc.get('working')}|{doc.get('modelsPending')}|"
+                            f"{len(str(doc.get('threadHtml') or ''))}|{doc.get('focused')}|"
+                            f"{doc.get('asking')}|{doc.get('error')}|{doc.get('refused')}"
+                        )
+                        return doc, mark
+
+                    document, baseline = _chat_snap()
+                    if wait and document.get("working"):
+                        deadline = time.monotonic() + 1.5
+                        while time.monotonic() < deadline:
+                            time.sleep(0.016)
+                            document, mark = _chat_snap()
+                            if mark != baseline or not document.get("working"):
+                                break
+                    body = json.dumps(document, ensure_ascii=False).encode("utf-8")
                     self._send(body, "application/json; charset=utf-8")
                     return
                 if parsed.path == "/editor/extensoes":
