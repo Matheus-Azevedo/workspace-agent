@@ -270,7 +270,8 @@ def test_window_contract_stays_the_closed_design() -> None:
     assert data["railPx"] == 48
     assert data["panes"] == [
         "arquivos",
-        "worktree",
+        "visualizador",
+        "source-control",
         "terminal",
         "logs",
         "extensoes",
