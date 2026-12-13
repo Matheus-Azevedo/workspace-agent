@@ -8,25 +8,114 @@
     />
     <style>
       :root {
+        color-scheme: dark;
         --bg: #1e1e1e;
         --fg: #cccccc;
         --muted: #858585;
-        --line: #454545;
+        --line: #3c3c3c;
+        --field: #3c3c3c;
+        --soft: #252526;
+        --raised: #2d2d2d;
+        --edge: #454545;
+        --pick: #04395e;
+        --strong: #ffffff;
+        --tab-muted: #ffffff80;
+        --accent: #007acc;
+        --button: #0e639c;
+        --link: #3794ff;
+        --cite: #569cd6;
+        --hover: #2a2d2e;
+        --placeholder: #a6a6a6;
+        --code: #d4d4d4;
+        --send-bg: #e8e8e8;
+        --send-fg: #1e1e1e;
+        --falha: #f48771;
+      }
+      body[data-vscode-theme-id="Cursor Dark"] {
+        color-scheme: dark;
+        --bg: #191919;
+        --fg: #cccccc;
+        --muted: #8a8a8a;
+        --line: #2a2a2a;
+        --field: #232323;
+        --soft: #141414;
+        --raised: #232323;
+        --edge: #333333;
+        --pick: #2a2a2a;
+        --strong: #ffffff;
+        --tab-muted: #ffffff80;
+        --accent: #4c9df3;
+        --button: #2f6fd6;
+        --link: #4c9df3;
+        --cite: #4c9df3;
+        --hover: #1f1f1f;
+        --placeholder: #8a8a8a;
+        --code: #d4d4d4;
+        --send-bg: #e8e8e8;
+        --send-fg: #141414;
+        --falha: #f48771;
+      }
+      body[data-vscode-theme-id="Cursor Light"] {
+        color-scheme: light;
+        --bg: #ffffff;
+        --fg: #3b3b3b;
+        --muted: #6e6e6e;
+        --line: #e4e4e7;
+        --field: #f3f3f5;
+        --soft: #fcfcfc;
+        --raised: #f3f3f5;
+        --edge: #d4d4d8;
+        --pick: #dbe8f8;
+        --strong: #141414;
+        --tab-muted: #14141480;
+        --accent: #1a73e8;
+        --button: #1a73e8;
+        --link: #1a73e8;
+        --cite: #1a73e8;
+        --hover: #f3f3f5;
+        --placeholder: #8a8a8a;
+        --code: #3b3b3b;
+        --send-bg: #141414;
+        --send-fg: #ffffff;
+        --falha: #d1242f;
+      }
+      * {
+        box-sizing: border-box;
       }
       body {
         margin: 0;
+        padding: 0;
         background: var(--bg);
         color: var(--fg);
         font:
-          13px/1.4 system-ui,
+          400 14px/1.45 Inter,
+          ui-sans-serif,
+          system-ui,
           sans-serif;
+      }
+      h2 {
+        margin: 0 0 10px;
+        font-size: 16px;
+        font-weight: 600;
+      }
+      p {
+        margin: 0 0 10px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .cfg {
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+        background: var(--bg);
       }
       .cfg-tabs {
         display: flex;
         flex-wrap: wrap;
         gap: 4px;
         padding: 0 10px;
-        background: #252526;
+        background: var(--soft);
         border-bottom: 1px solid var(--line);
       }
       .cfg-tabs [role="tab"] {
@@ -37,54 +126,143 @@
         background: transparent;
         color: var(--muted);
         font: inherit;
+        font-size: 13px;
         cursor: pointer;
       }
       .cfg-tabs [role="tab"].on {
-        color: #ffffff;
+        color: var(--strong);
         font-weight: 600;
-        border-bottom-color: #007acc;
+        border-bottom-color: var(--accent);
       }
       .cfg-body {
         padding: 14px;
       }
-      .cfg-body[hidden] {
-        display: none !important;
-      }
-      .hint {
+      .skill-group {
+        margin: 16px 0 4px;
         color: var(--muted);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
       }
-      .acao,
-      .novo,
-      .fechar {
-        height: 28px;
-        padding: 0 10px;
-        border: 0;
-        border-radius: 8px;
-        font: inherit;
-        cursor: pointer;
-      }
-      .acao {
-        background: #0e639c;
-        color: #fff;
-      }
-      .novo,
-      .fechar {
-        background: #3c3c3c;
-        color: #cccccc;
-      }
-      .account,
-      .skill-row,
-      .work {
+      .skill-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        margin-bottom: 8px;
+        padding: 7px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .skill-row b {
+        display: block;
+        font-size: 13px;
+      }
+      .skill-row small {
+        color: var(--muted);
+      }
+      .skill-row .actions {
+        margin-top: 0;
+        flex: none;
+      }
+      .cfg-block + .cfg-block {
+        margin-top: 22px;
+      }
+      .cfg-field {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin: 10px 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .cfg-field input {
+        height: 28px;
+        padding: 0 8px;
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        background: var(--field);
+        color: var(--fg);
+        font: inherit;
+        font-family: ui-monospace, monospace;
+        font-size: 13px;
+      }
+      .cfg-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .acao {
+        height: 28px;
+        padding: 0 10px;
+        border: 0;
+        border-radius: 8px;
+        background: var(--button);
+        color: #fff;
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .novo,
+      .fechar {
+        height: 28px;
+        padding: 0 10px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: var(--field);
+        color: var(--fg);
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .fechar {
+        color: var(--falha);
+        border-color: #f4877155;
+      }
+      .novo.on {
+        border-color: var(--accent);
+      }
+      .hint {
+        color: var(--muted);
+      }
+      .account {
+        background: var(--soft);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 12px;
+        margin-bottom: 16px;
+      }
+      .conta-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
       }
       .conta-row.on {
-        background: #04395e;
-        border-radius: 10px;
-        padding: 8px;
+        border-color: var(--accent);
+        background: var(--pick);
+      }
+      .conta-row.on .who small,
+      .conta-uso {
+        color: var(--code);
+      }
+      .conta-uso {
+        display: none;
+        flex: none;
+        font-size: 12px;
+      }
+      .conta-row.on .conta-uso {
+        display: inline;
+      }
+      .conta-switch {
+        display: flex;
+        flex: 1;
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
       }
       .conta-voltar {
         display: inline-flex;
@@ -95,48 +273,468 @@
         padding: 0;
         border: 0;
         background: transparent;
-        color: #cccccc;
+        color: var(--fg);
         font: inherit;
+        font-size: 13px;
         cursor: pointer;
+      }
+      .conta-voltar:hover {
+        color: var(--strong);
+      }
+      .mcp-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .mcp-row .who {
+        min-width: 0;
+      }
+      .mcp-row .actions {
+        margin-top: 0;
+        flex: none;
+      }
+      .mcp-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #89d185;
+        flex: none;
+      }
+      .mcp-dot.off {
+        background: var(--muted);
+      }
+      .mcp-dot.wait {
+        background: #cca700;
+      }
+      .mcp-dot.fail {
+        background: var(--falha);
+      }
+      .mcp-form {
+        margin: 0 0 16px;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--soft);
+      }
+      .mcp-form label {
+        display: block;
+        font-size: 13px;
+      }
+      .mcp-form input {
+        box-sizing: border-box;
+        width: 100%;
+        height: 28px;
+        margin: 6px 0 10px;
+        padding: 0 8px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--bg);
+        color: var(--fg);
+        font: inherit;
+        font-size: 13px;
+      }
+      .who {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .avatar {
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: var(--accent);
+        color: #fff;
+        font-size: 13px;
+        font-weight: 600;
+        flex: none;
+      }
+      .who b {
+        display: block;
+      }
+      .who small {
+        color: var(--muted);
+      }
+      .plan {
+        margin-left: auto;
+        padding: 2px 8px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--field);
+        font-size: 12px;
+      }
+      .usage {
+        margin-top: 12px;
+      }
+      .usage-top {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 6px;
+        font-size: 12px;
+      }
+      .bar {
+        height: 4px;
+        overflow: hidden;
+        border-radius: 99px;
+        background: var(--field);
+      }
+      .bar i {
+        display: block;
+        height: 100%;
+        background: var(--accent);
+      }
+      .bar.cheia i {
+        background: #cca700;
+      }
+      .usage + .usage {
+        margin-top: 10px;
+      }
+      .espera {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 12px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .giro {
+        width: 14px;
+        height: 14px;
+        border: 2px solid var(--line);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        flex: none;
+        animation: giro 0.8s linear infinite;
+      }
+      @keyframes giro {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .uso-titulo {
+        margin: 18px 0 8px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .uso-periodo {
+        margin: -4px 0 8px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .uso-card {
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: var(--field);
+      }
+      .uso-meta {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .uso-meta b {
+        color: var(--fg);
+        font-weight: 500;
+      }
+      .uso-linha {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .uso-linha small {
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .uso-num {
+        font-size: 17px;
+        font-weight: 500;
+      }
+      .uso-num small {
+        margin-left: 4px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 400;
+      }
+      .uso-barra {
+        height: 3px;
+        margin-top: 6px;
+        overflow: hidden;
+        border-radius: 99px;
+        background: var(--line);
+      }
+      .uso-barra i {
+        display: block;
+        height: 100%;
+        background: var(--fg);
+      }
+      .uso-rodape {
+        margin-top: 8px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .uso-total {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px solid var(--line);
+        font-size: 12px;
+      }
+      .conta-site {
+        margin: 10px 0 0;
+        font-size: 12px;
       }
       .conta-site a {
         display: inline-flex;
         align-items: center;
         gap: 5px;
-        color: #3794ff;
+        color: var(--link);
         background: transparent;
         text-decoration: none;
       }
-      .theme-card {
+      .conta-site a:hover span {
+        text-decoration: underline;
+      }
+      .conta-site svg {
+        display: block;
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .cfg-search {
+        box-sizing: border-box;
+        width: 100%;
+        height: 28px;
+        margin: 0 0 12px;
+        padding: 0 8px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--field);
+        color: var(--fg);
+        font: inherit;
+        font-size: 13px;
+      }
+      .cfg-search::placeholder {
+        color: var(--muted);
+      }
+      .cfg-notice {
+        margin: 0 0 12px;
+        color: var(--falha);
+        font-size: 12px;
+      }
+      .repo-list,
+      .market-list {
+        margin: 12px 0 0;
+        padding: 0;
+        max-height: 220px;
+        overflow: auto;
+        list-style: none;
+        border-top: 1px solid var(--line);
+      }
+      .repo-list li,
+      .market-list li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 6px 0;
+        border-bottom: 1px solid var(--line);
+        font-size: 13px;
+      }
+      .repo-list small,
+      .market-list small {
+        color: var(--muted);
+      }
+      .market-list li div {
+        min-width: 0;
+      }
+      .market-list li b {
+        display: block;
+        font-weight: 600;
+      }
+      .market-list li .novo {
+        flex: none;
+      }
+      .mcp-row .actions .fechar,
+      .mcp-row .actions .novo,
+      .mcp-row .actions .acao {
+        white-space: nowrap;
+      }
+      .work {
+        padding: 10px 12px;
+        background: var(--soft);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        margin-bottom: 8px;
+      }
+      .work small {
+        color: var(--muted);
+      }
+      .folder-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+      }
+      .folder-row.on {
+        border-color: var(--accent);
+        background: var(--pick);
+      }
+      .pasta-escolha {
+        flex: 1;
+        padding: 0;
         border: 0;
         background: transparent;
         color: inherit;
         font: inherit;
+        text-align: left;
+        cursor: pointer;
       }
-      .theme-card.on .swatch {
-        outline: 2px solid #007fd4;
-        outline-offset: 4px;
+      .theme-row {
+        display: flex;
+        gap: 12px;
+        margin-top: 12px;
+      }
+      .theme-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        width: 112px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--fg);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
       }
       .swatch {
         display: block;
         width: 112px;
         height: 72px;
         border: 1px solid #3c3c3c;
+        border-radius: 4px;
+        overflow: hidden;
+      }
+      .theme-card.on .swatch {
+        outline: 2px solid #007fd4;
+        outline-offset: 4px;
+      }
+      .swatch i,
+      .swatch b,
+      .swatch u {
+        display: block;
+      }
+      .swatch i {
+        height: 10px;
+      }
+      .swatch b {
+        height: 50px;
+      }
+      .swatch u {
+        height: 12px;
+        text-decoration: none;
+      }
+      .swatch.darkplus i {
+        background: #3c3c3c;
+      }
+      .swatch.darkplus b {
+        background: #1e1e1e;
+        box-shadow: inset 18px 0 #333333;
+      }
+      .swatch.darkplus u {
+        background: #007acc;
+      }
+      .swatch.cdark i,
+      .swatch.cdark u {
+        background: #141414;
+      }
+      .swatch.cdark b {
+        background: #191919;
+        box-shadow: inset 18px 0 #141414;
+      }
+      .swatch.clight {
+        border-color: #e4e4e7;
+      }
+      .swatch.clight i,
+      .swatch.clight u {
+        background: #fcfcfc;
+      }
+      .swatch.clight b {
+        background: #ffffff;
+        box-shadow: inset 18px 0 #fcfcfc;
+      }
+      .theme-field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: 18px;
+        max-width: 280px;
+      }
+      .theme-field > span {
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .pick {
+        position: relative;
+      }
+      .pick-btn {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        height: 28px;
+        padding: 0 10px;
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        background: var(--field);
+        color: var(--fg);
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .pick-btn i {
+        color: var(--muted);
+        font-style: normal;
       }
       .pick-list {
+        position: absolute;
+        z-index: 2;
+        top: 32px;
+        left: 0;
+        right: 0;
         margin: 0;
         padding: 4px;
         list-style: none;
-        background: #252526;
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        background: var(--soft);
       }
-      .pick-list button.on {
-        background: #04395e;
-        color: #ffffff;
-      }
-      .cfg-field input {
+      .pick-list button {
         display: block;
         width: 100%;
-        box-sizing: border-box;
+        padding: 6px 8px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--fg);
+        font: inherit;
+        font-size: 13px;
+        text-align: left;
+        cursor: pointer;
+      }
+      .pick-list button.on,
+      .pick-list button:hover {
+        background: var(--pick);
+        color: var(--strong);
       }
     </style>
   </head>
@@ -152,36 +750,84 @@
         <button type="button" role="tab" data-cfg="app">App</button>
         <button type="button" role="tab" data-cfg="atalho">Área de trabalho</button>
       </div>
-      <div id="painel">
-        <p class="hint">
-          Grava um lançador que abre esta cópia. Uma alteração no código vale no próximo clique.
-        </p>
-        <ul class="pick-list">
-          <li>None</li>
-          <li>Minimal (Cursor)</li>
-          <li>Seti (Cursor)</li>
-          <li>Material Icon Theme</li>
-          <li>VSCode Icons</li>
-        </ul>
+      <div class="cfg-body" id="painel">
+        <div class="espera" role="status">
+          <span class="giro" aria-hidden="true"></span>Carregando…
+        </div>
       </div>
     </div>
     <script>
       const vscode = acquireVsCodeApi();
+      const DESKTOP =
+        "Grava um lançador que abre esta cópia. Uma alteração no código vale no próximo clique.";
+      const ICONS = [
+        "None",
+        "Minimal (Cursor)",
+        "Seti (Cursor)",
+        "Material Icon Theme",
+        "VSCode Icons",
+      ];
+      const SCOPE = {
+        computer: "Este computador",
+        project: "Este projeto",
+        plugin: "Plugin",
+        address: "Endereço",
+      };
+      const STATE = {
+        connected: "conectado",
+        next: "começa no próximo agente",
+        login: "precisa entrar",
+        checking: "lendo o servidor",
+        error: "não respondeu",
+        off: "desligado",
+      };
+      const ORIGIN = {
+        marketplace: "Marketplace",
+        repository: "Repositório",
+        machine: "Desta máquina",
+      };
+      const BACK =
+        '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6 9 12l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      const OUT =
+        '<svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5H3.5v9h9V10" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M8.5 3.5H12.5V7.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M12.2 3.8 7.2 8.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
       let doc = null;
       let tab = "conta";
+      const open = {};
       const tabs = document.querySelector(".cfg-tabs");
+      const painel = document.getElementById("painel");
       tabs.addEventListener("click", (event) => {
         const button = event.target.closest("[data-cfg]");
         if (!button) return;
         tab = button.getAttribute("data-cfg");
         tabs.querySelectorAll("[role='tab']").forEach((item) => {
-          item.classList.toggle("on", item === button);
+          const on = item === button;
+          item.classList.toggle("on", on);
+          item.setAttribute("aria-selected", String(on));
         });
         draw();
       });
       window.addEventListener("message", (event) => {
+        const focused = document.activeElement && document.activeElement.id;
+        const typed = {};
+        painel.querySelectorAll("input[id]").forEach((input) => {
+          typed[input.id] = input.value;
+        });
         doc = event.data;
         draw();
+        painel.querySelectorAll("input[id]").forEach((input) => {
+          if (
+            typed[input.id] !== undefined &&
+            input.type !== "radio" &&
+            input.type !== "checkbox"
+          ) {
+            input.value = typed[input.id];
+          }
+        });
+        const again = focused ? document.getElementById(focused) : null;
+        if (again && again.setSelectionRange) {
+          again.focus();
+          again.setSelectionRange(again.value.length, again.value.length);
+        }
       });
       function post(action) {
         vscode.postMessage(action);
@@ -190,58 +836,269 @@
         return String(value ?? "")
           .replaceAll("&", "&amp;")
           .replaceAll("<", "&lt;")
-          .replaceAll(">", "&gt;");
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;");
+      }
+      function act(action) {
+        return " data-post='" + esc(JSON.stringify(action)).replaceAll("'", "&#39;") + "'";
+      }
+      function initial(name) {
+        const text = String(name || "").trim();
+        return text ? text[0].toUpperCase() : "?";
+      }
+      function field(id) {
+        const input = document.getElementById(id);
+        return input ? input.value.trim() : "";
       }
       function draw() {
-        const painel = document.getElementById("painel");
         if (!doc) {
-          painel.innerHTML = '<p class="hint">A aba espera o processo.</p>';
+          painel.innerHTML = espera("Carregando…");
           return;
         }
-        if (tab === "conta") painel.innerHTML = conta();
-        else if (tab === "pastas") painel.innerHTML = pastas();
-        else if (tab === "repositorios") painel.innerHTML = repos();
-        else if (tab === "mcp") painel.innerHTML = mcp();
-        else if (tab === "skills") painel.innerHTML = skills();
-        else if (tab === "temas") painel.innerHTML = temas();
-        else if (tab === "app") painel.innerHTML = app();
-        else painel.innerHTML = atalho();
+        const pages = { conta, pastas, repositorios, mcp, skills, temas, app, atalho };
+        painel.innerHTML = (pages[tab] || conta)();
         painel.querySelectorAll("[data-post]").forEach((button) => {
           button.addEventListener("click", () => {
             post(JSON.parse(button.getAttribute("data-post")));
           });
         });
+        painel.querySelectorAll("[data-open]").forEach((button) => {
+          button.addEventListener("click", () => {
+            const key = button.getAttribute("data-open");
+            open[key] = !open[key];
+            draw();
+          });
+        });
+        painel.querySelectorAll(".pick-btn").forEach((button) => {
+          button.addEventListener("click", () => {
+            const list = button.parentElement.querySelector(".pick-list");
+            list.hidden = !list.hidden;
+            button.setAttribute("aria-expanded", String(!list.hidden));
+          });
+        });
+        bind("chave-gravar", () => {
+          post({ action: "replaceKey", id: doc.detail.id, key: field("chave-nova") });
+          open.chave = false;
+        });
+        bind("skill-adicionar", () => {
+          post({ action: "addSkill", name: field("skill-nome") });
+          open.skill = false;
+        });
+        bind("conta-gravar", () => {
+          const name = field("conta-nome");
+          post({
+            action: "addAccount",
+            id: name
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/^-|-$/g, ""),
+            name,
+            email: field("conta-email"),
+            key: field("conta-chave"),
+          });
+          open.conta = false;
+        });
+        bind("mcp-adicionar", () => {
+          post({
+            action: "addServer",
+            name: field("mcp-nome"),
+            form: open.mcpForm || "computer",
+            command: field("mcp-comando"),
+            env: field("mcp-variaveis"),
+            url: field("mcp-endereco"),
+            headers: field("mcp-cabecalho"),
+          });
+          open.mcp = false;
+          open.mcpNome = "";
+        });
+        painel.querySelectorAll("[data-form]").forEach((button) => {
+          button.addEventListener("click", () => {
+            open.mcpForm = button.getAttribute("data-form");
+            open.mcpNome = field("mcp-nome");
+            draw();
+          });
+        });
+        painel.querySelectorAll("[data-origin]").forEach((button) => {
+          button.addEventListener("click", () => {
+            const origin = button.getAttribute("data-origin");
+            if (origin === "machine") {
+              post({ action: "addPlugin", origin });
+              open.plugin = false;
+              return;
+            }
+            open.pluginOrigin = origin;
+            if (origin === "marketplace")
+              post({ action: "searchMarket", text: open["busca-marketplace"] || "" });
+            draw();
+          });
+        });
+        bind("plugin-clonar", () => {
+          post({ action: "addPlugin", origin: "repository", url: field("plugin-url") });
+          open.plugin = false;
+        });
+        painel.querySelectorAll(".cfg-search").forEach((input) => {
+          input.addEventListener("input", () => {
+            open[input.id] = input.value;
+            if (input.id === "busca-marketplace") {
+              clearTimeout(open.marketTimer);
+              open.marketTimer = setTimeout(
+                () => post({ action: "searchMarket", text: input.value }),
+                300,
+              );
+              return;
+            }
+            draw();
+            const again = document.getElementById(input.id);
+            if (again) {
+              again.focus();
+              again.setSelectionRange(again.value.length, again.value.length);
+            }
+          });
+        });
+        painel.querySelectorAll("[data-host]").forEach((button) => {
+          button.addEventListener("click", () => {
+            const host = button.getAttribute("data-host");
+            post({ action: "connect", host, token: field("token-" + host) });
+            open["repo-" + host] = false;
+          });
+        });
+        bind("segredo-copiar", () => {
+          const secret = doc.app && doc.app.secret;
+          if (secret && navigator.clipboard) navigator.clipboard.writeText(secret);
+        });
+      }
+      function bind(id, run) {
+        const button = document.getElementById(id);
+        if (button) button.addEventListener("click", run);
+      }
+      function espera(texto) {
+        return (
+          '<div class="espera" role="status"><span class="giro" aria-hidden="true"></span>' +
+          esc(texto) +
+          "</div>"
+        );
+      }
+      function barra(valor, rotulo) {
+        const numero = Math.max(0, Math.min(100, Number(valor) || 0));
+        return (
+          '<div class="uso-barra" role="img" aria-label="' +
+          esc(numero + "% " + rotulo) +
+          '"><i style="width:' +
+          numero +
+          '%"></i></div>'
+        );
+      }
+      function linha(valor, rotulo, direita) {
+        return (
+          '<div class="uso-linha"><span class="uso-num">' +
+          esc((Number(valor) || 0) + "%") +
+          "<small>" +
+          esc(rotulo) +
+          "</small></span>" +
+          (direita ? "<small>" + esc(direita) + "</small>" : "") +
+          "</div>" +
+          barra(valor, rotulo)
+        );
+      }
+      function consumoDe(uso) {
+        if (uso.loading) return espera("Lendo o consumo da conta…");
+        if (uso.unread) {
+          return (
+            '<p class="hint" style="margin:12px 0 0">' +
+            esc(uso.text || "Não leu o consumo.") +
+            "</p>"
+          );
+        }
+        const meta = [
+          uso.plan ? "<b>" + esc(uso.plan) + "</b>" : "",
+          uso.price ? "<span>" + esc(uso.price) + "</span>" : "",
+          uso.renews ? "<span>Renova em " + esc(uso.renews) + "</span>" : "",
+        ].join("");
+        let html =
+          '<h3 class="uso-titulo">Visão geral</h3><div class="uso-card">' +
+          (meta ? '<div class="uso-meta">' + meta + "</div>" : "") +
+          linha(
+            uso.auto,
+            uso.autoLabel || "do Auto e Composer",
+            uso.resets ? "Reinicia em " + uso.resets + " (UTC)" : "",
+          ) +
+          linha(uso.other, "dos outros modelos", "") +
+          '<div class="uso-rodape">Uso mensal incluído</div></div>';
+        const sob = uso.onDemand;
+        if (sob && Number(sob.limit)) {
+          const gasto = Number(sob.spent) || 0;
+          const limite = Number(sob.limit) || 0;
+          html +=
+            '<h3 class="uso-titulo">Uso sob demanda</h3>' +
+            (sob.period ? '<p class="uso-periodo">' + esc(sob.period) + "</p>" : "") +
+            '<div class="uso-card"><div class="uso-linha" style="margin-top:0"><span class="uso-num">$' +
+            esc(gasto.toFixed(2)) +
+            "<small>/ $" +
+            esc(limite.toFixed(2)) +
+            "</small></span></div>" +
+            barra(Math.round((gasto / limite) * 100), "do limite sob demanda") +
+            '<div class="uso-total"><span>Subtotal</span><span>$' +
+            esc(gasto.toFixed(2)) +
+            "</span></div></div>";
+        }
+        return html;
+      }
+      function ficha(detail) {
+        const uso = detail.usage || {};
+        const consumo = consumoDe(uso);
+        const link = detail.link || {};
+        const key = detail.key || {};
+        return (
+          '<div class="account"><div class="who"><span class="avatar" aria-hidden="true">' +
+          esc(detail.initial || initial(detail.name)) +
+          "</span><div><b>" +
+          esc(detail.name) +
+          "</b><small>" +
+          esc(detail.email) +
+          "</small></div>" +
+          (detail.plan ? '<span class="plan">' + esc(detail.plan) + "</span>" : "") +
+          "</div>" +
+          consumo +
+          '<p class="conta-site"><a href="' +
+          esc(link.href || "https://cursor.com/dashboard") +
+          '" target="_blank" rel="noopener noreferrer"><span>' +
+          esc(link.text || "Abrir a conta no Cursor") +
+          "</span>" +
+          OUT +
+          "</a></p>" +
+          '<div class="actions"><button class="fechar" type="button"' +
+          act({ action: "signOut", id: detail.id }) +
+          ">Sair</button></div></div>" +
+          "<h2>Chave</h2>" +
+          '<p class="hint">' +
+          (key.present === false
+            ? "Nenhuma chave gravada para esta conta. O celular não a recebe."
+            : "Gravada neste computador para esta conta. O celular não a recebe. A chave em si não aparece.") +
+          "</p>" +
+          (open.chave
+            ? '<div class="mcp-form"><label>Nova chave<input id="chave-nova" type="password" autocomplete="off" placeholder="crsr_" /></label>' +
+              '<button class="acao" id="chave-gravar" type="button">Gravar</button></div>'
+            : "") +
+          '<div class="actions"><button class="novo" type="button" data-open="chave">' +
+          esc(key.replace || "Trocar") +
+          '</button><button class="fechar" type="button"' +
+          act({ action: "clearKey", id: detail.id }) +
+          ">" +
+          esc(key.erase || "Apagar") +
+          "</button></div>"
+        );
       }
       function conta() {
         if (doc.detail) {
-          const uso = doc.detail.usage || {};
-          const leitura = uso.unread
-            ? '<p class="hint">Não leu o consumo.</p>'
-            : "<p>Auto e Composer " +
-              esc(uso.auto) +
-              "%</p><p>Outros modelos " +
-              esc(uso.other) +
-              "%</p>";
+          const back = doc.detail.back || {};
           return (
-            '<button class="conta-voltar" type="button" data-post=\'{"action":"back"}\'>' +
-            '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6 9 12l6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>' +
-            "Contas</button>" +
-            "<p>" +
-            esc(doc.detail.initial) +
-            " " +
-            esc(doc.detail.name) +
-            " " +
-            esc(doc.detail.email) +
-            " " +
-            esc(doc.detail.plan) +
-            "</p>" +
-            leitura +
-            (uso.renews ? "<p>Renova em " + esc(uso.renews) + "</p>" : "") +
-            '<p class="conta-site"><a href="https://cursor.com/dashboard"><span>Abrir a conta no Cursor</span>' +
-            '<svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5H3.5v9h9V10" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8.5 3.5H12.5V7.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M12.2 3.8 7.2 8.8" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></a></p>' +
-            '<button class="fechar" type="button" data-post=\'{"action":"signOut","id":"' +
-            esc(doc.detail.id) +
-            "\"}'>Sair</button>"
+            '<button class="conta-voltar" type="button"' +
+            act({ action: "back" }) +
+            ">" +
+            BACK +
+            esc(back.text || "Contas") +
+            "</button>" +
+            ficha(doc.detail)
           );
         }
         const rows = (doc.accounts || [])
@@ -249,23 +1106,30 @@
             (item) =>
               '<div class="account conta-row' +
               (item.active ? " on" : "") +
-              '"><button class="conta-switch" type="button" data-post=\'{"action":"activate","id":"' +
-              esc(item.id) +
-              "\"}'><b>" +
+              '"><button class="conta-switch" type="button"' +
+              act({ action: "activate", id: item.id }) +
+              '><span class="who"><span class="avatar" aria-hidden="true">' +
+              esc(item.initial || initial(item.name)) +
+              "</span><span><b>" +
               esc(item.name) +
               "</b><small>" +
-              esc(item.label) +
-              " · " +
-              esc(item.email) +
-              '</small></button><span class="conta-uso">Em uso</span><button class="novo conta-detalhe" type="button" data-post=\'{"action":"detail","id":"' +
-              esc(item.id) +
-              "\"}'>Detalhes</button></div>",
+              esc([item.label, item.email].filter(Boolean).join(" · ")) +
+              '</small></span></span></button><span class="conta-uso">Em uso</span><button class="novo conta-detalhe" type="button"' +
+              act({ action: "detail", id: item.id }) +
+              ">Detalhes</button></div>",
           )
           .join("");
+        const form = open.conta
+          ? '<div class="mcp-form"><label>Nome<input id="conta-nome" type="text" /></label>' +
+            '<label>E-mail<input id="conta-email" type="email" /></label>' +
+            '<label>Chave<input id="conta-chave" type="password" autocomplete="off" placeholder="crsr_" /></label>' +
+            '<button class="acao" id="conta-gravar" type="button">Adicionar</button></div>'
+          : "";
         return (
           '<p class="hint">As contas ficam ligadas ao mesmo tempo. O clique troca a conta em uso, sem sair da outra.</p>' +
           rows +
-          '<button class="acao" type="button" id="conta-adicionar">Adicionar conta</button>'
+          form +
+          '<button class="acao" id="conta-adicionar" type="button" data-open="conta">Adicionar conta</button>'
         );
       }
       function pastas() {
@@ -274,109 +1138,341 @@
             (item) =>
               '<div class="work folder-row' +
               (item.chosen ? " on" : "") +
-              '"><button type="button" data-post=\'{"action":"selectFolder","name":"' +
+              '"><button class="pasta-escolha" type="button"' +
+              act({ action: "selectFolder", name: item.name }) +
+              "><b>" +
               esc(item.name) +
-              "\"}'><b>" +
-              esc(item.name) +
-              "</b><small>" +
+              "</b><br /><small>" +
               esc(item.path) +
-              '</small></button><button class="fechar" type="button" data-post=\'{"action":"removeFolder","name":"' +
-              esc(item.name) +
-              "\"}'>Retirar</button></div>",
-          )
-          .join("");
-        return (
-          '<h2>Pastas</h2><p class="hint">A pasta escolhida é a que os arquivos e a worktree mostram.</p>' +
-          rows +
-          '<button class="novo" type="button" data-post=\'{"action":"pickFolder"}\'>Escolher pasta</button>'
-        );
-      }
-      function repos() {
-        const rows = (doc.repositories || [])
-          .map(
-            (item) =>
-              '<div class="account"><b>' +
-              esc(item.label) +
-              "</b><small>" +
-              (item.connected ? "conectada" : "Não conectada") +
-              '</small><button type="button" data-post=\'{"action":"' +
-              (item.connected ? "disconnect" : "connect") +
-              '","host":"' +
-              esc(item.host) +
-              "\"}'>" +
-              esc(item.action) +
+              '</small></button><button class="fechar" type="button"' +
+              act({ action: "removeFolder", name: item.name }) +
+              ">" +
+              esc((doc.folderActions || {}).remove || "Retirar") +
               "</button></div>",
           )
           .join("");
         return (
+          '<h2>Pastas</h2><p class="hint">A pasta escolhida é a que os arquivos e a worktree mostram. O celular continua vendo o nome.</p>' +
+          rows +
+          '<button class="novo" type="button"' +
+          act({ action: "pickFolder" }) +
+          ">" +
+          esc((doc.folderActions || {}).pick || "Escolher pasta") +
+          "</button>"
+        );
+      }
+      function notice(text) {
+        return text ? '<p class="cfg-notice">' + esc(text) + "</p>" : "";
+      }
+      function search(id, placeholder) {
+        return (
+          '<input class="cfg-search" id="' +
+          id +
+          '" type="search" placeholder="' +
+          esc(placeholder) +
+          '" value="' +
+          esc(open[id] || "") +
+          '" />'
+        );
+      }
+      function matches(id, name) {
+        const text = String(open[id] || "")
+          .trim()
+          .toLowerCase();
+        return (
+          !text ||
+          String(name || "")
+            .toLowerCase()
+            .includes(text)
+        );
+      }
+      function repoList(repos) {
+        if (!repos) return "";
+        if (repos.error)
+          return '<p class="hint" style="margin:12px 0 0">' + esc(repos.error) + "</p>";
+        const items = repos.items || [];
+        if (!items.length) return '<p class="hint" style="margin:12px 0 0">Nenhum repositório.</p>';
+        return (
+          '<ul class="repo-list">' +
+          items
+            .map(
+              (repo) =>
+                "<li><span>" +
+                esc(repo.name) +
+                "</span>" +
+                (repo.private ? "<small>privado</small>" : "") +
+                "</li>",
+            )
+            .join("") +
+          "</ul>"
+        );
+      }
+      function repositorios() {
+        const rows = (doc.repositories || [])
+          .map((item) => {
+            const mark = esc(initial(item.label === "GitLab" ? "L" : item.label));
+            if (item.connected) {
+              return (
+                '<div class="account repo-row"><div class="who"><span class="avatar" aria-hidden="true">' +
+                mark +
+                "</span><div><b>" +
+                esc(item.label) +
+                "</b><small>" +
+                esc(item.user ? item.user + " · conectada" : "conectada") +
+                '</small></div></div><div class="actions"><button class="novo" type="button"' +
+                act({ action: "repos", id: item.id }) +
+                ">" +
+                (item.repos ? "Ocultar repositórios" : "Repositórios") +
+                '</button><button class="fechar" type="button"' +
+                act({ action: "disconnect", id: item.id, host: item.host }) +
+                ">" +
+                esc(item.action) +
+                "</button></div>" +
+                repoList(item.repos) +
+                "</div>"
+              );
+            }
+            const form = open["repo-" + item.host]
+              ? '<div class="mcp-form" style="margin:12px 0 0"><label>Token<input id="token-' +
+                esc(item.host) +
+                '" type="password" autocomplete="off" /></label><button class="acao" type="button" data-host="' +
+                esc(item.host) +
+                '">Gravar</button></div>'
+              : "";
+            return (
+              '<div class="account"><div class="who"><span class="avatar" aria-hidden="true">' +
+              mark +
+              "</span><div><b>" +
+              esc(item.label) +
+              "</b><small>" +
+              (item.more ? "Conectar outra conta" : "Não conectada") +
+              '</small></div></div><div class="actions"><button class="acao" type="button" data-open="repo-' +
+              esc(item.host) +
+              '">' +
+              esc(item.action) +
+              "</button></div>" +
+              form +
+              "</div>"
+            );
+          })
+          .join("");
+        return (
           '<h2>Repositórios</h2><p class="hint">Conecte GitHub e GitLab para a conta listar os repositórios. A chave da plataforma continua neste computador e não aparece aqui.</p>' +
+          notice(doc.repoNotice) +
           rows
         );
       }
       function mcp() {
         const servers = (doc.mcp || [])
-          .map(
-            (item) =>
-              '<div class="account"><b>' +
+          .filter((item) => matches("busca-mcp", item.name))
+          .map((item) => {
+            const scope = SCOPE[item.scope] || item.scope || "";
+            const tools = item.state === "connected" ? (item.tools || 0) + " ferramentas" : "";
+            const state = item.enabled ? STATE[item.state] || item.state || "" : "desligado";
+            const dot = !item.enabled
+              ? " off"
+              : item.state === "login" || item.state === "checking"
+                ? " wait"
+                : item.state === "error"
+                  ? " fail"
+                  : "";
+            const button =
+              item.enabled && item.state === "login"
+                ? '<button class="acao" type="button"' +
+                  act({ action: "enterServer", name: item.name }) +
+                  ">Entrar</button>"
+                : '<button class="' +
+                  (item.enabled ? "fechar" : "novo") +
+                  '" type="button"' +
+                  act({ action: "toggleServer", name: item.name }) +
+                  ">" +
+                  (item.enabled ? "Desligar" : "Ligar") +
+                  "</button>";
+            const remove = item.plugin
+              ? ""
+              : '<button class="fechar" type="button"' +
+                act({ action: "removeServer", name: item.name }) +
+                ">Remover</button>";
+            return (
+              '<div class="account mcp-row"><div class="who"><span class="mcp-dot' +
+              dot +
+              '" aria-hidden="true"></span><div><b>' +
               esc(item.name) +
               "</b><small>" +
-              esc(item.scope) +
-              " · " +
-              esc(item.state) +
-              "</small></div>",
-          )
+              esc([scope, item.enabled ? tools : "", state].filter(Boolean).join(" · ")) +
+              '</small></div></div><div class="actions">' +
+              button +
+              remove +
+              "</div></div>"
+            );
+          })
           .join("");
         const plugins = (doc.plugins || [])
-          .map(
-            (item) =>
-              '<div class="account"><b>' +
+          .filter((item) => matches("busca-plugin", item.name))
+          .map((item) => {
+            const parts = [ORIGIN[item.origin] || item.origin || ""];
+            if (item.state === "installing") parts.push("instalando");
+            else parts.push(item.enabled ? "ligado" : "desligado");
+            if (item.skills) parts.push(item.skills + " skills");
+            if (item.servers) parts.push(item.servers + " servidores");
+            return (
+              '<div class="account mcp-row"><div class="who"><span class="avatar" aria-hidden="true">' +
+              esc(initial(item.name)) +
+              "</span><div><b>" +
               esc(item.name) +
               "</b><small>" +
-              esc(item.origin) +
-              " · " +
-              (item.enabled ? "ligado" : "desligado") +
-              "</small></div>",
-          )
+              esc(parts.filter(Boolean).join(" · ")) +
+              '</small></div></div><div class="actions">' +
+              (item.state === "installing"
+                ? ""
+                : '<button class="' +
+                  (item.enabled ? "fechar" : "novo") +
+                  '" type="button"' +
+                  act({ action: "togglePlugin", name: item.name }) +
+                  ">" +
+                  (item.enabled ? "Desligar" : "Ligar") +
+                  '</button><button class="fechar" type="button"' +
+                  act({ action: "removePlugin", name: item.name }) +
+                  ">Remover</button>") +
+              "</div></div>"
+            );
+          })
           .join("");
+        const kind = open.mcpForm || "computer";
+        const fields =
+          kind === "computer"
+            ? '<label>Comando<input id="mcp-comando" type="text" autocomplete="off" placeholder="npx -y pacote-do-servidor" /></label>' +
+              '<label>Variáveis<input id="mcp-variaveis" type="password" autocomplete="off" placeholder="CHAVE=valor; OUTRA=valor" /></label>'
+            : '<label>Endereço<input id="mcp-endereco" type="text" autocomplete="off" placeholder="https://" /></label>' +
+              '<label>Cabeçalho<input id="mcp-cabecalho" type="password" autocomplete="off" placeholder="Authorization: Bearer ..." /></label>';
+        const serverForm = open.mcp
+          ? '<form class="mcp-form"><label>Nome<input id="mcp-nome" type="text" placeholder="Nome do servidor" value="' +
+            esc(open.mcpNome || "") +
+            '" /></label><div class="cfg-actions" style="margin-bottom:10px"><button class="novo' +
+            (kind === "computer" ? " on" : "") +
+            '" type="button" data-form="computer">Este computador</button><button class="novo' +
+            (kind === "address" ? " on" : "") +
+            '" type="button" data-form="address">Endereço</button></div>' +
+            fields +
+            '<button class="acao" id="mcp-adicionar" type="button">Adicionar</button></form>'
+          : "";
+        const origin = open.pluginOrigin || "";
+        const market = doc.market || { hits: [] };
+        let pluginForm = "";
+        if (open.plugin) {
+          let body = "";
+          if (origin === "marketplace") {
+            body =
+              search("busca-marketplace", "Pesquisar no marketplace") +
+              '<ul class="market-list">' +
+              (market.hits || [])
+                .map(
+                  (hit) =>
+                    "<li><div><b>" +
+                    esc(hit.name) +
+                    "</b><small>" +
+                    esc(hit.description) +
+                    '</small></div><button class="novo" type="button"' +
+                    act({ action: "addPlugin", origin: "marketplace", source: hit.source }) +
+                    ">Adicionar</button></li>",
+                )
+                .join("") +
+              "</ul>";
+          } else if (origin === "repository") {
+            body =
+              '<label>Repositório<input id="plugin-url" type="text" autocomplete="off" placeholder="dono/repositorio ou https://" /></label>' +
+              '<button class="acao" id="plugin-clonar" type="button">Adicionar</button>';
+          }
+          pluginForm =
+            '<div class="mcp-form"><p class="hint">Escolha de onde o plugin vem.</p><div class="cfg-actions" style="margin-bottom:10px">' +
+            '<button class="novo' +
+            (origin === "marketplace" ? " on" : "") +
+            '" type="button" data-origin="marketplace">Do marketplace</button>' +
+            '<button class="novo' +
+            (origin === "repository" ? " on" : "") +
+            '" type="button" data-origin="repository">De um repositório</button>' +
+            '<button class="novo" type="button" data-origin="machine">Desta máquina</button></div>' +
+            body +
+            "</div>";
+        }
         return (
-          '<h2>MCP</h2><p class="hint">O comando, o endereço e o segredo não aparecem.</p>' +
+          '<section class="cfg-block"><h2>MCP</h2><p class="hint">Os servidores que o agente pode chamar. O alcance é este computador, este projeto ou um plugin. O comando, o endereço e o segredo não aparecem.</p>' +
+          search("busca-mcp", "Pesquisar servidores") +
+          notice(doc.mcpNotice) +
           servers +
-          '<button class="acao" type="button">Novo servidor MCP</button><h2>Plugins</h2>' +
+          '<button class="acao" type="button" data-open="mcp">Novo servidor MCP</button>' +
+          serverForm +
+          '</section><section class="cfg-block"><h2>Plugins</h2><p class="hint">Um plugin pode trazer servidores MCP, regras e skills. A origem é o marketplace, um repositório ou esta máquina.</p>' +
+          search("busca-plugin", "Pesquisar plugins") +
+          notice(doc.pluginNotice) +
           plugins +
-          '<button class="acao" type="button">Adicionar plugin</button>'
+          '<button class="acao" type="button" data-open="plugin">Adicionar plugin</button>' +
+          pluginForm +
+          "</section>"
         );
       }
       function skills() {
-        const skillsDoc = doc.skills || { groups: [], emptyText: "", add: "" };
-        const groups = (skillsDoc.groups || [])
+        const data = doc.skills || { groups: [] };
+        const groups = (data.groups || [])
           .map((group) => {
             const rows = (group.items || [])
               .map(
                 (item) =>
-                  '<div class="skill-row"><b>' +
+                  '<div class="skill-row"><div><b>' +
                   esc(item.name) +
                   "</b><small>" +
                   esc(item.summary) +
-                  '</small><button type="button" data-post=\'{"action":"toggleSkill","name":"' +
-                  esc(item.name) +
-                  "\"}'>" +
+                  '</small></div><div class="actions"><button class="' +
+                  (item.enabled ? "fechar" : "novo") +
+                  ' skill-toggle" type="button"' +
+                  act({ action: "toggleSkill", name: item.name }) +
+                  ">" +
                   (item.enabled ? "Desligar" : "Ligar") +
-                  "</button></div>",
+                  "</button></div></div>",
               )
               .join("");
+            const personal = group.id === "personal";
+            if (!rows && !personal) return "";
             const empty =
-              group.id === "personal" && skillsDoc.personalEmpty
-                ? '<p class="hint">' + esc(skillsDoc.emptyText) + "</p>"
+              personal && data.personalEmpty
+                ? '<p class="hint" id="skill-vazia">' + esc(data.emptyText) + "</p>"
                 : "";
-            return '<p class="skill-group">' + esc(group.id) + "</p>" + empty + rows;
+            return '<p class="skill-group">' + esc(group.label || group.id) + "</p>" + empty + rows;
           })
           .join("");
+        const form = open.skill
+          ? '<form class="mcp-form"><label>Nome<input id="skill-nome" type="text" placeholder="Nome da skill" /></label>' +
+            '<button class="acao" id="skill-adicionar" type="button">Adicionar</button></form>'
+          : "";
         return (
-          "<h2>Skills</h2>" +
+          '<h2>Skills</h2><p class="hint">As skills que o agente pode usar. As do Cursor vêm com o editor. As de plugin vêm do plugin. A pasta sua começa vazia. Desligar não apaga o arquivo.</p>' +
           groups +
-          '<button class="acao" type="button">' +
-          esc(skillsDoc.add) +
-          "</button>"
+          '<div style="margin-top:12px"><button class="acao" id="skill-nova" type="button" data-open="skill">' +
+          esc(data.add || "Adicionar skill") +
+          "</button></div>" +
+          form
+        );
+      }
+      function pick(label, current, options, action) {
+        const items = options
+          .map(
+            (name) =>
+              '<li><button type="button" role="option"' +
+              (name === current ? ' class="on" aria-selected="true"' : "") +
+              act({ action, name }) +
+              ">" +
+              esc(name) +
+              "</button></li>",
+          )
+          .join("");
+        return (
+          '<div class="theme-field"><span>' +
+          esc(label) +
+          '</span><div class="pick"><button class="pick-btn" type="button" aria-haspopup="listbox" aria-expanded="false"><span>' +
+          esc(current) +
+          '</span><i aria-hidden="true">▾</i></button><ul class="pick-list" role="listbox" hidden>' +
+          items +
+          "</ul></div></div>"
         );
       }
       function temas() {
@@ -386,58 +1482,74 @@
             (item) =>
               '<button class="theme-card' +
               (item.id === theme.current ? " on" : "") +
-              '" type="button" data-post=\'{"action":"theme","id":"' +
+              '" type="button" role="radio" aria-checked="' +
+              String(item.id === theme.current) +
+              '"' +
+              act({ action: "theme", id: item.id }) +
+              '><span class="swatch ' +
               esc(item.id) +
-              '"}\'><span class="swatch"></span>' +
+              '" aria-hidden="true"><i></i><b></b><u></u></span>' +
               esc(item.label) +
               "</button>",
           )
           .join("");
-        const icons = (theme.fileIcons || [])
-          .map(
-            (name) =>
-              '<li><button type="button" class="' +
-              (name === theme.fileIcon ? "on" : "") +
-              '" data-post=\'{"action":"fileIcon","name":"' +
-              esc(name) +
-              "\"}'>" +
-              esc(name) +
-              "</button></li>",
-          )
-          .join("");
         return (
-          '<h2>Temas</h2><div class="theme-row">' +
+          '<h2>Temas</h2><p class="hint">As três personalizações desta máquina. A janela usa o ' +
+          esc(theme.label || "Dark+") +
+          '.</p><div class="theme-row" role="radiogroup" aria-label="Tema">' +
           cards +
-          '</div><div class="theme-field"><span>File Icon Theme</span><ul class="pick-list">' +
-          icons +
-          '</ul></div><div class="theme-field"><span>Product Icon Theme</span><ul class="pick-list"><li><button class="on" type="button">' +
-          esc(theme.productIcon) +
-          "</button></li></ul></div>"
+          "</div>" +
+          pick(
+            "File Icon Theme",
+            theme.fileIcon || "Material Icon Theme",
+            theme.fileIcons || ICONS,
+            "fileIcon",
+          ) +
+          pick(
+            "Product Icon Theme",
+            theme.productIcon || "Default",
+            theme.productIcons || ["Default"],
+            "productIcon",
+          )
         );
       }
       function app() {
         const data = doc.app || {};
+        const on = data.tunnel === "on";
         return (
-          '<h2>Cabo e Wi-Fi</h2><p class="hint">O segredo é este. Ele não é a chave da plataforma.</p>' +
+          '<section class="cfg-block"><h2>Cabo e Wi-Fi</h2><p class="hint">Em casa, informe este endereço no app. Fora de casa, ligue o túnel e use o endereço de lá. O segredo é este. Ele não é a chave da plataforma.</p>' +
           '<label class="cfg-field">Endereço para o celular<input readonly value="' +
           esc(data.address) +
-          '"></label><label class="cfg-field">Segredo<input readonly value="' +
+          '" /></label><label class="cfg-field">Segredo<input readonly value="' +
           esc(data.secret) +
-          '"></label><button class="novo" type="button">Copiar segredo</button>' +
-          '<button class="fechar" type="button" data-post=\'{"action":"replaceSecret"}\'>Gerar outro</button>' +
-          "<h2>Túnel</h2><p>" +
-          (data.tunnel === "on" ? "Ligado" : "desligado") +
-          '</p><button class="acao" type="button" data-post=\'{"action":"tunnelOn"}\'>Ligar túnel</button>' +
-          '<button class="novo" type="button" data-post=\'{"action":"tunnelCheck"}\'>Verificar cloudflared</button>'
+          '" /></label><div class="cfg-actions"><button class="novo" id="segredo-copiar" type="button">Copiar segredo</button>' +
+          '<button class="fechar" type="button"' +
+          act({ action: "replaceSecret" }) +
+          ">Gerar outro</button></div></section>" +
+          '<section class="cfg-block"><h2>Túnel</h2><p class="hint">' +
+          (on
+            ? "O túnel está ligado. O celular na rua fala com esta máquina. O segredo é o mesmo de cima."
+            : "Ligar abre um caminho a partir deste computador. O celular na rua passa a falar com esta máquina. A chave da plataforma continua aqui. O segredo é o mesmo de cima.") +
+          '</p><div class="cfg-actions">' +
+          (on
+            ? ""
+            : '<button class="acao" type="button"' +
+              act({ action: "tunnelOn" }) +
+              ">Ligar túnel</button>") +
+          '<button class="novo" type="button"' +
+          act({ action: "tunnelCheck" }) +
+          ">Verificar cloudflared</button></div></section>"
         );
       }
       function atalho() {
         const data = doc.desktop || {};
         return (
           '<h2>Área de trabalho</h2><p class="hint">' +
-          esc(data.text) +
-          '</p><button class="acao" type="button" data-post=\'{"action":"shortcut"}\'>' +
-          esc(data.button) +
+          esc(data.text || DESKTOP) +
+          '</p><button class="acao" type="button"' +
+          act({ action: "shortcut" }) +
+          ">" +
+          esc(data.button || "Criar atalho") +
           "</button>"
         );
       }

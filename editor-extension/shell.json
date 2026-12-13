@@ -7,10 +7,19 @@
   "zoomMin": 0.5,
   "zoomMax": 2,
   "zoomStep": 0.1,
-  "panes": ["arquivos", "worktree", "terminal", "logs", "extensoes", "configuracoes"],
+  "panes": [
+    "arquivos",
+    "visualizador",
+    "source-control",
+    "terminal",
+    "logs",
+    "extensoes",
+    "configuracoes"
+  ],
   "commands": [
     "Arquivos",
-    "Worktree",
+    "Visualizador",
+    "Source Control",
     "Terminal",
     "Logs",
     "Extensões",

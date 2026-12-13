@@ -18,17 +18,6 @@ function zoomTo(current, key) {
   return tenths / 10;
 }
 
-class Page {
-  constructor(html) {
-    this.html = html;
-  }
-
-  resolveWebviewView(webviewView) {
-    webviewView.webview.options = { enableScripts: false };
-    webviewView.webview.html = this.html;
-  }
-}
-
 function listenerUrl() {
   const base = process.env.WORKSPACE_AGENT_LISTENER || "";
   return base.endsWith("/") ? base : base ? base + "/" : "";
@@ -75,28 +64,28 @@ function requestJson(url, body) {
   });
 }
 
-class WorktreePage {
-  resolveWebviewView(webviewView) {
-    webviewView.webview.options = { enableScripts: true };
-    webviewView.webview.html =
-      "<!DOCTYPE html><html lang=\"pt\"><body><h2>Worktree</h2><div id=\"arvores\"></div>" +
-      "<script>const vscode=acquireVsCodeApi();window.addEventListener('message',(event)=>{" +
-      "const root=document.getElementById('arvores');const names=(event.data&&event.data.worktrees)||[];" +
-      "root.textContent=names.length?names.join('\\n'):'';});vscode.postMessage({action:'load'});</script></body></html>";
-    webviewView.webview.onDidReceiveMessage(async (message) => {
-      const base = listenerUrl();
-      if (!base || !message || message.action !== "load") return;
-      const data = await requestJson(base + "editor/configuracoes");
-      if (data) webviewView.webview.postMessage(data);
-    });
-  }
-}
-
 class SettingsPage {
   resolveWebviewView(webviewView) {
     const html = fs.readFileSync(path.join(__dirname, "configuracoes.html"), "utf8");
     webviewView.webview.options = { enableScripts: true };
     webviewView.webview.html = html;
+    let timer = null;
+    const recheck = (data) => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      if (data && data.pending && webviewView.visible) {
+        timer = setTimeout(async () => {
+          const base = listenerUrl();
+          if (!base) return;
+          const fresh = await requestJson(base + "editor/configuracoes");
+          if (fresh) webviewView.webview.postMessage(fresh);
+          recheck(fresh);
+        }, 1500);
+      }
+    };
+    webviewView.onDidDispose(() => {
+      if (timer) clearTimeout(timer);
+    });
     webviewView.webview.onDidReceiveMessage(async (message) => {
       const base = listenerUrl();
       if (!base) return;
@@ -106,6 +95,21 @@ class SettingsPage {
           ? await requestJson(url)
           : await requestJson(url, message);
       if (data) webviewView.webview.postMessage(data);
+      recheck(data);
+      if (data && data.installVsix) {
+        try {
+          await vscode.commands.executeCommand(
+            "workbench.extensions.installExtension",
+            vscode.Uri.file(data.installVsix),
+          );
+        } catch (_error) {
+          return;
+        }
+        const fresh = await requestJson(url);
+        if (fresh) webviewView.webview.postMessage(fresh);
+        applyTheme({ action: "fileIcon" }, fresh);
+        return;
+      }
       applyTheme(message, data);
       if (
         data &&
@@ -139,19 +143,25 @@ class ExtensionsPage {
   }
 }
 
+function citedUri(file) {
+  if (path.isAbsolute(file)) return vscode.Uri.file(file);
+  const folders = vscode.workspace.workspaceFolders || [];
+  for (const folder of folders) {
+    const candidate = path.join(folder.uri.fsPath, file);
+    if (fs.existsSync(candidate)) return vscode.Uri.file(candidate);
+  }
+  return folders.length
+    ? vscode.Uri.file(path.join(folders[0].uri.fsPath, file))
+    : vscode.Uri.file(file);
+}
+
 class ChatPage {
   resolveWebviewView(webviewView) {
     const html = fs.readFileSync(path.join(__dirname, "chat.html"), "utf8");
     webviewView.webview.options = { enableScripts: true };
     webviewView.webview.html = html;
-    webviewView.webview.onDidReceiveMessage(async (message) => {
-      if (message && message.action === "openFile" && message.path) {
-        const line = Math.max(1, Number(message.line) || 1) - 1;
-        vscode.window.showTextDocument(vscode.Uri.file(message.path), {
-          selection: new vscode.Range(line, 0, line, 0),
-        });
-        return;
-      }
+    let timer = null;
+    const paint = async (message) => {
       const base = listenerUrl();
       if (!base) return;
       const url = base + "editor/chat";
@@ -159,7 +169,41 @@ class ChatPage {
         !message || message.action === "load"
           ? await requestJson(url)
           : await requestJson(url, message);
-      if (data) webviewView.webview.postMessage(data);
+      if (!data) return;
+      webviewView.webview.postMessage(data);
+      if (timer) clearTimeout(timer);
+      timer = null;
+      if (data.working && webviewView.visible) {
+        timer = setTimeout(() => paint(null), 700);
+      }
+    };
+    webviewView.webview.onDidReceiveMessage(async (message) => {
+      if (message && message.action === "openFile" && message.path) {
+        const line = Math.max(1, Number(message.line) || 1) - 1;
+        vscode.window.showTextDocument(citedUri(String(message.path)), {
+          selection: new vscode.Range(line, 0, line, 0),
+        });
+        return;
+      }
+      if (message && message.action === "copy") {
+        await vscode.env.clipboard.writeText(String(message.text || ""));
+        return;
+      }
+      if (
+        message &&
+        message.action === "openLink" &&
+        /^(https?:|mailto:)/.test(String(message.href || ""))
+      ) {
+        vscode.env.openExternal(vscode.Uri.parse(String(message.href)));
+        return;
+      }
+      await paint(message);
+    });
+    webviewView.onDidChangeVisibility(() => {
+      if (webviewView.visible) paint(null);
+    });
+    webviewView.onDidDispose(() => {
+      if (timer) clearTimeout(timer);
     });
   }
 }
@@ -168,13 +212,18 @@ function applyTheme(message, data) {
   const theme = data && data.themes;
   if (!theme || !message) return;
   const action = message.action;
-  if (action !== "load" && action !== "fileIcon" && action !== "theme" && action !== "productIcon") {
+  if (
+    action !== "load" &&
+    action !== "fileIcon" &&
+    action !== "theme" &&
+    action !== "productIcon"
+  ) {
     return;
   }
   const config = vscode.workspace.getConfiguration();
   const target = vscode.ConfigurationTarget.Global;
   if ((action === "load" || action === "fileIcon") && theme.fileIconPaints !== false) {
-    config.update("workbench.iconTheme", theme.fileIconId || undefined, target);
+    config.update("workbench.iconTheme", theme.fileIconId || null, target);
   }
   if (action === "load" || action === "theme") {
     config.update("workbench.colorTheme", theme.colorTheme, target);
@@ -245,36 +294,83 @@ function askRuntimeToStop() {
   req.end();
 }
 
+class LogsPage {
+  resolveWebviewView(webviewView) {
+    webviewView.webview.options = { enableScripts: true };
+    webviewView.webview.html = fs.readFileSync(path.join(__dirname, "logs.html"), "utf8");
+    const paint = async () => {
+      const base = listenerUrl();
+      if (!base) return;
+      const data = await requestJson(base + "editor/logs");
+      if (data) webviewView.webview.postMessage(data);
+    };
+    webviewView.webview.onDidReceiveMessage(paint);
+    const timer = setInterval(() => {
+      if (webviewView.visible) paint();
+    }, 2000);
+    webviewView.onDidDispose(() => clearInterval(timer));
+  }
+}
+
+function paintChrome() {
+  const config = vscode.workspace.getConfiguration();
+  const target = vscode.ConfigurationTarget.Global;
+  const saved = config.inspect("workbench.colorCustomizations");
+  const dark = {
+    "statusBar.background": "#007ACC",
+    "statusBar.noFolderBackground": "#007ACC",
+    "statusBar.debuggingBackground": "#007ACC",
+    "statusBar.foreground": "#FFFFFF",
+    "statusBar.noFolderForeground": "#FFFFFF",
+    "sideBar.border": "#3C3C3C",
+  };
+  const current = { ...((saved && saved.globalValue) || {}) };
+  for (const key of Object.keys(dark)) delete current[key];
+  config.update(
+    "workbench.colorCustomizations",
+    { ...current, "[Dark+]": { ...(current["[Dark+]"] || {}), ...dark } },
+    target,
+  );
+  config.update("chat.agentsControl.enabled", "hidden", target);
+}
+
 function activate(context) {
   startRuntime();
+  paintChrome();
   let zoom = 1;
-  const pages = {
-    "workspaceAgent.logs": "<h2>Logs</h2>",
-  };
-  for (const [id, html] of Object.entries(pages)) {
-    context.subscriptions.push(vscode.window.registerWebviewViewProvider(id, new Page(html)));
-  }
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider("workspaceAgent.extensoes", new ExtensionsPage()),
     vscode.window.registerWebviewViewProvider("workspaceAgent.chat", new ChatPage()),
-    vscode.window.registerWebviewViewProvider("workspaceAgent.worktree", new WorktreePage()),
-    vscode.window.registerWebviewViewProvider(
-      "workspaceAgent.configuracoes",
-      new SettingsPage(),
-    ),
+    vscode.window.registerWebviewViewProvider("workspaceAgent.logs", new LogsPage()),
+    vscode.window.registerWebviewViewProvider("workspaceAgent.visualizador", {
+      resolveWebviewView(webviewView) {
+        webviewView.webview.html = "";
+      },
+    }),
+    vscode.window.registerWebviewViewProvider("workspaceAgent.configuracoes", new SettingsPage()),
   );
   context.subscriptions.push(
     vscode.commands.registerCommand("workspaceAgent.zoomIn", () => {
       zoom = zoomTo(zoom, "+");
+      vscode.commands.executeCommand("workspaceAgent.applyZoom", "+");
     }),
     vscode.commands.registerCommand("workspaceAgent.zoomOut", () => {
       zoom = zoomTo(zoom, "-");
+      vscode.commands.executeCommand("workspaceAgent.applyZoom", "-");
     }),
     vscode.commands.registerCommand("workspaceAgent.zoomReset", () => {
       zoom = zoomTo(zoom, "0");
+      vscode.commands.executeCommand("workspaceAgent.applyZoom", "0");
     }),
-    vscode.commands.registerCommand("workspaceAgent.arquivos", () => show("workbench.view.explorer")),
-    vscode.commands.registerCommand("workspaceAgent.worktree", () => show("workspaceAgent.worktree.focus")),
+    vscode.commands.registerCommand("workspaceAgent.arquivos", () =>
+      show("workbench.view.explorer"),
+    ),
+    vscode.commands.registerCommand("workspaceAgent.visualizador", () =>
+      show("workbench.view.extension.wa-visualizador"),
+    ),
+    vscode.commands.registerCommand("workspaceAgent.sourceControl", () =>
+      show("workbench.view.scm"),
+    ),
     vscode.commands.registerCommand("workspaceAgent.terminal", () =>
       show("workbench.action.terminal.focus"),
     ),
@@ -288,7 +384,9 @@ function activate(context) {
     vscode.commands.registerCommand("workspaceAgent.problemas", () =>
       show("workbench.actions.view.problems"),
     ),
-    vscode.commands.registerCommand("workspaceAgent.linha", () => show("workbench.action.gotoLine")),
+    vscode.commands.registerCommand("workspaceAgent.linha", () =>
+      show("workbench.action.gotoLine"),
+    ),
   );
 }
 
