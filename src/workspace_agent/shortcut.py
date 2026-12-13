@@ -23,7 +23,11 @@ def repo_script() -> Path:
 
 
 def repo_icon() -> Path:
-    return Path(__file__).resolve().parents[2] / "docs" / "design" / "icone.jpg"
+    root = Path(__file__).resolve().parents[2] / "docs" / "design"
+    png = root / "icone.png"
+    if png.is_file():
+        return png
+    return root / "icone.jpg"
 
 
 def default_desktop() -> Path:
@@ -107,6 +111,7 @@ def _trusted(target: Path) -> bool:
 
 
 def _entry(script: Path) -> str:
+    icon = repo_icon()
     return (
         "[Desktop Entry]\n"
         "Name=workspace-agent\n"
@@ -114,7 +119,7 @@ def _entry(script: Path) -> str:
         f"Exec={script}\n"
         "Terminal=false\n"
         "Type=Application\n"
-        f"Icon={repo_icon()}\n"
+        f"Icon={icon}\n"
         "Categories=Development;\n"
         "StartupNotify=true\n"
     )

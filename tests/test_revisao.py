@@ -126,7 +126,13 @@ def test_files_and_source_control_fill_the_half_and_files_open_in_the_viewer() -
     assert 'const VIEWER = "workbench.view.extension.wa-visualizador"' in SHELL_JS
     assert "onWillOpenEditor" in SHELL_JS
     assert "this.layout.setPartHidden(!viewer, Parts.EDITOR_PART)" in SHELL_JS
-    assert "this.layout.setPartHidden(viewer, Parts.SIDEBAR_PART)" in SHELL_JS
+    assert "this.layout.setPartHidden(false, Parts.SIDEBAR_PART)" in SHELL_JS
+    assert "markViewerRail" in SHELL_JS
+    assert "placeRail" in SHELL_JS
+    assert "position: fixed" in SHELL_JS
+    assert "justify-content: center" in SHELL_JS
+    assert 'workbench.activityBar.location", "top"' in SHELL_JS
+    assert "wa-viewer-rail" in SHELL_JS
 
 
 def test_worktree_finds_git_in_subfolders(tmp_path: Path) -> None:
@@ -213,10 +219,36 @@ def test_title_search_and_folder_path(tmp_path: Path) -> None:
     assert 'chat.agentsControl.enabled", "hidden"' in SHELL_JS
 
 
-def test_window_zoom_resizes_from_the_base_size() -> None:
-    assert "workspaceAgent.applyZoom" in SHELL_JS
-    assert "resizeTo" in SHELL_JS
-    assert "workspaceAgent.applyZoom" in SOURCE
+def test_shell_boots_with_cover_and_early_settings() -> None:
+    assert "wa-booting" in SHELL_JS
+    assert "beginBootCover" in SHELL_JS
+    assert "endBootCover" in SHELL_JS
+    assert "applySettings" in SHELL_JS
+    assert "WorkbenchPhase.BlockRestore" in SHELL_JS
+    assert "setTimeout(() => this.arrange(), 300)" not in SHELL_JS
+
+
+def test_rail_pins_respect_saved_order_and_flags() -> None:
+    assert "pickRailSeed" in SHELL_JS
+    assert "coreInsertIndex" in SHELL_JS
+    assert "workbench.view.extension." in SHELL_JS
+    # Não força mais todos os itens como pinned:true na montagem da lista.
+    assert "pinned: true,\n      visible: true,\n      order: index" not in SHELL_JS
+    assert "state.pinned" in SHELL_JS
+
+
+def test_ctrl_plus_minus_use_workbench_ui_zoom() -> None:
+    """Ctrl+/− devem seguir o Cursor/VS Code: zoom de UI, não redimensionar a janela."""
+    assert "workspaceAgent.zoomIn" not in SHELL_JS
+    assert "positionWindow" not in SHELL_JS
+    assert "applyWindowZoom" not in SHELL_JS
+    actions = (
+        CODE / "src/vs/workbench/electron-browser/actions/windowActions.ts"
+    ).read_text(encoding="utf-8")
+    assert "workbench.action.zoomIn" in actions
+    assert "setZoomLevel" in actions
+    assert "workspaceAgent.zoomIn" not in actions
+    assert "getZoomLevel(getActiveWindow()) + 1" in actions
 
 
 def test_logs_list_the_newest_first_without_secrets() -> None:

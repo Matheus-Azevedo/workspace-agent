@@ -161,6 +161,7 @@ def test_launch_is_code_oss_without_the_marketplace(tmp_path: Path) -> None:
     assert custom["statusBar.background"] == "#007ACC"
     assert custom["list.activeSelectionBackground"] == "#04395E"
     assert custom["activityBar.background"] == "#333333"
+    assert custom["activityBarTop.background"] == "#333333"
     assert host_of("arquivos") == "workbench"
     assert host_of("terminal") == "workbench"
     manifest = json.loads((EXTENSION / "package.json").read_text(encoding="utf-8"))

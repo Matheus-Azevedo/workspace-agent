@@ -784,6 +784,37 @@ def test_long_poll_wakes_on_change_not_on_clock() -> None:
     assert "novo" in "".join(behind["patch"]["blocks"])  # type: ignore[index]
 
 
+def test_long_poll_wakes_on_account_switch() -> None:
+    import threading
+    import time
+
+    runs, _port = _streaming_runs()
+    item = LocalRun("agent-emp", "run-emp", "finished", "repo", "empresa")
+    item.tab_open = True
+    item.lines = [RunLine("user", text="da empresa")]
+    runs.board.hold(item)
+    runs._focus[("repo", "empresa")] = "agent-emp"
+    holder = {"account": "pessoal"}
+    runs.read_account = lambda: holder["account"]
+    wait = _waiter(runs)
+    first = wait("", "", False)
+    rev = str(first["rev"])
+    assert first["account"] == "pessoal"
+
+    def later() -> None:
+        time.sleep(0.05)
+        holder["account"] = "empresa"
+        runs.changes.bump()
+
+    threading.Thread(target=later).start()
+    started = time.monotonic()
+    answer = wait(rev, "agent-1", True)
+    elapsed = time.monotonic() - started
+    assert 0.04 <= elapsed < 1.0
+    assert answer["account"] == "empresa"
+    assert [item["id"] for item in answer["tabs"]] == ["agent-emp"]  # type: ignore[index]
+
+
 def test_sdk_port_signals_each_delta() -> None:
     port = SdkPort()
     calls: list[int] = []

@@ -331,6 +331,8 @@ class EditorSettings:
             return None
         if kind == "addAccount":
             return self._add(action)
+        if kind == "editAccount":
+            return self._edit(action)
         if kind == "signOut":
             sign_out(self.root, str(action.get("id") or ""))
             self.detail_id = None
@@ -579,6 +581,31 @@ class EditorSettings:
             key,
             active=True,
         )
+        return None
+
+    def _edit(self, action: dict[str, object]) -> str | None:
+        account_id = str(action.get("id") or "")
+        name = str(action.get("name") or "").strip()
+        if not account_id or not name:
+            return "empty"
+        path = self._accounts_path()
+        doc = read_accounts(path)
+        raw = doc.get("accounts")
+        accounts = [item for item in raw if isinstance(item, dict)] if isinstance(raw, list) else []
+        found = False
+        for item in accounts:
+            if item.get("id") != account_id:
+                continue
+            item["name"] = name
+            if "email" in action:
+                email = action.get("email")
+                item["email"] = email.strip() if isinstance(email, str) else ""
+            found = True
+            break
+        if not found:
+            return "missing"
+        active = doc.get("active") if isinstance(doc.get("active"), str) else None
+        write_accounts(path, accounts, active)
         return None
 
     def _select_folder(self, folders: Folders, name: str) -> str | None:

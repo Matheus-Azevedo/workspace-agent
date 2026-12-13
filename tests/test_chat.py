@@ -287,7 +287,8 @@ def test_context_usage_modal_and_composer_actions_exist() -> None:
     assert 'id="btn-mic"' in CHAT_HTML
     assert 'id="btn-voz"' not in CHAT_HTML
     assert 'id="dictacao"' in CHAT_HTML
-    assert "Start voice chat" in CHAT_HTML
+    assert "Start voice chat" not in CHAT_HTML
+    assert "iniciaVozChat" not in CHAT_HTML
     assert "Voice Input" in CHAT_HTML
     assert 'id="menu-contexto"' in CHAT_HTML
     assert "Context Usage" in CHAT_HTML
@@ -559,6 +560,15 @@ def test_account_switch_keeps_the_other_signed_in() -> None:
     document = runs.editor_document()
     assert [item["id"] for item in document["tabs"]] == ["agent-empresa"]
     assert any(item.account == "pessoal" for item in runs.board.listed())
+
+
+def test_account_switch_refreshes_chat_ui() -> None:
+    assert "accountSwitch" in EXTENSION
+    assert "chatHost" in EXTENSION
+    assert "Trocando conta" in CHAT_HTML
+    assert "chat-loading" in CHAT_HTML
+    assert "_CHAT_SCOPE_ACTIONS" in HTTP
+    assert "_chat_mark" in HTTP
 
 
 def test_new_chat_belongs_to_the_current_folder_and_account() -> None:

@@ -68,6 +68,9 @@ function requestJson(url, body) {
   });
 }
 
+// Chat visível: Configurações avisa a troca de conta/pasta para limpar o fio na hora.
+let chatHost = null;
+
 class SettingsPage {
   resolveWebviewView(webviewView) {
     const html = fs.readFileSync(path.join(__dirname, "configuracoes.html"), "utf8");
@@ -94,6 +97,15 @@ class SettingsPage {
       const base = listenerUrl();
       if (!base) return;
       const url = base + "editor/configuracoes";
+      const scopeChange =
+        message &&
+        (message.action === "activate" ||
+          message.action === "addAccount" ||
+          message.action === "signOut" ||
+          message.action === "erase" ||
+          message.action === "selectFolder" ||
+          message.action === "pickFolder");
+      if (scopeChange && chatHost) chatHost.switching();
       const data =
         !message || message.action === "load"
           ? await requestJson(url)
@@ -101,6 +113,7 @@ class SettingsPage {
       if (data) webviewView.webview.postMessage(data);
       announce(data);
       recheck(data);
+      if (scopeChange && chatHost) await chatHost.reload();
       if (data && data.installVsix) {
         try {
           await vscode.commands.executeCommand(
@@ -194,15 +207,19 @@ class ChatPage {
       if (polling) return;
       polling = true;
       try {
+        // Mantém long-poll enquanto a view está visível: também captura troca de conta idle.
         while (alive && webviewView.visible) {
           const base = listenerUrl();
-          if (!base) return;
+          if (!base) {
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+            continue;
+          }
           const data = await requestJson(base + "editor/chat?wait=1&" + query());
-          if (!data) return;
+          if (!data) {
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            continue;
+          }
           accept(data);
-          if (!data.working && !data.modelsPending) return;
-          // Com a run em curso a escuta segura até o fio mudar; o próximo ciclo começa já.
-          if (!data.working) await new Promise((resolve) => setTimeout(resolve, 200));
         }
       } finally {
         polling = false;
@@ -212,7 +229,7 @@ class ChatPage {
       const base = listenerUrl();
       if (!base) return;
       if (!message || message.action === "load") {
-        // Webview novo (ou recarregado ao reabrir): pede o fio inteiro.
+        // Webview novo (ou recarregado ao reabrir / trocar conta): pede o fio inteiro.
         shown = { rev: "", agent: "" };
         const data = await requestJson(base + "editor/chat");
         accept(data);
@@ -220,6 +237,10 @@ class ChatPage {
         accept(await requestJson(base + "editor/chat?" + query(), message));
       }
       poll();
+    };
+    chatHost = {
+      switching: () => webviewView.webview.postMessage({ action: "accountSwitch" }),
+      reload: () => paint(null),
     };
     webviewView.webview.onDidReceiveMessage(async (message) => {
       if (message && message.action === "openFile" && message.path) {
@@ -291,6 +312,7 @@ class ChatPage {
     });
     webviewView.onDidDispose(() => {
       alive = false;
+      chatHost = null;
     });
   }
 }
@@ -431,7 +453,6 @@ function paintChrome() {
 function activate(context) {
   startRuntime();
   paintChrome();
-  let zoom = 1;
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider("workspaceAgent.extensoes", new ExtensionsPage()),
     vscode.window.registerWebviewViewProvider("workspaceAgent.chat", new ChatPage()),
@@ -444,18 +465,7 @@ function activate(context) {
     vscode.window.registerWebviewViewProvider("workspaceAgent.configuracoes", new SettingsPage()),
   );
   context.subscriptions.push(
-    vscode.commands.registerCommand("workspaceAgent.zoomIn", () => {
-      zoom = zoomTo(zoom, "+");
-      vscode.commands.executeCommand("workspaceAgent.applyZoom", "+");
-    }),
-    vscode.commands.registerCommand("workspaceAgent.zoomOut", () => {
-      zoom = zoomTo(zoom, "-");
-      vscode.commands.executeCommand("workspaceAgent.applyZoom", "-");
-    }),
-    vscode.commands.registerCommand("workspaceAgent.zoomReset", () => {
-      zoom = zoomTo(zoom, "0");
-      vscode.commands.executeCommand("workspaceAgent.applyZoom", "0");
-    }),
+    // Ctrl+/−/0: zoom de UI padrão do workbench (workbench.action.zoom*), como no Cursor/VS Code.
     vscode.commands.registerCommand("workspaceAgent.arquivos", () =>
       show("workbench.view.explorer"),
     ),

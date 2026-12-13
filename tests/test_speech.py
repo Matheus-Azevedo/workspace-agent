@@ -18,15 +18,16 @@ def test_composer_uses_local_capture_not_webspeech() -> None:
     assert 'data.action === "transcript"' in CHAT
     assert "SpeechRecognition" not in CHAT
     assert "editor/transcribe" in EXTENSION
-    assert "Start voice chat" in CHAT
+    assert "Start voice chat" not in CHAT
+    assert "iniciaVozChat" not in CHAT
     assert 'id="dictacao"' in CHAT
     assert 'id="btn-voz"' not in CHAT
-    assert "iniciaVozChat" in CHAT
+    assert 'id="btn-mic"' in CHAT
+    assert "Voice Input" in CHAT
     assert "iniciaDictacao" in CHAT
     assert "confirmaDictacao" in CHAT
-    assert "finalizaTurnoVoz" in CHAT
     assert "Confirm dictation" in CHAT
-    assert "Send voice" in CHAT
+    assert "Ctrl+Shift+Space" in CHAT or "event.code !== \"Space\"" in CHAT
 
 
 def test_transcribe_rejects_empty_audio() -> None:

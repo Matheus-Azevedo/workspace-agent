@@ -853,18 +853,6 @@
       .send:hover {
         filter: brightness(1.05);
       }
-      .send.voice-start {
-        background: #3a3a3a;
-        color: #d6d6d6;
-      }
-      .send.voice-start:hover,
-      .send.voice-live {
-        background: #4a4a4a;
-        color: #fff;
-      }
-      .send.voice-live {
-        background: #5a3030;
-      }
       .dictation-bar {
         display: flex;
         align-items: center;
@@ -901,33 +889,6 @@
       }
       .dictation-bar .icon-btn {
         background: #3a3a3a;
-      }
-      .voice-call {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin: 0 12px 8px;
-        padding: 6px 0 0;
-        color: var(--muted);
-        font-size: 12px;
-      }
-      .voice-call[hidden] {
-        display: none !important;
-      }
-      .voice-call strong {
-        color: var(--strong);
-        font-weight: 600;
-      }
-      .voice-call button {
-        border: 0;
-        background: transparent;
-        color: var(--muted);
-        cursor: pointer;
-        font: inherit;
-        padding: 0 4px;
-      }
-      .voice-call button:hover {
-        color: var(--strong);
       }
       .context-menu {
         width: 320px;
@@ -1199,10 +1160,26 @@
         transform: translateX(14px);
         background: #fff;
       }
-      #chat-recusa {
-        margin: -8px 14px 10px;
-        color: var(--falha);
-        font-size: 12px;
+      .chat-loading {
+        position: absolute;
+        inset: 35px 0 0 0;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        margin: 0;
+        background: color-mix(in srgb, var(--bg) 88%, transparent);
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .chat-loading[hidden] {
+        display: none !important;
+      }
+      .chat-loading .spin {
+        width: 14px;
+        height: 14px;
+        margin: 0;
       }
     </style>
   </head>
@@ -1234,6 +1211,7 @@
       </div>
       <div class="history" id="chat-history" hidden></div>
       <p class="empty" id="chat-vazio" hidden>Nenhum chat aberto nesta pasta e nesta conta.</p>
+      <p class="chat-loading" id="chat-loading" hidden><i class="spin"></i>Trocando conta…</p>
       <div class="thread" id="chat-fio"></div>
       <div class="uso-aviso" id="uso-aviso" hidden>
         <p id="uso-texto"></p>
@@ -1317,12 +1295,6 @@
               ></path>
             </svg>
           </button>
-        </div>
-        <div class="voice-call" id="voz-chamada" hidden>
-          <strong>Voice chat</strong>
-          <span id="voz-estado">Listening…</span>
-          <button type="button" id="voz-mudo">Mute</button>
-          <button type="button" id="voz-desligar">Hang up</button>
         </div>
         <div class="menu context-menu" id="menu-contexto" hidden>
           <div class="context-head">
@@ -1442,7 +1414,6 @@
           </div>
         </div>
       </form>
-      <p id="chat-recusa" hidden></p>
     </section>
     <script>
       const vscode = acquireVsCodeApi();
@@ -1450,12 +1421,12 @@
       const abas = document.getElementById("chat-abas");
       const historico = document.getElementById("chat-history");
       const vazio = document.getElementById("chat-vazio");
+      const carregando = document.getElementById("chat-loading");
       const aviso = document.getElementById("uso-aviso");
       const chipModo = document.getElementById("chip-modo");
       const chipModelo = document.getElementById("chip-modelo");
       const enviar = document.getElementById("chat-enviar");
       const pedido = document.getElementById("pedido");
-      const recusa = document.getElementById("chat-recusa");
 
       // O fio é uma lista de blocos (um por linha do fio). Cada bloco guarda os nós que criou,
       // para trocar só o sufixo que mudou, uma vez por frame.
@@ -1472,11 +1443,11 @@
       let contextoCache = null;
       let gravacao = null;
       let ditando = false;
-      let vozChamada = null;
       let agenteTrabalhando = false;
-      let ultimoAssistente = "";
       let envioPendente = "";
       let aguardandoEnvio = false;
+      let contaAtual = "";
+      let pastaAtual = "";
       let erroAvisado = "";
 
       function escapeHtml(text) {
@@ -1530,10 +1501,6 @@
         '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M8 12.25V3.75M4.75 7L8 3.75 11.25 7"></path></svg>';
       const ICONE_PARAR =
         '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="4.5" width="7" height="7" rx="1" fill="currentColor"></rect></svg>';
-      const ICONE_VOICE =
-        '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.25" y="6" width="1.5" height="4" rx="0.75" fill="currentColor"></rect><rect x="5.9" y="4" width="1.5" height="8" rx="0.75" fill="currentColor"></rect><rect x="8.55" y="5.25" width="1.5" height="5.5" rx="0.75" fill="currentColor"></rect><rect x="11.2" y="3.5" width="1.5" height="9" rx="0.75" fill="currentColor"></rect></svg>';
-      const ICONE_HANGUP =
-        '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3.5 6.5c2.8-2.8 6.2-2.8 9 0M5 8c1.8-1.8 4.2-1.8 6 0M6.5 9.5c.9-.9 2.1-.9 3 0M8 12.25v0"></path></svg>';
 
       function post(message) {
         vscode.postMessage(message);
@@ -1686,23 +1653,8 @@
         return min + ":" + String(sec).padStart(2, "0");
       }
 
-      function pedidoVazio() {
-        return !String(pedido.value || "").trim();
-      }
-
       function atualizaAcaoComposer() {
         const mic = document.getElementById("btn-mic");
-        enviar.classList.remove("voice-start", "voice-live");
-        if (vozChamada) {
-          enviar.classList.add("voice-live");
-          enviar.setAttribute("aria-label", "Send voice");
-          enviar.title = "Stop listening and send";
-          enviar.innerHTML = ICONE_PARAR;
-          mic.classList.toggle("on", !vozChamada.muted);
-          mic.setAttribute("aria-label", vozChamada.muted ? "Unmute" : "Mute");
-          mic.title = vozChamada.muted ? "Unmute" : "Mute";
-          return;
-        }
         mic.classList.toggle("on", ditando);
         mic.setAttribute("aria-label", ditando ? "Stop Voice Input" : "Voice Input");
         mic.title = ditando ? "Stop and insert text" : "Voice Input";
@@ -1717,13 +1669,6 @@
           enviar.setAttribute("aria-label", "Parar");
           enviar.title = "Parar";
           enviar.innerHTML = ICONE_PARAR;
-          return;
-        }
-        if (pedidoVazio()) {
-          enviar.classList.add("voice-start");
-          enviar.setAttribute("aria-label", "Start voice chat");
-          enviar.title = "Start voice chat";
-          enviar.innerHTML = ICONE_VOICE;
           return;
         }
         enviar.setAttribute("aria-label", "Enviar");
@@ -1825,14 +1770,6 @@
       }
 
       function iniciaDictacao() {
-        if (vozChamada) {
-          post({
-            action: "toast",
-            text: "Encerre o Voice chat antes de ditado.",
-            error: true,
-          });
-          return;
-        }
         if (ditando) {
           confirmaDictacao();
           return;
@@ -1859,115 +1796,6 @@
             }
             post({ action: "toast", text: text, error: true });
           });
-      }
-
-      function finalizaTurnoVoz() {
-        if (!vozChamada || vozChamada.busy || agenteTrabalhando) return;
-        const pcm = paraGravacao(true);
-        enviaPcmVoz(pcm);
-      }
-
-      function falaTexto(text) {
-        if (!window.speechSynthesis || !text) return;
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(text);
-        utter.lang = "pt-BR";
-        utter.rate = 1.05;
-        window.speechSynthesis.speak(utter);
-      }
-
-      function textoAssistenteAtual() {
-        sincronizaFio();
-        const nodes = fio.querySelectorAll(".assistant");
-        if (!nodes.length) return "";
-        return (nodes[nodes.length - 1].innerText || "").trim();
-      }
-
-      function setVozEstado(text) {
-        const el = document.getElementById("voz-estado");
-        if (el) el.textContent = text;
-      }
-
-      function encerraVozChat() {
-        if (vozChamada && vozChamada.checkIn) clearTimeout(vozChamada.checkIn);
-        paraGravacao(false);
-        if (window.speechSynthesis) window.speechSynthesis.cancel();
-        vozChamada = null;
-        document.getElementById("voz-chamada").hidden = true;
-        atualizaAcaoComposer();
-      }
-
-      function enviaPcmVoz(pcm) {
-        if (!vozChamada || !pcm || pcm.length < 3200) {
-          if (vozChamada) escutaVozChat();
-          return;
-        }
-        setVozEstado("Transcribing…");
-        vozChamada.busy = true;
-        post({
-          action: "transcribe",
-          audio: bytesParaBase64(pcm),
-          rate: 16000,
-          lang: "pt-BR",
-          send: true,
-          voiceChat: true,
-        });
-      }
-
-      function escutaVozChat() {
-        if (!vozChamada || vozChamada.busy || agenteTrabalhando) return;
-        setVozEstado(vozChamada.muted ? "Muted" : "Listening…");
-        let ended = false;
-        const finish = function () {
-          if (ended || !vozChamada) return;
-          ended = true;
-          const pcm = paraGravacao(true);
-          enviaPcmVoz(pcm);
-        };
-        iniciaGravacao({
-          silenceMs: 1400,
-          muted: function () {
-            return !!(vozChamada && vozChamada.muted);
-          },
-          onSilence: finish,
-          onLevel: function () {},
-        })
-          .then(function (sessao) {
-            sessao.timer = setTimeout(finish, 20000);
-          })
-          .catch(function () {
-            encerraVozChat();
-            post({
-              action: "toast",
-              text: "Microphone blocked. Allow it in your system or browser settings.",
-              error: true,
-            });
-          });
-      }
-
-      function iniciaVozChat() {
-        if (ditando) cancelaDictacao();
-        if (vozChamada || agenteTrabalhando || !pedidoVazio()) return;
-        vozChamada = {
-          muted: false,
-          busy: false,
-          checkIn: setTimeout(function () {
-            if (!vozChamada || vozChamada.busy || agenteTrabalhando) return;
-            falaTexto("Pode falar.");
-          }, 3500),
-        };
-        document.getElementById("voz-chamada").hidden = false;
-        document.getElementById("voz-mudo").textContent = "Mute";
-        atualizaAcaoComposer();
-        escutaVozChat();
-      }
-
-      function alternaMudoVoz() {
-        if (!vozChamada) return;
-        vozChamada.muted = !vozChamada.muted;
-        document.getElementById("voz-mudo").textContent = vozChamada.muted ? "Unmute" : "Mute";
-        setVozEstado(vozChamada.muted ? "Muted" : "Listening…");
-        atualizaAcaoComposer();
       }
 
       function modeloAtivo() {
@@ -2251,8 +2079,45 @@
         if (noFim) fio.scrollTop = fio.scrollHeight;
       }
 
+      function limpaEscopo() {
+        chaveAbas = "";
+        chaveHistorico = "";
+        aguardandoEnvio = false;
+        envioPendente = "";
+        abas.textContent = "";
+        historico.textContent = "";
+        historico.hidden = true;
+        fio.textContent = "";
+        blocos = [];
+        nodosBlocos = [];
+        sujoDesde = Infinity;
+        if (quadroFio) cancelAnimationFrame(quadroFio);
+        quadroFio = 0;
+      }
+
+      function mostraTrocaConta() {
+        limpaEscopo();
+        vazio.hidden = true;
+        carregando.hidden = false;
+      }
+
       function desenha(data) {
         if (!data) return;
+        if (data.action === "accountSwitch") {
+          mostraTrocaConta();
+          return;
+        }
+        const conta = String(data.account || "");
+        const pasta = String(data.folder || "");
+        if (
+          (contaAtual && conta && conta !== contaAtual) ||
+          (pastaAtual && pasta && pasta !== pastaAtual)
+        ) {
+          limpaEscopo();
+        }
+        if (conta) contaAtual = conta;
+        if (pasta) pastaAtual = pasta;
+        carregando.hidden = true;
         const novaChaveAbas = JSON.stringify([data.tabs || [], data.focused || ""]);
         if (novaChaveAbas !== chaveAbas) {
           chaveAbas = novaChaveAbas;
@@ -2328,28 +2193,8 @@
         modelosCache = data.models || [];
         desenhaContexto(data.contextUsage || null);
         const working = soMeta ? true : !!data.working;
-        const wasWorking = agenteTrabalhando;
         agenteTrabalhando = working;
         atualizaAcaoComposer();
-        if (vozChamada) {
-          if (working) {
-            vozChamada.busy = true;
-            setVozEstado("Agent working…");
-            paraGravacao(false);
-          } else if (wasWorking) {
-            const reply = textoAssistenteAtual();
-            if (reply && reply !== ultimoAssistente) {
-              ultimoAssistente = reply;
-              const spoken = reply.length > 420 ? reply.slice(0, 420) + "…" : reply;
-              setVozEstado("Speaking…");
-              falaTexto(spoken);
-            }
-            vozChamada.busy = false;
-            setTimeout(function () {
-              if (vozChamada && !agenteTrabalhando) escutaVozChat();
-            }, 600);
-          }
-        }
         if (data.notice && data.notice.text) {
           aviso.hidden = false;
           document.getElementById("uso-texto").textContent = data.notice.text;
@@ -2380,11 +2225,14 @@
           erroAvisado = "";
         }
         if (data.refused) {
-          recusa.hidden = false;
-          recusa.textContent = String(data.refused);
-        } else {
-          recusa.hidden = true;
-          recusa.textContent = "";
+          const texto = String(data.refused);
+          if (erroAvisado !== texto) {
+            erroAvisado = texto;
+            post({ action: "toast", text: texto, error: true });
+          }
+        } else if (!data.error) {
+          // Liberar o toast da recusa para o próximo steer falho.
+          if (erroAvisado === "A mensagem não entrou.") erroAvisado = "";
         }
         // Os menus de modelo só se refazem quando a lista ou a escolha mudam, não a cada token.
         const novaChaveModelos = JSON.stringify([
@@ -2445,37 +2293,16 @@
           return;
         }
         if (data && data.action === "transcript") {
-          if (vozChamada) vozChamada.busy = false;
           if (!data.ok) {
-            if (vozChamada) {
-              setVozEstado("Listening…");
-              setTimeout(function () {
-                if (vozChamada && !agenteTrabalhando) escutaVozChat();
-              }, 400);
-            } else {
-              post({
-                action: "toast",
-                text: data.text || "Não foi possível transcrever a voz.",
-                error: true,
-              });
-            }
+            post({
+              action: "toast",
+              text: data.text || "Não foi possível transcrever a voz.",
+              error: true,
+            });
             return;
           }
           const fala = String(data.text || "").trim();
-          if (!fala) {
-            if (vozChamada) escutaVozChat();
-            return;
-          }
-          if (data.send || data.voiceChat) {
-            envioPendente = fala;
-            aguardandoEnvio = true;
-            mostraEnvioOtimista(fala);
-            post({ action: "send", text: fala });
-            pedido.value = "";
-            atualizaAcaoComposer();
-            if (vozChamada) setVozEstado("Agent working…");
-            return;
-          }
+          if (!fala) return;
           pedido.value = (pedido.value ? pedido.value.replace(/\s+$/, "") + " " : "") + fala;
           pedido.focus();
           atualizaAcaoComposer();
@@ -2551,10 +2378,6 @@
       });
       document.getElementById("btn-mic").addEventListener("click", function (event) {
         event.stopPropagation();
-        if (vozChamada) {
-          alternaMudoVoz();
-          return;
-        }
         iniciaDictacao();
       });
       document.getElementById("dictacao-cancelar").addEventListener("click", function (event) {
@@ -2565,24 +2388,12 @@
         event.stopPropagation();
         confirmaDictacao();
       });
-      document.getElementById("voz-mudo").addEventListener("click", function (event) {
-        event.stopPropagation();
-        alternaMudoVoz();
-      });
-      document.getElementById("voz-desligar").addEventListener("click", function (event) {
-        event.stopPropagation();
-        encerraVozChat();
-      });
       pedido.addEventListener("input", atualizaAcaoComposer);
       pedido.addEventListener("keydown", function (event) {
         if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
         event.preventDefault();
         if (ditando) {
           confirmaDictacao();
-          return;
-        }
-        if (vozChamada) {
-          finalizaTurnoVoz();
           return;
         }
         const text = String(pedido.value || "");
@@ -2636,18 +2447,6 @@
         if (label === "Confirm dictation") {
           confirmaDictacao();
           return;
-        }
-        if (label === "Send voice") {
-          finalizaTurnoVoz();
-          return;
-        }
-        if (label === "Start voice chat") {
-          if (!pedidoVazio()) {
-            // texto colado/sem evento input: envia em vez de abrir Voice chat
-          } else {
-            iniciaVozChat();
-            return;
-          }
         }
         if (label === "Parar") {
           post({ action: "stop" });

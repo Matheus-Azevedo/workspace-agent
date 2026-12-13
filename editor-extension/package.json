@@ -60,40 +60,6 @@
       {
         "command": "workspaceAgent.linha",
         "title": "Ir para a linha"
-      },
-      {
-        "command": "workspaceAgent.zoomIn",
-        "title": "Aumentar"
-      },
-      {
-        "command": "workspaceAgent.zoomOut",
-        "title": "Diminuir"
-      },
-      {
-        "command": "workspaceAgent.zoomReset",
-        "title": "Tamanho 1"
-      }
-    ],
-    "keybindings": [
-      {
-        "command": "workspaceAgent.zoomIn",
-        "key": "ctrl+oem_plus"
-      },
-      {
-        "command": "workspaceAgent.zoomIn",
-        "key": "ctrl+="
-      },
-      {
-        "command": "workspaceAgent.zoomOut",
-        "key": "ctrl+oem_minus"
-      },
-      {
-        "command": "workspaceAgent.zoomOut",
-        "key": "ctrl+-"
-      },
-      {
-        "command": "workspaceAgent.zoomReset",
-        "key": "ctrl+0"
       }
     ],
     "viewsContainers": {
