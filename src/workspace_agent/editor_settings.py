@@ -236,8 +236,7 @@ class EditorSettings:
         self.repo_notice = ""
         self.mcp_notice = ""
         self.plugin_notice = ""
-        self.shortcut_notice = ""
-        self.shortcut_failed = False
+        self.toast: dict[str, object] | None = None
         self.opened_repos: dict[str, dict[str, object]] = {}
         self.market_query = ""
         self.market_hits: list[dict[str, str]] = []
@@ -258,6 +257,8 @@ class EditorSettings:
         woods = {item.name: self.worktrees(item.name) for item in folders.list()}
         theme = self._theme()
         preview = files_of(chosen or "", tree)
+        toast = self.toast
+        self.toast = None
         return {
             "tabs": list(TABS),
             "accounts": accounts,
@@ -278,6 +279,7 @@ class EditorSettings:
             "pluginNotice": self.plugin_notice,
             "market": {"query": self.market_query, "hits": list(self.market_hits)},
             "pending": self._pending(),
+            "toast": toast,
             "skills": self._skills_public(),
             "themes": theme,
             "icons": list(paint_icons(preview, str(theme["fileIcon"]))),
@@ -287,12 +289,7 @@ class EditorSettings:
                 "tunnel": "off" if tunnel.view().address is None else "on",
                 "keyVisible": False,
             },
-            "desktop": {
-                "text": DESKTOP_COPY,
-                "button": "Criar atalho",
-                "notice": self.shortcut_notice,
-                "failed": self.shortcut_failed,
-            },
+            "desktop": {"text": DESKTOP_COPY, "button": "Criar atalho"},
             "profile": self._profile_label(),
         }
 
@@ -386,22 +383,20 @@ class EditorSettings:
             return None
         return "unknown"
 
+    def _announce(self, text: str, part: str, error: bool) -> None:
+        self.toast = {"text": text, "error": error}
+        self.note(text, part, error)
+
     def _shortcut(self, desktop: Path, script: Path) -> str | None:
         error = install_shortcut(desktop, script)
-        target = desktop / "workspace-agent.desktop"
         if error == "missing_script":
-            self.shortcut_failed = True
-            self.shortcut_notice = "Não foi possível criar o atalho. O script desta cópia não está no disco."
+            self._announce("Não foi possível criar o atalho. O script desta cópia não está no disco.", "Área de trabalho", True)
         elif error == "write_failed":
-            self.shortcut_failed = True
-            self.shortcut_notice = "Não foi possível criar o atalho. O arquivo da área de trabalho não foi gravado."
+            self._announce("Não foi possível criar o atalho.", "Área de trabalho", True)
         elif error == "untrusted":
-            self.shortcut_failed = True
-            self.shortcut_notice = f"Atalho gravado em {target}. O ambiente não marcou o lançador como confiável."
+            self._announce("O atalho foi gravado, mas o ambiente não marcou como confiável.", "Área de trabalho", True)
         else:
-            self.shortcut_failed = False
-            self.shortcut_notice = f"Atalho criado em {target}."
-        self.note(self.shortcut_notice, "Área de trabalho", self.shortcut_failed)
+            self._announce("Atalho criado na área de trabalho.", "Área de trabalho", False)
         return None
 
     def _public_accounts(self) -> list[dict[str, object]]:
@@ -544,16 +539,16 @@ class EditorSettings:
                 user = self.whoami(host, token)
             except repos.TokenRefused:
                 self.repo_notice = repos.REFUSED
-                self.note(f"{repos.label_of(host)} recusou o token. Nada foi gravado.", "Repositórios", True)
+                self._announce(f"{repos.label_of(host)} recusou o token. Nada foi gravado.", "Repositórios", True)
                 return "refused"
             except repos.Offline:
                 self.repo_notice = repos.OFFLINE
-                self.note(f"{repos.label_of(host)} não respondeu. Nada foi gravado.", "Repositórios", True)
+                self._announce(f"{repos.label_of(host)} não respondeu. Nada foi gravado.", "Repositórios", True)
                 return "offline"
         repos.connect(self.root / "repositorios.json", active, host, token, user)
         self.repo_notice = ""
         self.last_profile = ensure_profile(self.root, active)
-        self.note(f"{repos.label_of(host)} conectado como {user or 'conta sem nome'}.", "Repositórios", False)
+        self._announce(f"{repos.label_of(host)} conectado como {user or 'conta sem nome'}.", "Repositórios", False)
         return None
 
     def _disconnect(self, conn_id: str, host: str) -> str | None:
@@ -679,9 +674,9 @@ class EditorSettings:
                         item["tools"] = tools
                 self._store_mcp(fresh, self._plugins())
             if state == "error":
-                self.note(f"O servidor {name} não respondeu.", "MCP", True)
+                self._announce(f"O servidor {name} não respondeu.", "MCP", True)
             else:
-                self.note(f"Servidor {name}: {tools} ferramentas.", "MCP", False)
+                self._announce(f"Servidor {name}: {tools} ferramentas.", "MCP", False)
 
         self.background(work)
 
@@ -706,23 +701,26 @@ class EditorSettings:
             command, args = mcp_servers.parse_command(str(action.get("command") or ""))
             if not command:
                 self.mcp_notice = NEED_COMMAND
+                self._announce(NEED_COMMAND, "MCP", True)
                 return "empty"
             record.update({"command": command, "args": args, "env": mcp_servers.parse_pairs(str(action.get("env") or ""))})
         else:
             url = str(action.get("url") or "").strip()
             if not url.startswith(("https://", "http://")):
                 self.mcp_notice = NEED_URL
+                self._announce(NEED_URL, "MCP", True)
                 return "empty"
             record.update({"url": url, "headers": mcp_servers.parse_pairs(str(action.get("headers") or ""), ":")})
         with self._mcp_lock:
             servers = self._servers()
             if any(item.get("account") == active and item.get("name") == name for item in servers):
                 self.mcp_notice = DUPLICATE
+                self._announce(DUPLICATE, "MCP", True)
                 return "duplicate"
             servers.append(record)
             self._store_mcp(servers, self._plugins())
         self.mcp_notice = ""
-        self.note(f"Servidor {name} adicionado.", "MCP", False)
+        self._announce(f"Servidor {name} adicionado.", "MCP", False)
         self._check(name, active)
         return None
 
@@ -750,7 +748,7 @@ class EditorSettings:
             if len(kept) == len(servers):
                 return "missing"
             self._store_mcp(kept, self._plugins())
-        self.note(f"Servidor {name} removido.", "MCP", False)
+        self._announce(f"Servidor {name} removido.", "MCP", False)
         return None
 
     def _enter(self, name: str = "") -> str | None:
@@ -778,11 +776,12 @@ class EditorSettings:
                     page = logins.start(url, www, self.redirect, active, name)
                 except Exception:
                     self.mcp_notice = LOGIN_FAILED
-                    self.note(f"O login do servidor {name} não começou.", "MCP", True)
+                    self._announce(f"O login do servidor {name} não começou.", "MCP", True)
                     return
                 opener = self.open_url
                 if opener is None or not opener(self.root, active, page):
                     self.mcp_notice = NO_BROWSER
+                    self._announce(NO_BROWSER, "MCP", True)
             finally:
                 self._starting -= 1
 
@@ -797,6 +796,7 @@ class EditorSettings:
         done = self.logins.finish(state, code)
         if done is None:
             self.mcp_notice = LOGIN_FAILED
+            self._announce(LOGIN_FAILED, "MCP", True)
             return False
         account, name, access = done
         with self._mcp_lock:
@@ -806,7 +806,7 @@ class EditorSettings:
                     item.update(access)
             self._store_mcp(servers, self._plugins())
         self.mcp_notice = ""
-        self.note(f"Entrou no servidor {name}.", "MCP", False)
+        self._announce(f"Entrou no servidor {name}.", "MCP", False)
         self._check(name, account)
         return True
 
@@ -820,6 +820,7 @@ class EditorSettings:
                     self._catalog = plugins.catalog(self.fetch_index())
                 except Exception:
                     self.plugin_notice = MARKET_UNREAD
+                    self._announce(MARKET_UNREAD, "Plugins", True)
                     self.market_hits = []
                     return "offline"
         self.plugin_notice = ""
@@ -841,6 +842,7 @@ class EditorSettings:
             folder = Path(chosen)
             if plugins.read_manifest(folder) is None:
                 self.plugin_notice = NO_MANIFEST
+                self._announce(NO_MANIFEST, "Plugins", True)
                 return "manifest"
             return self._register_plugin(plugins.plugin_name(folder, folder.name), origin, folder, active, "")
         if origin == "marketplace" and source:
@@ -848,6 +850,7 @@ class EditorSettings:
         if origin == "repository" and url:
             if plugins.repository_url(url) is None:
                 self.plugin_notice = PLUGIN_FAILED
+                self._announce(PLUGIN_FAILED, "Plugins", True)
                 return "url"
             label = url.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git")
             return self._install_later(label, origin, active, lambda: plugins.install_repository(self.root, url, self.git_run))
@@ -874,7 +877,7 @@ class EditorSettings:
                     left = [item for item in self._plugins() if not (item.get("account") == active and item.get("name") == label)]
                     self._store_mcp(self._servers(), left)
                 self.plugin_notice = PLUGIN_FAILED
-                self.note(f"O plugin {label} não foi instalado.", "Plugins", True)
+                self._announce(f"O plugin {label} não foi instalado.", "Plugins", True)
                 return
             with self._mcp_lock:
                 left = [item for item in self._plugins() if not (item.get("account") == active and item.get("name") == label)]
@@ -918,7 +921,7 @@ class EditorSettings:
                 )
             self._store_mcp(servers, items)
         self.plugin_notice = ""
-        self.note(f"Plugin {name} adicionado.", "Plugins", False)
+        self._announce(f"Plugin {name} adicionado.", "Plugins", False)
         if active:
             for server_name in servers_found:
                 self._check(server_name, active)
@@ -947,7 +950,7 @@ class EditorSettings:
             self._store_mcp(servers, left)
         if doomed.get("origin") in {"marketplace", "repository"}:
             plugins.remove_copy(self.root, str(doomed.get("path") or ""))
-        self.note(f"Plugin {name} removido.", "Plugins", False)
+        self._announce(f"Plugin {name} removido.", "Plugins", False)
         return None
 
     def _plugins_on(self, account: str | None) -> list[dict[str, object]]:

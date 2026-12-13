@@ -1258,7 +1258,6 @@
           .join("");
         return (
           '<h2>Repositórios</h2><p class="hint">Conecte GitHub e GitLab para a conta listar os repositórios. A chave da plataforma continua neste computador e não aparece aqui.</p>' +
-          notice(doc.repoNotice) +
           rows
         );
       }
@@ -1398,13 +1397,11 @@
         return (
           '<section class="cfg-block"><h2>MCP</h2><p class="hint">Os servidores que o agente pode chamar. O alcance é este computador, este projeto ou um plugin. O comando, o endereço e o segredo não aparecem.</p>' +
           search("busca-mcp", "Pesquisar servidores") +
-          notice(doc.mcpNotice) +
           servers +
           '<button class="acao" type="button" data-open="mcp">Novo servidor MCP</button>' +
           serverForm +
           '</section><section class="cfg-block"><h2>Plugins</h2><p class="hint">Um plugin pode trazer servidores MCP, regras e skills. A origem é o marketplace, um repositório ou esta máquina.</p>' +
           search("busca-plugin", "Pesquisar plugins") +
-          notice(doc.pluginNotice) +
           plugins +
           '<button class="acao" type="button" data-open="plugin">Adicionar plugin</button>' +
           pluginForm +
@@ -1550,8 +1547,7 @@
           act({ action: "shortcut" }) +
           ">" +
           esc(data.button || "Criar atalho") +
-          "</button>" +
-          notice(data.notice)
+          "</button>"
         );
       }
       post({ action: "load" });
