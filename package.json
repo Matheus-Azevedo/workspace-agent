@@ -3,16 +3,24 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "prepare": "husky"
+    "prepare": "husky",
+    "lint": "eslint .",
+    "lint:fix": "eslint --fix .",
+    "format": "prettier --write \"**/*.{md,html,css,json,yml,yaml,js}\""
   },
   "devDependencies": {
     "@commitlint/cli": "^19.8.1",
     "@commitlint/config-conventional": "^19.8.1",
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.0",
     "husky": "^9.1.7",
     "lint-staged": "^16.1.2",
     "prettier": "^3.6.2"
   },
   "lint-staged": {
-    "*.{md,html,css,json,yml,yaml}": "prettier --write"
+    "*.{md,html,css,json,yml,yaml,js}": "prettier --write",
+    "*.js": "eslint --fix"
   }
 }
