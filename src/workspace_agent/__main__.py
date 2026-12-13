@@ -153,6 +153,15 @@ def start(
         stored_model,
     )
     listener.chat_runs = runs
+    runs.image_base = listener.url
+    port = runs.port
+    if isinstance(port, SdkPort):
+        settings = listener.editor_settings
+        port.questions = runs.questions
+        port.servers_for = settings.servers_for_run
+        port.skills_for = settings.run_skills
+        port.read_skill = settings.read_skill
+    runs.worktrees = listener.editor_settings.trees
     runs.read_period = lambda: _period(listener, stored_key)
     runs.read_models = lambda: list(listener._models or [])
     profile = profile_dir if profile_dir is not None else default_profile_dir()
@@ -174,7 +183,7 @@ def start(
             launch=launch,
             which=which,
             profile_dir=profile,
-            folder=folders.catalog.chosen,
+            folder=_chosen_directory(folders),
         )
     else:
         window_open, editor = False, None
@@ -189,6 +198,16 @@ def start(
         editor=editor,
         key_path=stored_key,
     )
+
+
+def _chosen_directory(folders: Folders) -> str | None:
+    chosen = folders.catalog.chosen
+    if not isinstance(chosen, str) or not chosen.strip():
+        return None
+    for item in folders.catalog.list():
+        if item.name == chosen or item.path == chosen:
+            return item.path
+    return chosen if Path(chosen).is_dir() else None
 
 
 def editor_has_left(editor: object | None) -> bool:

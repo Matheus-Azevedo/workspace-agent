@@ -4,12 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import threading
+from collections.abc import Callable
 
 from workspace_agent.domain import AgentGone, RunLine
+from workspace_agent.questions import Questions, parse_items
 from workspace_agent.runs import Opened, RunRequest
 
 SDK_NAME = "cursor-sdk"
 RUNTIME = "local"
+SKILL_TOOL = "read_skill"
+QUESTION_TOOL = "ask_question"
+_OWN = {SKILL_TOOL, QUESTION_TOOL}
+_TARGETS = ("path", "file", "target", "pattern", "globPattern", "query", "command", "url", "description", "toolName")
 
 
 class RunStartError(Exception):
@@ -33,7 +39,9 @@ def lines_from_message(message: object) -> list[RunLine]:
         return lines
     if kind == "thinking":
         text = getattr(message, "text", "")
-        return [RunLine("thinking", text=text if isinstance(text, str) else "")]
+        duration = getattr(message, "thinking_duration_ms", None)
+        extra = {"ms": duration} if isinstance(duration, int) else {}
+        return [RunLine("thinking", text=text if isinstance(text, str) else "", extra=extra)]
     if kind == "task":
         text = getattr(message, "text", "")
         status = getattr(message, "status", "")
@@ -55,6 +63,18 @@ def _tool_lines(message: object) -> list[RunLine]:
     name = name if isinstance(name, str) else ""
     state = state if isinstance(state, str) else ""
     args = getattr(message, "args", None)
+    result = getattr(message, "result", None)
+    call = getattr(message, "call_id", "")
+    call = call if isinstance(call, str) else ""
+    own = name
+    if name == "mcp" and isinstance(args, dict) and isinstance(args.get("toolName"), str):
+        own = args["toolName"]
+    if own.endswith(QUESTION_TOOL):
+        return []
+    if own.endswith(SKILL_TOOL):
+        inner = args.get("args") if isinstance(args, dict) and isinstance(args.get("args"), dict) else args
+        skill = inner.get("name") if isinstance(inner, dict) and isinstance(inner.get("name"), str) else ""
+        return [RunLine("tool", text=skill, name="skill", state=state, extra={"call": call} if call else {})]
     if isinstance(args, dict):
         options = args.get("options")
         if isinstance(options, list) and all(isinstance(item, str) for item in options):
@@ -62,19 +82,37 @@ def _tool_lines(message: object) -> list[RunLine]:
             if not prompt and isinstance(args.get("title"), str):
                 prompt = args["title"]
             return [RunLine("question", text=prompt, extra={"options": list(options)})]
+    failed = state == "error" or (isinstance(result, dict) and result.get("status") == "error")
+    value = result.get("value") if isinstance(result, dict) and isinstance(result.get("value"), dict) else {}
+    extra: dict[str, object] = {"call": call} if call else {}
+    if name in {"generateImage", "generate_image", "image"} and not failed:
+        path = value.get("filePath") or (args.get("filePath") if isinstance(args, dict) else "")
+        description = args.get("description") if isinstance(args, dict) else ""
+        if isinstance(path, str) and path:
+            extra["path"] = path
+        return [RunLine("image", text=description if isinstance(description, str) else "", name=name, state=state, extra=extra)]
+    if name == "createPlan" and isinstance(args, dict) and isinstance(args.get("plan"), str):
+        return [RunLine("plan", text=args["plan"], name=name, state=state, extra=extra)]
+    if name == "updateTodos" and isinstance(args, dict) and isinstance(args.get("todos"), list):
+        todos = [
+            {"text": str(item.get("content") or ""), "state": str(item.get("status") or "pending")}
+            for item in args["todos"]
+            if isinstance(item, dict)
+        ]
+        return [RunLine("todos", name=name, state=state, extra={**extra, "todos": todos})]
     target = _tool_target(args)
-    extra = _tool_counts(getattr(message, "result", None))
-    if name in {"generate_image", "image"}:
-        return [RunLine("image", text="Gerou uma imagem", name=name, state=state)]
-    return [RunLine("tool", text=target, name=name, state=state, extra=extra)]
+    extra.update(_tool_counts(result))
+    if name == "mcp" and isinstance(args, dict) and isinstance(args.get("providerIdentifier"), str):
+        extra["server"] = args["providerIdentifier"]
+    return [RunLine("tool", text=target, name=name, state="error" if failed else state, extra=extra)]
 
 
 def _tool_target(args: object) -> str:
     if not isinstance(args, dict):
         return ""
-    for key in ("path", "file", "target", "query", "command"):
+    for key in _TARGETS:
         value = args.get(key)
-        if isinstance(value, str):
+        if isinstance(value, str) and value:
             return value
     return ""
 
@@ -86,7 +124,47 @@ def _tool_counts(result: object) -> dict[str, object]:
     removed = result.get("removed")
     if isinstance(added, int) and isinstance(removed, int):
         return {"added": added, "removed": removed}
+    value = result.get("value")
+    if not isinstance(value, dict):
+        return {}
+    added = value.get("linesAdded")
+    removed = value.get("linesRemoved")
+    if isinstance(added, int) or isinstance(removed, int):
+        return {"added": added if isinstance(added, int) else 0, "removed": removed if isinstance(removed, int) else 0}
+    created = value.get("linesCreated")
+    if isinstance(created, int):
+        return {"added": created, "removed": 0}
     return {}
+
+
+def _skill_description(skills: list[dict[str, str]]) -> str:
+    listed = "\n".join(f"- {item['name']}: {item.get('summary') or ''}".rstrip() for item in skills)
+    return (
+        "Lê o SKILL.md de uma skill ligada nesta máquina. Quando o pedido combinar com a descrição "
+        "de uma skill, chame com o nome dela antes de seguir e siga o que o arquivo diz. "
+        "Sem nome, devolve a lista atual das skills ligadas.\n\nSkills ligadas:\n" + (listed or "- nenhuma")
+    )
+
+
+QUESTION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "title": {"type": "string"},
+        "questions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "prompt": {"type": "string"},
+                    "options": {"type": "array", "items": {"type": "string"}},
+                    "allow_multiple": {"type": "boolean"},
+                },
+                "required": ["prompt", "options"],
+            },
+        },
+    },
+    "required": ["questions"],
+}
 
 
 class SdkPort:
@@ -100,14 +178,62 @@ class SdkPort:
         self._inbox: dict[str, list[RunLine]] = {}
         self._readers: set[str] = set()
         self._lock = threading.Lock()
+        self._accounts: dict[str, str] = {}
+        self.questions: Questions | None = None
+        self.servers_for: Callable[[str], dict[str, dict[str, object]]] = lambda _account: {}
+        self.skills_for: Callable[[], list[dict[str, str]]] = lambda: []
+        self.read_skill: Callable[[str], str | None] = lambda _name: None
 
     def open(self, request: RunRequest) -> Opened:
         self._ensure_slot(slot_for(request.account, request.cwd))
         agent_id, run_id = self._call(self._open(request))
         return Opened(agent_id, run_id)
 
-    def send(self, agent_id: str, prompt: str) -> str:
-        return self._call(self._send(agent_id, prompt))
+    def send(self, agent_id: str, prompt: str, mode: str = "") -> str:
+        return self._call(self._send(agent_id, prompt, mode))
+
+    def _tools(self, holder: dict[str, str]) -> dict[str, object]:
+        """As ferramentas do processo: a skill ligada e a pergunta que segura a run."""
+        from cursor_sdk import CustomTool
+
+        def skill(args: object, _context: object) -> str:
+            name = args.get("name") if isinstance(args, dict) else ""
+            if not isinstance(name, str) or not name.strip():
+                listed = self.skills_for()
+                return "\n".join(f"- {item['name']}: {item.get('summary') or ''}" for item in listed) or "Nenhuma skill ligada."
+            text = self.read_skill(name.strip())
+            return text if text else f"A skill {name} não está ligada nesta máquina."
+
+        def ask(args: object, _context: object) -> str:
+            questions = self.questions
+            title, items = parse_items(args)
+            if questions is None or not items or not holder.get("agent"):
+                return "A pergunta não chegou ao chat."
+            question = questions.ask(holder["agent"], title, items)
+            question.wait()
+            return question.reply()
+
+        return {
+            SKILL_TOOL: CustomTool(
+                execute=skill,
+                description=_skill_description(self.skills_for()),
+                input_schema={"type": "object", "properties": {"name": {"type": "string"}}},
+            ),
+            QUESTION_TOOL: CustomTool(
+                execute=ask,
+                description=(
+                    "Faz à pessoa uma ou mais perguntas com alternativas no chat do editor e espera a "
+                    "resposta. Use quando precisar que a pessoa escolha antes de seguir. A pessoa pode "
+                    "escrever outra resposta ou pular."
+                ),
+                input_schema=QUESTION_SCHEMA,
+            ),
+        }
+
+    def _servers(self, agent_id: str) -> dict[str, dict[str, object]] | None:
+        account = self._accounts.get(agent_id, "")
+        found = self.servers_for(account) if account else {}
+        return found or None
 
     def resume(self, request: RunRequest) -> str:
         self._ensure_slot(slot_for(request.account, request.cwd))
@@ -206,48 +332,64 @@ class SdkPort:
         self._current = slot
 
     async def _open(self, request: RunRequest) -> tuple[str, str]:
-        from cursor_sdk import LocalAgentOptions
+        from cursor_sdk import AgentOptions, LocalAgentOptions
 
         client = self._client()
         if client is None:
             raise RunStartError
-        kwargs: dict[str, object] = {
-            "model": request.model,
-            "api_key": request.api_key,
-            "local": LocalAgentOptions(cwd=request.cwd),
-        }
-        if request.mode == "plan":
-            kwargs["mode"] = "plan"
-        agent = await client.agents.create(**kwargs)  # type: ignore[attr-defined]
-        run = await agent.send(request.prompt)
+        holder: dict[str, str] = {"agent": ""}
+        servers = self.servers_for(request.account) if request.account else {}
+        options = AgentOptions(
+            model=request.model,  # type: ignore[arg-type]
+            api_key=request.api_key,
+            local=LocalAgentOptions(cwd=request.cwd, custom_tools=self._tools(holder)),  # type: ignore[arg-type]
+            mcp_servers=servers or None,
+            mode="plan" if request.mode == "plan" else None,
+        )
+        agent = await client.agents.create(options)  # type: ignore[attr-defined]
         agent_id = agent.agent_id
+        holder["agent"] = agent_id
+        self._accounts[agent_id] = request.account
+        run = await agent.send(request.prompt)
         self._agents[agent_id] = agent
         self._runs[run.id] = run
         self._arm(run.id)
         return agent_id, run.id
 
-    async def _send(self, agent_id: str, prompt: str) -> str:
+    async def _send(self, agent_id: str, prompt: str, mode: str = "") -> str:
+        from cursor_sdk import SendOptions
+
         agent = self._agents.get(agent_id)
         if agent is None:
             raise RunStartError
-        run = await agent.send(prompt)  # type: ignore[attr-defined]
+        options = SendOptions(mcp_servers=self._servers(agent_id), mode=mode or None)  # type: ignore[arg-type]
+        run = await agent.send(prompt, options)  # type: ignore[attr-defined]
         self._runs[run.id] = run
         self._arm(run.id)
         return run.id
 
     async def _resume(self, request: RunRequest) -> str:
-        from cursor_sdk import AsyncAgent
+        from cursor_sdk import AgentOptions, AsyncAgent, LocalAgentOptions, SendOptions
 
         client = self._client()
         if client is None:
             raise RunStartError
+        holder = {"agent": request.agent_id}
+        servers = self.servers_for(request.account) if request.account else {}
+        options = AgentOptions(
+            api_key=request.api_key or None,
+            local=LocalAgentOptions(cwd=request.cwd, custom_tools=self._tools(holder)),  # type: ignore[arg-type]
+            mcp_servers=servers or None,
+        )
         try:
-            agent = await AsyncAgent.resume(request.agent_id, client=client)
+            agent = await AsyncAgent.resume(request.agent_id, options, client=client)
         except Exception as exc:
             if type(exc).__name__ in {"AgentNotFoundError", "NotFoundError"}:
                 raise AgentGone() from exc
             raise
-        run = await agent.send(request.prompt)
+        self._accounts[agent.agent_id] = request.account
+        mode = "plan" if request.mode == "plan" else "agent"
+        run = await agent.send(request.prompt, SendOptions(mcp_servers=servers or None, mode=mode))  # type: ignore[arg-type]
         self._agents[agent.agent_id] = agent
         self._runs[run.id] = run
         self._arm(run.id)

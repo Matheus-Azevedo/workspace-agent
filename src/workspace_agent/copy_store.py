@@ -222,15 +222,9 @@ def servers_for_run(document: dict[str, object], account_id: str) -> list[dict[s
 
 
 def _mcp_private(document: dict[str, object]) -> bool:
-    raw = document.get("servers")
-    if not isinstance(raw, list):
-        return False
-    for item in raw:
-        if isinstance(item, dict):
-            secret = item.get("secret")
-            if isinstance(secret, str) and secret:
-                return True
-    return False
+    from workspace_agent.mcp_servers import is_private
+
+    return is_private(document)
 
 
 def adopted_key_path(root: Path | None = None) -> Path:
@@ -252,31 +246,76 @@ def adopted_key_path(root: Path | None = None) -> Path:
     return modern
 
 
+WINDOW_SETTINGS: dict[str, object] = {
+    "window.commandCenter": True,
+    "workbench.navigationControl.enabled": False,
+    "workbench.layoutControl.enabled": False,
+    "workbench.tips.enabled": False,
+    "workbench.startupEditor": "none",
+    "chat.disableAIFeatures": True,
+    "chat.agentsControl.enabled": "hidden",
+}
+
+
+DARK_PLUS = "Dark+"
+
+
+def dark_plus_colors() -> dict[str, object]:
+    colors = contract().get("colors")
+    if not isinstance(colors, dict):
+        colors = {}
+    return {
+        "editor.background": colors.get("editor"),
+        "editor.foreground": colors.get("code"),
+        "sideBar.background": colors.get("tree"),
+        "sideBar.border": "#3C3C3C",
+        "list.activeSelectionBackground": colors.get("selection"),
+        "titleBar.activeBackground": colors.get("title"),
+        "statusBar.background": colors.get("status"),
+        "statusBar.noFolderBackground": colors.get("status"),
+        "statusBar.debuggingBackground": colors.get("status"),
+        "statusBar.foreground": "#FFFFFF",
+        "statusBar.noFolderForeground": "#FFFFFF",
+        "activityBar.background": colors.get("rail"),
+        "activityBar.foreground": colors.get("mark"),
+        "activityBar.activeBorder": colors.get("mark"),
+    }
+
+
+def _scoped_colors(current: object) -> dict[str, object]:
+    """As cores do desenho valem só no Dark+; Cursor Dark e Cursor Light usam as do próprio tema."""
+    raw = current if isinstance(current, dict) else {}
+    plain = dark_plus_colors()
+    kept = {key: value for key, value in raw.items() if key.startswith("[") or key not in plain}
+    scope = kept.get(f"[{DARK_PLUS}]")
+    kept[f"[{DARK_PLUS}]"] = {**plain, **(scope if isinstance(scope, dict) else {})}
+    return kept
+
+
 def ensure_editor_dir(editor: Path) -> None:
     user = editor / "User"
     user.mkdir(parents=True, exist_ok=True)
     (editor / "extensions").mkdir(parents=True, exist_ok=True)
     settings = user / "settings.json"
     if settings.is_file():
-        return
-    colors = contract().get("colors")
-    if not isinstance(colors, dict):
-        colors = {}
+        try:
+            current = json.loads(settings.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            current = None
+        if isinstance(current, dict):
+            merged = {**current, **WINDOW_SETTINGS}
+            if merged.get("workbench.colorTheme") == "Default Dark+":
+                merged["workbench.colorTheme"] = DARK_PLUS
+            merged["workbench.colorCustomizations"] = _scoped_colors(
+                current.get("workbench.colorCustomizations")
+            )
+            if merged != current:
+                _write(settings, merged, False)
+            return
     payload = {
-        "workbench.colorTheme": "Default Dark+",
-        "window.commandCenter": True,
-        "workbench.colorCustomizations": {
-            "editor.background": colors.get("editor"),
-            "editor.foreground": colors.get("code"),
-            "sideBar.background": colors.get("tree"),
-            "list.activeSelectionBackground": colors.get("selection"),
-            "titleBar.activeBackground": colors.get("title"),
-            "statusBar.background": colors.get("status"),
-            "statusBar.foreground": "#FFFFFF",
-            "activityBar.background": colors.get("rail"),
-            "activityBar.foreground": colors.get("mark"),
-            "activityBar.activeBorder": colors.get("mark"),
-        },
+        **WINDOW_SETTINGS,
+        "workbench.colorTheme": DARK_PLUS,
+        "workbench.colorCustomizations": _scoped_colors(None),
     }
     _write(settings, payload, False)
 
@@ -367,7 +406,7 @@ def _write_conversations(root: Path, runs: object | None, account_id: str | None
     if runs is not None:
         board = getattr(runs, "board", None)
         if board is not None:
-            listed = board.listed()
+            listed = tuple(item for item in board.listed() if not item.agent_id.startswith("draft-"))
     if not listed:
         _ensure(path, {"conversations": []}, False)
         return
@@ -375,7 +414,7 @@ def _write_conversations(root: Path, runs: object | None, account_id: str | None
     by_id: dict[str, dict[str, object]] = {}
     for item in read_conversations(path):
         agent = item.get("agentId")
-        if isinstance(agent, str) and agent not in by_id:
+        if isinstance(agent, str) and agent not in by_id and not agent.startswith("draft-"):
             order.append(agent)
             by_id[agent] = item
     for item in listed:
@@ -396,7 +435,7 @@ def persist_copy(
     ensure_editor_dir(root / "editor")
     _ensure(root / "repositorios.json", {"tokens": []}, True)
     _ensure(root / "mcp.json", {"servers": []}, False)
-    _ensure(root / "skills.json", {"enabled": []}, False)
+    _ensure(root / "skills.json", {"disabled": []}, False)
     _ensure(root / "model.json", {"id": "auto"}, False)
     _write_conversations(root, runs, account_id, redactions)
     source = key_file(root)

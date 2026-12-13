@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import shutil
@@ -24,6 +25,10 @@ _BUILTIN_ICONS = frozenset({"Minimal (Cursor)", "Seti (Cursor)"})
 _PACKAGED_ICONS = {
     "Material Icon Theme": "material-icon-theme",
     "VSCode Icons": "vscode-icons",
+}
+_ICON_SOURCES = {
+    "Material Icon Theme": ("PKief", "material-icon-theme"),
+    "VSCode Icons": ("vscode-icons-team", "vscode-icons"),
 }
 _TOKEN = re.compile(r"[^A-Za-z0-9._-]")
 
@@ -133,16 +138,12 @@ def list_installed(extensions_dir: Path) -> tuple[dict[str, str], ...]:
         manifest = _read_manifest(folder / "package.json")
         if manifest is None or not public_editor_api(manifest):
             continue
-        rows.append(_row(manifest, "active"))
+        rows.append(_row(manifest, "active", _icon_file(folder, manifest)))
     return tuple(rows)
 
 
-def install_open_vsx(
-    extensions_dir: Path,
-    namespace: str,
-    name: str,
-    client: GalleryClient,
-) -> str | None:
+def fetch_vsix(namespace: str, name: str, client: GalleryClient) -> bytes | str:
+    """Devolve o pacote do Open VSX ou a frase de recusa."""
     if not _safe(namespace) or not _safe(name):
         return BROKEN
     try:
@@ -163,7 +164,26 @@ def install_open_vsx(
         return MISSING
     try:
         assert_open_vsx(download)
-        extract_vsix(client.get_bytes(download), extensions_dir)
+        return client.get_bytes(download)
+    except ExtensionRefused as exc:
+        return exc.reason
+
+
+def icon_theme_source(name: str) -> tuple[str, str] | None:
+    return _ICON_SOURCES.get(name)
+
+
+def install_open_vsx(
+    extensions_dir: Path,
+    namespace: str,
+    name: str,
+    client: GalleryClient,
+) -> str | None:
+    blob = fetch_vsix(namespace, name, client)
+    if isinstance(blob, str):
+        return blob
+    try:
+        extract_vsix(blob, extensions_dir)
     except ExtensionRefused as exc:
         return exc.reason
     return None
@@ -306,12 +326,45 @@ def _hits(client: GalleryClient, url: str) -> tuple[dict[str, str], ...]:
                     "description": description,
                 },
                 "install",
+                _icon_url(item.get("files")),
             )
         )
     return tuple(rows)
 
 
-def _row(manifest: dict[str, object], state: str) -> dict[str, str]:
+def _icon_url(files: object) -> str:
+    if not isinstance(files, dict):
+        return ""
+    icon = files.get("icon")
+    if not isinstance(icon, str) or not icon.startswith("https://open-vsx.org/"):
+        return ""
+    if "marketplace.visualstudio.com" in icon:
+        return ""
+    return icon
+
+
+def _icon_file(folder: Path, manifest: dict[str, object]) -> str:
+    raw = manifest.get("icon")
+    if not isinstance(raw, str) or not raw or raw.startswith(("http://", "https://")):
+        return ""
+    path = (folder / raw).resolve()
+    if not _inside(path, folder.resolve()) or not path.is_file():
+        return ""
+    try:
+        blob = path.read_bytes()
+    except OSError:
+        return ""
+    if not blob or len(blob) > 65536:
+        return ""
+    kind = "image/png"
+    if path.suffix.lower() == ".svg":
+        kind = "image/svg+xml"
+    elif path.suffix.lower() in {".jpg", ".jpeg"}:
+        kind = "image/jpeg"
+    return f"data:{kind};base64,{base64.b64encode(blob).decode('ascii')}"
+
+
+def _row(manifest: dict[str, object], state: str, icon: str = "") -> dict[str, str]:
     publisher = _token(manifest.get("publisher"), "local")
     name = _token(manifest.get("name"), "extension")
     display = manifest.get("displayName")
@@ -326,6 +379,7 @@ def _row(manifest: dict[str, object], state: str) -> dict[str, str]:
         "name": title,
         "summary": _one_line(description),
         "mark": title[:1].upper(),
+        "icon": icon,
         "tone": tones[sum(ord(char) for char in ident) % 3],
         "state": state,
     }
