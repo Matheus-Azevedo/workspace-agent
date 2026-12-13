@@ -95,6 +95,7 @@ class SettingsPage {
           ? await requestJson(url)
           : await requestJson(url, message);
       if (data) webviewView.webview.postMessage(data);
+      announce(data);
       recheck(data);
       if (data && data.installVsix) {
         try {
@@ -173,8 +174,8 @@ class ChatPage {
       webviewView.webview.postMessage(data);
       if (timer) clearTimeout(timer);
       timer = null;
-      if (data.working && webviewView.visible) {
-        timer = setTimeout(() => paint(null), 700);
+      if (webviewView.visible && (data.working || data.modelsPending)) {
+        timer = setTimeout(() => paint(null), data.working ? 700 : 400);
       }
     };
     webviewView.webview.onDidReceiveMessage(async (message) => {
@@ -197,6 +198,49 @@ class ChatPage {
         vscode.env.openExternal(vscode.Uri.parse(String(message.href)));
         return;
       }
+      if (message && message.action === "attach") {
+        const picked = await vscode.window.showOpenDialog({
+          canSelectMany: true,
+          openLabel: "Anexar",
+        });
+        if (picked && picked.length) {
+          webviewView.webview.postMessage({
+            action: "attached",
+            paths: picked.map((uri) => uri.fsPath),
+          });
+        }
+        return;
+      }
+      if (message && message.action === "toast" && message.text) {
+        const show = message.error
+          ? vscode.window.showErrorMessage
+          : vscode.window.showInformationMessage;
+        void show(String(message.text));
+        return;
+      }
+      if (message && message.action === "transcribe" && message.audio) {
+        const base = listenerUrl();
+        if (!base) {
+          webviewView.webview.postMessage({
+            action: "transcript",
+            ok: false,
+            text: "A escuta local não está disponível.",
+          });
+          return;
+        }
+        const result = await requestJson(base + "editor/transcribe", {
+          audio: String(message.audio),
+          rate: message.rate || 16000,
+          lang: message.lang || "pt-BR",
+        });
+        webviewView.webview.postMessage({
+          action: "transcript",
+          ok: !!(result && result.ok),
+          text: result && result.text ? String(result.text) : "Não foi possível transcrever a voz.",
+          send: !!message.send,
+        });
+        return;
+      }
       await paint(message);
     });
     webviewView.onDidChangeVisibility(() => {
@@ -206,6 +250,13 @@ class ChatPage {
       if (timer) clearTimeout(timer);
     });
   }
+}
+
+function announce(data) {
+  const toast = data && data.toast;
+  if (!toast || !toast.text) return;
+  const show = toast.error ? vscode.window.showErrorMessage : vscode.window.showInformationMessage;
+  void show(String(toast.text));
 }
 
 function applyTheme(message, data) {

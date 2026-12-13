@@ -104,6 +104,23 @@ def start(
         if choice in (None, "auto", ""):
             save_choice(stored_model, ModelChoice(None, ()))
             return
+        if isinstance(choice, dict):
+            model_id = choice.get("id")
+            if not isinstance(model_id, str) or model_id.strip() in {"", "auto"}:
+                save_choice(stored_model, ModelChoice(None, ()))
+                return
+            params: list[tuple[str, str]] = []
+            raw_params = choice.get("params")
+            if isinstance(raw_params, list):
+                for item in raw_params:
+                    if not isinstance(item, dict):
+                        continue
+                    key = item.get("id")
+                    value = item.get("value")
+                    if isinstance(key, str) and isinstance(value, str) and key and value:
+                        params.append((key, value))
+            save_choice(stored_model, ModelChoice(model_id.strip(), tuple(params)))
+            return
         if isinstance(choice, str):
             save_choice(stored_model, ModelChoice(choice, ()))
 
@@ -164,6 +181,37 @@ def start(
     runs.worktrees = listener.editor_settings.trees
     runs.read_period = lambda: _period(listener, stored_key)
     runs.read_models = lambda: list(listener._models or [])
+
+    def _context_bits() -> dict[str, object]:
+        settings = listener.editor_settings
+        skills = len(settings.run_skills()) if hasattr(settings, "run_skills") else 0
+        account = existing_active_id(stored_key) or ""
+        servers = settings.servers_for_run(account) if hasattr(settings, "servers_for_run") else {}
+        tools = 0
+        if isinstance(servers, dict):
+            for server in servers.values():
+                if isinstance(server, dict):
+                    listed = server.get("tools") or server.get("toolCount")
+                    if isinstance(listed, list):
+                        tools += len(listed)
+                    elif isinstance(listed, int):
+                        tools += listed
+        rules = ""
+        folder, _account = runs.scope()
+        for item in folders.catalog.list():
+            if item.name != folder:
+                continue
+            root = Path(item.path)
+            for path in sorted((root / ".cursor" / "rules").glob("*")) if (root / ".cursor" / "rules").is_dir() else []:
+                if path.is_file():
+                    try:
+                        rules += path.read_text(encoding="utf-8")
+                    except OSError:
+                        pass
+            break
+        return {"skills": skills, "mcpTools": tools, "rulesText": rules}
+
+    runs.context_bits = _context_bits
     profile = profile_dir if profile_dir is not None else default_profile_dir()
     listener.extensions_dir = profile / "extensions"
     listener.editor_settings.extensions_dir = listener.extensions_dir

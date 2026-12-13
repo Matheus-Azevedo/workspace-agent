@@ -253,7 +253,8 @@ def test_modes_stay_closed_and_the_thread_shows_the_drawing_types() -> None:
     assert "Planeja antes de alterar." in CHAT
     assert "Investiga com a execução." in CHAT
     assert "Responde sem editar." in CHAT
-    assert 'id="modelo-params"' in CHAT
+    assert 'id="modelo-home"' in CHAT
+    assert 'id="modelo-panel"' in CHAT
     assert "width: calc(100% - 28px)" in CHAT
     view = thread_view(
         [
