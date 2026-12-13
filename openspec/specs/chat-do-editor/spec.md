@@ -64,11 +64,33 @@ O chat SHALL usar abas, com uma conversa visível. No fim da faixa, mais SHALL f
 - **WHEN** Auto e Composer e os outros modelos estão esgotados
 - **THEN** o chat diz que não há consumo e oferece a conta em cursor.com
 - **THEN** um modelo nomeado não começa
+- **THEN** Auto e Composer ainda enviam
 
 #### Scenario: Modelo
 
 - **WHEN** a pessoa aciona o modelo
 - **THEN** o painel tem a busca, Auto e o modelo marcado com os parâmetros dele
+- **THEN** o painel abre Fast, Context, Effort e Model ao lado, como no Cursor
+
+#### Scenario: Context Usage
+
+- **WHEN** a pessoa aciona o anel de contexto no compositor
+- **THEN** o menu Context Usage mostra o uso estimado do fio
+
+#### Scenario: Voice Input
+
+- **WHEN** a pessoa aciona o microfone no compositor
+- **THEN** a gravação mostra onda, timer, cancelar e confirmar
+- **THEN** confirmar transcreve o áudio e põe o texto no pedido
+- **THEN** Ctrl+Shift+Space liga e desliga o ditado
+
+#### Scenario: Start voice chat
+
+- **WHEN** o agente está parado e o pedido está vazio
+- **THEN** o lugar do Enviar mostra Start voice chat
+- **WHEN** a pessoa inicia a chamada
+- **THEN** a fala vira pedido enviado e a resposta pode ser lida em voz alta
+- **THEN** Hang up encerra a chamada
 
 ### Requirement: Mensagens do chat
 
