@@ -80,6 +80,38 @@ def test_shortcut_button_writes_this_copy(tmp_path: Path) -> None:
     assert "Atalho criado na área de trabalho." in page
 
 
+def test_settings_shortcut_says_where_it_landed(tmp_path: Path) -> None:
+    from workspace_agent.domain import Catalog
+    from workspace_agent.editor_settings import EditorSettings
+    from workspace_agent.folders import Folders
+    from workspace_agent.phone import Phone
+    from workspace_agent.tunnel import Tunnel
+
+    script = tmp_path / "abrir-janela"
+    script.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    script.chmod(0o755)
+    board = EditorSettings(tmp_path)
+    folders = Folders(Catalog(), tmp_path / "folders.json")
+    phone = Phone(tmp_path / "phone.json")
+    desktop = tmp_path / "mesa"
+    assert (
+        board.apply(
+            {"action": "shortcut"},
+            folders=folders,
+            phone=phone,
+            tunnel=Tunnel(lambda *_args: None),
+            pick=lambda: None,
+            desktop=desktop,
+            script=script,
+        )
+        is None
+    )
+    shown = board.document(folders, phone, None, Tunnel(lambda *_args: None))["desktop"]
+    assert isinstance(shown, dict)
+    assert str(desktop / "workspace-agent.desktop") in str(shown["notice"])
+    assert (desktop / "workspace-agent.desktop").is_file()
+
+
 def test_shortcut_button_reports_missing_script(tmp_path: Path) -> None:
     running = _up(tmp_path, shortcut_script=tmp_path / "ausente")
     try:

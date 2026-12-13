@@ -41,7 +41,8 @@ def install_shortcut(desktop: Path, script: Path) -> str | None:
         script.chmod(script.stat().st_mode | 0o111)
     except OSError:
         return "write_failed"
-    _trust(target)
+    if not _trust(target):
+        return "untrusted"
     return None
 
 
@@ -59,12 +60,14 @@ def _entry(script: Path) -> str:
     )
 
 
-def _trust(target: Path) -> None:
+def _trust(target: Path) -> bool:
+    """O GNOME só abre o lançador se ele estiver marcado como confiável."""
     try:
-        subprocess.run(
-            ["gio", "set", str(target), "metadata::trusted", "true"],
+        completed = subprocess.run(
+            ["gio", "set", "-t", "string", str(target), "metadata::trusted", "true"],
             check=False,
             capture_output=True,
         )
     except OSError:
-        return
+        return True
+    return completed.returncode == 0

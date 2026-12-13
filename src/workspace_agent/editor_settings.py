@@ -236,6 +236,8 @@ class EditorSettings:
         self.repo_notice = ""
         self.mcp_notice = ""
         self.plugin_notice = ""
+        self.shortcut_notice = ""
+        self.shortcut_failed = False
         self.opened_repos: dict[str, dict[str, object]] = {}
         self.market_query = ""
         self.market_hits: list[dict[str, str]] = []
@@ -285,7 +287,12 @@ class EditorSettings:
                 "tunnel": "off" if tunnel.view().address is None else "on",
                 "keyVisible": False,
             },
-            "desktop": {"text": DESKTOP_COPY, "button": "Criar atalho"},
+            "desktop": {
+                "text": DESKTOP_COPY,
+                "button": "Criar atalho",
+                "notice": self.shortcut_notice,
+                "failed": self.shortcut_failed,
+            },
             "profile": self._profile_label(),
         }
 
@@ -370,7 +377,7 @@ class EditorSettings:
             phone.replace()
             return None
         if kind == "shortcut":
-            return install_shortcut(desktop, script)
+            return self._shortcut(desktop, script)
         if kind == "tunnelOn":
             tunnel.connect(home_port)
             return None
@@ -378,6 +385,24 @@ class EditorSettings:
             tunnel.check()
             return None
         return "unknown"
+
+    def _shortcut(self, desktop: Path, script: Path) -> str | None:
+        error = install_shortcut(desktop, script)
+        target = desktop / "workspace-agent.desktop"
+        if error == "missing_script":
+            self.shortcut_failed = True
+            self.shortcut_notice = "Não foi possível criar o atalho. O script desta cópia não está no disco."
+        elif error == "write_failed":
+            self.shortcut_failed = True
+            self.shortcut_notice = "Não foi possível criar o atalho. O arquivo da área de trabalho não foi gravado."
+        elif error == "untrusted":
+            self.shortcut_failed = True
+            self.shortcut_notice = f"Atalho gravado em {target}. O ambiente não marcou o lançador como confiável."
+        else:
+            self.shortcut_failed = False
+            self.shortcut_notice = f"Atalho criado em {target}."
+        self.note(self.shortcut_notice, "Área de trabalho", self.shortcut_failed)
+        return None
 
     def _public_accounts(self) -> list[dict[str, object]]:
         doc = read_accounts(self._accounts_path())
