@@ -458,6 +458,7 @@ def test_restart_resumes_the_saved_agent(tmp_path: Path) -> None:
     assert sent == 201
     assert json.loads(body)["agentId"] == "agent-salvo"
     assert port.resumed and port.resumed[0].agent_id == "agent-salvo"
+    assert port.resumed[0].model is not None
     assert port.opened == []
 
 

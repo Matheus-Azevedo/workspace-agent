@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -15,7 +18,26 @@ _LABEL = dict(HOSTS)
 REFUSED = "O token não foi aceito."
 OFFLINE = "Sem rede, a conexão não entrou."
 UNREAD = "Não leu os repositórios."
+NEED_CLIENT = "Informe o Client ID do OAuth App para Entrar no navegador."
+ENTER_FAILED = "O login no serviço não terminou."
+ENTERING = "Abra o navegador, autorize e volte aqui."
+DENIED = "A autorização foi recusada."
+EXPIRED = "O código expirou. Tente Entrar de novo."
+SETUP = {
+    "github": "https://github.com/settings/applications/new",
+    "gitlab": "https://gitlab.com/-/user_settings/applications",
+}
+TOKEN_PAGE = {
+    "github": "https://github.com/settings/tokens?type=beta",
+    "gitlab": "https://gitlab.com/-/user_settings/personal_access_tokens",
+}
+SCOPES = {"github": "repo read:user", "gitlab": "read_api read_repository"}
+_ENV_CLIENT = {
+    "github": "WORKSPACE_AGENT_GITHUB_CLIENT_ID",
+    "gitlab": "WORKSPACE_AGENT_GITLAB_CLIENT_ID",
+}
 Fetch = Callable[[str, dict[str, str]], object]
+PostForm = Callable[[str, dict[str, str], dict[str, str]], object]
 
 
 class TokenRefused(Exception):
@@ -37,6 +59,198 @@ def http_json(url: str, headers: dict[str, str]) -> object:
         raise Offline from exc
     except (urllib.error.URLError, OSError, ValueError) as exc:
         raise Offline from exc
+
+
+def http_form(url: str, payload: dict[str, str], headers: dict[str, str] | None = None) -> object:
+    """POST application/x-www-form-urlencoded. GitHub devolve JSON com Accept certo."""
+    body = urllib.parse.urlencode(payload).encode("utf-8")
+    request = urllib.request.Request(
+        url,
+        data=body,
+        headers={
+            "User-Agent": "workspace-agent",
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+            **(headers or {}),
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:  # noqa: S310
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        try:
+            data = json.loads(exc.read().decode("utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError, ValueError):
+            data = {}
+        if isinstance(data, dict) and data.get("error"):
+            return data
+        if exc.code in {401, 403}:
+            raise TokenRefused from exc
+        raise Offline from exc
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        raise Offline from exc
+
+
+def clients_path(root: Path) -> Path:
+    return root / "oauth-clients.json"
+
+
+def read_clients(path: Path) -> dict[str, str]:
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return {}
+    raw = data.get("clients") if isinstance(data, dict) else None
+    if not isinstance(raw, dict):
+        return {}
+    return {str(host): str(value) for host, value in raw.items() if isinstance(value, str) and value.strip()}
+
+
+def save_client(path: Path, host: str, client_id: str) -> None:
+    clients = read_clients(path)
+    client_id = client_id.strip()
+    if client_id:
+        clients[host] = client_id
+    else:
+        clients.pop(host, None)
+    _write(path, {"clients": clients}, True)
+
+
+def client_id_of(root: Path, host: str) -> str:
+    env = _ENV_CLIENT.get(host)
+    if env:
+        value = os.environ.get(env, "").strip()
+        if value:
+            return value
+    return read_clients(clients_path(root)).get(host, "")
+
+
+class DeviceLogins:
+    """Device Flow: abre o site no browser do perfil e troca o código por token."""
+
+    def __init__(
+        self,
+        post: PostForm = http_form,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.post = post
+        self.sleep = sleep
+        self._pending: dict[str, dict[str, object]] = {}
+
+    def waiting(self, host: str = "") -> bool:
+        now = time.monotonic()
+        for item in self._pending.values():
+            if host and item.get("host") != host:
+                continue
+            if now - float(item.get("at") or 0) < 900:
+                return True
+        return False
+
+    def start(self, host: str, client_id: str, account: str) -> str:
+        """Devolve a URL de autorização para abrir no perfil browser/<id>."""
+        if host not in _LABEL or not client_id.strip():
+            raise OSError("client")
+        if host == "github":
+            data = self.post(
+                "https://github.com/login/device/code",
+                {"client_id": client_id, "scope": SCOPES[host]},
+                {},
+            )
+        else:
+            data = self.post(
+                "https://gitlab.com/oauth/authorize_device",
+                {"client_id": client_id, "scope": SCOPES[host]},
+                {},
+            )
+        if not isinstance(data, dict):
+            raise Offline
+        device = data.get("device_code")
+        user_code = data.get("user_code")
+        uri = data.get("verification_uri") or data.get("verification_uri_complete")
+        if not isinstance(device, str) or not isinstance(user_code, str) or not isinstance(uri, str):
+            raise Offline
+        interval = int(data.get("interval") or 5)
+        expires = int(data.get("expires_in") or 900)
+        self._pending[device] = {
+            "host": host,
+            "account": account,
+            "client_id": client_id,
+            "device_code": device,
+            "interval": max(interval, 1),
+            "deadline": time.monotonic() + expires,
+            "at": time.monotonic(),
+        }
+        if "user_code=" in uri:
+            return uri
+        joiner = "&" if "?" in uri else "?"
+        return uri + joiner + urllib.parse.urlencode({"user_code": user_code})
+
+    def poll(self) -> tuple[str, str, str] | None:
+        """Espera o token. Devolve (account, host, access_token) ou None se ainda pendente.
+
+        Levanta TokenRefused / Offline / OSError(DENIED|EXPIRED) quando o fluxo acaba sem token.
+        """
+        if not self._pending:
+            return None
+        device = next(iter(self._pending))
+        pending = self._pending[device]
+        host = str(pending["host"])
+        if time.monotonic() > float(pending["deadline"]):
+            self._pending.pop(device, None)
+            raise OSError(EXPIRED)
+        if host == "github":
+            data = self.post(
+                "https://github.com/login/oauth/access_token",
+                {
+                    "client_id": str(pending["client_id"]),
+                    "device_code": device,
+                    "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+                },
+                {},
+            )
+        else:
+            data = self.post(
+                "https://gitlab.com/oauth/token",
+                {
+                    "client_id": str(pending["client_id"]),
+                    "device_code": device,
+                    "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+                },
+                {},
+            )
+        if not isinstance(data, dict):
+            raise Offline
+        error = data.get("error")
+        if error in {"authorization_pending", "slow_down"}:
+            if error == "slow_down":
+                pending["interval"] = int(pending["interval"]) + 5
+            self.sleep(float(pending["interval"]))
+            return None
+        if error in {"access_denied", "denied"}:
+            self._pending.pop(device, None)
+            raise OSError(DENIED)
+        if error in {"expired_token", "expired"}:
+            self._pending.pop(device, None)
+            raise OSError(EXPIRED)
+        if error:
+            self._pending.pop(device, None)
+            raise Offline
+        token = data.get("access_token")
+        if not isinstance(token, str) or not token:
+            self._pending.pop(device, None)
+            raise Offline
+        self._pending.pop(device, None)
+        return str(pending["account"]), host, token
+
+    def cancel(self, host: str = "") -> None:
+        if not host:
+            self._pending.clear()
+            return
+        for key in [key for key, item in self._pending.items() if item.get("host") == host]:
+            self._pending.pop(key, None)
 
 
 def _auth(host: str, token: str) -> tuple[str, dict[str, str]]:
@@ -145,9 +359,13 @@ def rows(
     path: Path,
     account: str | None,
     opened: dict[str, dict[str, object]] | None = None,
+    *,
+    clients: dict[str, str] | None = None,
+    entering: str = "",
 ) -> list[dict[str, object]]:
     """Uma linha por conexão e, no fim de cada serviço, a linha de conectar mais uma."""
     opened = opened or {}
+    clients = clients or {}
     tokens = read_tokens(path)
     built: list[dict[str, object]] = []
     for host, label in HOSTS:
@@ -174,14 +392,25 @@ def rows(
                     "repos": opened.get(conn_id),
                 }
             )
+        has_client = bool(clients.get(host))
         built.append(
             {
                 "host": host,
                 "label": label,
                 "connected": False,
-                "action": "Conectar",
+                "action": "Entrar",
+                "tokenAction": "Usar token",
                 "keyVisible": False,
                 "more": bool(mine),
+                "canEnter": has_client,
+                "entering": entering == host,
+                "setupUrl": SETUP.get(host, ""),
+                "tokenUrl": TOKEN_PAGE.get(host, ""),
+                "clientHint": (
+                    "Client ID gravado."
+                    if has_client
+                    else "Crie um OAuth App com Device Flow e cole o Client ID."
+                ),
             }
         )
     return built

@@ -448,10 +448,13 @@ class SdkPort:
             raise RunStartError
         holder = {"agent": request.agent_id}
         servers = self.servers_for(request.account) if request.account else {}
+        # Local send exige model explícito; sem ele o resume sobe e o send falha.
         options = AgentOptions(
+            model=request.model,
             api_key=request.api_key or None,
             local=LocalAgentOptions(cwd=request.cwd, custom_tools=self._tools(holder)),  # type: ignore[arg-type]
             mcp_servers=servers or None,
+            mode="plan" if request.mode == "plan" else None,
         )
         try:
             agent = await AsyncAgent.resume(request.agent_id, options, client=client)
@@ -460,11 +463,14 @@ class SdkPort:
                 raise AgentGone() from exc
             raise
         self._accounts[agent.agent_id] = request.account
-        mode = "plan" if request.mode == "plan" else "agent"
         on_delta, bind = self._delta_pair()
         run = await agent.send(
             request.prompt,
-            SendOptions(mcp_servers=servers or None, mode=mode, on_delta=on_delta),  # type: ignore[arg-type]
+            SendOptions(
+                mcp_servers=servers or None,
+                mode="plan" if request.mode == "plan" else None,
+                on_delta=on_delta,
+            ),  # type: ignore[arg-type]
         )
         bind(run.id)
         self._agents[agent.agent_id] = agent

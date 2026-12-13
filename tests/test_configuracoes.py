@@ -259,7 +259,7 @@ def test_repositories_keep_a_token_per_account(tmp_path: Path) -> None:
     assert github["connected"] is True
     assert github["action"] == "Desconectar"
     assert gitlab["connected"] is False
-    assert gitlab["action"] == "Conectar"
+    assert gitlab["action"] == "Entrar"
     assert github["keyVisible"] is False
     stored = json.loads((tmp_path / "repositorios.json").read_text(encoding="utf-8"))
     assert {item["token"] for item in stored["tokens"]} == {"gh-pessoal", "gh-empresa"}

@@ -71,6 +71,7 @@ _ICON_ID = {
 _HOSTS = repos.HOSTS
 NO_BROWSER = "Nenhum navegador Chromium foi encontrado para entrar."
 LOGIN_FAILED = "O login do servidor não começou."
+REPO_LOGIN_FAILED = "O login no GitHub ou GitLab não começou."
 NEED_COMMAND = "Informe o comando do servidor."
 NEED_URL = "Informe o endereço do servidor."
 DUPLICATE = "Já existe um servidor com esse nome nesta conta."
@@ -232,6 +233,7 @@ class EditorSettings:
         self.probe: Callable[[dict[str, object]], tuple[str, int]] | None = None
         self.probe_http: Callable[[str, dict[str, str]], tuple[str, int, str]] | None = None
         self.logins: mcp_servers.Logins | None = None
+        self.repo_logins: repos.DeviceLogins | None = None
         self.open_url: Callable[[Path, str, str], bool] | None = None
         self.redirect = ""
         self.fetch_index: Callable[[], object] | None = None
@@ -245,6 +247,7 @@ class EditorSettings:
         self.plugin_notice = ""
         self.toast: dict[str, object] | None = None
         self.opened_repos: dict[str, dict[str, object]] = {}
+        self.entering_repo = ""
         self.market_query = ""
         self.market_hits: list[dict[str, str]] = []
         self._catalog: list[dict[str, str]] | None = None
@@ -348,6 +351,10 @@ class EditorSettings:
             return self._pick_folder(folders, pick)
         if kind == "connect":
             return self._connect(str(action.get("host") or ""), str(action.get("token") or ""))
+        if kind == "enterRepo":
+            return self._enter_repo(str(action.get("host") or ""))
+        if kind == "saveRepoClient":
+            return self._save_repo_client(str(action.get("host") or ""), str(action.get("clientId") or ""))
         if kind == "disconnect":
             return self._disconnect(str(action.get("id") or ""), str(action.get("host") or ""))
         if kind == "repos":
@@ -596,8 +603,103 @@ class EditorSettings:
         active = doc.get("active")
         return active if isinstance(active, str) else None
 
+    def _repo_clients(self) -> dict[str, str]:
+        return {host: repos.client_id_of(self.root, host) for host, _label in _HOSTS}
+
     def _repositories(self) -> list[dict[str, object]]:
-        return repos.rows(self.root / "repositorios.json", self._active_id(), self.opened_repos)
+        return repos.rows(
+            self.root / "repositorios.json",
+            self._active_id(),
+            self.opened_repos,
+            clients=self._repo_clients(),
+            entering=self.entering_repo,
+        )
+
+    def _save_repo_client(self, host: str, client_id: str) -> str | None:
+        if host not in {item[0] for item in _HOSTS}:
+            return "missing"
+        repos.save_client(repos.clients_path(self.root), host, client_id)
+        self.repo_notice = ""
+        label = repos.label_of(host)
+        self._announce(
+            f"Client ID do {label} gravado." if client_id.strip() else f"Client ID do {label} removido.",
+            "Repositórios",
+            False,
+        )
+        return None
+
+    def _enter_repo(self, host: str) -> str | None:
+        active = self._active_id()
+        if not active or host not in {item[0] for item in _HOSTS}:
+            return "missing"
+        client_id = repos.client_id_of(self.root, host)
+        if not client_id:
+            self.repo_notice = repos.NEED_CLIENT
+            self._announce(repos.NEED_CLIENT, "Repositórios", True)
+            return "need_client"
+        if self.repo_logins is None or self.open_url is None:
+            self.repo_notice = REPO_LOGIN_FAILED
+            self._announce(REPO_LOGIN_FAILED, "Repositórios", True)
+            return "missing"
+        if self.entering_repo:
+            return "pending"
+        logins = self.repo_logins
+        opener = self.open_url
+
+        def work() -> None:
+            try:
+                try:
+                    page = logins.start(host, client_id, active)
+                except (repos.Offline, OSError):
+                    self.repo_notice = repos.OFFLINE
+                    self._announce(
+                        f"{repos.label_of(host)} não respondeu. Nada foi gravado.",
+                        "Repositórios",
+                        True,
+                    )
+                    return
+                except Exception:
+                    self.repo_notice = REPO_LOGIN_FAILED
+                    self._announce(REPO_LOGIN_FAILED, "Repositórios", True)
+                    return
+                if not opener(self.root, active, page):
+                    logins.cancel(host)
+                    self.repo_notice = NO_BROWSER
+                    self._announce(NO_BROWSER, "Repositórios", True)
+                    return
+                self.repo_notice = repos.ENTERING
+                self._announce(repos.ENTERING, "Repositórios", False)
+                while True:
+                    try:
+                        done = logins.poll()
+                    except OSError as exc:
+                        text = str(exc) or repos.ENTER_FAILED
+                        self.repo_notice = text
+                        self._announce(text, "Repositórios", True)
+                        return
+                    except (repos.Offline, repos.TokenRefused):
+                        self.repo_notice = repos.OFFLINE
+                        self._announce(
+                            f"{repos.label_of(host)} não respondeu. Nada foi gravado.",
+                            "Repositórios",
+                            True,
+                        )
+                        return
+                    if done is None:
+                        continue
+                    account, done_host, token = done
+                    if account == active:
+                        self._connect(done_host, token)
+                    return
+            finally:
+                self.entering_repo = ""
+                self._starting -= 1
+
+        self.repo_notice = ""
+        self.entering_repo = host
+        self._starting += 1
+        self.background(work)
+        return None
 
     def _connect(self, host: str, token: str) -> str | None:
         if host not in {item[0] for item in _HOSTS} or not token:
@@ -710,6 +812,8 @@ class EditorSettings:
 
     def _pending(self) -> bool:
         if self._starting or (self.logins is not None and self.logins.waiting()):
+            return True
+        if self.entering_repo or (self.repo_logins is not None and self.repo_logins.waiting()):
             return True
         if self.cloudflared == "installing" or (self.installer is not None and self.installer.running()):
             return True

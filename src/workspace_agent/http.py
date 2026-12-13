@@ -416,6 +416,7 @@ class Listener:
         settings.probe = lambda item: mcp_servers.probe(item)
         settings.probe_http = lambda url, headers: mcp_servers.probe_http(url, headers)
         settings.logins = mcp_servers.Logins()
+        settings.repo_logins = repos.DeviceLogins()
         settings.open_url = mcp_servers.open_in_profile
         settings.redirect = self.url + "mcp/retorno"
         settings.fetch_index = plugins.fetch_index
