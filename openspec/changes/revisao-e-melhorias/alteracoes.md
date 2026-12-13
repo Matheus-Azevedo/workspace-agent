@@ -8,6 +8,24 @@ Os cenários «O que a janela mostrou» e as frases de `tasks.md` que descreviam
 
 Welcome, Copilot, Agents, conta Microsoft, marketplace da Microsoft, Outline, Timeline e o rótulo Extension Development Host não entram. `skills-na-run` e `comandos-do-editor` continuam nas changes delas.
 
+## 2026-12-13 — Instalar e fim da página antiga
+
+- O atalho da área de trabalho estava certo e não abria nada. O runtime achava `~/.local/bin/code-oss`, um wrapper feito à mão que chama `../code-oss/scripts/code.sh`; o `code.sh` usa `node` para ler o `product.json`, e o `node` do nvm não está no `PATH` da sessão gráfica. O `code.sh` morria, a janela terminava e o runtime encerrava junto, sem aviso, porque `Terminal=false`. Quem clona o projeto também não tem o wrapper.
+- O botão Criar atalho passa a ser Instalar, com modal: pergunta, lista os passos e os que pedem senha, e corre `scripts/instalar --app` em segundo plano. O mesmo script é a primeira instalação no terminal. Pelo botão, dependências, compilação e Electron só são verificados, para não recompilar por baixo da janela aberta.
+- O runtime lança o Electron compilado direto, sem `node`, e `abrir-janela` grava log e notifica.
+- O `.venv` desta máquina foi criado com `uv` e não tem `pip`, e o sistema não tem `python3-venv`. O script usa `uv pip` quando falta `pip` e pede `python3-venv` só quando vai criar o `.venv`.
+- A página antiga da escuta local sai. `/pulso` só era aberto pelo script dessa página, e `window_left()` sai junto. Desligar túnel e Instalar cloudflared, que só existiam nela, passam para a aba App. A `HomeListener` não muda.
+- Ao reescrever os testes do túnel apareceu uma terceira função que só a página antiga tinha: o endereço de fora, com Copiar endereço, e o aviso de queda. Sem ela, o túnel ligava e o celular não tinha endereço. Passa para a aba App, como pede o ADR-003.
+- `docs/design/editor.html` e `docs/design/configuracoes.html` continuam com «Criar atalho»: o desenho não muda. O rótulo diverge só aí, por pedido explícito.
+- A página antiga conferia a chave na conta antes de gravar. A aba Conta grava sem essa conferência, como já fazia; a remoção não muda o que a janela faz.
+
+## 2026-12-13 — stream do fio
+
+- O `_join_answer` tratava cada token como mensagem completa: token que já aparecia no texto sumia («o gato e o cão» virava «o gato e cão») e cada token custava uma busca no texto inteiro. O pedaço do stream passa a concatenar tal como veio.
+- O `wait=1` refazia o documento inteiro (todo o markdown do fio) a cada 16 ms, com o lock da escuta preso; num fio de ~120 KB isso custava ~28 ms por volta. E esperava a mudança seguinte mesmo com texto novo já pronto. A espera passa a acordar no aviso da porta e responde na hora ao cliente atrasado.
+- A resposta levava o fio inteiro e o webview fazia `innerHTML` de tudo a cada token. Passa a levar só o sufixo de blocos que mudou (~6 KB em vez de ~126 KB no mesmo fio) e o webview troca só esses nós.
+- A saída do shell em tempo real continua de fora.
+
 ## 2026-12-12 — barra do fio
 
 O pytest da barra do Cursor exige a medida de `docs/design/editor.html`: 10 px, trilho transparente e polegar arredondado. A primeira passagem tinha deixado 6 px. O arquivo do desenho não mudou.

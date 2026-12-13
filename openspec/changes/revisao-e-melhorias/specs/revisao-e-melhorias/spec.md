@@ -337,3 +337,141 @@ O fio SHALL mostrar com a formatação certa tudo o que a run entrega. O markdow
 - **THEN** o texto do bloco vai para a área de transferência
 - **WHEN** a pessoa clica numa citação arquivo:linha
 - **THEN** o arquivo da pasta escolhida abre naquela linha
+
+### Requirement: Instalar na Área de trabalho
+
+A aba Área de trabalho SHALL explicar e oferecer o botão Instalar, que verifica e instala o que este computador precisa para abrir o workspace-agent e cria o atalho na área de trabalho e no menu de aplicações. O botão SHALL perguntar antes de mexer em qualquer coisa e SHALL fazer só o que falta.
+
+#### Scenario: Texto e botão
+
+- **WHEN** a pessoa abre a aba Área de trabalho
+- **THEN** a aba mostra o texto que diz o que o botão faz e o botão Instalar
+- **THEN** o texto «Criar atalho» não aparece na aba, no código nem no README
+
+#### Scenario: Pergunta antes
+
+- **WHEN** a pessoa clica Instalar
+- **THEN** abre um modal que pergunta se ela aceita e lista os passos, marcando os que pedem a senha de administrador
+- **THEN** nada corre antes da resposta
+
+#### Scenario: Não
+
+- **WHEN** a pessoa responde Não
+- **THEN** o modal fecha e nenhum pedido chega ao runtime
+
+#### Scenario: Sim
+
+- **WHEN** a pessoa responde Sim
+- **THEN** a instalação corre em segundo plano e o modal mostra cada passo como a fazer, a correr, feito, já estava feito ou falhou, a saída resumida e o resultado
+- **THEN** a aba volta a perguntar ao runtime até a instalação terminar
+- **WHEN** a pessoa responde Sim de novo com a instalação a correr
+- **THEN** não começa uma segunda
+
+#### Scenario: Falha
+
+- **WHEN** um passo falha
+- **THEN** o modal diz qual passo falhou e o que fazer, e os passos seguintes não correm
+
+#### Scenario: Sem segredo
+
+- **WHEN** a saída da instalação traz uma chave, o segredo do celular, um token ou o endereço do túnel
+- **THEN** o modal e `instalar.log` mostram `***` no lugar
+
+### Requirement: Script de instalação
+
+`scripts/instalar` SHALL ser o caminho do terminal e do botão. Cada passo SHALL verificar primeiro e só fazer o que falta, e correr de novo SHALL NOT estragar nada.
+
+#### Scenario: Mesmos passos
+
+- **WHEN** o runtime e o script listam os passos
+- **THEN** a lista e as marcas de administrador são as mesmas
+
+#### Scenario: Já feito
+
+- **WHEN** o code-oss está clonado no ramo `workspace-agent`, o Node da `.nvmrc` existe e o editor está compilado
+- **THEN** esses passos saem como já feitos e nada é instalado
+
+#### Scenario: Editor aberto
+
+- **WHEN** o botão corre o script e falta compilar o editor
+- **THEN** o passo falha com «Feche o workspace-agent e corra scripts/instalar no terminal.» e o `pnpm` não corre
+
+#### Scenario: Node fora do PATH
+
+- **WHEN** o `node` não está no `PATH` e está no nvm em `$NVM_DIR`
+- **THEN** o script acha esse Node e o `corepack` dele
+
+### Requirement: Arranque sem node
+
+O atalho SHALL abrir a janela com o ambiente da sessão gráfica, sem `node` no `PATH` e sem o wrapper `~/.local/bin/code-oss`, e SHALL NOT falhar em silêncio.
+
+#### Scenario: Electron compilado
+
+- **WHEN** existe `../code-oss/.build/electron/code-oss`
+- **THEN** o runtime lança esse binário com `cwd` no code-oss, `.`, `--no-sandbox` e as variáveis do `code.sh`
+
+#### Scenario: Alternativa no PATH
+
+- **WHEN** o Electron compilado não existe e há `code-oss` no `PATH`
+- **THEN** o runtime lança o do `PATH`
+
+#### Scenario: Janela não abre
+
+- **WHEN** a janela não abre
+- **THEN** o runtime sai com erro, `abrir-janela` grava a saída no log sem segredo e mostra uma notificação com o caminho do log
+
+#### Scenario: Atalhos
+
+- **WHEN** o passo `atalho` corre
+- **THEN** a área de trabalho e o menu de aplicações têm `workspace-agent.desktop`, confiáveis, apontando para `scripts/abrir-janela`
+
+### Requirement: Túnel completo na aba App
+
+A aba App SHALL ligar e desligar o túnel e SHALL verificar e, com confirmação, instalar o `cloudflared`, sem a página antiga.
+
+#### Scenario: Endereço de fora
+
+- **WHEN** a pessoa liga o túnel e a ligação devolve o endereço
+- **THEN** a aba mostra o endereço de fora, só leitura, com Copiar endereço
+- **WHEN** o caminho de fora cai ou não abre
+- **THEN** a aba diz que o endereço de fora deixou de valer e volta a mostrar Ligar túnel
+
+#### Scenario: Desligar túnel
+
+- **WHEN** o túnel está ligado
+- **THEN** a aba mostra Desligar túnel no lugar de Ligar túnel
+- **WHEN** a pessoa clica Desligar túnel
+- **THEN** o caminho de fora fecha, o endereço de fora deixa de valer e a escuta da casa continua
+
+#### Scenario: Instalar cloudflared
+
+- **WHEN** Verificar cloudflared não acha o binário
+- **THEN** a aba mostra Instalar cloudflared
+- **WHEN** a pessoa clica e confirma
+- **THEN** o binário oficial baixa em segundo plano para `~/.local/bin`, a aba mostra que está a baixar e depois que está instalado
+- **WHEN** o download falha
+- **THEN** a aba diz que não instalou e nada fica no destino
+
+#### Scenario: Sem verificar
+
+- **WHEN** chega Instalar cloudflared sem a verificação ter dito que falta
+- **THEN** nada é baixado
+
+#### Scenario: Segredo novo
+
+- **WHEN** a pessoa clica Gerar outro na aba App
+- **THEN** a escuta do celular aceita o segredo novo e recusa o anterior
+
+### Requirement: Sem a página antiga
+
+A escuta local SHALL servir só a janela: `/editor/*`, `/mcp/retorno` e `/aplicativo/fechar`. A API do celular SHALL NOT mudar.
+
+#### Scenario: Rotas antigas
+
+- **WHEN** chega um pedido a `/retirar`, `/logs`, `/chave`, `/celular`, `/tunel`, `/pastas`, `/atalho`, `/pulso` ou `/base.css` na escuta local
+- **THEN** a resposta é 404
+
+#### Scenario: Rotas da janela
+
+- **WHEN** a janela pede `/editor/configuracoes`, `/editor/logs`, `/mcp/retorno` ou `/aplicativo/fechar`
+- **THEN** a escuta responde como antes

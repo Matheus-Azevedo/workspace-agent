@@ -1,7 +1,8 @@
 # ADR-002 — Rede e segredo
 
 **Estado:** aceite  
-**Data:** 2026-12-01
+**Data:** 2026-12-01  
+**Atualizado:** 2026-12-13
 
 ## Contexto
 
@@ -11,8 +12,8 @@ A bridge do SDK escuta em `127.0.0.1`. O app está noutra máquina, o celular. A
 
 1. A bridge permanece em `127.0.0.1`. O app não recebe o endereço nem o token dela.
 2. Este processo escuta a rede da casa e fala com a bridge por dentro. Fora de casa, o caminho é o túnel de saída do [ADR-003](ADR-003-tunel-de-saida.md).
-3. O app autentica com um segredo gerado nesta máquina. A página Celular mostra esse segredo e o endereço da rede da casa. Pedido sem o segredo é recusado, em casa e pelo túnel. Gerar outro invalida o anterior.
-4. A pessoa grava a chave da plataforma na página Chave. O processo confirma na conta antes de guardar. Log, resposta e o app não a incluem.
+3. O app autentica com um segredo gerado nesta máquina. A aba App da janela, na seção Cabo e Wi-Fi, mostra esse segredo e o endereço da rede da casa. Pedido sem o segredo é recusado, em casa e pelo túnel. Gerar outro invalida o anterior.
+4. A pessoa grava a chave da plataforma na aba Conta da janela. O processo confirma na conta antes de guardar. Log, resposta e o app não a incluem.
 5. Este canal não lê a conversa já aberta no editor e não implementa o pareamento do Remote Control.
 
 ## Consequências

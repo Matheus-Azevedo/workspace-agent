@@ -75,3 +75,18 @@
 - [x] 14.6 Cada linha de ferramenta tem o verbo da ferramenta, o diff +/− quando houver e a falha em vermelho.
 - [x] 14.7 Com a run em curso, o fio atualiza sozinho: Trabalhando, o passo atual e o texto chegando. Parar cancela.
 - [x] 14.8 Copiar copia o bloco de código. A citação arquivo:linha abre o arquivo da pasta escolhida naquela linha.
+- [x] 14.9 O texto que chega não perde token repetido. A escuta acorda com o aviso da porta, sem relógio, e manda só os blocos do fio que mudaram; o webview troca só esses blocos, uma vez por frame.
+
+## 15. Instalar e página antiga
+
+- [x] 15.1 A aba Área de trabalho explica o que o botão faz e mostra Instalar. O clique abre um modal que pergunta e lista os passos, com os que pedem a senha de administrador. Não fecha sem enviar nada ao runtime.
+- [x] 15.2 Sim corre scripts/instalar --app em segundo plano. O modal acompanha pelo pending da aba: cada passo a fazer, a correr, feito, já estava feito ou falhou, a saída resumida e o resultado. A falha diz o passo e o que fazer. Sem chave, segredo, token nem endereço do túnel no modal e em instalar.log.
+- [x] 15.3 scripts/instalar verifica e só faz o que falta: Python 3.11+, pacotes do sistema com pkexec, .venv, pip install -e ., ../code-oss no ramo workspace-agent, Node da .nvmrc fora do PATH da sessão, pnpm via corepack, pnpm install, compile, electron e os atalhos. Com --app, dependências, compilação e Electron só são verificados. Repetir não estraga nada.
+- [x] 15.4 O runtime lança ../code-oss/.build/electron/code-oss direto, com as variáveis do code.sh e --no-sandbox; code-oss no PATH fica como alternativa. Sem janela, o runtime sai com erro. scripts/abrir-janela grava o log em ~/.local/share/workspace-agent/ e notifica quando a janela não abre.
+- [x] 15.5 O atalho fica na área de trabalho e em ~/.local/share/applications/, os dois confiáveis.
+- [x] 15.6 A aba App mostra o endereço de fora, Copiar endereço e Desligar túnel com o túnel ligado, e avisa quando o caminho de fora cai.
+- [x] 15.7 A aba App mostra Instalar cloudflared quando a verificação não acha o binário; com confirmação, baixa em segundo plano para ~/.local/bin.
+- [x] 15.8 A página antiga sai da escuta local: rotas, render__, /pulso e /base.css. Ficam /editor/_, /mcp/retorno e /aplicativo/fechar. A HomeListener não muda.
+- [x] 15.9 Os testes da página antiga saem ou passam a usar editor_settings e /editor/configuracoes.
+- [x] 15.10 README, docs/02-requisitos.md, docs/03-arquitetura-e-stack.md, CONVENCOES e ADR deixam de citar a página antiga e o botão de atalho, e o README manda correr scripts/instalar.
+- [x] 15.11 Com o ambiente da sessão gráfica (env -i e systemctl --user show-environment) e sem node no PATH, o Exec do atalho abre a janela.
