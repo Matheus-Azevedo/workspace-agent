@@ -151,7 +151,7 @@ Rastreio: tasks `1.1` a `14.8`. A janela é o Code-OSS em `Remote-Agent/code-oss
 - Checkout usa `git` local. Sem repositório, a lista fica vazia e não inventa nome.
 - Conectar, listar repositórios, ler ferramentas, entrar e o marketplace usam rede. O teste injeta o serviço falso; a classe sem rede não valida, e a escuta liga a rede real.
 - A ferramenta própria depende do servidor de callback do SDK. Sem resposta, a pergunta espera até a pessoa responder, pular ou parar a run.
-- `run.messages()` entrega o texto em pedaços, que `coalesce` junta. A saída do shell enquanto corre só vem por `on_delta`, que esta change não liga; a linha de shell mostra o comando e o fim.
+- `SendOptions.on_delta` entrega `text-delta` / `thinking-delta` no inbox; `run.messages()` não repete assistant/thinking já streamados (só fecha a duração do pensamento). `coalesce` / `absorb` juntam pedaços e prefixos. A saída do shell em tempo real (`shell-tool-call-delta`) ainda não entra no fio; a linha de shell mostra o comando e o fim.
 
 ## 6. TBD
 
