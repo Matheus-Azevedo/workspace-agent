@@ -105,7 +105,7 @@ def test_tabs_and_app_hide_the_platform_key(tmp_path: Path) -> None:
     desktop = _doc(board, folders, phone)["desktop"]
     assert isinstance(desktop, dict)
     assert desktop["text"] == DESKTOP_COPY
-    assert desktop["button"] == "Criar atalho"
+    assert desktop["button"] == "Instalar"
 
 
 def test_click_switches_the_account_without_leaving(tmp_path: Path) -> None:
@@ -119,7 +119,7 @@ def test_click_switches_the_account_without_leaving(tmp_path: Path) -> None:
         active=False,
     )
     board, folders, phone = _settings(tmp_path)
-    assert board.apply({"action": "activate", "id": "empresa"}, folders=folders, phone=phone, tunnel=_tunnel(), pick=lambda: None, desktop=tmp_path, script=tmp_path / "abrir") is None
+    assert board.apply({"action": "activate", "id": "empresa"}, folders=folders, phone=phone, tunnel=_tunnel(), pick=lambda: None) is None
     rows = _doc(board, folders, phone)["accounts"]
     assert isinstance(rows, list)
     active = {item["id"]: item["active"] for item in rows}
@@ -146,8 +146,6 @@ def test_details_hide_the_key_and_keep_the_link(tmp_path: Path) -> None:
         phone=phone,
         tunnel=_tunnel(),
         pick=lambda: None,
-        desktop=tmp_path,
-        script=tmp_path / "abrir",
     )
     detail = _doc(board, folders, phone)["detail"]
     assert isinstance(detail, dict)
@@ -171,8 +169,6 @@ def test_details_hide_the_key_and_keep_the_link(tmp_path: Path) -> None:
         phone=phone,
         tunnel=_tunnel(),
         pick=lambda: None,
-        desktop=tmp_path,
-        script=tmp_path / "abrir",
     )
     again = _doc(board, folders, phone)
     assert again["detail"] is None
@@ -190,8 +186,6 @@ def test_unreadable_usage_keeps_the_link_and_blocks_composer(tmp_path: Path) -> 
         phone=phone,
         tunnel=_tunnel(),
         pick=lambda: None,
-        desktop=tmp_path,
-        script=tmp_path / "abrir",
     )
     detail = _doc(board, folders, phone)["detail"]
     assert isinstance(detail, dict)
@@ -234,8 +228,6 @@ def test_chosen_folder_limits_files_and_worktrees(tmp_path: Path) -> None:
         phone=phone,
         tunnel=_tunnel(),
         pick=lambda: None,
-        desktop=tmp_path,
-        script=tmp_path / "abrir",
     )
     swapped = _doc(board, folders, phone)
     assert swapped["files"] == ["estoque.ts", "pedido.ts"]
@@ -255,7 +247,7 @@ def test_repositories_keep_a_token_per_account(tmp_path: Path) -> None:
         active=False,
     )
     board, folders, phone = _settings(tmp_path)
-    kwargs = dict(folders=folders, phone=phone, tunnel=_tunnel(), pick=lambda: None, desktop=tmp_path, script=tmp_path / "abrir")
+    kwargs = dict(folders=folders, phone=phone, tunnel=_tunnel(), pick=lambda: None)
     board.apply({"action": "connect", "host": "github", "token": "gh-pessoal"}, **kwargs)
     board.apply({"action": "activate", "id": "empresa"}, **kwargs)
     board.apply({"action": "connect", "host": "github", "token": "gh-empresa"}, **kwargs)
@@ -346,7 +338,7 @@ def test_mcp_servers_follow_the_account_and_hide_the_secret(tmp_path: Path) -> N
     assert isinstance(plugins, list)
     assert plugins[0]["origin"] == "marketplace" and plugins[0]["enabled"] is True
     assert plugins[1]["origin"] == "machine" and plugins[1]["enabled"] is False
-    kwargs = dict(folders=folders, phone=phone, tunnel=_tunnel(), pick=lambda: None, desktop=tmp_path, script=tmp_path / "abrir")
+    kwargs = dict(folders=folders, phone=phone, tunnel=_tunnel(), pick=lambda: None)
     board.apply({"action": "activate", "id": "empresa"}, **kwargs)
     company = _doc(board, folders, phone)["mcp"]
     assert isinstance(company, list)
@@ -387,7 +379,7 @@ def test_sign_out_keeps_the_profile_and_erase_removes_it(tmp_path: Path) -> None
         encoding="utf-8",
     )
     board, folders, phone = _settings(tmp_path)
-    kwargs = dict(folders=folders, phone=phone, tunnel=_tunnel(), pick=lambda: None, desktop=tmp_path, script=tmp_path / "abrir")
+    kwargs = dict(folders=folders, phone=phone, tunnel=_tunnel(), pick=lambda: None)
     board.apply({"action": "signOut", "id": "pessoal"}, **kwargs)
     stored = json.loads((tmp_path / "accounts.json").read_text(encoding="utf-8"))
     assert [item["id"] for item in stored["accounts"]] == ["empresa"]
@@ -414,8 +406,6 @@ def test_relogin_keeps_the_same_profile(tmp_path: Path) -> None:
         phone=phone,
         tunnel=_tunnel(),
         pick=lambda: None,
-        desktop=tmp_path,
-        script=tmp_path / "abrir",
     )
     assert (profile / "cookie").read_text(encoding="utf-8") == "sessao"
     assert oct((profile.stat().st_mode & 0o777)) == oct(0o700)
@@ -464,8 +454,6 @@ def test_installed_skills_come_from_the_folders(tmp_path: Path) -> None:
         phone=phone,
         tunnel=_tunnel(),
         pick=lambda: None,
-        desktop=tmp_path,
-        script=tmp_path / "abrir",
     )
     assert (editor / "SKILL.md").is_file()
 
@@ -491,8 +479,6 @@ def test_skill_toggle_keeps_the_file_and_personal_starts_empty(tmp_path: Path) -
         phone=phone,
         tunnel=_tunnel(),
         pick=lambda: None,
-        desktop=tmp_path,
-        script=tmp_path / "abrir",
     )
     board.apply(
         {"action": "toggleSkill", "name": "sdk"},
@@ -500,8 +486,6 @@ def test_skill_toggle_keeps_the_file_and_personal_starts_empty(tmp_path: Path) -
         phone=phone,
         tunnel=_tunnel(),
         pick=lambda: None,
-        desktop=tmp_path,
-        script=tmp_path / "abrir",
     )
     stored = json.loads((tmp_path / "skills.json").read_text(encoding="utf-8"))
     assert "texto" not in json.dumps(stored)
@@ -512,8 +496,6 @@ def test_skill_toggle_keeps_the_file_and_personal_starts_empty(tmp_path: Path) -
         phone=phone,
         tunnel=_tunnel(),
         pick=lambda: None,
-        desktop=tmp_path,
-        script=tmp_path / "abrir",
     )
     added = _doc(board, folders, phone)["skills"]
     assert isinstance(added, dict)
@@ -549,8 +531,6 @@ def test_file_icon_theme_paints_until_none(tmp_path: Path) -> None:
         phone=phone,
         tunnel=_tunnel(),
         pick=lambda: None,
-        desktop=tmp_path,
-        script=tmp_path / "abrir",
     )
     saved = json.loads((tmp_path / "editor" / "User" / "settings.json").read_text(encoding="utf-8"))
     assert saved["workbench.iconTheme"] == "vs-seti"
@@ -562,8 +542,6 @@ def test_file_icon_theme_paints_until_none(tmp_path: Path) -> None:
         phone=phone,
         tunnel=_tunnel(),
         pick=lambda: None,
-        desktop=tmp_path,
-        script=tmp_path / "abrir",
     )
     assert paint_icons(names, "Seti (Cursor)") == before
     board.apply(
@@ -572,8 +550,6 @@ def test_file_icon_theme_paints_until_none(tmp_path: Path) -> None:
         phone=phone,
         tunnel=_tunnel(),
         pick=lambda: None,
-        desktop=tmp_path,
-        script=tmp_path / "abrir",
     )
     assert all(item["icon"] is False for item in paint_icons(names, "None"))
 
@@ -581,7 +557,7 @@ def test_file_icon_theme_paints_until_none(tmp_path: Path) -> None:
 def test_each_tab_writes_its_file_with_a_private_secret(tmp_path: Path) -> None:
     put_account(tmp_path / "accounts.json", "pessoal", "Ana", "ana@example.com", "crsr_pessoal")
     board, folders, phone = _settings(tmp_path, (Folder("loja-api", str(tmp_path)),), None)
-    kwargs = dict(folders=folders, phone=phone, tunnel=_tunnel(), pick=lambda: None, desktop=tmp_path, script=tmp_path / "abrir")
+    kwargs = dict(folders=folders, phone=phone, tunnel=_tunnel(), pick=lambda: None)
     board.apply({"action": "activate", "id": "pessoal"}, **kwargs)
     board.apply({"action": "selectFolder", "name": "loja-api"}, **kwargs)
     phone.ensure()

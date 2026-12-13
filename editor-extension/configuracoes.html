@@ -736,6 +736,80 @@
         background: var(--pick);
         color: var(--strong);
       }
+      .cfg-mask {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        background: rgba(24, 24, 27, 0.45);
+      }
+      .cfg-modal {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        width: min(520px, 100%);
+        max-height: calc(100vh - 32px);
+        overflow: auto;
+        padding: 16px;
+        border: 1px solid var(--edge);
+        border-radius: 12px;
+        background: var(--soft);
+      }
+      .cfg-modal h2,
+      .cfg-modal p {
+        margin: 0;
+      }
+      .cfg-modal .cfg-actions {
+        justify-content: flex-end;
+      }
+      .install-steps {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .install-steps li {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 6px 0;
+        border-bottom: 1px solid var(--line);
+        font-size: 13px;
+      }
+      .install-steps .mcp-dot,
+      .install-steps .giro {
+        margin-top: 4px;
+      }
+      .install-steps small {
+        display: block;
+        color: var(--muted);
+      }
+      .install-steps .admin {
+        color: #cca700;
+      }
+      .install-steps .falhou {
+        color: var(--falha);
+      }
+      .install-out {
+        margin: 0;
+        max-height: 140px;
+        overflow: auto;
+        padding: 8px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--bg);
+        color: var(--code);
+        font:
+          12px/1.4 ui-monospace,
+          monospace;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .cfg-status {
+        margin: 10px 0 0;
+      }
     </style>
   </head>
   <body>
@@ -759,7 +833,14 @@
     <script>
       const vscode = acquireVsCodeApi();
       const DESKTOP =
-        "Grava um lançador que abre esta cópia. Uma alteração no código vale no próximo clique.";
+        "Verifica e instala o que este computador precisa para abrir o workspace-agent, e cria o atalho na área de trabalho e no menu de aplicações. Só faz o que falta.";
+      const STEP = {
+        todo: "a fazer",
+        running: "a correr",
+        done: "feito",
+        skipped: "já estava feito",
+        failed: "falhou",
+      };
       const ICONS = [
         "None",
         "Minimal (Cursor)",
@@ -813,6 +894,7 @@
           typed[input.id] = input.value;
         });
         doc = event.data;
+        open.installStarting = false;
         draw();
         painel.querySelectorAll("input[id]").forEach((input) => {
           if (
@@ -966,6 +1048,51 @@
           const secret = doc.app && doc.app.secret;
           if (secret && navigator.clipboard) navigator.clipboard.writeText(secret);
         });
+        bind("tunel-copiar", () => {
+          const address = doc.app && doc.app.tunnelAddress;
+          if (address && navigator.clipboard) navigator.clipboard.writeText(address);
+        });
+        // Instalar: a pergunta e o Não ficam no webview; só o Sim chega ao runtime.
+        bind("instalar-abrir", () => {
+          open.install = "ask";
+          draw();
+        });
+        bind("instalar-nao", () => {
+          open.install = false;
+          draw();
+        });
+        bind("instalar-sim", () => {
+          open.install = "run";
+          open.installStarting = true;
+          draw();
+          post({ action: "install" });
+        });
+        bind("instalar-fechar", () => {
+          open.install = false;
+          draw();
+        });
+        bind("cloudflared-abrir", () => {
+          open.cloudflared = true;
+          draw();
+        });
+        bind("cloudflared-nao", () => {
+          open.cloudflared = false;
+          draw();
+        });
+        bind("cloudflared-sim", () => {
+          open.cloudflared = false;
+          draw();
+          post({ action: "tunnelInstall" });
+        });
+      }
+      function modal(id, body) {
+        return (
+          '<div class="cfg-mask"><div class="cfg-modal" role="dialog" aria-modal="true" aria-labelledby="' +
+          id +
+          '">' +
+          body +
+          "</div></div>"
+        );
       }
       function bind(id, run) {
         const button = document.getElementById(id);
@@ -1525,29 +1652,147 @@
           ">Gerar outro</button></div></section>" +
           '<section class="cfg-block"><h2>Túnel</h2><p class="hint">' +
           (on
-            ? "O túnel está ligado. O celular na rua fala com esta máquina. O segredo é o mesmo de cima."
+            ? "O túnel está ligado. O celular na rua fala com esta máquina por este endereço. O segredo é o mesmo de cima."
             : "Ligar abre um caminho a partir deste computador. O celular na rua passa a falar com esta máquina. A chave da plataforma continua aqui. O segredo é o mesmo de cima.") +
-          '</p><div class="cfg-actions">' +
+          "</p>" +
           (on
-            ? ""
+            ? '<label class="cfg-field">Endereço de fora<input readonly value="' +
+              esc(data.tunnelAddress) +
+              '" /></label>'
+            : data.tunnelDown
+              ? '<p class="cfg-notice">O caminho de fora caiu ou não abriu. O endereço de fora deixou de valer.</p>'
+              : "") +
+          '<div class="cfg-actions">' +
+          (on
+            ? '<button class="novo" id="tunel-copiar" type="button">Copiar endereço</button>'
+            : "") +
+          (on
+            ? '<button class="fechar" type="button"' +
+              act({ action: "tunnelOff" }) +
+              ">Desligar túnel</button>"
             : '<button class="acao" type="button"' +
               act({ action: "tunnelOn" }) +
               ">Ligar túnel</button>") +
           '<button class="novo" type="button"' +
           act({ action: "tunnelCheck" }) +
-          ">Verificar cloudflared</button></div></section>"
+          ">Verificar cloudflared</button>" +
+          (data.cloudflared === "missing" || data.cloudflared === "failed"
+            ? '<button class="novo" id="cloudflared-abrir" type="button">Instalar cloudflared</button>'
+            : "") +
+          "</div>" +
+          cloudflared(data) +
+          "</section>"
         );
+      }
+      function cloudflared(data) {
+        const state = data.cloudflared;
+        let html = "";
+        if (state === "present")
+          html = '<p class="hint cfg-status">O cloudflared está instalado.</p>';
+        else if (state === "missing")
+          html =
+            '<p class="hint cfg-status">O cloudflared não está instalado. Nada foi baixado.</p>';
+        else if (state === "installing") html = espera("A baixar o cloudflared…");
+        else if (state === "failed")
+          html =
+            '<p class="cfg-notice cfg-status">Não foi possível instalar o cloudflared. Nada ficou no destino.</p>';
+        if (open.cloudflared && (state === "missing" || state === "failed")) {
+          html += modal(
+            "cloudflared-titulo",
+            '<h2 id="cloudflared-titulo">' +
+              esc(data.cloudflaredAsk || "Instalar o cloudflared?") +
+              '</h2><p class="hint">' +
+              esc(data.cloudflaredText || "") +
+              '</p><div class="cfg-actions"><button class="novo" id="cloudflared-nao" type="button">Não</button>' +
+              '<button class="acao" id="cloudflared-sim" type="button">Sim</button></div>',
+          );
+        }
+        return html;
       }
       function atalho() {
         const data = doc.desktop || {};
-        return (
+        const run = data.install || {};
+        const running = run.state === "running";
+        if (running) open.installStarting = false;
+        let html =
           '<h2>Área de trabalho</h2><p class="hint">' +
           esc(data.text || DESKTOP) +
-          '</p><button class="acao" type="button"' +
-          act({ action: "shortcut" }) +
+          '</p><button class="acao" id="instalar-abrir" type="button"' +
+          (running ? " disabled" : "") +
           ">" +
-          esc(data.button || "Criar atalho") +
-          "</button>"
+          esc(data.button || "Instalar") +
+          "</button>";
+        const view = running ? "run" : open.install;
+        if (view === "ask") html += modal("instalar-titulo", pergunta(data));
+        else if (view === "run") html += modal("instalar-titulo", progresso(data, run));
+        return html;
+      }
+      function pergunta(data) {
+        const steps = (data.steps || [])
+          .map(
+            (step) =>
+              '<li><span class="mcp-dot off" aria-hidden="true"></span><span>' +
+              esc(step.label) +
+              (step.admin ? '<small class="admin">' + esc(data.admin) + "</small>" : "") +
+              "</span></li>",
+          )
+          .join("");
+        return (
+          '<h2 id="instalar-titulo">' +
+          esc(data.ask || "Instalar o que falta neste computador?") +
+          '</h2><p class="hint">Cada passo verifica primeiro e só faz o que falta. A senha de administrador é pedida pelo diálogo do sistema, nunca aqui.</p><ol class="install-steps">' +
+          steps +
+          '</ol><div class="cfg-actions"><button class="novo" id="instalar-nao" type="button">Não</button>' +
+          '<button class="acao" id="instalar-sim" type="button">Sim</button></div>'
+        );
+      }
+      function progresso(data, run) {
+        const starting = open.installStarting || !(run.steps || []).length;
+        const steps = starting
+          ? (data.steps || []).map((step) => ({ ...step, state: "todo", detail: "" }))
+          : run.steps;
+        const rows = steps
+          .map((step) => {
+            const state = step.state || "todo";
+            const mark =
+              state === "running"
+                ? '<span class="giro" aria-hidden="true"></span>'
+                : '<span class="mcp-dot' +
+                  (state === "todo" ? " off" : state === "failed" ? " fail" : "") +
+                  '" aria-hidden="true"></span>';
+            return (
+              "<li>" +
+              mark +
+              "<span>" +
+              esc(step.label) +
+              "<small" +
+              (state === "failed" ? ' class="falhou"' : "") +
+              ">" +
+              esc(STEP[state] || state) +
+              (step.detail ? " · " + esc(step.detail) : "") +
+              "</small></span></li>"
+            );
+          })
+          .join("");
+        const finished = !starting && (run.state === "done" || run.state === "failed");
+        const output = (run.output || []).join("\n");
+        return (
+          '<h2 id="instalar-titulo">' +
+          (finished
+            ? run.state === "done"
+              ? "Instalação concluída"
+              : "A instalação falhou"
+            : "A instalar…") +
+          '</h2><ol class="install-steps">' +
+          rows +
+          "</ol>" +
+          (output && !starting ? '<pre class="install-out">' + esc(output) + "</pre>" : "") +
+          (finished
+            ? (run.state === "done"
+                ? '<p class="hint">' + esc(run.result) + "</p>"
+                : '<p class="cfg-notice">' + esc(run.result) + "</p>") +
+              '<div class="cfg-actions"><button class="acao" id="instalar-fechar" type="button">Fechar</button></div>'
+            : espera("A instalação corre neste computador. O modal acompanha cada passo."))
         );
       }
       post({ action: "load" });

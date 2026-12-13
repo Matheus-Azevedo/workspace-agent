@@ -42,8 +42,6 @@ def _kwargs(board: EditorSettings, folders: Folders, phone: Phone, tmp_path: Pat
         "phone": phone,
         "tunnel": _tunnel(),
         "pick": lambda: None,
-        "desktop": tmp_path,
-        "script": tmp_path / "abrir",
     }
 
 
@@ -512,7 +510,7 @@ def test_14_7_editor_document_pulls_while_running() -> None:
     assert "wait=1" in EXTENSION
     assert "Parar" in CHAT
     assert "on_delta" in (ROOT / "src" / "workspace_agent" / "sdk_run.py").read_text(encoding="utf-8")
-    assert "0.016" in (ROOT / "src" / "workspace_agent" / "http.py").read_text(encoding="utf-8")
+    assert "0.016" not in (ROOT / "src" / "workspace_agent" / "http.py").read_text(encoding="utf-8")
     assert "_streamed" in (ROOT / "src" / "workspace_agent" / "sdk_run.py").read_text(encoding="utf-8")
 
 
@@ -593,3 +591,144 @@ class _FakePort:
 
     def live(self, agent_id: str) -> bool:
         return True
+
+
+def _streaming_runs() -> tuple[Runs, "_FakePort"]:
+    catalog = Catalog((Folder("repo", "/tmp/repo"),), "repo")
+    port = _FakePort()
+    port.on_change = lambda: None  # type: ignore[attr-defined]
+    runs = Runs(catalog, KeyGate(KeyRecord("Ana", None)), lambda: "chave", lambda _path: True, port, lambda: "auto")
+    runs.read_account = lambda: "pessoal"
+    item = LocalRun("agent-1", "run-1", "running", "repo", "pessoal")
+    item.lines = [RunLine("user", text="oi")]
+    runs.board.hold(item)
+    runs._focus[("repo", "pessoal")] = "agent-1"
+    return runs, port
+
+
+def test_stream_keeps_repeated_tokens() -> None:
+    """Token que já apareceu no texto não some: o delta concatena tal como veio."""
+
+    class _Delta:
+        type = "text-delta"
+
+        def __init__(self, text: str) -> None:
+            self.text = text
+
+    tokens = ["O ", "gato ", "e ", "o ", "cão ", "e ", "o ", "rato", ".", "\n\n", "1", "2", "1", "2"]
+    lines: list[RunLine] = []
+    for token in tokens:
+        for line in lines_from_delta(_Delta(token)):
+            absorb(lines, line)
+    assert lines[0].text == "".join(tokens)
+    runs, port = _streaming_runs()
+    port.inbox = [line for token in tokens for line in lines_from_delta(_Delta(token))]
+    runs.editor_document()
+    port.inbox = [line for line in lines_from_delta(_Delta(" e o fim"))]
+    runs.editor_document()
+    answers = [line for line in runs.board.thread("agent-1") if line.kind == "assistant"]
+    assert len(answers) == 1 and answers[0].text == "".join(tokens) + " e o fim"
+
+
+def test_thread_snapshots_send_only_changed_suffix() -> None:
+    from workspace_agent.chat import ThreadSnapshots
+
+    snaps = ThreadSnapshots()
+    doc = {"working": True}
+    first = snaps.update("a", ["<p>1</p>", "<p>2</p>"], doc)
+    assert snaps.update("a", ["<p>1</p>", "<p>2</p>"], doc) == first
+    second = snaps.update("a", ["<p>1</p>", "<p>2 mais</p>", "<p>3</p>"], doc)
+    assert second != first
+    assert snaps.patch("a", first) == {"base": first, "from": 1, "blocks": ["<p>2 mais</p>", "<p>3</p>"]}
+    assert snaps.patch("a", second) == {"base": second, "from": 3, "blocks": []}
+    third = snaps.update("a", ["<p>1</p>"], doc)
+    assert snaps.patch("a", second) == {"base": second, "from": 1, "blocks": []}
+    assert snaps.patch("b", third) is None
+    assert snaps.patch("a", "outro.1") is None
+    snaps.update("b", ["<p>x</p>"], doc)
+    assert snaps.patch("b", third) is None
+
+
+def test_editor_document_carries_blocks_and_revision() -> None:
+    runs, port = _streaming_runs()
+    port.inbox = [RunLine("assistant", text="chegando", delta=True)]
+    doc = runs.editor_document()
+    assert "".join(doc["blocks"]) == doc["threadHtml"]  # type: ignore[arg-type]
+    rev = str(doc["rev"])
+    port.inbox = [RunLine("assistant", text=" mais", delta=True)]
+    again = runs.editor_document()
+    patch = runs.snapshots.patch("agent-1", rev)
+    assert patch is not None and patch["from"] == 1
+    assert "chegando mais" in "".join(patch["blocks"])  # type: ignore[arg-type]
+    assert again["rev"] != rev
+
+
+def _waiter(runs: Runs) -> object:
+    import threading
+    from types import SimpleNamespace
+
+    from workspace_agent.http import Listener
+
+    holder = SimpleNamespace(_lock=threading.Lock(), chat_runs=runs, CHAT_WAIT=5.0)
+    holder.chat_document = runs.editor_document
+    holder.chat_payload = lambda document, since, agent: Listener.chat_payload(holder, document, since, agent)  # type: ignore[arg-type]
+    return lambda since, agent, wait: Listener.chat_wait(holder, since, agent, wait)  # type: ignore[arg-type]
+
+
+def test_long_poll_wakes_on_change_not_on_clock() -> None:
+    import threading
+    import time
+
+    runs, port = _streaming_runs()
+    wait = _waiter(runs)
+    first = wait("", "", True)
+    assert "blocks" in first and "threadHtml" not in first
+    rev = str(first["rev"])
+
+    def later() -> None:
+        time.sleep(0.05)
+        port.inbox.append(RunLine("assistant", text="novo", delta=True))
+        runs.changes.bump()
+
+    threading.Thread(target=later).start()
+    started = time.monotonic()
+    answer = wait(rev, "agent-1", True)
+    elapsed = time.monotonic() - started
+    assert 0.04 <= elapsed < 1.0
+    assert answer["patch"]["base"] == rev  # type: ignore[index]
+    assert "novo" in "".join(answer["patch"]["blocks"])  # type: ignore[index]
+    assert "blocks" not in answer
+    # Cliente atrasado recebe na hora, sem esperar a próxima mudança.
+    started = time.monotonic()
+    behind = wait(rev, "agent-1", True)
+    assert time.monotonic() - started < 0.5
+    assert "novo" in "".join(behind["patch"]["blocks"])  # type: ignore[index]
+
+
+def test_sdk_port_signals_each_delta() -> None:
+    port = SdkPort()
+    calls: list[int] = []
+    port.on_change = lambda: calls.append(1)
+
+    class _Delta:
+        type = "text-delta"
+        text = "oi"
+
+    on_delta, bind = port._delta_pair()
+    on_delta(_Delta())
+    assert calls == []
+    bind("run-1")
+    assert calls == [1]
+    on_delta(_Delta())
+    assert calls == [1, 1]
+    assert [line.text for line in port._inbox["run-1"]] == ["oi", "oi"]
+    runs, _port = _streaming_runs()
+    wired = Runs(runs.catalog, runs.gate, runs.read_key, runs.is_dir, port, runs.read_model)
+    assert port.on_change == wired.changes.bump
+
+
+def test_webview_patches_only_changed_blocks() -> None:
+    assert "rev=" in EXTENSION and "data.patch.base" in EXTENSION
+    assert "keepAlive" in EXTENSION
+    assert "aplicaFio" in CHAT and "requestAnimationFrame(sincronizaFio)" in CHAT
+    assert "fio.innerHTML" not in CHAT

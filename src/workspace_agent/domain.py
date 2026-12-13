@@ -102,12 +102,15 @@ class RunLine:
         name: str = "",
         state: str = "",
         extra: dict[str, object] | None = None,
+        delta: bool = False,
     ) -> None:
         self.kind = kind
         self.text = text
         self.name = name
         self.state = state
         self.extra = dict(extra or {})
+        # Pedaço do stream: continua a linha anterior tal como veio, sem heurística de eco.
+        self.delta = delta
 
 
 class LocalRun:

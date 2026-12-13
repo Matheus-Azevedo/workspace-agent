@@ -36,14 +36,19 @@ def _get(host: str, port: int, path: str) -> tuple[int, str]:
     return _exchange(host, port, raw)
 
 
-def _post(host: str, port: int, path: str, form: str) -> tuple[int, str]:
-    payload = form.encode()
+def _settings(running, action: dict) -> dict:
+    payload = json.dumps(action).encode()
     raw = (
-        f"POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n"
-        "Content-Type: application/x-www-form-urlencoded\r\n"
-        f"Content-Length: {len(payload)}\r\nConnection: close\r\n\r\n"
+        "POST /editor/configuracoes HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+        f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\nConnection: close\r\n\r\n"
     ).encode() + payload
-    return _exchange(host, port, raw)
+    status, body = _exchange(running.listener.host, running.listener.port, raw)
+    assert status == 200
+    return json.loads(body)
+
+
+def _logs(running) -> tuple[int, str]:
+    return _get(running.listener.host, running.listener.port, "/editor/logs")
 
 
 def _up(tmp_path: Path, **kwargs: object):
@@ -60,86 +65,77 @@ def _up(tmp_path: Path, **kwargs: object):
     )
 
 
+def _link(address: str | None):
+    def opener(_port: int, _drop: object) -> Link:
+        return Link(address, lambda: None, lambda: address is not None)
+
+    return opener
+
+
 def test_logs_empty_shows_startup(tmp_path: Path) -> None:
     running = _up(tmp_path)
     try:
-        status, body = _get(running.listener.host, running.listener.port, "/logs")
+        status, body = _logs(running)
     finally:
         stop(running)
 
     assert status == 200
-    assert "Processo no ar." in body
-    assert "Nada além da subida." in body
-    assert 'id="registros"' in body
-    assert "/logs/novos?depois=" in body
-    assert ">Configurações</a>" in body
-    assert ">Logs</a>" in body
+    entries = json.loads(body)["entries"]
+    assert [entry["text"] for entry in entries] == ["Processo no ar. A janela e a escuta da casa subiram."]
+    assert entries[0]["part"] == "Processo"
 
 
 def test_logs_action_is_newest_first(tmp_path: Path) -> None:
-    folder = tmp_path / "repo"
-    folder.mkdir()
-    running = _up(tmp_path)
+    running = _up(tmp_path, open_tunnel=_link(PUBLIC))
     try:
-        host, port = running.listener.host, running.listener.port
-        _post(host, port, "/pastas", f"nome=Repo&caminho={folder}")
-        status, body = _get(host, port, "/logs")
-        fresh_status, fresh = _get(host, port, "/logs/novos?depois=1")
+        _settings(running, {"action": "tunnelOn"})
+        status, body = _logs(running)
     finally:
         stop(running)
 
     assert status == 200
-    assert body.find("Pasta Repo cadastrada") < body.find("Processo no ar.")
-    assert "Pastas" in body
-    assert "logmeta" in body
-    assert fresh_status == 200
-    assert "Pasta Repo cadastrada" in fresh
-    assert "Processo no ar." not in fresh
+    texts = [entry["text"] for entry in json.loads(body)["entries"]]
+    assert texts[0].startswith("Túnel ligado.")
+    assert texts[-1].startswith("Processo no ar.")
 
 
 def test_logs_marks_failure(tmp_path: Path) -> None:
-    folder = tmp_path / "repo"
-    folder.mkdir()
-    running = _up(tmp_path)
+    running = _up(tmp_path, open_tunnel=_link(None))
     try:
-        host, port = running.listener.host, running.listener.port
-        _post(host, port, "/pastas", f"nome=Repo&caminho={folder}")
-        _post(host, port, "/pastas", f"nome=Repo&caminho={folder}")
-        status, body = _get(host, port, "/logs")
+        _settings(running, {"action": "tunnelOn"})
+        status, body = _logs(running)
     finally:
         stop(running)
 
     assert status == 200
-    assert 'class="logline err"' in body
-    assert "Nada foi gravado." in body
-    assert "já existe uma pasta com esse nome" in body
+    first = json.loads(body)["entries"][0]
+    assert first["error"] is True
+    assert first["part"] == "Túnel"
+    assert "O endereço de fora deixou de valer." in first["text"]
 
 
 def test_logs_omit_phone_secret(tmp_path: Path) -> None:
     running = _up(tmp_path)
     try:
-        host, port = running.listener.host, running.listener.port
-        secret = running.listener.phone.secret or ""
-        _get(host, port, "/celular?acao=gerar")
-        _post(host, port, "/celular/gerar", "")
-        status, body = _get(host, port, "/logs")
+        old = running.listener.phone.secret or ""
+        _settings(running, {"action": "replaceSecret"})
+        new = running.listener.phone.secret or ""
+        status, body = _logs(running)
     finally:
         stop(running)
 
     assert status == 200
     assert "Segredo novo gerado." in body
-    assert secret not in body
+    assert old != new
+    assert old not in body
+    assert new not in body
 
 
 def test_logs_omit_tunnel_url(tmp_path: Path) -> None:
-    def opener(_port: int, _drop: object) -> Link:
-        return Link(PUBLIC, lambda: None, lambda: True)
-
-    running = _up(tmp_path, open_tunnel=opener)
+    running = _up(tmp_path, open_tunnel=_link(PUBLIC))
     try:
-        host, port = running.listener.host, running.listener.port
-        _post(host, port, "/tunel/ligar", "")
-        status, body = _get(host, port, "/logs")
+        _settings(running, {"action": "tunnelOn"})
+        status, body = _logs(running)
     finally:
         stop(running)
 
@@ -160,7 +156,7 @@ def test_logs_run_failure_omits_prompt(tmp_path: Path) -> None:
             f"Content-Length: {len(payload)}\r\nConnection: close\r\n\r\n"
         ).encode() + payload
         _exchange(running.home.host, running.home.port, raw)
-        status, body = _get(running.listener.host, running.listener.port, "/logs")
+        status, body = _logs(running)
     finally:
         stop(running)
 
@@ -230,7 +226,7 @@ def test_logs_include_run_return_and_response(tmp_path: Path) -> None:
         ).encode()
         _exchange(running.home.host, running.home.port, follow)
         _exchange(running.home.host, running.home.port, follow)
-        status, body = _get(running.listener.host, running.listener.port, "/logs")
+        status, body = _logs(running)
     finally:
         stop(running)
 

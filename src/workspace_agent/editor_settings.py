@@ -24,7 +24,7 @@ from workspace_agent.editor_shell import files_of
 from workspace_agent.folders import Folders, save_catalog
 from workspace_agent.gallery import icon_theme_paints
 from workspace_agent.phone import Phone
-from workspace_agent.shortcut import install_shortcut
+from workspace_agent.installer import ADMIN, ASK, STEPS, Installer
 from workspace_agent.tunnel import Tunnel
 from workspace_agent.worktrees import Worktrees
 
@@ -43,7 +43,14 @@ THEME_MARK = "#007FD4"
 UNREAD = "Não leu o consumo."
 EMPTY_SKILLS = "Nenhuma skill na sua pasta."
 DESKTOP_COPY = (
-    "Grava um lançador que abre esta cópia. Uma alteração no código vale no próximo clique."
+    "Verifica e instala o que este computador precisa para abrir o workspace-agent, "
+    "e cria o atalho na área de trabalho e no menu de aplicações. Só faz o que falta."
+)
+INSTALL = "Instalar"
+CLOUDFLARED_ASK = "Instalar o cloudflared?"
+CLOUDFLARED_COPY = (
+    "Baixa o binário oficial do cloudflared para ~/.local/bin. Ele não corre nesta instalação; "
+    "só quando ligar o túnel."
 )
 FILE_ICONS = (
     "None",
@@ -243,6 +250,8 @@ class EditorSettings:
         self._catalog: list[dict[str, str]] | None = None
         self._mcp_lock = threading.RLock()
         self._starting = 0
+        self.installer: Installer | None = None
+        self.cloudflared = ""
 
     def document(
         self,
@@ -287,9 +296,14 @@ class EditorSettings:
                 "address": address or "",
                 "secret": phone.ensure(),
                 "tunnel": "off" if tunnel.view().address is None else "on",
+                "tunnelAddress": tunnel.view().address or "",
+                "tunnelDown": tunnel.view().down,
+                "cloudflared": self._cloudflared_state(tunnel),
+                "cloudflaredAsk": CLOUDFLARED_ASK,
+                "cloudflaredText": CLOUDFLARED_COPY,
                 "keyVisible": False,
             },
-            "desktop": {"text": DESKTOP_COPY, "button": "Criar atalho"},
+            "desktop": self._desktop(),
             "profile": self._profile_label(),
         }
 
@@ -301,8 +315,6 @@ class EditorSettings:
         phone: Phone,
         tunnel: Tunnel,
         pick: Callable[[], str | None],
-        desktop: Path,
-        script: Path,
         home_port: int | None = None,
     ) -> str | None:
         kind = action.get("action")
@@ -372,31 +384,91 @@ class EditorSettings:
             return self._set_product_icon(str(action.get("name") or ""))
         if kind == "replaceSecret":
             phone.replace()
+            self.note("Segredo novo gerado. O anterior deixou de valer. O valor não entra neste log.", "Cabo e Wi-Fi", False)
             return None
-        if kind == "shortcut":
-            return self._shortcut(desktop, script)
+        if kind == "install":
+            return self._install()
         if kind == "tunnelOn":
             tunnel.connect(home_port)
+            if tunnel.view().address:
+                self.note("Túnel ligado. O endereço público não entra neste log.", "Túnel", False)
+            else:
+                self._announce("O túnel não ligou. O endereço de fora deixou de valer.", "Túnel", True)
             return None
+        if kind == "tunnelOff":
+            return self._tunnel_off(tunnel)
         if kind == "tunnelCheck":
+            self.cloudflared = ""
             tunnel.check()
+            found = tunnel.view().installed
+            self.note(
+                "O cloudflared está instalado." if found else "O cloudflared não está instalado. Nada foi baixado.",
+                "Túnel",
+                not found,
+            )
             return None
+        if kind == "tunnelInstall":
+            return self._tunnel_install(tunnel)
         return "unknown"
 
     def _announce(self, text: str, part: str, error: bool) -> None:
         self.toast = {"text": text, "error": error}
         self.note(text, part, error)
 
-    def _shortcut(self, desktop: Path, script: Path) -> str | None:
-        error = install_shortcut(desktop, script)
-        if error == "missing_script":
-            self._announce("Não foi possível criar o atalho. O script desta cópia não está no disco.", "Área de trabalho", True)
-        elif error == "write_failed":
-            self._announce("Não foi possível criar o atalho.", "Área de trabalho", True)
-        elif error == "untrusted":
-            self._announce("O atalho foi gravado, mas o ambiente não marcou como confiável.", "Área de trabalho", True)
-        else:
-            self._announce("Atalho criado na área de trabalho.", "Área de trabalho", False)
+    def _desktop(self) -> dict[str, object]:
+        installer = self.installer
+        return {
+            "text": DESKTOP_COPY,
+            "button": INSTALL,
+            "ask": ASK,
+            "admin": ADMIN,
+            "steps": [{"id": key, "label": label, "admin": admin} for key, admin, label in STEPS],
+            "install": installer.view() if installer is not None else {"state": "idle", "steps": [], "output": [], "result": "", "failedStep": ""},
+        }
+
+    def _install(self) -> str | None:
+        installer = self.installer
+        if installer is None:
+            return "unavailable"
+        if installer.start():
+            self.note("Instalação começou: scripts/instalar --app.", "Área de trabalho", False)
+        return None
+
+    def _tunnel_off(self, tunnel: Tunnel) -> str | None:
+        if tunnel.view().address is None:
+            return None
+        tunnel.disconnect()
+        self._announce("Túnel desligado. A escuta da casa continua.", "Túnel", False)
+        return None
+
+    def _cloudflared_state(self, tunnel: Tunnel) -> str:
+        if self.cloudflared in {"installing", "failed"}:
+            return self.cloudflared
+        installed = tunnel.view().installed
+        if installed is None:
+            return "unknown"
+        return "present" if installed else "missing"
+
+    def _tunnel_install(self, tunnel: Tunnel) -> str | None:
+        """Só depois de Verificar dizer que falta. Corre fora da resposta da aba."""
+        if self.cloudflared == "installing" or tunnel.view().installed is not False:
+            return None
+        self.cloudflared = "installing"
+
+        def work() -> None:
+            try:
+                placed = tunnel.install()
+            except Exception:
+                placed = None
+            if placed:
+                tunnel.check()
+                self.cloudflared = ""
+                self._announce("O cloudflared foi gravado em ~/.local/bin e não correu nesta instalação.", "Túnel", False)
+                return
+            self.cloudflared = "failed"
+            self._announce("Não foi possível instalar o cloudflared. Nada ficou no destino.", "Túnel", True)
+
+        self.background(work)
         return None
 
     def _public_accounts(self) -> list[dict[str, object]]:
@@ -638,6 +710,8 @@ class EditorSettings:
 
     def _pending(self) -> bool:
         if self._starting or (self.logins is not None and self.logins.waiting()):
+            return True
+        if self.cloudflared == "installing" or (self.installer is not None and self.installer.running()):
             return True
         reading = getattr(self.usage, "loading", None)
         if self.detail_id is not None and callable(reading) and reading():

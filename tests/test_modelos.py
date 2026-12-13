@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from workspace_agent.__main__ import start, stop
-from workspace_agent.keys import Account, Confirmation, write_key
+from workspace_agent.keys import write_key
 from workspace_agent.models import ModelOption, ModelParam, ModelValue
 from workspace_agent.runs import Opened
 
@@ -43,7 +43,6 @@ def _up(tmp_path: Path, models: list[ModelOption] | None, calls: list[str]):
         folders_path=tmp_path / "folders.json",
         pick=lambda: None,
         key_path=tmp_path / "platform-key.json",
-        confirm=lambda _secret: Confirmation("accepted", Account("Ana", None)),
         phone_path=tmp_path / "phone-secret.json",
         home=("127.0.0.1", 0),
         list_models=list_models,
