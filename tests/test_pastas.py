@@ -2,7 +2,6 @@ import json
 import os
 import socket
 from pathlib import Path
-from urllib.parse import quote, urlencode
 
 import pytest
 
@@ -42,12 +41,13 @@ def _get(host: str, port: int, path: str = "/") -> str:
     return _request(host, port, raw)
 
 
-def _post(host: str, port: int, path: str, form: dict[str, str]) -> str:
-    payload = urlencode(form).encode()
+def _post(host: str, port: int, action: dict[str, str]) -> str:
+    """Uma ação da aba Pastas, como a janela manda."""
+    payload = json.dumps(action).encode()
     raw = (
-        f"POST {path} HTTP/1.1\r\n"
+        "POST /editor/configuracoes HTTP/1.1\r\n"
         "Host: 127.0.0.1\r\n"
-        "Content-Type: application/x-www-form-urlencoded\r\n"
+        "Content-Type: application/json\r\n"
         f"Content-Length: {len(payload)}\r\n"
         "Connection: close\r\n\r\n"
     ).encode() + payload
@@ -102,35 +102,24 @@ def test_register_existing_directory(tmp_path: Path) -> None:
 def test_register_duplicate_name_keeps_list(tmp_path: Path) -> None:
     directory = tmp_path / "neoron-core"
     directory.mkdir()
-    running = _up(tmp_path)
-    try:
-        host, port = running.listener.host, running.listener.port
-        _post(host, port, "/pastas", {"nome": "Neoron Core", "caminho": str(directory)})
-        page = _post(host, port, "/pastas", {"nome": "Neoron Core", "caminho": str(directory)})
-    finally:
-        stop(running)
+    stored = tmp_path / "folders.json"
+    folders = Folders(Catalog(), stored)
+    folders.register("Neoron Core", str(directory))
 
-    assert "Nada foi gravado." in page
-    saved = json.loads((tmp_path / "folders.json").read_text(encoding="utf-8"))
+    assert folders.register("Neoron Core", str(directory)) == "duplicate_name"
+
+    saved = json.loads(stored.read_text(encoding="utf-8"))
     assert saved["folders"] == [{"name": "Neoron Core", "path": str(directory)}]
 
 
 def test_register_empty_name_keeps_list(tmp_path: Path) -> None:
     directory = tmp_path / "neoron-core"
     directory.mkdir()
-    running = _up(tmp_path)
-    try:
-        page = _post(
-            running.listener.host,
-            running.listener.port,
-            "/pastas",
-            {"nome": "  ", "caminho": str(directory)},
-        )
-    finally:
-        stop(running)
+    stored = tmp_path / "folders.json"
 
-    assert "Nada foi gravado." in page
-    assert not (tmp_path / "folders.json").exists()
+    assert Folders(Catalog(), stored).register("  ", str(directory)) == "empty_name"
+
+    assert not stored.exists()
 
 
 def test_register_relative_path_keeps_list(tmp_path: Path) -> None:
@@ -147,17 +136,13 @@ def test_register_missing_path_keeps_list(tmp_path: Path) -> None:
     missing = tmp_path / "ausente"
     archive = tmp_path / "arquivo"
     archive.write_text("x", encoding="utf-8")
-    running = _up(tmp_path)
-    try:
-        host, port = running.listener.host, running.listener.port
-        missing_page = _post(host, port, "/pastas", {"nome": "Nome", "caminho": str(missing)})
-        file_page = _post(host, port, "/pastas", {"nome": "Arquivo", "caminho": str(archive)})
-    finally:
-        stop(running)
+    stored = tmp_path / "folders.json"
+    folders = Folders(Catalog(), stored)
 
-    assert "Nada foi gravado." in missing_page
-    assert "Nada foi gravado." in file_page
-    assert not (tmp_path / "folders.json").exists()
+    assert folders.register("Nome", str(missing)) == "missing_path"
+    assert folders.register("Arquivo", str(archive)) == "missing_path"
+
+    assert not stored.exists()
 
 
 def test_remove_keeps_directory(tmp_path: Path) -> None:
@@ -207,39 +192,36 @@ def test_empty_list_says_none(tmp_path: Path) -> None:
     assert "Escolher pasta" in page
 
 
-def test_choose_shows_path_and_suggests_name(tmp_path: Path) -> None:
+def test_choose_registers_and_selects_the_folder(tmp_path: Path) -> None:
     directory = tmp_path / "neoron-core"
     directory.mkdir()
     running = _up(tmp_path, pick=lambda: str(directory))
     try:
-        page = _post(running.listener.host, running.listener.port, "/pastas/escolher", {})
+        page = _post(running.listener.host, running.listener.port, {"action": "pickFolder"})
     finally:
         stop(running)
 
-    assert str(directory) in page
-    assert 'value="neoron-core"' in page
-    assert "Cadastrar pasta" in page
+    assert json.loads(page)["folders"] == [{"name": "neoron-core", "path": str(directory), "chosen": True}]
 
 
 def test_choose_without_path_skips_register(tmp_path: Path) -> None:
     running = _up(tmp_path, pick=lambda: None)
     try:
-        page = _post(running.listener.host, running.listener.port, "/pastas/escolher", {})
+        page = _post(running.listener.host, running.listener.port, {"action": "pickFolder"})
     finally:
         stop(running)
 
-    assert "Cadastrar pasta" not in page
+    assert json.loads(page)["folders"] == []
     assert not (tmp_path / "folders.json").exists()
 
 
-def test_page_remove_confirmed(tmp_path: Path) -> None:
+def test_remove_from_settings_keeps_directory(tmp_path: Path) -> None:
     directory = tmp_path / "neoron-core"
     directory.mkdir()
+    Folders(Catalog(), tmp_path / "folders.json").register("Neoron Core", str(directory))
     running = _up(tmp_path)
     try:
-        host, port = running.listener.host, running.listener.port
-        _post(host, port, "/pastas", {"nome": "Neoron Core", "caminho": str(directory)})
-        page = _post(host, port, "/pastas/retirar", {"nome": "Neoron Core"})
+        page = _post(running.listener.host, running.listener.port, {"action": "removeFolder", "name": "Neoron Core"})
     finally:
         stop(running)
 
@@ -247,37 +229,6 @@ def test_page_remove_confirmed(tmp_path: Path) -> None:
     assert directory.is_dir()
     saved = json.loads((tmp_path / "folders.json").read_text(encoding="utf-8"))
     assert saved["folders"] == []
-
-
-def _status(raw_head: bytes) -> bytes:
-    parts = raw_head.split(b"\r\n", 1)[0].split(b" ")
-    return parts[1] if len(parts) > 1 else b""
-
-
-def test_stylesheet_is_the_design(tmp_path: Path) -> None:
-    running = _up(tmp_path)
-    try:
-        raw = b"GET /base.css HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
-        with socket.create_connection(
-            (running.listener.host, running.listener.port), timeout=2
-        ) as conn:
-            conn.sendall(raw)
-            data = b""
-            while True:
-                chunk = conn.recv(4096)
-                if not chunk:
-                    break
-                data += chunk
-    finally:
-        stop(running)
-
-    head, _, body = data.partition(b"\r\n\r\n")
-    text = body.decode("utf-8")
-    assert _status(head) == b"200"
-    assert ".topbar" in text
-    assert ".screen { min-height: 100%" in text
-    assert "animation: spin 0.7s linear infinite" in text
-    assert "@keyframes spin" in text
 
 
 def test_root_uses_design_screen(tmp_path: Path) -> None:
@@ -302,50 +253,3 @@ def test_root_uses_design_screen(tmp_path: Path) -> None:
         "App",
         "Área de trabalho",
     ]
-
-
-def test_register_dialog_uses_design_copy(tmp_path: Path) -> None:
-    directory = tmp_path / "neoron-core"
-    directory.mkdir()
-    running = _up(tmp_path, pick=lambda: str(directory))
-    try:
-        page = _post(running.listener.host, running.listener.port, "/pastas/escolher", {})
-    finally:
-        stop(running)
-
-    assert "Cadastrar pasta" in page
-    assert "Único nesta máquina." in page
-    assert "Escolhido no computador." in page
-    assert str(directory) in page
-    assert 'value="neoron-core"' in page
-
-
-def test_duplicate_name_uses_design_error(tmp_path: Path) -> None:
-    directory = tmp_path / "neoron-core"
-    directory.mkdir()
-    running = _up(tmp_path)
-    try:
-        host, port = running.listener.host, running.listener.port
-        _post(host, port, "/pastas", {"nome": "Neoron Core", "caminho": str(directory)})
-        page = _post(host, port, "/pastas", {"nome": "Neoron Core", "caminho": str(directory)})
-    finally:
-        stop(running)
-
-    assert "Já existe uma pasta com esse nome." in page
-    assert "Nada foi gravado." in page
-
-
-def test_remove_dialog_uses_design_copy(tmp_path: Path) -> None:
-    directory = tmp_path / "neoron-core"
-    directory.mkdir()
-    running = _up(tmp_path)
-    try:
-        host, port = running.listener.host, running.listener.port
-        _post(host, port, "/pastas", {"nome": "Neoron Core", "caminho": str(directory)})
-        page = _get(host, port, "/retirar?nome=" + quote("Neoron Core"))
-    finally:
-        stop(running)
-
-    assert "Retirar Neoron Core?" in page
-    assert "Cancelar" in page
-    assert "O celular deixa de ver essa pasta." in page

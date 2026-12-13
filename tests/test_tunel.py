@@ -1,6 +1,7 @@
-import re
+import json
 import socket
 import subprocess
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -73,12 +74,29 @@ def _get(host: str, port: int, path: str) -> tuple[int, str]:
     return _exchange(host, port, raw)
 
 
-def _post(host: str, port: int, path: str) -> tuple[int, str]:
-    raw = (
-        f"POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n"
-        "Content-Length: 0\r\nConnection: close\r\n\r\n"
-    ).encode()
-    return _exchange(host, port, raw)
+def _settings(running, action: dict | None = None) -> dict:
+    host, port = running.listener.host, running.listener.port
+    if action is None:
+        status, body = _get(host, port, "/editor/configuracoes")
+    else:
+        payload = json.dumps(action).encode()
+        raw = (
+            f"POST /editor/configuracoes HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\nConnection: close\r\n\r\n"
+        ).encode() + payload
+        status, body = _exchange(host, port, raw)
+    assert status == 200
+    return json.loads(body)
+
+
+def _settled(running) -> dict:
+    """Como a aba: pergunta de novo enquanto `pending`."""
+    for _ in range(100):
+        doc = _settings(running)
+        if not doc["pending"]:
+            return doc
+        time.sleep(0.05)
+    raise AssertionError("a aba ficou pendente")
 
 
 def _home_get(host: str, port: int, path: str, presented: str) -> tuple[int, str]:
@@ -87,12 +105,6 @@ def _home_get(host: str, port: int, path: str, presented: str) -> tuple[int, str
         f"Authorization: Bearer {presented}\r\nConnection: close\r\n\r\n"
     ).encode()
     return _exchange(host, port, raw)
-
-
-def _field(body: str, field_id: str) -> str:
-    match = re.search(rf'id="{field_id}"[^>]*value="([^"]*)"', body)
-    assert match is not None
-    return match.group(1)
 
 
 def _up(
@@ -136,53 +148,53 @@ def test_domain_does_not_receive_tunnel_address(monkeypatch: pytest.MonkeyPatch)
         assert "trycloudflare" not in repr(vars(obj))
 
 
-def test_ligar_shows_home_target_and_https_url(tmp_path: Path) -> None:
+def test_tunnel_on_targets_home_and_shows_https_url(tmp_path: Path) -> None:
     fake = _Fake(PUBLIC)
     running = _up(tmp_path, fake)
     try:
         assert running.home is not None
-        status, body = _post(running.listener.host, running.listener.port, "/tunel/ligar")
+        app = _settings(running, {"action": "tunnelOn"})["app"]
         secret = running.listener.phone.secret or ""
+        logs = json.dumps(running.listener.logs_document())
     finally:
         stop(running)
 
-    assert status == 200
     assert fake.calls == [running.home.port]
     command = cloudflared_command(running.home.port)
     assert f"http://127.0.0.1:{running.home.port}" in command
     assert secret not in " ".join(command)
-    assert _field(body, "endereco") == PUBLIC
-    assert "readonly" in body
-    assert "O segredo é o mesmo da seção Cabo e Wi-Fi." in body
-    assert "Copiar endereço" in body
+    assert app["tunnel"] == "on"
+    assert app["tunnelAddress"] == PUBLIC
+    assert app["tunnelDown"] is False
+    assert PUBLIC not in logs
 
 
-def test_ligar_without_url_drops_address(tmp_path: Path) -> None:
+def test_tunnel_on_without_url_drops_address(tmp_path: Path) -> None:
     fake = _Fake(None)
     running = _up(tmp_path, fake)
     try:
-        status, body = _post(running.listener.host, running.listener.port, "/tunel/ligar")
+        doc = _settings(running, {"action": "tunnelOn"})
     finally:
         stop(running)
 
-    assert status == 200
-    assert "O endereço de fora deixou de valer." in body
-    assert "https://" not in body
-    assert "Ligar túnel" in body
+    assert doc["app"]["tunnel"] == "off"
+    assert doc["app"]["tunnelAddress"] == ""
+    assert doc["app"]["tunnelDown"] is True
+    assert doc["toast"] == {"text": "O túnel não ligou. O endereço de fora deixou de valer.", "error": True}
 
 
-def test_ligar_without_home_does_not_open(tmp_path: Path) -> None:
+def test_tunnel_on_without_home_does_not_open(tmp_path: Path) -> None:
     fake = _Fake(PUBLIC)
     running = _up(tmp_path, fake, home=("192.0.2.1", 9))
     try:
         assert running.home is None
-        status, body = _post(running.listener.host, running.listener.port, "/tunel/ligar")
+        app = _settings(running, {"action": "tunnelOn"})["app"]
     finally:
         stop(running)
 
-    assert status == 200
     assert fake.calls == []
-    assert "O endereço de fora deixou de valer." in body
+    assert app["tunnel"] == "off"
+    assert app["tunnelDown"] is True
 
 
 def test_drop_hides_url_and_keeps_home(tmp_path: Path) -> None:
@@ -190,18 +202,19 @@ def test_drop_hides_url_and_keeps_home(tmp_path: Path) -> None:
     running = _up(tmp_path, fake)
     try:
         assert running.home is not None
-        _post(running.listener.host, running.listener.port, "/tunel/ligar")
+        _settings(running, {"action": "tunnelOn"})
         secret = running.listener.phone.secret or ""
         fake.drop()
-        status, body = _get(running.listener.host, running.listener.port, "/tunel")
+        doc = _settings(running)
         home_status, home_body = _home_get(running.home.host, running.home.port, "/casa", secret)
+        logs = json.dumps(running.listener.logs_document(), ensure_ascii=False)
     finally:
         stop(running)
 
-    assert status == 200
-    assert "O caminho de fora caiu." in body
-    assert "O endereço de fora deixou de valer." in body
-    assert PUBLIC not in body
+    assert doc["app"]["tunnel"] == "off"
+    assert doc["app"]["tunnelDown"] is True
+    assert PUBLIC not in json.dumps(doc)
+    assert "O caminho de fora caiu." in logs
     assert home_status == 204
     assert home_body == ""
 
@@ -211,7 +224,7 @@ def test_home_log_omits_public_url(tmp_path: Path) -> None:
     running = _up(tmp_path, fake)
     try:
         assert running.home is not None
-        _post(running.listener.host, running.listener.port, "/tunel/ligar")
+        _settings(running, {"action": "tunnelOn"})
         logged = "\n".join(running.home.log)
     finally:
         stop(running)
@@ -219,86 +232,19 @@ def test_home_log_omits_public_url(tmp_path: Path) -> None:
     assert PUBLIC not in logged
 
 
-def test_get_tunel_starts_off_without_secret(tmp_path: Path) -> None:
+def test_app_tab_starts_off(tmp_path: Path) -> None:
     fake = _Fake(PUBLIC)
     running = _up(tmp_path, fake)
     try:
-        secret = running.listener.phone.secret or ""
-        status, body = _get(running.listener.host, running.listener.port, "/tunel")
+        app = _settings(running)["app"]
     finally:
         stop(running)
 
-    assert status == 200
-    assert "Ligar túnel" in body
-    assert "https://" not in body
-    assert "Em casa, o endereço da seção Cabo e Wi-Fi continua." in body
-    tunnel = body.split('id="secao-tunel"', 1)[1].split("</section>", 1)[0]
-    assert secret not in tunnel
-    assert 'name="chave"' not in tunnel
-    assert 'id="segredo"' in body
-
-
-def test_ligar_button_is_marked_busy_on_submit(tmp_path: Path) -> None:
-    running = _up(tmp_path, _Fake(PUBLIC))
-    try:
-        status, body = _get(running.listener.host, running.listener.port, "/tunel")
-    finally:
-        stop(running)
-
-    assert status == 200
-    assert "button.disabled = true" in body
-    assert 'classList.add("busy")' in body
-
-
-def test_desligar_dialog_keeps_url(tmp_path: Path) -> None:
-    fake = _Fake(PUBLIC)
-    running = _up(tmp_path, fake)
-    try:
-        _post(running.listener.host, running.listener.port, "/tunel/ligar")
-        status, body = _get(running.listener.host, running.listener.port, "/tunel?acao=desligar")
-        still_open = fake.closed
-    finally:
-        stop(running)
-
-    assert status == 200
-    assert "Desligar o túnel?" in body
-    assert _field(body, "endereco") == PUBLIC
-    assert still_open == 0
-
-
-def test_cancel_desligar_keeps_url(tmp_path: Path) -> None:
-    fake = _Fake(PUBLIC)
-    running = _up(tmp_path, fake)
-    try:
-        _post(running.listener.host, running.listener.port, "/tunel/ligar")
-        _get(running.listener.host, running.listener.port, "/tunel?acao=desligar")
-        status, body = _get(running.listener.host, running.listener.port, "/tunel")
-        still_open = fake.closed
-    finally:
-        stop(running)
-
-    assert status == 200
-    assert _field(body, "endereco") == PUBLIC
-    assert still_open == 0
-
-
-def test_confirm_desligar_closes_link_only(tmp_path: Path) -> None:
-    fake = _Fake(PUBLIC)
-    running = _up(tmp_path, fake)
-    try:
-        assert running.home is not None
-        _post(running.listener.host, running.listener.port, "/tunel/ligar")
-        secret = running.listener.phone.secret or ""
-        status, body = _post(running.listener.host, running.listener.port, "/tunel/desligar")
-        home_status, home_body = _home_get(running.home.host, running.home.port, "/casa", secret)
-    finally:
-        stop(running)
-
-    assert status == 200
-    assert fake.closed == 1
-    assert PUBLIC not in body
-    assert home_status == 204
-    assert home_body == ""
+    assert fake.calls == []
+    assert app["tunnel"] == "off"
+    assert app["tunnelAddress"] == ""
+    assert app["tunnelDown"] is False
+    assert app["cloudflared"] == "unknown"
 
 
 def test_stop_closes_tunnel_and_both_listeners(tmp_path: Path) -> None:
@@ -313,7 +259,7 @@ def test_stop_closes_tunnel_and_both_listeners(tmp_path: Path) -> None:
     fake = _Fake(PUBLIC)
     running = _up(tmp_path, fake, run_port=run_port)
     assert running.home is not None
-    _post(running.listener.host, running.listener.port, "/tunel/ligar")
+    _settings(running, {"action": "tunnelOn"})
     host, port = running.listener.host, running.listener.port
     home_host, home_port = running.home.host, running.home.port
     stop(running)
@@ -344,18 +290,15 @@ class _Download:
 def test_check_finds_cloudflared_on_path(tmp_path: Path) -> None:
     running = _up(tmp_path, _Fake(PUBLIC), locate=lambda: "/opt/cloudflared")
     try:
-        secret = running.listener.phone.secret or ""
-        status, body = _get(running.listener.host, running.listener.port, "/tunel?acao=verificar")
+        app = _settings(running, {"action": "tunnelCheck"})["app"]
     finally:
         stop(running)
 
-    assert status == 200
-    assert "O cloudflared está instalado." in body
-    tunnel = body.split('id="secao-tunel"', 1)[1].split("</section>", 1)[0]
-    assert secret not in tunnel
+    assert app["cloudflared"] == "present"
+    assert "/opt/cloudflared" not in json.dumps(app)
 
 
-def test_check_missing_asks_before_download(tmp_path: Path) -> None:
+def test_check_missing_offers_install_without_download(tmp_path: Path) -> None:
     calls: list[str] = []
     running = _up(
         tmp_path,
@@ -364,12 +307,14 @@ def test_check_missing_asks_before_download(tmp_path: Path) -> None:
         install=lambda: calls.append("download"),
     )
     try:
-        status, body = _get(running.listener.host, running.listener.port, "/tunel?acao=verificar")
+        app = _settings(running, {"action": "tunnelCheck"})["app"]
+        again = _settings(running)["app"]
     finally:
         stop(running)
 
-    assert status == 200
-    assert "Instalar o cloudflared?" in body
+    assert app["cloudflared"] == "missing"
+    assert app["cloudflaredAsk"] == "Instalar o cloudflared?"
+    assert again["cloudflared"] == "missing"
     assert calls == []
 
 
@@ -402,10 +347,14 @@ def test_confirm_install_writes_executable(tmp_path: Path, monkeypatch: pytest.M
     def install() -> str | None:
         return install_cloudflared(dest, machine="x86_64", urlopen=urlopen)
 
-    running = _up(tmp_path, _Fake(PUBLIC), locate=lambda: None, install=install)
+    def locate() -> str | None:
+        return str(dest) if dest.is_file() else None
+
+    running = _up(tmp_path, _Fake(PUBLIC), locate=locate, install=install)
     try:
-        _get(running.listener.host, running.listener.port, "/tunel?acao=verificar")
-        status, body = _post(running.listener.host, running.listener.port, "/tunel/instalar")
+        _settings(running, {"action": "tunnelCheck"})
+        _settings(running, {"action": "tunnelInstall"})
+        doc = _settled(running)
     finally:
         stop(running)
 
@@ -416,32 +365,12 @@ def test_confirm_install_writes_executable(tmp_path: Path, monkeypatch: pytest.M
         urlopen=lambda url, timeout=0: arm.append(url) or _Download(b"elf-arm"),
     )
 
-    assert status == 200
     assert dest.read_bytes() == b"elf-local"
     assert dest.stat().st_mode & 0o111
     assert seen == [RELEASE + "amd64"]
     assert arm == [RELEASE + "arm64"]
     assert ran == []
-    assert "O cloudflared está instalado." in body
-
-
-def test_cancel_install_does_not_download(tmp_path: Path) -> None:
-    calls: list[str] = []
-    running = _up(
-        tmp_path,
-        _Fake(PUBLIC),
-        locate=lambda: None,
-        install=lambda: calls.append("download"),
-    )
-    try:
-        _get(running.listener.host, running.listener.port, "/tunel?acao=verificar")
-        status, body = _get(running.listener.host, running.listener.port, "/tunel")
-    finally:
-        stop(running)
-
-    assert status == 200
-    assert calls == []
-    assert "Instalar o cloudflared?" not in body
+    assert doc["app"]["cloudflared"] == "present"
 
 
 def test_install_failure_leaves_no_binary(tmp_path: Path) -> None:
@@ -455,14 +384,14 @@ def test_install_failure_leaves_no_binary(tmp_path: Path) -> None:
 
     running = _up(tmp_path, _Fake(PUBLIC), locate=lambda: None, install=install)
     try:
-        _get(running.listener.host, running.listener.port, "/tunel?acao=verificar")
-        status, body = _post(running.listener.host, running.listener.port, "/tunel/instalar")
+        _settings(running, {"action": "tunnelCheck"})
+        _settings(running, {"action": "tunnelInstall"})
+        doc = _settled(running)
     finally:
         stop(running)
 
-    assert status == 200
     assert not dest.exists()
-    assert "Não foi possível instalar o cloudflared." in body
+    assert doc["app"]["cloudflared"] == "failed"
 
 
 def test_install_unknown_arch_skips_download(tmp_path: Path) -> None:
@@ -478,13 +407,12 @@ def test_install_unknown_arch_skips_download(tmp_path: Path) -> None:
 
     running = _up(tmp_path, _Fake(PUBLIC), locate=lambda: None, install=install)
     try:
-        _get(running.listener.host, running.listener.port, "/tunel?acao=verificar")
-        status, body = _post(running.listener.host, running.listener.port, "/tunel/instalar")
+        _settings(running, {"action": "tunnelCheck"})
+        _settings(running, {"action": "tunnelInstall"})
+        doc = _settled(running)
     finally:
         stop(running)
 
-    assert status == 200
     assert seen == []
     assert not dest.exists()
-    assert "Não foi possível instalar o cloudflared." in body
-
+    assert doc["app"]["cloudflared"] == "failed"

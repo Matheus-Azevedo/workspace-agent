@@ -19,6 +19,7 @@ from workspace_agent.chat import (
     REFUSED,
     SEARCH,
     SPENDING_URL,
+    ThreadSnapshots,
     chip_label,
     choice_param_map,
     context_usage,
@@ -100,6 +101,24 @@ def _json(status: int, payload: dict[str, object]) -> Outcome:
     return Outcome(status, json.dumps(payload, ensure_ascii=False), "application/json")
 
 
+class Changes:
+    """Contador de mudanças do fio. Quem espera acorda no aviso, não num relógio."""
+
+    def __init__(self) -> None:
+        self._cond = threading.Condition()
+        self.count = 0
+
+    def bump(self) -> None:
+        with self._cond:
+            self.count += 1
+            self._cond.notify_all()
+
+    def wait(self, seen: int, timeout: float) -> int:
+        with self._cond:
+            self._cond.wait_for(lambda: self.count != seen, timeout)
+            return self.count
+
+
 def coalesce(lines: list[RunLine]) -> list[RunLine]:
     merged: list[RunLine] = []
     for line in lines:
@@ -118,6 +137,12 @@ def absorb(lines: list[RunLine], line: RunLine) -> None:
                 lines[index] = line
                 return
     previous = next((old for old in reversed(lines) if old.kind != "status"), None)
+    if line.delta and previous is not None and previous.kind == line.kind:
+        # Token do stream: concatena tal como veio. A heurística abaixo é para mensagens
+        # completas (eco de messages() e histórico) e apagaria tokens repetidos.
+        if line.kind == "assistant" or (line.kind == "thinking" and "ms" not in previous.extra):
+            previous.text += line.text
+            return
     if line.kind == "assistant" and previous is not None and previous.kind == "assistant":
         previous.text = _join_answer(previous.text, line.text)
         return
@@ -230,6 +255,10 @@ class Runs:
         self.questions = Questions()
         self.image_base = ""
         self._images: list[str] = []
+        self.changes = Changes()
+        self.snapshots = ThreadSnapshots()
+        if hasattr(port, "on_change"):
+            port.on_change = self.changes.bump  # type: ignore[attr-defined]
 
     def close(self) -> None:
         closer = getattr(self.port, "close", None)
@@ -296,6 +325,7 @@ class Runs:
         item.title = prompt.strip()[:48]
         item.lines.append(RunLine("user", text=prompt.strip()))
         self._focus[self.scope()] = item.agent_id
+        self.changes.bump()
         return _json(
             201,
             {"agentId": item.agent_id, "runId": item.run_id, "status": item.status},
@@ -383,6 +413,7 @@ class Runs:
             item.title = owned.title
             item.tab_open = owned.tab_open
         item.lines.append(RunLine("user", text=prompt.strip()))
+        self.changes.bump()
         return _json(
             201,
             {"agentId": item.agent_id, "runId": item.run_id, "status": item.status},
@@ -402,6 +433,7 @@ class Runs:
         item.status = "cancelled"
         self.board.release(agent_id, run_id)
         item.lines.append(RunLine("status", state="cancelled"))
+        self.changes.bump()
         return _json(200, {"status": "cancelled"})
 
     def restore(self, path: Path) -> None:
@@ -517,7 +549,7 @@ class Runs:
             mcp_tools=int(bits.get("mcpTools") or 0),
             rules_text=str(bits.get("rulesText") or ""),
         )
-        return {
+        document: dict[str, object] = {
             "folder": folder,
             "account": account,
             "empty": not opened,
@@ -543,6 +575,10 @@ class Runs:
             "refused": self._refused,
             "error": self._error,
         }
+        blocks = view["blocks"]
+        document["rev"] = self.snapshots.update(document["focused"], blocks, document)  # type: ignore[arg-type]
+        document["blocks"] = blocks
+        return document
 
     def editor_act(self, action: dict[str, object]) -> dict[str, object]:
         self._refused = ""
@@ -576,6 +612,7 @@ class Runs:
             self._skip_question()
         elif kind == "build":
             self._build()
+        self.changes.bump()
         return self.editor_document()
 
     def image_file(self, index: int) -> Path | None:
@@ -604,6 +641,7 @@ class Runs:
         if not accepted:
             return _text(422, REFUSED)
         active.lines.append(RunLine("user", text=prompt.strip(), state="steer"))
+        self.changes.bump()
         return _json(
             200,
             {"agentId": agent_id, "runId": active.run_id, "status": "running"},

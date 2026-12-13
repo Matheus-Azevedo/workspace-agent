@@ -63,12 +63,12 @@ def lines_from_delta(update: object) -> list[RunLine]:
     if kind == "text-delta":
         text = getattr(update, "text", "")
         if isinstance(text, str) and text:
-            return [RunLine("assistant", text=text)]
+            return [RunLine("assistant", text=text, delta=True)]
         return []
     if kind == "thinking-delta":
         text = getattr(update, "text", "")
         if isinstance(text, str) and text:
-            return [RunLine("thinking", text=text)]
+            return [RunLine("thinking", text=text, delta=True)]
         return []
     if kind == "thinking-completed":
         duration = getattr(update, "thinking_duration_ms", None)
@@ -205,6 +205,8 @@ class SdkPort:
         self.servers_for: Callable[[str], dict[str, dict[str, object]]] = lambda _account: {}
         self.skills_for: Callable[[], list[dict[str, str]]] = lambda: []
         self.read_skill: Callable[[str], str | None] = lambda _name: None
+        # Chamado a cada linha nova no inbox: acorda quem espera o fio, sem poll.
+        self.on_change: Callable[[], None] = lambda: None
 
     def open(self, request: RunRequest) -> Opened:
         self._ensure_slot(slot_for(request.account, request.cwd))
@@ -232,6 +234,7 @@ class SdkPort:
             if questions is None or not items or not holder.get("agent"):
                 return "A pergunta não chegou ao chat."
             question = questions.ask(holder["agent"], title, items)
+            self.on_change()
             question.wait()
             return question.reply()
 
@@ -374,6 +377,7 @@ class SdkPort:
                 return
             self._streamed.setdefault(run_id, set()).update(flags)
             self._inbox.setdefault(run_id, []).extend(lines)
+            self.on_change()
 
         def bind(run_id: str) -> None:
             bound["id"] = run_id
@@ -382,6 +386,7 @@ class SdkPort:
             if pending:
                 self._inbox.setdefault(run_id, []).extend(pending)
                 pending.clear()
+                self.on_change()
 
         return on_delta, bind
 
@@ -511,8 +516,12 @@ class SdkPort:
                     duration = getattr(message, "thinking_duration_ms", None)
                     if isinstance(duration, int):
                         bucket.append(RunLine("thinking", text="", extra={"ms": duration}))
+                        self.on_change()
                     continue
-                bucket.extend(lines_from_message(message))
+                fresh = lines_from_message(message)
+                if fresh:
+                    bucket.extend(fresh)
+                    self.on_change()
             state = getattr(run, "status", "")
             if not isinstance(state, str) or state in {"", "running"}:
                 state = "finished"
@@ -520,6 +529,7 @@ class SdkPort:
             state = "error"
         bucket.append(RunLine("status", state=state))
         self._streamed.pop(run_id, None)
+        self.on_change()
 
     async def _pull(self, run_id: str) -> list[RunLine]:
         if run_id not in self._runs:
@@ -527,8 +537,9 @@ class SdkPort:
         self._arm(run_id)
         await asyncio.sleep(0)
         bucket = self._inbox.setdefault(run_id, [])
-        lines = list(bucket)
-        bucket.clear()
+        lines = bucket[:]
+        # on_delta pode vir de outra thread: tira só o que foi copiado.
+        del bucket[: len(lines)]
         return lines
 
     async def _cancel(self, run_id: str) -> None:

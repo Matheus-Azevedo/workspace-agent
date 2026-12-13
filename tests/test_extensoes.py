@@ -284,8 +284,6 @@ def test_plugin_catalog_stays_on_the_mcp_tab(tmp_path: Path) -> None:
         phone=phone,
         tunnel=Tunnel(lambda _port, _drop: None),  # type: ignore[arg-type, return-value]
         pick=lambda: None,
-        desktop=tmp_path,
-        script=tmp_path / "abrir",
     )
     document = board.document(folders, phone, "192.168.0.20", Tunnel(lambda _port, _drop: None))  # type: ignore[arg-type, return-value]
     plugins = document["plugins"]

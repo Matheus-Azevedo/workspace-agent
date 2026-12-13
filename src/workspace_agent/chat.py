@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import html
+import json
 import re
+import secrets
+from functools import lru_cache
 from collections.abc import Callable, Sequence
 
 MODES = (
@@ -378,7 +381,9 @@ def step_phrase(name: str, target: str, running: bool) -> str:
     return f"{verb} {target}".strip()
 
 
+@lru_cache(maxsize=1024)
 def render_markdown(text: str) -> str:
+    # Memo: só a bolha que está a chegar volta a ser renderizada; as antigas saem do cache.
     return _blocks(text.replace("\r\n", "\n").split("\n"))
 
 
@@ -665,8 +670,7 @@ def thread_view(
         kind = getattr(line, "kind", "")
         text = getattr(line, "text", "")
         if kind == "user" and getattr(line, "state", "") == "steer":
-            pieces.append(f'<p class="steer-mark">{STEER_MARK}</p>')
-            pieces.append(f'<p class="user">{html.escape(text)}</p>')
+            pieces.append(f'<p class="steer-mark">{STEER_MARK}</p><p class="user">{html.escape(text)}</p>')
         elif kind == "user":
             pieces.append(f'<p class="user">{html.escape(text)}</p>')
         elif kind == "assistant" and text:
@@ -700,8 +704,69 @@ def thread_view(
         "header": "Trabalhando" if running else "Pensou",
         "steps": steps,
         "html": "".join(pieces),
+        "blocks": pieces,
         "sendLabel": "Parar" if running else "Enviar",
     }
+
+
+class ThreadSnapshots:
+    """Revisão do documento do chat e a revisão em que cada bloco do fio mudou.
+
+    O cliente devolve a revisão que mostra; a resposta leva só o sufixo de blocos que mudou
+    depois dela. Revisão desconhecida (outra conversa, processo novo) recebe o fio inteiro.
+    """
+
+    _SKIP = frozenset({"threadHtml", "blocks", "rev"})
+
+    def __init__(self) -> None:
+        self.epoch = secrets.token_hex(4)
+        self._rev = 0
+        self._agent: object = None
+        self._since = 0
+        self._blocks: list[str] = []
+        self._revs: list[int] = []
+        self._sig = ""
+
+    def token(self) -> str:
+        return f"{self.epoch}.{self._rev}"
+
+    def update(self, agent: object, blocks: Sequence[str], document: dict[str, object]) -> str:
+        sig = json.dumps(
+            {key: value for key, value in document.items() if key not in self._SKIP},
+            sort_keys=True,
+            ensure_ascii=False,
+            default=str,
+        )
+        if agent != self._agent:
+            self._rev += 1
+            self._agent = agent
+            self._since = self._rev
+            self._blocks = list(blocks)
+            self._revs = [self._rev] * len(blocks)
+            self._sig = sig
+            return self.token()
+        old = self._blocks
+        changed = [index for index, block in enumerate(blocks) if index >= len(old) or old[index] != block]
+        if changed or len(blocks) != len(old) or sig != self._sig:
+            self._rev += 1
+            revs = self._revs[: len(blocks)]
+            revs.extend([self._rev] * (len(blocks) - len(revs)))
+            for index in changed:
+                revs[index] = self._rev
+            self._revs = revs
+            self._blocks = list(blocks)
+            self._sig = sig
+        return self.token()
+
+    def patch(self, agent: object, token: str) -> dict[str, object] | None:
+        epoch, _, raw = str(token or "").partition(".")
+        if agent != self._agent or epoch != self.epoch or not raw.isdigit():
+            return None
+        seen = int(raw)
+        if seen < self._since or seen > self._rev:
+            return None
+        start = next((index for index, rev in enumerate(self._revs) if rev > seen), len(self._revs))
+        return {"base": token, "from": start, "blocks": self._blocks[start:]}
 
 
 def _tool_phrase(line: object, running: bool) -> str:

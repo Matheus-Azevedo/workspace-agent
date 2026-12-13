@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -18,7 +19,8 @@ from workspace_agent.folders import Folders, Pick, default_folders_path, default
 from workspace_agent.gallery import OpenVsxClient
 from workspace_agent.http import HOME_PORT, HomeListener, Listener, lan_ipv4
 from workspace_agent.journal import Journal
-from workspace_agent.keys import Confirm, confirm_account, load_gate, PlatformKeys, read_platform_key
+from workspace_agent.installer import Installer
+from workspace_agent.keys import load_gate, PlatformKeys, read_platform_key
 from workspace_agent.models import ModelChoice, default_model_path, fetch_models, load_choice, save_choice
 from workspace_agent.phone import default_phone_path, load_phone
 from workspace_agent.runs import Runs
@@ -65,7 +67,6 @@ def start(
     folders_path: Path | None = None,
     pick: Pick | None = None,
     key_path: Path | None = None,
-    confirm: Confirm | None = None,
     phone_path: Path | None = None,
     home: tuple[str, int] | None = None,
     lan: Lan | None = None,
@@ -73,8 +74,7 @@ def start(
     run_port: object | None = None,
     locate: object | None = None,
     install: object | None = None,
-    desktop: Path | None = None,
-    shortcut_script: Path | None = None,
+    installer: Installer | None = None,
     list_models: object | None = None,
     launch_window: bool = True,
 ) -> Running:
@@ -158,16 +158,13 @@ def start(
         folders,
         pick if pick is not None else default_pick,
         keys,
-        confirm if confirm is not None else confirm_account,
         phone,
         address,
         tunnel,
         home_listener.port if home_listener is not None else None,
         journal,
-        desktop,
-        shortcut_script,
+        installer,
         list_models if list_models is not None else fetch_models,
-        stored_model,
     )
     listener.chat_runs = runs
     runs.image_base = listener.url
@@ -287,19 +284,43 @@ def stop(running: Running) -> None:
         running.process.mark_stopped()
 
 
+def window_failed(editor: object | None) -> bool:
+    """A janela terminou sozinha com erro (o Electron não arrancou ou caiu)."""
+    poll = getattr(editor, "poll", None)
+    if not callable(poll):
+        return False
+    code = poll()
+    return isinstance(code, int) and code > 0
+
+
 def main() -> None:
     from workspace_agent.application import close_application, open_application
 
-    app = open_application(joined=os.environ.get("WORKSPACE_AGENT_JOINED") == "1")
+    joined = os.environ.get("WORKSPACE_AGENT_JOINED") == "1"
+    app = open_application(joined=joined)
+    if not joined and not app.running.window_open:
+        app.running.listener.journal.record(
+            "A janela não abriu: nem o Electron compilado do code-oss nem code-oss no PATH. Corra scripts/instalar.",
+            error=True,
+            part="Aplicativo",
+        )
+        print(
+            "workspace-agent: a janela não abriu. Não há ../code-oss/.build/electron/code-oss nem code-oss no PATH. "
+            "Corra scripts/instalar.",
+            file=sys.stderr,
+            flush=True,
+        )
+        close_application(app)
+        sys.exit(1)
     closed = threading.Event()
     app.running.listener.on_close = closed.set
+    left = threading.Event()
 
     def watch() -> None:
         while not closed.is_set():
             time.sleep(0.5)
             if editor_has_left(app.running.editor):
-                closed.set()
-            elif not app.minimized and app.running.listener.window_left():
+                left.set()
                 closed.set()
 
     threading.Thread(target=watch, name="workspace-agent-window", daemon=True).start()
@@ -309,7 +330,11 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        failed = left.is_set() and window_failed(app.running.editor)
         close_application(app)
+    if failed:
+        print("workspace-agent: a janela terminou com erro. A saída dela está acima.", file=sys.stderr, flush=True)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

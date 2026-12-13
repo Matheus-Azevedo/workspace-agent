@@ -1,0 +1,388 @@
+#!/usr/bin/env bash
+# Verifica e instala o que este computador precisa para abrir o workspace-agent,
+# e cria o atalho na área de trabalho e no menu de aplicações.
+# Cada passo verifica primeiro e só faz o que falta. Correr de novo não estraga nada.
+#
+#   scripts/instalar               tudo, no terminal, com o app fechado
+#   scripts/instalar --app         o modo do botão Instalar: dependências, compilação
+#                                  e Electron do editor só são verificados
+#   scripts/instalar --verificar   só verifica; não muda nada
+#   scripts/instalar --passos a,b  só esses passos
+#   scripts/instalar --lista       os passos: id, pede senha (1/0) e rótulo
+#
+# O progresso sai em linhas "::passo <id> <estado> <texto>", com o estado
+# inicio, ok (já estava feito), feito, falta ou falhou, e no fim "::fim ok" ou
+# "::fim falhou <id>". Só o passo "sistema" pede a senha de administrador, e só
+# se faltar um pacote: o diálogo do pkexec pede, nunca este script.
+
+set -o pipefail
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+CODE_OSS="${WORKSPACE_AGENT_CODE_OSS:-$(dirname -- "$ROOT")/code-oss}"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}/workspace-agent"
+NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+FORK="https://github.com/Matheus-Azevedo/vscode.git"
+BRANCH="workspace-agent"
+PACKAGES=(pkg-config libx11-dev libxkbfile-dev libsecret-1-dev libkrb5-dev)
+STEPS=(python sistema venv pacote code-oss node pnpm dependencias compilar electron atalho)
+VENV_PY="$ROOT/.venv/bin/python"
+CLOSED_APP="Feche o workspace-agent e corra scripts/instalar no terminal."
+
+NODE_VERSION="24.22.3"
+if [ -f "$CODE_OSS/.nvmrc" ]; then
+  NODE_VERSION="$(tr -d ' \tv\r\n' < "$CODE_OSS/.nvmrc")"
+fi
+PNPM_VERSION="12.26.0"
+if [ -f "$CODE_OSS/package.json" ]; then
+  found="$(sed -n 's/.*"packageManager": *"pnpm@\([0-9.]*\).*/\1/p' "$CODE_OSS/package.json" | head -1)"
+  [ -n "$found" ] && PNPM_VERSION="$found"
+fi
+SDK_VERSION="$(sed -n 's/.*cursor-sdk==\([0-9.]*\).*/\1/p' "$ROOT/pyproject.toml" | head -1)"
+
+label() {
+  case "$1" in
+    python) echo "Python 3.11 ou mais novo" ;;
+    sistema) echo "Pacotes do sistema: ${PACKAGES[*]}" ;;
+    venv) echo "Ambiente .venv desta cópia" ;;
+    pacote) echo "workspace-agent e cursor-sdk no .venv" ;;
+    code-oss) echo "Editor em ../code-oss, ramo workspace-agent" ;;
+    node) echo "Node da .nvmrc do editor" ;;
+    pnpm) echo "pnpm pelo corepack" ;;
+    dependencias) echo "Dependências do editor (pnpm install)" ;;
+    compilar) echo "Compilação do editor (pnpm run compile)" ;;
+    electron) echo "Electron do editor (pnpm run electron)" ;;
+    atalho) echo "Atalho na área de trabalho e no menu de aplicações" ;;
+  esac
+}
+
+admin() {
+  if [ "$1" = sistema ]; then echo 1; else echo 0; fi
+}
+
+mark() {
+  printf '::passo %s %s %s\n' "$1" "$2" "${3:-}"
+}
+
+MODE=full
+ONLY=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --app) MODE=app ;;
+    --verificar) MODE=verify ;;
+    --passos) shift; ONLY=",${1:-},";;
+    --passos=*) ONLY=",${1#--passos=},";;
+    --lista)
+      for id in "${STEPS[@]}"; do printf '%s\t%s\t%s\n' "$id" "$(admin "$id")" "$(label "$id")"; done
+      exit 0
+      ;;
+    -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "Opção desconhecida: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+# --- ferramentas ---------------------------------------------------------
+
+find_python() {
+  local name found
+  for name in python3.13 python3.12 python3.11 python3; do
+    found="$(command -v "$name" 2>/dev/null)" || continue
+    if "$found" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+      PY="$found"
+      return 0
+    fi
+  done
+  return 1
+}
+
+find_uv() {
+  local candidate
+  for candidate in "$(command -v uv 2>/dev/null)" "$HOME/.local/bin/uv" "$HOME/.cargo/bin/uv"; do
+    if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+      UV="$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Node sem depender do PATH da sessão: nvm em $NVM_DIR, a cópia baixada por este
+# script, e só depois um node no PATH com a mesma versão.
+find_node() {
+  local dir found
+  NODE_BIN=""
+  for dir in "$NVM_DIR/versions/node/v$NODE_VERSION/bin" "$DATA/node/v$NODE_VERSION/bin"; do
+    if [ -x "$dir/node" ]; then
+      NODE_BIN="$dir"
+      return 0
+    fi
+  done
+  found="$(command -v node 2>/dev/null)" || return 1
+  [ "$("$found" --version 2>/dev/null)" = "v$NODE_VERSION" ] || return 1
+  NODE_BIN="$(dirname -- "$found")"
+}
+
+pnpm_run() {
+  (cd "$CODE_OSS" && PATH="$NODE_BIN:$PATH" COREPACK_ENABLE_DOWNLOAD_PROMPT=0 "$NODE_BIN/corepack" pnpm "$@")
+}
+
+fetch() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL -o "$2" "$1"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q -O "$2" "$1"
+  else
+    FAIL="Falta curl ou wget para baixar $1."
+    return 1
+  fi
+}
+
+installed() {
+  dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "install ok installed"
+}
+
+missing_packages() {
+  local name
+  MISSING=()
+  for name in "${PACKAGES[@]}"; do
+    installed "$name" || MISSING+=("$name")
+  done
+  command -v git >/dev/null 2>&1 || MISSING+=(git)
+  if [ ! -e "$ROOT/.venv" ] && find_python && ! "$PY" -c 'import ensurepip' 2>/dev/null && ! find_uv; then
+    MISSING+=(python3-venv)
+  fi
+  [ "${#MISSING[@]}" -eq 0 ]
+}
+
+# --- passos: check_<id> diz se já está feito; fix_<id> faz o que falta ---
+
+check_python() {
+  find_python || return 1
+  NOTE="$("$PY" --version 2>&1) em $PY"
+}
+fix_python() {
+  FAIL="Instale o Python 3.11 ou mais novo (no Ubuntu: sudo apt install python3) e corra de novo."
+  return 1
+}
+
+check_sistema() {
+  if ! command -v dpkg-query >/dev/null 2>&1; then
+    NOTE="Este sistema não usa apt. Confira à mão: ${PACKAGES[*]}."
+    return 0
+  fi
+  missing_packages || return 1
+  NOTE="Os pacotes já estão instalados."
+}
+fix_sistema() {
+  FAIL="Os pacotes ${MISSING[*]} não foram instalados. Instale com: sudo apt install ${MISSING[*]}"
+  echo "Pede a senha de administrador para instalar: ${MISSING[*]}"
+  local install='apt-get install -y "$@" || { apt-get update && apt-get install -y "$@"; }'
+  if command -v pkexec >/dev/null 2>&1; then
+    pkexec env DEBIAN_FRONTEND=noninteractive sh -c "$install" sh "${MISSING[@]}"
+  elif [ -t 0 ] && command -v sudo >/dev/null 2>&1; then
+    sudo env DEBIAN_FRONTEND=noninteractive sh -c "$install" sh "${MISSING[@]}"
+  else
+    return 1
+  fi
+}
+
+check_venv() {
+  [ -x "$VENV_PY" ] || return 1
+  "$VENV_PY" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null || return 1
+  NOTE="$("$VENV_PY" --version 2>&1) em .venv"
+}
+fix_venv() {
+  if [ -e "$ROOT/.venv" ]; then
+    FAIL="O .venv existe e não tem Python 3.11 ou mais novo. Apague a pasta .venv e corra de novo."
+    return 1
+  fi
+  find_python || { FAIL="Falta o Python 3.11 ou mais novo."; return 1; }
+  FAIL="O .venv não foi criado. Instale o python3-venv (sudo apt install python3-venv) e corra de novo."
+  if "$PY" -c 'import ensurepip' 2>/dev/null; then
+    "$PY" -m venv "$ROOT/.venv"
+  elif find_uv; then
+    "$UV" venv --python "$PY" "$ROOT/.venv"
+  else
+    return 1
+  fi
+}
+
+check_pacote() {
+  [ -x "$VENV_PY" ] || return 1
+  (cd / && env -u PYTHONPATH "$VENV_PY" -I -c '
+import importlib.metadata as m, pathlib, sys
+try:
+    if m.version("cursor-sdk") != sys.argv[1]:
+        sys.exit(1)
+    import workspace_agent
+except Exception:
+    sys.exit(1)
+sys.exit(pathlib.Path(workspace_agent.__file__).resolve().parents[1] != pathlib.Path(sys.argv[2]).resolve())
+' "$SDK_VERSION" "$ROOT/src") || return 1
+  NOTE="cursor-sdk $SDK_VERSION e esta cópia em modo editável."
+}
+fix_pacote() {
+  [ -x "$VENV_PY" ] || { FAIL="Falta o .venv."; return 1; }
+  FAIL="O pip install -e . falhou. Veja a saída acima e corra de novo."
+  if "$VENV_PY" -m pip --version >/dev/null 2>&1; then
+    "$VENV_PY" -m pip install -e "$ROOT"
+  elif find_uv; then
+    "$UV" pip install --python "$VENV_PY" -e "$ROOT"
+  else
+    "$VENV_PY" -m ensurepip --upgrade && "$VENV_PY" -m pip install -e "$ROOT"
+  fi
+}
+
+check_code_oss() {
+  WRONG_BRANCH=""
+  [ -e "$CODE_OSS/.git" ] || return 1
+  local branch
+  branch="$(git -C "$CODE_OSS" rev-parse --abbrev-ref HEAD 2>/dev/null)"
+  if [ "$branch" != "$BRANCH" ]; then
+    WRONG_BRANCH="${branch:-desconhecido}"
+    return 1
+  fi
+  NOTE="$CODE_OSS no ramo $BRANCH."
+}
+fix_code_oss() {
+  if [ -n "$WRONG_BRANCH" ]; then
+    FAIL="O clone em $CODE_OSS está no ramo $WRONG_BRANCH. Troque com git -C $CODE_OSS checkout $BRANCH e corra de novo."
+    return 1
+  fi
+  if [ -e "$CODE_OSS" ] && [ -n "$(ls -A "$CODE_OSS" 2>/dev/null)" ]; then
+    FAIL="$CODE_OSS existe e não é um clone git. Mova essa pasta e corra de novo."
+    return 1
+  fi
+  FAIL="O clone do editor não terminou. Confira a rede e corra de novo."
+  git clone --branch "$BRANCH" --single-branch --filter=blob:none "$FORK" "$CODE_OSS"
+}
+
+check_node() {
+  find_node || return 1
+  NOTE="Node v$NODE_VERSION em $NODE_BIN."
+}
+fix_node() {
+  FAIL="O Node v$NODE_VERSION não foi instalado. Confira a rede e corra de novo."
+  if [ -s "$NVM_DIR/nvm.sh" ]; then
+    (. "$NVM_DIR/nvm.sh" && nvm install "$NODE_VERSION")
+    return
+  fi
+  local arch name base tmp
+  case "$(uname -m)" in
+    x86_64) arch=x64 ;;
+    aarch64) arch=arm64 ;;
+    *) FAIL="Não há Node oficial para $(uname -m). Instale o Node v$NODE_VERSION à mão."; return 1 ;;
+  esac
+  name="node-v$NODE_VERSION-linux-$arch"
+  base="https://nodejs.org/dist/v$NODE_VERSION"
+  tmp="$(mktemp -d)" || return 1
+  echo "Baixa $base/$name.tar.xz"
+  if fetch "$base/$name.tar.xz" "$tmp/$name.tar.xz" && fetch "$base/SHASUMS256.txt" "$tmp/SHASUMS256.txt"; then
+    if ! (cd "$tmp" && grep " $name.tar.xz\$" SHASUMS256.txt | sha256sum -c - >/dev/null); then
+      FAIL="O Node baixado não confere com o SHASUMS256.txt. Nada foi instalado."
+      rm -rf "$tmp"
+      return 1
+    fi
+    mkdir -p "$DATA/node" && tar -xJf "$tmp/$name.tar.xz" -C "$tmp" \
+      && rm -rf "$DATA/node/v$NODE_VERSION" && mv "$tmp/$name" "$DATA/node/v$NODE_VERSION"
+    local status=$?
+    rm -rf "$tmp"
+    return $status
+  fi
+  rm -rf "$tmp"
+  return 1
+}
+
+check_pnpm() {
+  find_node || return 1
+  [ -x "$NODE_BIN/corepack" ] || return 1
+  local home="${COREPACK_HOME:-$HOME/.cache/node/corepack}"
+  [ -d "$home/v1/pnpm/$PNPM_VERSION" ] || [ -d "$home/pnpm/$PNPM_VERSION" ] || return 1
+  NOTE="pnpm $PNPM_VERSION pelo corepack do Node em $NODE_BIN."
+}
+fix_pnpm() {
+  find_node || { FAIL="Falta o Node v$NODE_VERSION."; return 1; }
+  [ -x "$NODE_BIN/corepack" ] || { FAIL="O Node em $NODE_BIN não traz o corepack."; return 1; }
+  [ -d "$CODE_OSS" ] || { FAIL="Falta o editor em $CODE_OSS."; return 1; }
+  FAIL="O corepack não preparou o pnpm $PNPM_VERSION. Confira a rede e corra de novo."
+  PATH="$NODE_BIN:$PATH" "$NODE_BIN/corepack" enable pnpm 2>/dev/null || true
+  (cd "$CODE_OSS" && PATH="$NODE_BIN:$PATH" COREPACK_ENABLE_DOWNLOAD_PROMPT=0 "$NODE_BIN/corepack" install)
+}
+
+# Pelo botão, a janela aberta usa o out/ e o node_modules do editor: só verifica.
+editor_step() {
+  if [ "$MODE" = app ]; then
+    FAIL="$CLOSED_APP"
+    return 1
+  fi
+  find_node || { FAIL="Falta o Node v$NODE_VERSION."; return 1; }
+  FAIL="$1 falhou. Veja a saída acima e corra de novo."
+  shift
+  pnpm_run "$@"
+}
+
+check_dependencias() {
+  [ -f "$CODE_OSS/node_modules/.modules.yaml" ] || return 1
+  NOTE="node_modules do editor no lugar."
+}
+fix_dependencias() { editor_step "O pnpm install" install --frozen-lockfile; }
+
+check_compilar() {
+  [ -f "$CODE_OSS/out/main.js" ] || return 1
+  NOTE="out/ do editor compilado."
+}
+fix_compilar() { editor_step "A compilação" run compile; }
+
+check_electron() {
+  [ -x "$CODE_OSS/.build/electron/code-oss" ] || return 1
+  NOTE="Electron em $CODE_OSS/.build/electron/code-oss."
+}
+fix_electron() { editor_step "O download do Electron" run electron; }
+
+check_atalho() {
+  [ -x "$VENV_PY" ] || return 1
+  PYTHONPATH="$ROOT/src" "$VENV_PY" -m workspace_agent.shortcut --verificar || return 1
+  NOTE="Os dois atalhos já apontam para esta cópia."
+}
+fix_atalho() {
+  [ -x "$VENV_PY" ] || { FAIL="Falta o .venv."; return 1; }
+  FAIL="O atalho não foi gravado. Veja a saída acima."
+  PYTHONPATH="$ROOT/src" "$VENV_PY" -m workspace_agent.shortcut
+}
+
+# --- execução -----------------------------------------------------------
+
+run_step() {
+  local id="$1" fn="${1//-/_}"
+  NOTE=""
+  FAIL=""
+  mark "$id" inicio "$(label "$id")"
+  if "check_$fn"; then
+    mark "$id" ok "$NOTE"
+    return 0
+  fi
+  if [ "$MODE" = verify ]; then
+    mark "$id" falta "$(label "$id")"
+    return 0
+  fi
+  if "fix_$fn" && { NOTE=""; "check_$fn"; }; then
+    mark "$id" feito "$NOTE"
+    return 0
+  fi
+  mark "$id" falhou "${FAIL:-O passo não terminou. Veja a saída acima.}"
+  return 1
+}
+
+for id in "${STEPS[@]}"; do
+  if [ -n "$ONLY" ] && [[ "$ONLY" != *",$id,"* ]]; then
+    continue
+  fi
+  if ! run_step "$id"; then
+    echo "::fim falhou $id"
+    exit 1
+  fi
+done
+echo "::fim ok"
+if [ "$MODE" = full ] && [ -z "$ONLY" ]; then
+  echo "Pronto. Abra o workspace-agent pelo atalho ou com scripts/abrir-janela."
+fi

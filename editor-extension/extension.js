@@ -23,6 +23,9 @@ function listenerUrl() {
   return base.endsWith("/") ? base : base ? base + "/" : "";
 }
 
+// Mantém a ligação local aberta entre long-polls: sem handshake TCP por atualização do fio.
+const keepAlive = new http.Agent({ keepAlive: true, maxSockets: 4 });
+
 function requestJson(url, body) {
   return new Promise((resolve) => {
     let target;
@@ -38,6 +41,7 @@ function requestJson(url, body) {
         hostname: target.hostname,
         port: target.port,
         path: target.pathname + target.search,
+        agent: keepAlive,
         method: payload ? "POST" : "GET",
         headers: payload
           ? {
@@ -161,24 +165,61 @@ class ChatPage {
     const html = fs.readFileSync(path.join(__dirname, "chat.html"), "utf8");
     webviewView.webview.options = { enableScripts: true };
     webviewView.webview.html = html;
-    let timer = null;
+    // O que o webview mostra: a revisão do documento e a conversa. A escuta manda só o
+    // sufixo de blocos que mudou depois dessa revisão (patch), ou o fio inteiro (blocks).
+    let shown = { rev: "", agent: "" };
+    let polling = false;
+    let alive = true;
+    const revNumber = (rev) => {
+      const parts = String(rev || "").split(".");
+      return { epoch: parts[0] || "", n: Number(parts[1] || 0) };
+    };
+    const query = () =>
+      "rev=" + encodeURIComponent(shown.rev) + "&agent=" + encodeURIComponent(shown.agent);
+    const accept = (data) => {
+      if (!data) return false;
+      if (data.patch) {
+        // Patch sobre outra revisão chegou fora de ordem: descarta; o próximo ciclo corrige.
+        if (data.patch.base !== shown.rev) return false;
+      } else if (data.rev && shown.rev) {
+        const now = revNumber(shown.rev);
+        const incoming = revNumber(data.rev);
+        if (now.epoch === incoming.epoch && incoming.n < now.n) return false;
+      }
+      if (data.rev) shown = { rev: String(data.rev), agent: String(data.focused || "") };
+      webviewView.webview.postMessage(data);
+      return true;
+    };
+    const poll = async () => {
+      if (polling) return;
+      polling = true;
+      try {
+        while (alive && webviewView.visible) {
+          const base = listenerUrl();
+          if (!base) return;
+          const data = await requestJson(base + "editor/chat?wait=1&" + query());
+          if (!data) return;
+          accept(data);
+          if (!data.working && !data.modelsPending) return;
+          // Com a run em curso a escuta segura até o fio mudar; o próximo ciclo começa já.
+          if (!data.working) await new Promise((resolve) => setTimeout(resolve, 200));
+        }
+      } finally {
+        polling = false;
+      }
+    };
     const paint = async (message) => {
       const base = listenerUrl();
       if (!base) return;
-      const wait = !message || message.action === "load";
-      const url = base + "editor/chat" + (wait ? "?wait=1" : "");
-      const data =
-        !message || message.action === "load"
-          ? await requestJson(url)
-          : await requestJson(base + "editor/chat", message);
-      if (!data) return;
-      webviewView.webview.postMessage(data);
-      if (timer) clearTimeout(timer);
-      timer = null;
-      if (webviewView.visible && (data.working || data.modelsPending)) {
-        // Com wait=1 a escuta segura até haver texto novo; o próximo ciclo começa já.
-        timer = setTimeout(() => paint(null), data.working ? 0 : 200);
+      if (!message || message.action === "load") {
+        // Webview novo (ou recarregado ao reabrir): pede o fio inteiro.
+        shown = { rev: "", agent: "" };
+        const data = await requestJson(base + "editor/chat");
+        accept(data);
+      } else {
+        accept(await requestJson(base + "editor/chat?" + query(), message));
       }
+      poll();
     };
     webviewView.webview.onDidReceiveMessage(async (message) => {
       if (message && message.action === "openFile" && message.path) {
@@ -249,7 +290,7 @@ class ChatPage {
       if (webviewView.visible) paint(null);
     });
     webviewView.onDidDispose(() => {
-      if (timer) clearTimeout(timer);
+      alive = false;
     });
   }
 }

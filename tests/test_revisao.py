@@ -318,8 +318,6 @@ def test_personal_skill_is_created_and_disable_keeps_the_file(tmp_path: Path) ->
         phone=phone,
         tunnel=tunnel,
         pick=lambda: None,
-        desktop=tmp_path,
-        script=tmp_path / "abrir",
     )
     skill = tmp_path / "pessoal" / "minha" / "SKILL.md"
     assert skill.is_file()
@@ -329,8 +327,6 @@ def test_personal_skill_is_created_and_disable_keeps_the_file(tmp_path: Path) ->
         phone=phone,
         tunnel=tunnel,
         pick=lambda: None,
-        desktop=tmp_path,
-        script=tmp_path / "abrir",
     )
     assert skill.is_file()
     added = board.document(folders, phone, None, tunnel)["skills"]
@@ -450,8 +446,6 @@ def test_theme_reads_the_old_name_and_none_clears_the_icons(tmp_path: Path) -> N
         phone=phone,
         tunnel=tunnel,
         pick=lambda: None,
-        desktop=tmp_path,
-        script=tmp_path / "abrir",
     )
     saved = json.loads(settings.read_text(encoding="utf-8"))
     assert saved["workbench.iconTheme"] is None

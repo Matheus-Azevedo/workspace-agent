@@ -1400,7 +1400,15 @@
       const pedido = document.getElementById("pedido");
       const recusa = document.getElementById("chat-recusa");
 
-      let fioAtual = null;
+      // O fio é uma lista de blocos (um por linha do fio). Cada bloco guarda os nós que criou,
+      // para trocar só o sufixo que mudou, uma vez por frame.
+      let blocos = [];
+      let nodosBlocos = [];
+      let sujoDesde = Infinity;
+      let quadroFio = 0;
+      let chaveAbas = "";
+      let chaveHistorico = "";
+      let chaveModelos = "";
       let modelosCache = [];
       let modeloMarcado = null;
       let painelAtual = "";
@@ -1763,6 +1771,7 @@
       }
 
       function textoAssistenteAtual() {
+        sincronizaFio();
         const nodes = fio.querySelectorAll(".assistant");
         if (!nodes.length) return "";
         return (nodes[nodes.length - 1].innerText || "").trim();
@@ -2055,8 +2064,40 @@
         posicionaMenuModelo();
       }
 
-      function redesenhaFio(html) {
-        if (html === fioAtual) return;
+      function marcaFio(desde) {
+        if (desde < sujoDesde) sujoDesde = desde;
+        if (!quadroFio) quadroFio = requestAnimationFrame(sincronizaFio);
+      }
+
+      function aplicaFio(data) {
+        if (data.patch && Array.isArray(data.patch.blocks)) {
+          // Só o sufixo que mudou desde a revisão que este webview mostra.
+          const from = Math.max(0, Math.min(Number(data.patch.from) || 0, blocos.length));
+          if (from === blocos.length && !data.patch.blocks.length) return;
+          blocos = blocos.slice(0, from).concat(data.patch.blocks);
+          marcaFio(from);
+          return;
+        }
+        let novos = null;
+        if (Array.isArray(data.blocks)) novos = data.blocks;
+        else if (typeof data.threadHtml === "string")
+          novos = data.threadHtml ? [data.threadHtml] : [];
+        if (!novos) return;
+        let igual = 0;
+        while (igual < novos.length && igual < blocos.length && novos[igual] === blocos[igual]) {
+          igual += 1;
+        }
+        if (igual === novos.length && igual === blocos.length) return;
+        blocos = novos.slice();
+        marcaFio(igual);
+      }
+
+      function sincronizaFio() {
+        if (quadroFio) cancelAnimationFrame(quadroFio);
+        quadroFio = 0;
+        if (sujoDesde === Infinity) return;
+        const desde = Math.min(sujoDesde, nodosBlocos.length);
+        sujoDesde = Infinity;
         const abertos = Array.from(fio.querySelectorAll('.think[aria-expanded="true"]')).map(
           function (item) {
             return item.getAttribute("data-think");
@@ -2066,8 +2107,23 @@
           return item.open;
         });
         const noFim = fio.scrollHeight - fio.scrollTop - fio.clientHeight < 40;
-        fio.innerHTML = html;
-        fioAtual = html;
+        nodosBlocos.slice(desde).forEach(function (nodes) {
+          nodes.forEach(function (node) {
+            if (node.parentNode === fio) fio.removeChild(node);
+          });
+        });
+        nodosBlocos.length = desde;
+        const molde = document.createElement("template");
+        const pedaco = document.createDocumentFragment();
+        for (let index = desde; index < blocos.length; index += 1) {
+          molde.innerHTML = blocos[index];
+          const nodes = Array.from(molde.content.childNodes);
+          nodosBlocos.push(nodes);
+          nodes.forEach(function (node) {
+            pedaco.appendChild(node);
+          });
+        }
+        fio.appendChild(pedaco);
         abertos.forEach(function (key) {
           const item = fio.querySelector('.think[data-think="' + key + '"]');
           if (item) item.setAttribute("aria-expanded", "true");
@@ -2080,6 +2136,22 @@
 
       function desenha(data) {
         if (!data) return;
+        const novaChaveAbas = JSON.stringify([data.tabs || [], data.focused || ""]);
+        if (novaChaveAbas !== chaveAbas) {
+          chaveAbas = novaChaveAbas;
+          desenhaAbas(data);
+        }
+        const novaChaveHistorico = JSON.stringify(data.history || []);
+        if (novaChaveHistorico !== chaveHistorico) {
+          chaveHistorico = novaChaveHistorico;
+          desenhaHistorico(data);
+        }
+        vazio.hidden = !data.empty;
+        aplicaFio(data);
+        desenhaResto(data);
+      }
+
+      function desenhaAbas(data) {
         abas.textContent = "";
         (data.tabs || []).forEach(function (tab) {
           const button = document.createElement("button");
@@ -2105,6 +2177,9 @@
           button.appendChild(close);
           abas.appendChild(button);
         });
+      }
+
+      function desenhaHistorico(data) {
         historico.textContent = "";
         (data.history || []).forEach(function (item) {
           const button = document.createElement("button");
@@ -2121,8 +2196,9 @@
           });
           historico.appendChild(button);
         });
-        vazio.hidden = !data.empty;
-        redesenhaFio(data.threadHtml || "");
+      }
+
+      function desenhaResto(data) {
         chipModo.textContent = data.mode || "Agente";
         chipModelo.textContent = data.model || "Auto";
         document.querySelectorAll("#menu-modo [data-mode]").forEach(function (item) {
@@ -2187,6 +2263,14 @@
           recusa.hidden = true;
           recusa.textContent = "";
         }
+        // Os menus de modelo só se refazem quando a lista ou a escolha mudam, não a cada token.
+        const novaChaveModelos = JSON.stringify([
+          data.models || [],
+          data.model || "",
+          data.modelId || "",
+        ]);
+        if (novaChaveModelos === chaveModelos) return;
+        chaveModelos = novaChaveModelos;
         const openMenu = !document.getElementById("menu-modelo").hidden;
         const openPanel = painelAtual;
         desenhaHomeModelo();
