@@ -242,6 +242,15 @@ def test_shell_boots_with_cover_and_early_settings() -> None:
     assert "setTimeout(() => this.arrange(), 300)" not in SHELL_JS
 
 
+def test_terminal_tab_stays_open_when_last_instance_closes() -> None:
+    assert 'terminal.integrated.hideOnLastClosed", false' in SHELL_JS
+    assert "ensureTerminalAlive" in SHELL_JS
+    assert "onDidChangeInstances" in SHELL_JS
+    from workspace_agent.copy_store import WINDOW_SETTINGS
+
+    assert WINDOW_SETTINGS["terminal.integrated.hideOnLastClosed"] is False
+
+
 def test_rail_pins_respect_saved_order_and_flags() -> None:
     assert "pickRailSeed" in SHELL_JS
     assert "coreInsertIndex" in SHELL_JS

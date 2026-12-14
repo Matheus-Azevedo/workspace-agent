@@ -255,6 +255,7 @@ WINDOW_SETTINGS: dict[str, object] = {
     "workbench.activityBar.location": "top",
     "chat.disableAIFeatures": True,
     "chat.agentsControl.enabled": "hidden",
+    "terminal.integrated.hideOnLastClosed": False,
 }
 
 
