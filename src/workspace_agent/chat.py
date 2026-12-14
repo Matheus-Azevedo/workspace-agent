@@ -21,6 +21,7 @@ SPENDING_URL = "https://cursor.com/dashboard?tab=spending"
 ACCOUNT_URL = "https://cursor.com/dashboard"
 REFUSED = "A mensagem não entrou."
 STEER_MARK = "Direcionamento"
+QUEUE_MARK = "Na fila"
 EMPTY = "Nenhum chat aberto nesta pasta e nesta conta."
 PLACEHOLDER = "Pedir uma continuação"
 SEARCH = "Buscar modelos..."
@@ -806,6 +807,11 @@ def thread_view(
         if kind == "user" and getattr(line, "state", "") == "steer":
             pieces.append(
                 f'<p class="steer-mark">{STEER_MARK}</p><p class="user">{_user_html(text)}</p>'
+            )
+            index += 1
+        elif kind == "user" and getattr(line, "state", "") == "queued":
+            pieces.append(
+                f'<p class="steer-mark">{QUEUE_MARK}</p><p class="user">{_user_html(text)}</p>'
             )
             index += 1
         elif kind == "user":

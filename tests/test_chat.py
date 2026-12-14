@@ -330,8 +330,14 @@ def test_working_header_and_stop() -> None:
 def test_composer_keeps_send_and_has_stop_button() -> None:
     assert 'id="chat-parar"' in CHAT_HTML
     assert 'id="chat-enviar"' in CHAT_HTML
+    assert 'id="chat-envio-mais"' in CHAT_HTML
+    assert 'id="menu-envio"' in CHAT_HTML
+    assert 'data-delivery="steer"' in CHAT_HTML
+    assert 'data-delivery="queue"' in CHAT_HTML
+    assert 'data-delivery="parallel"' in CHAT_HTML
     assert CHAT_HTML.find('id="chat-parar"') < CHAT_HTML.find('id="chat-enviar"')
     assert "parar.hidden = !agenteTrabalhando" in CHAT_HTML
+    assert "envioMais.hidden = !agenteTrabalhando" in CHAT_HTML
     assert 'enviar.setAttribute("aria-label", "Parar")' not in CHAT_HTML
 
 
@@ -349,6 +355,60 @@ def test_editor_send_while_running_steers_the_run() -> None:
         line.kind == "user" and line.text == "direciona agora" and line.state == "steer"
         for line in item.lines
     )
+
+
+def test_queue_mark_shows_in_thread_view() -> None:
+    lines = [
+        RunLine("user", text="primeiro"),
+        RunLine("user", text="depois", state="queued"),
+    ]
+    view = thread_view(lines, "running")
+    assert "Na fila" in str(view["html"])
+    assert "depois" in str(view["html"])
+
+
+def test_editor_queue_while_running_waits_for_flush() -> None:
+    runs, port, _holder = _runs()
+    port._count = 1
+    item = _hold(runs, "agent-1", "repo", "pessoal", "primeiro", status="running")
+    item.run_id = "run-1"
+    runs.board.hold(item)
+    document = runs.editor_act({"action": "send", "text": "depois", "delivery": "queue"})
+    assert port.steered == []
+    assert document["refused"] == ""
+    assert document["working"] is True
+    assert item.pending_followups == ["depois"]
+    assert any(line.text == "depois" and line.state == "queued" for line in item.lines)
+    port.events = [RunLine("status", state="finished")]
+    after = runs.editor_document()
+    assert after["working"] is True
+    assert port.sent == [("agent-1", "depois")]
+    active = runs.board.active("agent-1")
+    assert active is not None
+    assert active.run_id == "run-2"
+    assert active.pending_followups == []
+
+
+def test_editor_parallel_while_running_opens_another_agent() -> None:
+    runs, port, _holder = _runs()
+    item = _hold(runs, "agent-1", "repo", "pessoal", "primeiro", status="running")
+    item.run_id = "run-1"
+    runs.board.hold(item)
+    document = runs.editor_act({"action": "send", "text": "outra tarefa", "delivery": "parallel"})
+    assert port.steered == []
+    assert len(port.opened) == 1
+    assert document["working"] is True
+    assert document["refused"] == ""
+    assert document["error"] == ""
+    previous = runs.board.active("agent-1")
+    assert previous is not None
+    assert previous.status == "running"
+    assert previous.run_id == "run-1"
+    focus = runs._focused()
+    assert focus is not None
+    assert focus.agent_id != "agent-1"
+    assert focus.status == "running"
+    assert any(line.text == "outra tarefa" for line in focus.lines)
 
 
 def test_editor_refused_steer_keeps_working() -> None:

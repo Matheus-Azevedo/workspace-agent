@@ -120,6 +120,17 @@ def _json_fields(raw: bytes) -> tuple[str, str]:
     return (folder if isinstance(folder, str) else "", prompt if isinstance(prompt, str) else "")
 
 
+def _json_delivery(raw: bytes) -> str:
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError):
+        return "steer"
+    if not isinstance(payload, dict):
+        return "steer"
+    delivery = payload.get("delivery", "steer")
+    return delivery if isinstance(delivery, str) and delivery.strip() else "steer"
+
+
 class HomeListener:
     def __init__(
         self,
@@ -177,7 +188,7 @@ class HomeListener:
                 outcome = runs.cancel(match.group(1), match.group(2))
             elif method == "POST" and (match := _AGENT.fullmatch(path)):
                 _folder, prompt = _json_fields(raw)
-                outcome = runs.send(match.group(1), prompt)
+                outcome = runs.send(match.group(1), prompt, delivery=_json_delivery(raw))
             else:
                 return None
             if prompt.strip():
