@@ -60,6 +60,7 @@ def test_shortcut_points_at_this_copy(tmp_path: Path) -> None:
     assert f"Icon={repo_icon()}" in text
     assert repo_icon().suffix == ".png"
     assert "Terminal=false" in text
+    assert "StartupWMClass=code-oss" in text
     assert script.stat().st_mode & 0o111
     assert repo_script().name == "abrir-janela"
 

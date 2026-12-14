@@ -122,6 +122,7 @@ def _entry(script: Path) -> str:
         f"Icon={icon}\n"
         "Categories=Development;\n"
         "StartupNotify=true\n"
+        "StartupWMClass=code-oss\n"
     )
 
 

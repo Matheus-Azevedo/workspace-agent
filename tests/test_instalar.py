@@ -458,6 +458,7 @@ def test_15_4_window_launches_built_electron_without_node(tmp_path: Path, monkey
     env = kwargs["env"]
     for key, value in window.DEV_ENV.items():
         assert env[key] == value
+    assert env["WORKSPACE_AGENT_ICON"] == str(shortcut.repo_icon())
     assert "ELECTRON_RUN_AS_NODE" not in env
 
 
