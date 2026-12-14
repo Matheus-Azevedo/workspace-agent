@@ -172,6 +172,10 @@
         font-size: 13px;
         cursor: pointer;
       }
+      .novo:disabled {
+        opacity: 0.7;
+        cursor: wait;
+      }
       .notice {
         margin: 8px 12px;
         color: var(--muted);
@@ -205,14 +209,18 @@
       }
 
       function row(item) {
+        const action = item.state === "active" ? "uninstall" : "install";
+        const label = action === "uninstall" ? "Desinstalar" : "Instalar";
         const tail =
-          item.state === "active"
-            ? '<span class="ext-state">Ativa</span>'
-            : '<button class="novo" type="button" data-namespace="' +
-              escapeText(item.namespace) +
-              '" data-extension="' +
-              escapeText(item.extension) +
-              '">Instalar</button>';
+          '<button class="novo" type="button" data-action="' +
+          action +
+          '" data-namespace="' +
+          escapeText(item.namespace) +
+          '" data-extension="' +
+          escapeText(item.extension) +
+          '">' +
+          label +
+          "</button>";
         const icon = item.icon ? '<img alt="" src="' + escapeText(item.icon) + '">' : "";
         return (
           '<div class="ext-row"><span class="ext-mark" aria-hidden="true">' +
@@ -241,17 +249,39 @@
         fill("recomendadas", data.recommended);
       }
 
+      function markBusy(button, verb) {
+        const name =
+          button.closest(".ext-row")?.querySelector("b")?.textContent?.trim() ||
+          button.getAttribute("data-extension") ||
+          "";
+        button.disabled = true;
+        button.textContent = verb + "…";
+        button.removeAttribute("data-action");
+        button.removeAttribute("data-namespace");
+        button.removeAttribute("data-extension");
+        const aviso = document.getElementById("aviso");
+        aviso.hidden = false;
+        aviso.textContent = name ? verb + " " + name + "…" : verb + "…";
+        for (const other of document.querySelectorAll("button.novo[data-namespace]")) {
+          other.disabled = true;
+        }
+      }
+
       window.addEventListener("message", (event) => paint(event.data));
       busca.addEventListener("input", () => {
         vscode.postMessage({ action: "search", query: busca.value });
       });
       document.body.addEventListener("click", (event) => {
-        const button = event.target.closest("button[data-namespace]");
-        if (!button) return;
+        const button = event.target.closest("button.novo[data-namespace]");
+        if (!button || button.disabled) return;
+        const action = button.getAttribute("data-action") || "install";
+        const namespace = button.getAttribute("data-namespace");
+        const extension = button.getAttribute("data-extension");
+        markBusy(button, action === "uninstall" ? "Desinstalando" : "Instalando");
         vscode.postMessage({
-          action: "install",
-          namespace: button.getAttribute("data-namespace"),
-          extension: button.getAttribute("data-extension"),
+          action,
+          namespace,
+          extension,
         });
       });
       vscode.postMessage({ action: "load" });

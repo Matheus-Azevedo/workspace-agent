@@ -20,6 +20,8 @@ CLOSED = "A galeria da Microsoft não entra."
 MISSING = "O Open VSX não devolveu o pacote."
 BROKEN = "O pacote não abre."
 UNREACHABLE = "A busca não veio."
+ABSENT = "Esta extensão não está instalada."
+GONE = "Não deu para remover a extensão."
 
 _BUILTIN_ICONS = frozenset({"Minimal (Cursor)", "Seti (Cursor)"})
 _PACKAGED_ICONS = {
@@ -215,6 +217,23 @@ def install_local_vsix(source: Path, extensions_dir: Path, home: Path) -> str | 
     return None
 
 
+def uninstall_extension(extensions_dir: Path, namespace: str, name: str) -> str | None:
+    if not _safe(namespace) or not _safe(name):
+        return BROKEN
+    folders = _installed_folders(extensions_dir, namespace, name)
+    remembered = _extension_remembered(extensions_dir, namespace, name)
+    if not folders and not remembered:
+        return ABSENT
+    for folder in folders:
+        try:
+            shutil.rmtree(folder)
+        except OSError:
+            return GONE
+    if not _forget_extension(extensions_dir, namespace, name):
+        return GONE
+    return None
+
+
 def gallery_view(
     extensions_dir: Path,
     client: GalleryClient,
@@ -225,10 +244,18 @@ def gallery_view(
     kind = payload.get("action")
     query = payload.get("query") if isinstance(payload.get("query"), str) else ""
     notice: str | None = None
+    uninstall_id: str | None = None
     if kind == "install":
         namespace = payload.get("namespace") if isinstance(payload.get("namespace"), str) else ""
         name = payload.get("extension") if isinstance(payload.get("extension"), str) else ""
         notice = install_open_vsx(extensions_dir, namespace, name, client)
+        query = ""
+    elif kind == "uninstall":
+        namespace = payload.get("namespace") if isinstance(payload.get("namespace"), str) else ""
+        name = payload.get("extension") if isinstance(payload.get("extension"), str) else ""
+        notice = uninstall_extension(extensions_dir, namespace, name)
+        if notice is None and _safe(namespace) and _safe(name):
+            uninstall_id = f"{namespace}.{name}".casefold()
         query = ""
     elif kind == "installVsix":
         raw = payload.get("path") if isinstance(payload.get("path"), str) else ""
@@ -239,6 +266,8 @@ def gallery_view(
     document = _document(extensions_dir, query, client)
     if notice:
         document["notice"] = notice
+    if uninstall_id:
+        document["uninstallId"] = uninstall_id
     return document
 
 
@@ -406,6 +435,82 @@ def _folder_name(manifest: dict[str, object]) -> str:
     name = _token(manifest.get("name"), "extension")
     version = _token(manifest.get("version"), "0.0.0")
     return f"{publisher}.{name}-{version}"
+
+
+def _extension_id(namespace: str, name: str) -> str:
+    return f"{namespace}.{name}".casefold()
+
+
+def _installed_folders(extensions_dir: Path, namespace: str, name: str) -> list[Path]:
+    if not extensions_dir.is_dir():
+        return []
+    want = _extension_id(namespace, name)
+    prefix = f"{want}-"
+    found: list[Path] = []
+    for folder in extensions_dir.iterdir():
+        if folder.is_symlink() or not folder.is_dir():
+            continue
+        manifest = _read_manifest(folder / "package.json")
+        if manifest is not None:
+            publisher = _token(manifest.get("publisher"), "")
+            extension = _token(manifest.get("name"), "")
+            if publisher and extension and _extension_id(publisher, extension) == want:
+                found.append(folder)
+                continue
+        if folder.name.casefold().startswith(prefix):
+            found.append(folder)
+    return found
+
+
+def _extension_remembered(extensions_dir: Path, namespace: str, name: str) -> bool:
+    path = extensions_dir / "extensions.json"
+    if not path.is_file() or path.is_symlink():
+        return False
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return False
+    if not isinstance(data, list):
+        return False
+    want = _extension_id(namespace, name)
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        identifier = item.get("identifier")
+        if not isinstance(identifier, dict):
+            continue
+        ident = identifier.get("id")
+        if isinstance(ident, str) and ident.casefold() == want:
+            return True
+    return False
+
+
+def _forget_extension(extensions_dir: Path, namespace: str, name: str) -> bool:
+    path = extensions_dir / "extensions.json"
+    if not path.is_file() or path.is_symlink():
+        return True
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return False
+    if not isinstance(data, list):
+        return False
+    want = _extension_id(namespace, name)
+    kept: list[object] = []
+    for item in data:
+        if not isinstance(item, dict):
+            kept.append(item)
+            continue
+        identifier = item.get("identifier")
+        ident = identifier.get("id") if isinstance(identifier, dict) else None
+        if isinstance(ident, str) and ident.casefold() == want:
+            continue
+        kept.append(item)
+    try:
+        path.write_text(json.dumps(kept, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    except OSError:
+        return False
+    return True
 
 
 def _token(value: object, fallback: str) -> str:

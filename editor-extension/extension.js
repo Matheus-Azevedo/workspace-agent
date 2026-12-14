@@ -157,6 +157,16 @@ class ExtensionsPage {
           ? await requestJson(url)
           : await requestJson(url, message);
       if (data) webviewView.webview.postMessage(data);
+      if (data && data.uninstallId) {
+        try {
+          await vscode.commands.executeCommand(
+            "workbench.extensions.uninstallExtension",
+            data.uninstallId,
+          );
+        } catch (_error) {
+          await vscode.commands.executeCommand("workbench.action.reloadWindow");
+        }
+      }
     });
   }
 }
