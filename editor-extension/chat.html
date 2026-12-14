@@ -18,8 +18,11 @@
         --tab-muted: #ffffff80;
         --accent: #007acc;
         --button: #0e639c;
-        --link: #3794ff;
-        --cite: #569cd6;
+        --link: #8fbfff;
+        --cite: #8fbfff;
+        --link-active: #8fbfff;
+        --slash-fg: #f69f16;
+        --slash-bg: color-mix(in srgb, #f69f16 22%, transparent);
         --hover: #2a2d2e;
         --placeholder: #a6a6a6;
         --code: #d4d4d4;
@@ -42,8 +45,11 @@
         --tab-muted: #ffffff80;
         --accent: #4c9df3;
         --button: #2f6fd6;
-        --link: #4c9df3;
-        --cite: #4c9df3;
+        --link: #8fbfff;
+        --cite: #8fbfff;
+        --link-active: #8fbfff;
+        --slash-fg: #f69f16;
+        --slash-bg: color-mix(in srgb, #f69f16 22%, transparent);
         --hover: #1f1f1f;
         --placeholder: #8a8a8a;
         --code: #d4d4d4;
@@ -66,8 +72,11 @@
         --tab-muted: #14141480;
         --accent: #1a73e8;
         --button: #1a73e8;
-        --link: #1a73e8;
-        --cite: #1a73e8;
+        --link: #085ab2;
+        --cite: #085ab2;
+        --link-active: #085ab2;
+        --slash-fg: #aa6300;
+        --slash-bg: color-mix(in srgb, #aa6300 18%, transparent);
         --hover: #f3f3f5;
         --placeholder: #8a8a8a;
         --code: #3b3b3b;
@@ -231,9 +240,25 @@
         background: var(--raised);
         border-radius: 8px;
       }
-      .user .slash-cmd {
-        color: var(--link);
+      .user .slash-cmd,
+      .pedido .slash-cmd {
+        background-color: var(--slash-bg);
+        color: var(--slash-fg);
+        border-radius: 6px;
+        padding: 1px 4px;
+        cursor: pointer;
         font-weight: 500;
+      }
+      .user .composer-link,
+      .pedido .composer-link {
+        color: var(--cite);
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .user .composer-link:hover,
+      .pedido .composer-link:hover {
+        color: var(--link-active);
+        text-decoration: underline;
       }
       .assistant {
         margin: 0;
@@ -570,6 +595,12 @@
       .md a,
       .cite {
         color: var(--cite);
+        text-decoration: none;
+      }
+      .md a:hover,
+      .cite:hover {
+        color: var(--link-active);
+        text-decoration: underline;
       }
       .md table {
         width: 100%;
@@ -779,12 +810,11 @@
         white-space: nowrap;
         border: 0;
       }
-      .composer textarea {
+      .composer .pedido {
         display: block;
         width: 100%;
         min-height: 44px;
         max-height: min(40vh, 280px);
-        resize: none;
         overflow-y: hidden;
         border: 0;
         padding: 4px 6px;
@@ -794,11 +824,15 @@
         color: var(--fg);
         background: transparent;
         box-sizing: border-box;
+        white-space: pre-wrap;
+        word-break: break-word;
       }
-      .composer textarea::placeholder {
+      .composer .pedido:empty::before {
+        content: attr(data-placeholder);
         color: var(--placeholder);
+        pointer-events: none;
       }
-      .composer textarea:focus {
+      .composer .pedido:focus {
         outline: none;
       }
       .composer-row {
@@ -1318,7 +1352,15 @@
           aria-label="Comandos e skills"
         ></div>
         <label class="off" for="pedido">Pedido</label>
-        <textarea id="pedido" placeholder="Pedir uma continuação"></textarea>
+        <div
+          id="pedido"
+          class="pedido"
+          contenteditable="true"
+          role="textbox"
+          aria-multiline="true"
+          aria-label="Pedido"
+          data-placeholder="Pedir uma continuação"
+        ></div>
         <div class="dictation-bar" id="dictacao" hidden>
           <div class="dictation-wave" id="dictacao-wave" aria-hidden="true">
             <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
@@ -1529,6 +1571,7 @@
       let contaAtual = "";
       let pastaAtual = "";
       let erroAvisado = "";
+      let pedindoComposicao = false;
 
       function escapeHtml(text) {
         return String(text || "")
@@ -1539,24 +1582,175 @@
       }
 
       function marcaSlashNoTexto(text) {
+        return marcaPedidoHtml(String(text || "").replace(/\n/g, " "));
+      }
+
+      function marcaPedidoHtml(text) {
         const raw = String(text || "");
-        const pattern =
+        const hits = [];
+        const slash =
           /(^|[^A-Za-z0-9_./-])(\/[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*)/g;
+        let match;
+        while ((match = slash.exec(raw))) {
+          hits.push({
+            start: match.index + match[1].length,
+            end: match.index + match[0].length,
+            kind: "slash",
+            token: match[2],
+            prefix: match[1],
+            prefixAt: match.index,
+          });
+        }
+        const url = /https?:\/\/[^\s<>"']+/g;
+        while ((match = url.exec(raw))) {
+          hits.push({
+            start: match.index,
+            end: match.index + match[0].length,
+            kind: "link",
+            token: match[0],
+            prefix: "",
+            prefixAt: match.index,
+          });
+        }
+        hits.sort(function (a, b) {
+          return a.start - b.start || b.end - a.end;
+        });
+        const kept = [];
+        let limit = 0;
+        hits.forEach(function (hit) {
+          if (hit.start < limit) return;
+          kept.push(hit);
+          limit = hit.end;
+        });
         let out = "";
         let last = 0;
-        let match;
-        while ((match = pattern.exec(raw))) {
-          out += escapeHtml(raw.slice(last, match.index));
-          out += escapeHtml(match[1]);
-          out += '<span class="slash-cmd">' + escapeHtml(match[2]) + "</span>";
-          last = match.index + match[0].length;
-        }
+        kept.forEach(function (hit) {
+          if (hit.kind === "slash") {
+            out += escapeHtml(raw.slice(last, hit.prefixAt));
+            out += escapeHtml(hit.prefix);
+          } else {
+            out += escapeHtml(raw.slice(last, hit.start));
+          }
+          if (hit.kind === "slash") {
+            out += '<span class="slash-cmd">' + escapeHtml(hit.token) + "</span>";
+          } else {
+            out += '<span class="composer-link">' + escapeHtml(hit.token) + "</span>";
+          }
+          last = hit.end;
+        });
         out += escapeHtml(raw.slice(last));
-        return out;
+        return out.split("\n").join("<br>");
+      }
+
+      function textoPedido() {
+        if (!pedido) return "";
+        return String(pedido.innerText || "")
+          .replace(/\u00a0/g, " ")
+          .replace(/\r/g, "");
+      }
+
+      function offsetPedido() {
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0 || !pedido.contains(sel.focusNode)) {
+          return textoPedido().length;
+        }
+        let count = 0;
+        const endNode = sel.focusNode;
+        const endOff = sel.focusOffset;
+        function walk(node) {
+          if (node === endNode && node.nodeType === Node.TEXT_NODE) {
+            count += endOff;
+            return true;
+          }
+          if (node.nodeType === Node.TEXT_NODE) {
+            count += node.nodeValue.length;
+            return false;
+          }
+          if (node.nodeName === "BR") {
+            count += 1;
+            return false;
+          }
+          const kids = node.childNodes;
+          for (let i = 0; i < kids.length; i++) {
+            if (node === endNode && i === endOff) return true;
+            if (walk(kids[i])) return true;
+          }
+          return false;
+        }
+        walk(pedido);
+        return count;
+      }
+
+      function colocaOffsetPedido(offset) {
+        const target = Math.max(0, offset);
+        const sel = window.getSelection();
+        if (!sel) return;
+        let left = target;
+        function place(node) {
+          if (node.nodeType === Node.TEXT_NODE) {
+            const size = node.nodeValue.length;
+            if (left <= size) {
+              const range = document.createRange();
+              range.setStart(node, left);
+              range.collapse(true);
+              sel.removeAllRanges();
+              sel.addRange(range);
+              return true;
+            }
+            left -= size;
+            return false;
+          }
+          if (node.nodeName === "BR") {
+            if (left === 0) {
+              const range = document.createRange();
+              range.setStartAfter(node);
+              range.collapse(true);
+              sel.removeAllRanges();
+              sel.addRange(range);
+              return true;
+            }
+            left -= 1;
+            return false;
+          }
+          for (let i = 0; i < node.childNodes.length; i++) {
+            if (place(node.childNodes[i])) return true;
+          }
+          return false;
+        }
+        if (!place(pedido)) {
+          const range = document.createRange();
+          range.selectNodeContents(pedido);
+          range.collapse(false);
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+      }
+
+      function definePedido(text) {
+        const plain = String(text || "");
+        pedido.innerHTML = plain ? marcaPedidoHtml(plain) : "";
+        colocaOffsetPedido(plain.length);
+        ajustaAlturaPedido();
+      }
+
+      function pintaPedido() {
+        if (!pedido || pedindoComposicao) return;
+        const plain = textoPedido();
+        const caret = offsetPedido();
+        const next = plain ? marcaPedidoHtml(plain) : "";
+        if (pedido.innerHTML === next) {
+          ajustaAlturaPedido();
+          return;
+        }
+        pedido.innerHTML = next;
+        colocaOffsetPedido(Math.min(caret, plain.length));
+        ajustaAlturaPedido();
       }
 
       function blocoUsuario(text) {
-        return '<p class="user">' + marcaSlashNoTexto(text) + "</p>";
+        return (
+          '<p class="user">' + marcaPedidoHtml(String(text || "").replace(/\n/g, "\n")) + "</p>"
+        );
       }
 
       function blocoTrabalhando() {
@@ -1784,7 +1978,7 @@
       }
 
       function slashNoPedido(prompt, caret) {
-        if (agenteTrabalhando || ditando) return null;
+        if (ditando) return null;
         const text = String(prompt || "");
         const pos =
           typeof caret === "number" && caret >= 0 && caret <= text.length ? caret : text.length;
@@ -1816,22 +2010,20 @@
       }
 
       function escolheSlash(name) {
-        const caret =
-          typeof pedido.selectionStart === "number" ? pedido.selectionStart : pedido.value.length;
-        const info = slashNoPedido(pedido.value, caret);
+        const plain = textoPedido();
+        const caret = offsetPedido();
+        const info = slashNoPedido(plain, caret);
+        let next;
+        let pos;
         if (info) {
-          pedido.value = pedido.value.slice(0, info.start) + name + pedido.value.slice(info.end);
-          const pos = info.start + name.length;
-          if (typeof pedido.setSelectionRange === "function") {
-            pedido.setSelectionRange(pos, pos);
-          }
+          next = plain.slice(0, info.start) + name + plain.slice(info.end);
+          pos = info.start + name.length;
         } else {
-          pedido.value = name;
-          const fim = pedido.value.length;
-          if (typeof pedido.setSelectionRange === "function") {
-            pedido.setSelectionRange(fim, fim);
-          }
+          next = name;
+          pos = name.length;
         }
+        pedido.innerHTML = next ? marcaPedidoHtml(next) : "";
+        colocaOffsetPedido(pos);
         fechaMenuSlash();
         pedido.focus();
         atualizaAcaoComposer();
@@ -1858,8 +2050,8 @@
       function desenhaMenuSlash() {
         const menu = document.getElementById("menu-slash");
         if (!menu) return;
-        const caret = typeof pedido.selectionStart === "number" ? pedido.selectionStart : undefined;
-        const info = slashNoPedido(String(pedido.value || ""), caret);
+        const caret = offsetPedido();
+        const info = slashNoPedido(textoPedido(), caret);
         if (!info) {
           fechaMenuSlash();
           return;
@@ -1915,8 +2107,8 @@
       }
 
       function atualizaMenuSlash() {
-        const caret = typeof pedido.selectionStart === "number" ? pedido.selectionStart : undefined;
-        if (!slashNoPedido(String(pedido.value || ""), caret)) {
+        const caret = offsetPedido();
+        if (!slashNoPedido(textoPedido(), caret)) {
           fechaMenuSlash();
           return;
         }
@@ -2454,8 +2646,8 @@
           aviso.hidden = true;
         }
         if (data.error) {
-          if (envioPendente && !String(pedido.value || "").trim()) {
-            pedido.value = envioPendente;
+          if (envioPendente && !textoPedido().trim()) {
+            definePedido(envioPendente);
           }
           envioPendente = "";
           aguardandoEnvio = false;
@@ -2535,8 +2727,9 @@
                 return "@" + name;
               })
               .join(" ");
-            pedido.value =
-              (pedido.value ? pedido.value.replace(/\s+$/, "") + " " : "") + prefix + " ";
+            definePedido(
+              (textoPedido() ? textoPedido().replace(/\s+$/, "") + " " : "") + prefix + " ",
+            );
             pedido.focus();
             atualizaAcaoComposer();
           }
@@ -2553,7 +2746,7 @@
           }
           const fala = String(data.text || "").trim();
           if (!fala) return;
-          pedido.value = (pedido.value ? pedido.value.replace(/\s+$/, "") + " " : "") + fala;
+          definePedido((textoPedido() ? textoPedido().replace(/\s+$/, "") + " " : "") + fala);
           pedido.focus();
           atualizaAcaoComposer();
           return;
@@ -2640,14 +2833,27 @@
         event.stopPropagation();
         confirmaDictacao();
       });
+      pedido.addEventListener("compositionstart", function () {
+        pedindoComposicao = true;
+      });
+      pedido.addEventListener("compositionend", function () {
+        pedindoComposicao = false;
+        slashIndice = 0;
+        pintaPedido();
+        atualizaAcaoComposer();
+      });
       pedido.addEventListener("input", function () {
         slashIndice = 0;
+        if (!pedindoComposicao) pintaPedido();
         atualizaAcaoComposer();
       });
       pedido.addEventListener("keyup", function () {
         atualizaMenuSlash();
       });
-      pedido.addEventListener("click", function () {
+      pedido.addEventListener("click", function (event) {
+        if (event.target && event.target.closest && event.target.closest(".composer-link")) {
+          event.preventDefault();
+        }
         atualizaMenuSlash();
       });
       pedido.addEventListener("keydown", function (event) {
@@ -2686,13 +2892,13 @@
           escolheSlash(slashVisivel[slashIndice].name);
           return;
         }
-        const text = String(pedido.value || "");
+        const text = textoPedido();
         if (!text.trim()) return;
         envioPendente = text;
         aguardandoEnvio = true;
         mostraEnvioOtimista(text);
         post({ action: "send", text: text });
-        pedido.value = "";
+        definePedido("");
         atualizaAcaoComposer();
       });
       window.addEventListener("keydown", function (event) {
@@ -2703,7 +2909,8 @@
         }
         if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.code !== "Space") return;
         const tag = (event.target && event.target.tagName) || "";
-        if (tag === "INPUT" && event.target.type !== "text" && event.target.id !== "pedido") return;
+        if (tag === "INPUT" && event.target.type !== "text") return;
+        if (tag === "TEXTAREA") return;
         event.preventDefault();
         iniciaDictacao();
       });
@@ -2743,13 +2950,13 @@
           confirmaDictacao();
           return;
         }
-        const text = String(pedido.value || "");
+        const text = textoPedido();
         if (!text.trim()) return;
         envioPendente = text;
         aguardandoEnvio = true;
         mostraEnvioOtimista(text);
         post({ action: "send", text: text });
-        pedido.value = "";
+        definePedido("");
         atualizaAcaoComposer();
       });
       fio.addEventListener("change", function (event) {
