@@ -18,7 +18,8 @@ A extensão Claude Code no painel Extensões abre outro painel de agente, fora d
 5. Cliente, segredo, túnel e bridge continuam como no ADR-002 e no ADR-003. A chave Claude não vai para o celular, para o log nem para `api.cursor.com`.
 6. Servidores MCP e plugins continuam do workspace, por conta. As skills continuam globais, com os grupos filtrados pelo provedor da conta. A run Claude recebe tudo isso pelo processo, como a do Cursor. Do plugin entram só servidores e skills. As regras de `.cursor/rules` entram na run Claude na hora, sem escrever arquivo na pasta.
 7. A run Claude abre com o prompt de sistema `claude_code` do SDK, não com o prompt mínimo.
-8. Este ADR altera o item 1 do ADR-001 e o item 4 do ADR-004 só no ponto «sem outro SDK». O resto deles continua.
+8. Detalhes da conta Claude mostra o gasto estimado das runs deste workspace, somado localmente, sem segredo novo. Uma chave Admin opcional, conferida antes de gravar e guardada na conta como a chave da run, serve só para ler o gasto da organização. Ela não entra na run, no celular nem no log.
+9. Este ADR altera o item 1 do ADR-001 e o item 4 do ADR-004 só no ponto «sem outro SDK». O resto deles continua.
 
 ## Consequências
 
@@ -26,9 +27,13 @@ A extensão Claude Code no painel Extensões abre outro painel de agente, fora d
 - As sessões Claude ficam em `claude/<id da conta>/`, dentro do diretório desta cópia. Apagar a conta remove esse diretório.
 - Bedrock, Claude Platform on AWS, Vertex e Foundry ficam para depois.
 - A tela não chama o provedor de «Claude Code».
+- Sessão e semanal da assinatura do claude.ai não aparecem: a chave de API não tem esses limites.
+- Quem grava a chave Admin guarda na máquina uma credencial da organização inteira; o formulário diz isso.
 
 ## Referências
 
 - `openspec/changes/claude-na-run/`
 - https://code.claude.com/docs/en/agent-sdk/overview
 - https://code.claude.com/docs/en/agent-sdk/python
+- https://code.claude.com/docs/en/agent-sdk/cost-tracking
+- https://platform.claude.com/docs/en/manage-claude/usage-cost-analytics-api
