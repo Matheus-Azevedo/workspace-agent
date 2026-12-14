@@ -132,6 +132,8 @@ class LocalRun:
         self.mode = "Agente"
         self.model_id = ""
         self.lines: list[RunLine] = []
+        # Textos que o SDK pediu para mandar como follow-up (revert_to_followup).
+        self.pending_followups: list[str] = []
 
 
 class RunBoard:
@@ -179,6 +181,19 @@ class RunBoard:
     def release(self, agent_id: str, run_id: str) -> None:
         if self._active.get(agent_id) == run_id:
             del self._active[agent_id]
+
+    def rebind(self, agent_id: str, old_run_id: str, new_run_id: str) -> LocalRun | None:
+        """Troca o id da run ativa quando o SDK enfileira outra (`SteerQueued`)."""
+        if not new_run_id or new_run_id == old_run_id:
+            return self.get(agent_id, old_run_id)
+        item = self._runs.pop((agent_id, old_run_id), None)
+        if item is None:
+            return None
+        item.run_id = new_run_id
+        self._runs[(agent_id, new_run_id)] = item
+        if self._active.get(agent_id) == old_run_id:
+            self._active[agent_id] = new_run_id
+        return item
 
     def hold(self, item: LocalRun) -> None:
         run_id = item.run_id or item.agent_id

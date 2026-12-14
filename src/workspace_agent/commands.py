@@ -4,12 +4,36 @@ from __future__ import annotations
 
 from pathlib import Path
 
+_SKIP = {
+    ".git",
+    "node_modules",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".tox",
+    ".mypy_cache",
+    ".pytest_cache",
+    "dist",
+    "build",
+    ".next",
+    "target",
+}
+_MAX_DEPTH = 8
+
 
 class FolderCommand:
-    def __init__(self, name: str, description: str, body: str) -> None:
+    def __init__(self, name: str, description: str, body: str, project: str = "") -> None:
         self.name = name
         self.description = description
         self.body = body
+        self.project = project
+
+    @property
+    def label(self) -> str:
+        """Texto abaixo do nome no menu `/`: projeto e, se houver, a descrição."""
+        if self.project and self.description:
+            return f"{self.project} · {self.description}"
+        return self.project or self.description
 
 
 def user_commands_dir() -> Path:
@@ -17,13 +41,96 @@ def user_commands_dir() -> Path:
 
 
 def listed_commands(folder_path: str) -> list[FolderCommand]:
-    by_name = {item.name: item for item in _read_dir(user_commands_dir())}
-    for item in _read_dir(Path(folder_path) / ".cursor" / "commands"):
-        by_name[item.name] = item
-    return sorted(by_name.values(), key=lambda item: item.name)
+    """`~/.cursor/commands` e cada `.cursor/commands` sob a pasta cadastrada.
+
+    Inclui projetos filhos (ex. `workspace-agent/.cursor/commands`). Dentro de cada
+    `commands/`, subpastas entram no nome (`ops/foo.md` → `/ops/foo`).
+
+    Com o mesmo nome em mais de um projeto, o token fica `/{projeto}/opsx-fluxo`
+    para todos com projeto, para a listagem e a expansão não se sobrescreverem.
+    """
+    root = Path(folder_path)
+    collected: list[FolderCommand] = list(_read_dir(user_commands_dir(), ""))
+    for commands_dir in _command_dirs(root):
+        project = _project_name(root, commands_dir)
+        collected.extend(_read_dir(commands_dir, project))
+    return sorted(_dedupe_names(collected), key=lambda item: item.name)
 
 
-def _read_dir(root: Path) -> list[FolderCommand]:
+def _dedupe_names(items: list[FolderCommand]) -> list[FolderCommand]:
+    """Pasta vence máquina no mesmo nome. Vários projetos: `/{projeto}/nome`."""
+    groups: dict[str, list[FolderCommand]] = {}
+    for item in items:
+        groups.setdefault(item.name, []).append(item)
+    unique: list[FolderCommand] = []
+    for group in groups.values():
+        if len(group) == 1:
+            unique.append(group[0])
+            continue
+        from_folder = [item for item in group if item.project]
+        if len(from_folder) == 1:
+            unique.append(from_folder[0])
+            continue
+        if len(from_folder) > 1:
+            for item in from_folder:
+                stem = item.name[1:] if item.name.startswith("/") else item.name
+                unique.append(
+                    FolderCommand(
+                        f"/{item.project}/{stem}",
+                        item.description,
+                        item.body,
+                        item.project,
+                    )
+                )
+            continue
+        unique.append(group[0])
+    return unique
+
+
+def _project_name(folder_root: Path, commands_dir: Path) -> str:
+    """Nome do projeto dono de `{projeto}/.cursor/commands` (ex. workspace-agent)."""
+    try:
+        root = folder_root.resolve()
+        project = commands_dir.resolve().parent.parent
+    except OSError:
+        return ""
+    if project == root:
+        return root.name
+    try:
+        return project.name
+    except OSError:
+        return ""
+
+
+def _command_dirs(root: Path) -> list[Path]:
+    """Pastas `.cursor/commands` sob `root`."""
+    try:
+        resolved = root.resolve()
+    except OSError:
+        return []
+    if not resolved.is_dir():
+        return []
+    found: list[Path] = []
+
+    def walk(current: Path, depth: int) -> None:
+        if depth > _MAX_DEPTH:
+            return
+        commands = current / ".cursor" / "commands"
+        if commands.is_dir():
+            found.append(commands)
+        try:
+            entries = list(current.iterdir())
+        except OSError:
+            return
+        children = [item for item in entries if item.is_dir() and item.name not in _SKIP]
+        for child in sorted(children, key=lambda item: item.name.lower()):
+            walk(child, depth + 1)
+
+    walk(resolved, 0)
+    return sorted(found, key=lambda path: (len(path.parts), str(path).lower()))
+
+
+def _read_dir(root: Path, project: str) -> list[FolderCommand]:
     try:
         resolved = root.resolve()
     except OSError:
@@ -31,7 +138,7 @@ def _read_dir(root: Path) -> list[FolderCommand]:
     if not resolved.is_dir():
         return []
     found: list[FolderCommand] = []
-    for path in sorted(resolved.glob("*.md")):
+    for path in sorted(resolved.rglob("*.md")):
         if not path.is_file():
             continue
         try:
@@ -44,8 +151,9 @@ def _read_dir(root: Path) -> list[FolderCommand]:
             text = target.read_text(encoding="utf-8")
         except (OSError, UnicodeError):
             continue
-        name, description, body = _parts(text, path.stem)
-        found.append(FolderCommand(name, description, body))
+        relative = target.relative_to(resolved).with_suffix("").as_posix()
+        name, description, body = _parts(text, relative)
+        found.append(FolderCommand(name, description, body, project))
     return found
 
 

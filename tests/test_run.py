@@ -25,7 +25,7 @@ class _Port:
         self.cancelled: list[tuple[str, str]] = []
         self.events: list[RunLine] = []
         self.steered: list[tuple[str, str, str]] = []
-        self.accept_steer = True
+        self.accept_steer: bool | str = True
         self._count = 0
 
     def open(self, request: RunRequest) -> Opened:
@@ -41,7 +41,7 @@ class _Port:
     def pull(self, _agent_id: str, _run_id: str) -> list[RunLine]:
         return list(self.events)
 
-    def steer(self, agent_id: str, run_id: str, text: str) -> bool:
+    def steer(self, agent_id: str, run_id: str, text: str) -> bool | str:
         self.steered.append((agent_id, run_id, text))
         return self.accept_steer
 
@@ -683,7 +683,7 @@ def test_slash_command_lists_the_name_and_expands_for_the_run(
 
     assert status == 200
     assert json.loads(listed)["commands"] == [
-        {"name": "/opsx-fluxo", "description": "Fluxo da change"}
+        {"name": "/opsx-fluxo", "description": "repo · Fluxo da change"}
     ]
     assert "Corpo unico do comando." not in listed
     assert created == 201
@@ -751,6 +751,70 @@ def test_folder_command_replaces_the_machine_command(
     monkeypatch.setattr("workspace_agent.commands.user_commands_dir", lambda: shared)
 
     assert expand_command(str(tmp_path / "repo"), "/todos") == "Texto da pasta."
+
+
+def test_nested_command_lists_and_expands_with_path_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workspace_agent.commands import expand_command, listed_commands
+
+    monkeypatch.setattr(
+        "workspace_agent.commands.user_commands_dir",
+        lambda: tmp_path / "sem-comandos-da-maquina",
+    )
+    nested = tmp_path / "repo" / ".cursor" / "commands" / "ops"
+    nested.mkdir(parents=True)
+    (nested / "foo.md").write_text(
+        "---\ndescription: Nested ops\n---\nCorpo nested.\n",
+        encoding="utf-8",
+    )
+    root = tmp_path / "repo" / ".cursor" / "commands"
+    (root / "bar.md").write_text("Corpo raiz.\n", encoding="utf-8")
+
+    names = {item.name: item for item in listed_commands(str(tmp_path / "repo"))}
+    assert "/ops/foo" in names
+    assert names["/ops/foo"].project == "repo"
+    assert names["/ops/foo"].description == "Nested ops"
+    assert names["/ops/foo"].label == "repo · Nested ops"
+    assert "/bar" in names
+    assert expand_command(str(tmp_path / "repo"), "/ops/foo") == "Corpo nested."
+    assert expand_command(str(tmp_path / "repo"), "/bar extra") == "Corpo raiz.\n\nextra"
+
+
+def test_child_project_commands_are_listed_under_chosen_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workspace_agent.commands import expand_command, listed_commands
+
+    monkeypatch.setattr(
+        "workspace_agent.commands.user_commands_dir",
+        lambda: tmp_path / "sem-comandos-da-maquina",
+    )
+    project = tmp_path / "Projetos" / "Remote-Agent" / "workspace-agent" / ".cursor" / "commands"
+    project.mkdir(parents=True)
+    (project / "opsx-fluxo.md").write_text(
+        "---\nname: /opsx-fluxo\ndescription: Fluxo da change\n---\nCorpo do fluxo.\n",
+        encoding="utf-8",
+    )
+    other = tmp_path / "Projetos" / "Rastro" / ".cursor" / "commands"
+    other.mkdir(parents=True)
+    (other / "opsx-fluxo.md").write_text(
+        "---\nname: /opsx-fluxo\ndescription: Fluxo do Rastro\n---\nCorpo do rastro.\n",
+        encoding="utf-8",
+    )
+
+    names = {item.name: item for item in listed_commands(str(tmp_path / "Projetos"))}
+    assert "/opsx-fluxo" not in names
+    assert "/workspace-agent/opsx-fluxo" in names
+    assert "/Rastro/opsx-fluxo" in names
+    assert names["/workspace-agent/opsx-fluxo"].project == "workspace-agent"
+    assert names["/workspace-agent/opsx-fluxo"].label == "workspace-agent · Fluxo da change"
+    assert names["/Rastro/opsx-fluxo"].label == "Rastro · Fluxo do Rastro"
+    assert (
+        expand_command(str(tmp_path / "Projetos"), "/workspace-agent/opsx-fluxo")
+        == "Corpo do fluxo."
+    )
+    assert expand_command(str(tmp_path / "Projetos"), "/Rastro/opsx-fluxo") == "Corpo do rastro."
 
 
 def test_unknown_slash_stays_as_typed(tmp_path: Path) -> None:

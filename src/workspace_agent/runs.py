@@ -37,6 +37,12 @@ from workspace_agent.questions import Questions
 from workspace_agent.worktrees import AMBIGUOUS, interpret
 
 BUILD_PROMPT = "Construa o plano."
+BUILTIN_SLASH = (
+    ("/worktree", "Cria um worktree deste repositório."),
+    ("/apply-worktree", "Aplica o worktree de volta à pasta."),
+    ("/delete-worktree", "Remove o worktree."),
+    ("/best-of-n", "Abre várias tentativas em paralelo."),
+)
 
 IsDir = Callable[[str], bool]
 ReadKey = Callable[[], str | None]
@@ -239,6 +245,8 @@ class Runs:
         self.read_period = lambda: None
         self.read_models = lambda: []
         self.context_bits = lambda: {"skills": 0, "mcpTools": 0, "rulesText": ""}
+        self.skills_for: Callable[[], list[dict[str, str]]] = lambda: []
+        self.read_skill: Callable[[str], str | None] = lambda _name: None
         self.save_model = None
         self.notice: str | None = None
         self.notice_hidden = False
@@ -281,7 +289,7 @@ class Runs:
             return _text(404, "Essa pasta não existe.")
         payload = {
             "commands": [
-                {"name": item.name, "description": item.description}
+                {"name": item.name, "description": item.label}
                 for item in listed_commands(folder.path)
             ]
         }
@@ -370,6 +378,7 @@ class Runs:
             if item.status != "running":
                 self.board.release(agent_id, run_id)
                 self.questions.skip(agent_id)
+                self._flush_followups(item)
             return True
 
     def follow(self, agent_id: str, run_id: str) -> Outcome:
@@ -563,6 +572,7 @@ class Runs:
             "modelId": model_identity(prepared) or "auto",
             "models": model_rows(models, prepared),
             "contextUsage": usage,
+            "slash": self._slash_items(folder),
             "search": SEARCH,
             "placeholder": PLACEHOLDER,
             "header": view["header"],
@@ -634,18 +644,61 @@ class Runs:
         steer = getattr(self.port, "steer", None)
         if steer is None:
             return _text(409, "Já existe uma run.")
+        text = prompt.strip()
         try:
             accepted = steer(agent_id, active.run_id, self._for_agent(self._path_of(agent_id), prompt))
         except Exception:
             return _text(502, "A run não começou.")
-        if not accepted:
+        if accepted is False:
             return _text(422, REFUSED)
-        active.lines.append(RunLine("user", text=prompt.strip(), state="steer"))
+        if accepted == "followup":
+            # SDK: a run não engoliu o texto agora — entra quando ela terminar.
+            active.pending_followups.append(text)
+            active.lines.append(RunLine("user", text=text, state="steer"))
+            self.changes.bump()
+            return _json(
+                200,
+                {"agentId": agent_id, "runId": active.run_id, "status": "running"},
+            )
+        if isinstance(accepted, str):
+            rebound = self.board.rebind(agent_id, active.run_id, accepted)
+            if rebound is not None:
+                active = rebound
+        active.lines.append(RunLine("user", text=text, state="steer"))
         self.changes.bump()
         return _json(
             200,
             {"agentId": agent_id, "runId": active.run_id, "status": "running"},
         )
+
+    def _flush_followups(self, finished: LocalRun) -> None:
+        """Depois que a run acaba, manda o que o SDK pediu como follow-up."""
+        pending = [item for item in finished.pending_followups if item.strip()]
+        finished.pending_followups = []
+        if not pending:
+            return
+        text = pending[0]
+        rest = pending[1:]
+        prepared, blocked = self._prepare_model()
+        if blocked:
+            self._error = NOTICE_EMPTY
+            return
+        try:
+            run_id = self._continue(finished.agent_id, text, prepared, finished)
+        except AgentGone:
+            self._error = "O agente salvo não foi encontrado."
+            return
+        except Exception:
+            self._error = "A run não começou."
+            return
+        item = self.board.record(finished.agent_id, run_id, "running", finished.folder)
+        item.account = finished.account
+        item.mode = finished.mode
+        item.title = finished.title
+        item.tab_open = finished.tab_open
+        item.pending_followups = rest
+        # A linha do usuário já entrou no fio no momento do steer.
+        self.changes.bump()
 
     def _continue(self, agent_id: str, prompt: str, model: object, owned: LocalRun | None) -> str:
         folder_path = self._path_of(agent_id)
@@ -1010,7 +1063,57 @@ class Runs:
             return checkout
         return folder.path
 
+    def _slash_items(self, folder_name: str) -> list[dict[str, str]]:
+        items: list[dict[str, str]] = []
+        seen: set[str] = set()
+        for name, description in BUILTIN_SLASH:
+            items.append({"name": name, "description": description, "kind": "builtin"})
+            seen.add(name)
+        folder = self._folder(folder_name)
+        if folder is not None and self.is_dir(folder.path):
+            for command in listed_commands(folder.path):
+                if command.name in seen:
+                    continue
+                items.append(
+                    {
+                        "name": command.name,
+                        "description": command.label,
+                        "kind": "command",
+                    }
+                )
+                seen.add(command.name)
+        skills = self.skills_for() if callable(self.skills_for) else []
+        for skill in sorted(skills, key=lambda item: str(item.get("name") or "")):
+            name = str(skill.get("name") or "").strip()
+            if not name:
+                continue
+            token = name if name.startswith("/") else f"/{name}"
+            if token in seen:
+                continue
+            items.append(
+                {
+                    "name": token,
+                    "description": str(skill.get("summary") or ""),
+                    "kind": "skill",
+                }
+            )
+            seen.add(token)
+        return items
+
     def _for_agent(self, folder_path: str, prompt: str) -> str:
+        stripped = prompt.strip()
         if folder_path == "":
-            return prompt.strip()
-        return expand_command(folder_path, prompt)
+            return stripped
+        expanded = expand_command(folder_path, prompt)
+        if expanded != stripped:
+            return expanded
+        if not stripped.startswith("/"):
+            return stripped
+        token, _, extra = stripped.partition(" ")
+        skill_name = token[1:]
+        body = self.read_skill(skill_name) if callable(self.read_skill) else None
+        if not body:
+            return stripped
+        if extra.strip() == "":
+            return body
+        return f"{body}\n\n{extra.strip()}"
