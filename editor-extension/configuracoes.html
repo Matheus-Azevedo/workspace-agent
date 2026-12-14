@@ -1566,16 +1566,29 @@
               search("busca-marketplace", "Pesquisar no marketplace") +
               '<ul class="market-list">' +
               (market.hits || [])
-                .map(
-                  (hit) =>
+                .map(function (hit) {
+                  const tags = [];
+                  if (hit.mcp) tags.push("MCP");
+                  if (hit.skills) tags.push("skills");
+                  const meta = tags.length ? "<small>" + esc(tags.join(" · ")) + "</small>" : "";
+                  return (
                     "<li><div><b>" +
                     esc(hit.name) +
                     "</b><small>" +
-                    esc(hit.description) +
-                    '</small></div><button class="novo" type="button"' +
-                    act({ action: "addPlugin", origin: "marketplace", source: hit.source }) +
-                    ">Adicionar</button></li>",
-                )
+                    esc(hit.description || "") +
+                    "</small>" +
+                    meta +
+                    '</div><button class="novo" type="button"' +
+                    act({
+                      action: "addPlugin",
+                      origin: "marketplace",
+                      source: hit.source,
+                      gitUrl: hit.gitUrl || "",
+                      gitPath: hit.gitPath || "",
+                    }) +
+                    ">Adicionar</button></li>"
+                  );
+                })
                 .join("") +
               "</ul>";
           } else if (origin === "repository") {

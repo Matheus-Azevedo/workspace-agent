@@ -1051,7 +1051,29 @@ class EditorSettings:
                 return "manifest"
             return self._register_plugin(plugins.plugin_name(folder, folder.name), origin, folder, active, "")
         if origin == "marketplace" and source:
-            return self._install_later(source, origin, active, lambda: plugins.install_marketplace(self.root, source, self.git_run))
+            row = plugins.lookup_market_row(self._catalog or [], source)
+            if row is None:
+                row = {
+                    "source": source,
+                    "gitUrl": str(action.get("gitUrl") or "").strip(),
+                    "gitPath": str(action.get("gitPath") or "").strip(),
+                    "name": source,
+                }
+            label = str(row.get("slug") or row.get("source") or source).strip() or source
+            git_url = str(row.get("gitUrl") or "").strip()
+            git_path = str(row.get("gitPath") or "").strip()
+            return self._install_later(
+                label,
+                origin,
+                active,
+                lambda: plugins.install_marketplace(
+                    self.root,
+                    str(row.get("source") or source),
+                    self.git_run,
+                    git_url=git_url,
+                    git_path=git_path,
+                ),
+            )
         if origin == "repository" and url:
             if plugins.repository_url(url) is None:
                 self.plugin_notice = PLUGIN_FAILED
