@@ -608,6 +608,14 @@
         background: #2d2d2d;
         border-radius: 8px;
       }
+      .user .slash-cmd {
+        background-color: color-mix(in srgb, #f69f16 22%, transparent);
+        color: #f69f16;
+        border-radius: 6px;
+        padding: 1px 4px;
+        cursor: pointer;
+        font-weight: 500;
+      }
       .assistant {
         margin: 0;
       }
@@ -733,7 +741,13 @@
       }
       .md a,
       .cite {
-        color: #569cd6;
+        color: #8fbfff;
+        text-decoration: none;
+      }
+      .md a:hover,
+      .cite:hover {
+        color: #8fbfff;
+        text-decoration: underline;
       }
       .md table {
         width: 100%;
@@ -2728,7 +2742,10 @@
                 Nenhum chat aberto nesta pasta e nesta conta.
               </p>
               <div class="thread" data-thread="health" data-pasta="loja" data-conta="pessoal">
-                <p class="user">Acrescenta um health check com um teste curto.</p>
+                <p class="user">
+                  Roda <span class="slash-cmd">/todos</span> e acrescenta um health check com um
+                  teste curto.
+                </p>
                 <button class="think" type="button" aria-expanded="false">Pensou</button>
                 <p class="think-body">
                   A rota ainda não existe. O teste pode ficar junto do arquivo.

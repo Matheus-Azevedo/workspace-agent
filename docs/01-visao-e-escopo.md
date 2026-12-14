@@ -1,7 +1,7 @@
 # Visão e escopo
 
 **Data:** 2026-12-01  
-**Atualizado:** 2026-12-12  
+**Atualizado:** 2026-12-14  
 **Estado:** aceite para o primeiro corte
 
 ## Por que o processo existe
@@ -91,7 +91,7 @@ O Code-OSS desta cópia usa `editor/`, dentro desse diretório, como dados do us
 **Data:** 2026-12-12. O `src/` desta change ainda espera o commit de `prosseguir`.
 
 - A metade do chat mostra as conversas nascidas neste processo. Abas, histórico, modos Agente, Plan, Debug e Ask, e o seletor de modelo com busca, Auto e os parâmetros do modelo marcado. A faixa, as metades, a listagem de Arquivos, as abas de Configurações e `docs/design/editor.html` não mudaram.
-- Com a run em curso, enviar chama `steer` dessa run. O fio mostra Trabalhando, o passo atual e o texto que chega. Parar cancela. Se a conta recusar o `steer`, a tela diz que a mensagem não entrou. Outro agente não abre. Um `POST /runs` que abriria outro agente, com uma run em curso, continua em 409.
+- Com a run em curso na conversa em foco, enviar chama `steer` dessa run. O fio mostra Trabalhando, o passo atual e o texto que chega. Parar cancela só essa conversa. Se a conta recusar o `steer`, a tela diz que a mensagem não entrou. Noutra aba, enviar abre outro agente e outra run (201); a anterior continua.
 - Quando os outros modelos do período esgotam, o modelo nomeado passa ao Composer e o aviso fica na mesma largura do compositor. Mais uso abre a página de gasto. Se Auto, Composer e os outros esgotam, a run nomeada não começa.
 - Cada conversa fica na pasta e na conta em que nasceu. Trocar pasta ou conta troca as abas e o histórico. Sair deixa os fios no disco. Apagar tira os dessa conta.
 - Fechar grava `conversations.json` na raiz da cópia: id do agente, pasta, conta e o fio, inclusive aba fechada, sem chave, segredo ou token. O arquivo aberto continua em `editor/`. O celular lista, continua e para essas conversas pela mesma API. Ao subir de novo, a continuação chama `resume` com o agente gravado. O chat já aberto no Cursor não entra.
@@ -129,6 +129,15 @@ O Code-OSS desta cópia usa `editor/`, dentro desse diretório, como dados do us
 - O fio do chat cobre o markdown completo, imagem gerada, pergunta que segura a run, plano com contagem pelo estado, pensamento, ferramentas com verbo e diff, atualização com a run em curso, Copiar e citação arquivo:linha.
 - `skills-na-run` continua só a escuta que entrega a pergunta ao celular. A pergunta que segura a run já nasce aqui. `comandos-do-editor` continua o que a lista de comandos deve devolver, sem ícone novo. Welcome, Copilot, Agents, conta Microsoft, marketplace da Microsoft, Outline e Timeline não entram.
 - Os dois gits continuam separados. A bridge fica em `127.0.0.1`. A chave não vai para o celular nem para o log.
+
+## O que `chat-cursor-runs-ecra-e-velocidade` deixou no código
+
+**Data:** 2026-12-14. O `src/` desta change ainda espera o commit de `prosseguir`. O pytest espera a palavra `testar`.
+
+- A run entrega a cada MCP stdio o ambiente da sessão gráfica do processo; o `env` gravado no servidor sobrescreve só as chaves que define. `probe_stdio` e a run veem o mesmo mapa. Nada disso vai para `mcp.json`, tela ou log.
+- Com uma run em curso, outra aba (ou `POST /runs`) abre outro agente com 201. Steer continua na conversa em foco. Parar cancela só essa. Cada agente usa o cliente da sua conta e pasta.
+- O comando `/` no fio é o chip amarelo do Cursor; os links usam `textLink` sem sublinhado em repouso. `docs/design/editor.html` acompanha. O compositor continua `textarea` (sem chip enquanto digita).
+- A bridge do mesmo slot (conta+pasta) continua reutilizada enquanto viva. Medição de velocidade Cursor vs esta cópia fica na verificação manual.
 
 ## O que `janela-do-editor` já deixou no código
 

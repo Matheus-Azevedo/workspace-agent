@@ -119,15 +119,16 @@ Prompt vazio SHALL ser recusado sem chamar o porto.
 - **WHEN** a run anterior terminou e o celular envia outro prompt nesse agente
 - **THEN** a resposta é 201, o id do agente é o mesmo e o id da run é outro
 
-### Requirement: Run ocupada
+### Requirement: Várias runs e steer na mesma conversa
 
-Um envio na conversa cuja run está em `running` SHALL chamar `steer` dessa run e SHALL NOT responder 409. A resposta atual SHALL ceder. Outro agente SHALL NOT ser aberto. Se a conta recusar o `steer`, a resposta SHALL dizer que a mensagem não entrou e SHALL NOT abrir outro agente. Um `POST /runs` que abre outro agente enquanto já existe run em `running` SHALL responder 409, SHALL dizer que já existe uma run e SHALL NOT chamar o envio. Cada conta SHALL ter o seu cliente. O cliente da primeira pasta SHALL NOT atender outra conta.
+Um envio na conversa cuja run está em `running` SHALL chamar `steer` dessa run. A resposta atual SHALL ceder. Outro agente SHALL NOT ser aberto nesse envio. Se a conta ou o adaptador recusar o `steer`, a resposta SHALL dizer que a mensagem não entrou e SHALL NOT abrir outro agente. Com uma run em `running`, `POST /runs` (ou o envio noutra conversa) SHALL abrir outro agente e outra run com 201. A run anterior SHALL continuar. O app SHALL NOT responder 409 por já existir uma run. Se a conta ou o SDK recusar de facto a segunda run, a tela SHALL mostrar essa recusa. Cada conta e cada pasta SHALL ter o seu cliente. Com duas runs ao mesmo tempo, operações de um agente SHALL usar o cliente desse agente.
 
 #### Scenario: Direcionar
 
 - **WHEN** a run ainda está em `running` e a mesma conversa envia outro texto
 - **THEN** o texto entra nessa run
 - **THEN** a resposta não é 409
+- **THEN** outro agente não é aberto
 
 #### Scenario: Steer recusado
 
@@ -135,10 +136,25 @@ Um envio na conversa cuja run está em `running` SHALL chamar `steer` dessa run 
 - **THEN** a resposta diz que a mensagem não entrou
 - **THEN** outro agente não é aberto
 
-#### Scenario: Segunda run recusada
+#### Scenario: Segunda run enquanto outra trabalha
 
 - **WHEN** a run ainda está em `running` e chega um pedido de abrir outro agente
-- **THEN** a resposta é 409 e diz que já existe uma run
+- **THEN** a resposta é 201 com o agente novo
+- **THEN** a run anterior continua `running`
+
+### Requirement: Ambiente de sessão nos MCP stdio
+
+A run SHALL entregar a cada MCP stdio o ambiente da sessão gráfica do processo (`DISPLAY`, `WAYLAND_DISPLAY`, `XAUTHORITY`, `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS`, `PATH`) quando existirem. O `env` gravado no servidor SHALL sobrescrever só as chaves que define. O app SHALL NOT gravar essas variáveis em `mcp.json` nem mostrá-las na tela ou no log. `probe_stdio` e a config da run SHALL ver o mesmo ambiente de sessão efectivo.
+
+#### Scenario: Stdio sem env próprio
+
+- **WHEN** o processo tem `DISPLAY` e `WAYLAND_DISPLAY` e a run monta um stdio sem `env` próprio
+- **THEN** a config enviada ao SDK inclui esses nomes
+
+#### Scenario: Env gravado ganha só a chave
+
+- **WHEN** o servidor define `DISPLAY` próprio e a sessão tem `WAYLAND_DISPLAY`
+- **THEN** a config usa o `DISPLAY` do servidor e mantém `WAYLAND_DISPLAY`
 
 ### Requirement: Cancelar termina a run
 
