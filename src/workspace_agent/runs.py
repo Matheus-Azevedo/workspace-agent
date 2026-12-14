@@ -308,8 +308,6 @@ class Runs:
             return _text(404, "Essa pasta não está na lista.")
         if not self.is_dir(folder.path):
             return _text(404, "Essa pasta não existe.")
-        if self.board.any_running():
-            return _text(409, "Já existe uma run.")
         key = self.read_key()
         if key is None:
             return _text(409, "Sem chave gravada, uma run local não começa.")
@@ -643,7 +641,7 @@ class Runs:
     def _steer(self, agent_id: str, active: LocalRun, prompt: str) -> Outcome:
         steer = getattr(self.port, "steer", None)
         if steer is None:
-            return _text(409, "Já existe uma run.")
+            return _text(422, REFUSED)
         text = prompt.strip()
         try:
             accepted = steer(agent_id, active.run_id, self._for_agent(self._path_of(agent_id), prompt))
