@@ -240,6 +240,9 @@ def test_shell_boots_with_cover_and_early_settings() -> None:
     assert "applySettings" in SHELL_JS
     assert "WorkbenchPhase.BlockRestore" in SHELL_JS
     assert "setTimeout(() => this.arrange(), 300)" not in SHELL_JS
+    assert "wa-boot-spin" in SHELL_JS
+    assert "4.5vmin" in SHELL_JS
+    assert "html.wa-booting::after" in SHELL_JS
 
 
 def test_terminal_tab_stays_open_when_last_instance_closes() -> None:

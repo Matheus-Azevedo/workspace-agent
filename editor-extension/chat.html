@@ -768,13 +768,17 @@
         display: block;
         width: 100%;
         min-height: 44px;
+        max-height: min(40vh, 280px);
         resize: none;
+        overflow-y: hidden;
         border: 0;
         padding: 4px 6px;
         font: inherit;
         font-size: 14px;
+        line-height: 1.4;
         color: var(--fg);
         background: transparent;
+        box-sizing: border-box;
       }
       .composer textarea::placeholder {
         color: var(--placeholder);
@@ -1093,6 +1097,44 @@
         background: var(--pick);
         color: var(--strong);
       }
+      .slash-menu {
+        left: 8px;
+        right: 8px;
+        bottom: 72px;
+        width: auto;
+        max-height: 220px;
+        z-index: 6;
+      }
+      .slash-menu[hidden] {
+        display: none !important;
+      }
+      .slash-menu .slash-notice {
+        padding: 8px 10px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .slash-menu .menu-item {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px;
+        text-align: left;
+      }
+      .slash-menu .slash-main {
+        flex: 1;
+        min-width: 0;
+      }
+      .slash-menu .menu-item .slash-name {
+        display: block;
+        font-weight: 500;
+      }
+      .slash-menu .menu-item .slash-kind {
+        flex: none;
+        color: var(--muted);
+        font-size: 11px;
+        text-transform: lowercase;
+        margin-top: 2px;
+      }
       .menu-item.on small,
       .menu-item:hover small {
         color: var(--code);
@@ -1253,6 +1295,13 @@
             <div id="modelos"></div>
           </div>
         </div>
+        <div
+          class="menu slash-menu"
+          id="menu-slash"
+          hidden
+          role="listbox"
+          aria-label="Comandos e skills"
+        ></div>
         <label class="off" for="pedido">Pedido</label>
         <textarea id="pedido" placeholder="Pedir uma continuação"></textarea>
         <div class="dictation-bar" id="dictacao" hidden>
@@ -1399,7 +1448,19 @@
                 ></path>
               </svg>
             </button>
-            <button class="send" id="chat-enviar" type="button" aria-label="Enviar">
+            <button
+              class="send"
+              id="chat-parar"
+              type="button"
+              aria-label="Parar"
+              title="Parar"
+              hidden
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="4.5" y="4.5" width="7" height="7" rx="1" fill="currentColor"></rect>
+              </svg>
+            </button>
+            <button class="send" id="chat-enviar" type="button" aria-label="Enviar" title="Enviar">
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path
                   fill="none"
@@ -1426,6 +1487,7 @@
       const chipModo = document.getElementById("chip-modo");
       const chipModelo = document.getElementById("chip-modelo");
       const enviar = document.getElementById("chat-enviar");
+      const parar = document.getElementById("chat-parar");
       const pedido = document.getElementById("pedido");
 
       // O fio é uma lista de blocos (um por linha do fio). Cada bloco guarda os nós que criou,
@@ -1438,6 +1500,9 @@
       let chaveHistorico = "";
       let chaveModelos = "";
       let modelosCache = [];
+      let slashCache = [];
+      let slashVisivel = [];
+      let slashIndice = 0;
       let modeloMarcado = null;
       let painelAtual = "";
       let contextoCache = null;
@@ -1499,8 +1564,6 @@
       }
       const ICONE_ENVIAR =
         '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M8 12.25V3.75M4.75 7L8 3.75 11.25 7"></path></svg>';
-      const ICONE_PARAR =
-        '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="4.5" width="7" height="7" rx="1" fill="currentColor"></rect></svg>';
 
       function post(message) {
         vscode.postMessage(message);
@@ -1653,11 +1716,28 @@
         return min + ":" + String(sec).padStart(2, "0");
       }
 
+      function tetoAlturaPedido() {
+        const porViewport = Math.round(window.innerHeight * 0.4);
+        return Math.max(44, Math.min(280, porViewport || 280));
+      }
+
+      function ajustaAlturaPedido() {
+        if (!pedido || pedido.hidden) return;
+        const max = tetoAlturaPedido();
+        pedido.style.maxHeight = max + "px";
+        pedido.style.height = "auto";
+        const next = Math.min(Math.max(pedido.scrollHeight, 44), max);
+        pedido.style.height = next + "px";
+        pedido.style.overflowY = pedido.scrollHeight > max + 1 ? "auto" : "hidden";
+      }
+
       function atualizaAcaoComposer() {
         const mic = document.getElementById("btn-mic");
         mic.classList.toggle("on", ditando);
         mic.setAttribute("aria-label", ditando ? "Stop Voice Input" : "Voice Input");
         mic.title = ditando ? "Stop and insert text" : "Voice Input";
+        parar.hidden = !agenteTrabalhando || ditando;
+        ajustaAlturaPedido();
         if (ditando) {
           enviar.setAttribute("aria-label", "Confirm dictation");
           enviar.title = "Confirm dictation";
@@ -1665,15 +1745,131 @@
             '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M3.75 8.25l2.75 2.75 5.75-5.75"></path></svg>';
           return;
         }
-        if (agenteTrabalhando) {
-          enviar.setAttribute("aria-label", "Parar");
-          enviar.title = "Parar";
-          enviar.innerHTML = ICONE_PARAR;
-          return;
-        }
         enviar.setAttribute("aria-label", "Enviar");
         enviar.title = "Enviar";
         enviar.innerHTML = ICONE_ENVIAR;
+        atualizaMenuSlash();
+      }
+
+      function filtroSlash(prompt) {
+        if (
+          agenteTrabalhando ||
+          ditando ||
+          !prompt.startsWith("/") ||
+          prompt.indexOf(" ") !== -1 ||
+          prompt.indexOf("\n") !== -1
+        ) {
+          return null;
+        }
+        if (
+          slashCache.some(function (item) {
+            return item.name === prompt;
+          })
+        ) {
+          return null;
+        }
+        return prompt.slice(1);
+      }
+
+      function fechaMenuSlash() {
+        const menu = document.getElementById("menu-slash");
+        if (menu) menu.hidden = true;
+        slashVisivel = [];
+        slashIndice = 0;
+      }
+
+      function escolheSlash(name) {
+        pedido.value = name;
+        fechaMenuSlash();
+        pedido.focus();
+        const fim = pedido.value.length;
+        if (typeof pedido.setSelectionRange === "function") {
+          pedido.setSelectionRange(fim, fim);
+        }
+        atualizaAcaoComposer();
+      }
+
+      function marcaItemSlash() {
+        const menu = document.getElementById("menu-slash");
+        if (!menu || menu.hidden) return;
+        const items = menu.querySelectorAll(".menu-item");
+        if (!items.length) return;
+        if (slashIndice < 0 || slashIndice >= items.length) {
+          slashIndice = Math.max(0, Math.min(slashIndice, items.length - 1));
+        }
+        items.forEach(function (button, index) {
+          const on = index === slashIndice;
+          button.classList.toggle("on", on);
+          button.setAttribute("aria-selected", String(on));
+          if (on && typeof button.scrollIntoView === "function") {
+            button.scrollIntoView({ block: "nearest" });
+          }
+        });
+      }
+
+      function desenhaMenuSlash() {
+        const menu = document.getElementById("menu-slash");
+        if (!menu) return;
+        const filter = filtroSlash(String(pedido.value || ""));
+        if (filter === null) {
+          fechaMenuSlash();
+          return;
+        }
+        slashVisivel = slashCache.filter(function (item) {
+          const token = String(item.name || "").replace(/^\//, "");
+          return !filter || token.toLowerCase().indexOf(filter.toLowerCase()) !== -1;
+        });
+        if (slashIndice >= slashVisivel.length) slashIndice = Math.max(0, slashVisivel.length - 1);
+        menu.textContent = "";
+        if (!slashVisivel.length) {
+          const notice = document.createElement("div");
+          notice.className = "slash-notice";
+          notice.textContent = slashCache.length
+            ? "Nenhum comando ou skill com esse nome."
+            : "Nenhum comando ou skill.";
+          menu.appendChild(notice);
+        } else {
+          slashVisivel.forEach(function (item, index) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "menu-item";
+            button.setAttribute("role", "option");
+            button.setAttribute("aria-selected", "false");
+            const main = document.createElement("span");
+            main.className = "slash-main";
+            const name = document.createElement("span");
+            name.className = "slash-name";
+            name.textContent = item.name || "";
+            main.appendChild(name);
+            if (item.description) {
+              const small = document.createElement("small");
+              small.textContent = item.description;
+              main.appendChild(small);
+            }
+            button.appendChild(main);
+            if (item.kind === "skill") {
+              const kind = document.createElement("span");
+              kind.className = "slash-kind";
+              kind.textContent = "skill";
+              button.appendChild(kind);
+            }
+            button.addEventListener("mousedown", function (event) {
+              event.preventDefault();
+              escolheSlash(item.name);
+            });
+            menu.appendChild(button);
+          });
+        }
+        menu.hidden = false;
+        marcaItemSlash();
+      }
+
+      function atualizaMenuSlash() {
+        if (filtroSlash(String(pedido.value || "")) === null) {
+          fechaMenuSlash();
+          return;
+        }
+        desenhaMenuSlash();
       }
 
       function iniciaGravacao(opts) {
@@ -2191,7 +2387,9 @@
           item.classList.toggle("on", item.getAttribute("data-mode") === chipModo.textContent);
         });
         modelosCache = data.models || [];
+        slashCache = Array.isArray(data.slash) ? data.slash : [];
         desenhaContexto(data.contextUsage || null);
+        atualizaMenuSlash();
         const working = soMeta ? true : !!data.working;
         agenteTrabalhando = working;
         atualizaAcaoComposer();
@@ -2289,6 +2487,7 @@
             pedido.value =
               (pedido.value ? pedido.value.replace(/\s+$/, "") + " " : "") + prefix + " ";
             pedido.focus();
+            atualizaAcaoComposer();
           }
           return;
         }
@@ -2334,19 +2533,21 @@
         document.getElementById("menu-modo").hidden = true;
         document.getElementById("menu-modelo").hidden = true;
         document.getElementById("menu-contexto").hidden = true;
+        fechaMenuSlash();
         chipModo.setAttribute("aria-expanded", "false");
         chipModelo.setAttribute("aria-expanded", "false");
         document.getElementById("btn-contexto").setAttribute("aria-expanded", "false");
         fechaPainelModelo();
       }
       document.addEventListener("click", function (event) {
-        if (!event.target.closest(".menu, .chip, .context-btn")) fechaMenus();
+        if (!event.target.closest(".menu, .chip, .context-btn, #pedido")) fechaMenus();
         if (!event.target.closest("#chat-history, #chat-hist")) {
           historico.hidden = true;
           document.getElementById("chat-hist").setAttribute("aria-expanded", "false");
         }
       });
       window.addEventListener("resize", function () {
+        ajustaAlturaPedido();
         if (!document.getElementById("menu-modelo").hidden) posicionaMenuModelo();
         if (!document.getElementById("menu-modo").hidden) posicionaMenuModo();
         if (!document.getElementById("menu-contexto").hidden) posicionaMenuContexto();
@@ -2388,12 +2589,44 @@
         event.stopPropagation();
         confirmaDictacao();
       });
-      pedido.addEventListener("input", atualizaAcaoComposer);
+      pedido.addEventListener("input", function () {
+        slashIndice = 0;
+        atualizaAcaoComposer();
+      });
       pedido.addEventListener("keydown", function (event) {
+        const menuAberto = !document.getElementById("menu-slash").hidden;
+        if (menuAberto && event.key === "ArrowDown") {
+          event.preventDefault();
+          if (!slashVisivel.length) return;
+          slashIndice = (slashIndice + 1) % slashVisivel.length;
+          marcaItemSlash();
+          return;
+        }
+        if (menuAberto && event.key === "ArrowUp") {
+          event.preventDefault();
+          if (!slashVisivel.length) return;
+          slashIndice = (slashIndice - 1 + slashVisivel.length) % slashVisivel.length;
+          marcaItemSlash();
+          return;
+        }
+        if (menuAberto && event.key === "Escape") {
+          event.preventDefault();
+          fechaMenuSlash();
+          return;
+        }
+        if (menuAberto && event.key === "Tab" && slashVisivel.length) {
+          event.preventDefault();
+          escolheSlash(slashVisivel[slashIndice].name);
+          return;
+        }
         if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
         event.preventDefault();
         if (ditando) {
           confirmaDictacao();
+          return;
+        }
+        if (menuAberto && slashVisivel.length) {
+          escolheSlash(slashVisivel[slashIndice].name);
           return;
         }
         const text = String(pedido.value || "");
@@ -2442,14 +2675,15 @@
       document.getElementById("uso-dispensar").addEventListener("click", function () {
         post({ action: "dismiss" });
       });
+      parar.addEventListener("click", function (event) {
+        event.stopPropagation();
+        if (parar.hidden) return;
+        post({ action: "stop" });
+      });
       enviar.addEventListener("click", function () {
         const label = enviar.getAttribute("aria-label");
         if (label === "Confirm dictation") {
           confirmaDictacao();
-          return;
-        }
-        if (label === "Parar") {
-          post({ action: "stop" });
           return;
         }
         const text = String(pedido.value || "");

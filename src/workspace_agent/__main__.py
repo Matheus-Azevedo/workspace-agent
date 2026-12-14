@@ -175,6 +175,8 @@ def start(
         port.servers_for = settings.servers_for_run
         port.skills_for = settings.run_skills
         port.read_skill = settings.read_skill
+    runs.skills_for = listener.editor_settings.run_skills
+    runs.read_skill = listener.editor_settings.read_skill
     runs.worktrees = listener.editor_settings.trees
     runs.read_period = lambda: _period(listener, stored_key)
     runs.read_models = lambda: list(listener._models or [])

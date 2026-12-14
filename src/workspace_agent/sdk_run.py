@@ -267,10 +267,18 @@ class SdkPort:
     def live(self, agent_id: str) -> bool:
         return agent_id in self._agents
 
-    def steer(self, agent_id: str, run_id: str, text: str) -> bool:
+    def steer(self, agent_id: str, run_id: str, text: str) -> bool | str:
+        """Entrega o texto na run em curso.
+
+        True — entrou na mesma run (`complete_delivered` ou fila sem run nova).
+        str «followup» — a run não aceitou agora; o chamador deve mandar como
+        continuação quando a run atual terminar.
+        str (outro) — id da run nova quando o SDK enfileirou (`SteerQueued`).
+        False — recusa real (sem método, conta, erro).
+        """
         del agent_id
         try:
-            return bool(self._call(self._steer(run_id, text)))
+            return self._call(self._steer(run_id, text))
         except RunStartError:
             return False
 
@@ -478,24 +486,30 @@ class SdkPort:
         self._arm(run.id)
         return run.id
 
-    async def _steer(self, run_id: str, text: str) -> bool:
+    async def _steer(self, run_id: str, text: str) -> bool | str:
         run = self._runs.get(run_id)
         if run is None:
             return False
-        supports = getattr(run, "supports", None)
-        if callable(supports) and not supports("steer"):
+        # supports("steer") no cursor-sdk 1.5.x nunca inclui steer (só stream/wait/
+        # cancel/conversation); o método existe e deve ser chamado mesmo assim.
+        steer = getattr(run, "steer", None)
+        if not callable(steer):
             return False
         try:
-            outcome = await run.steer(text)  # type: ignore[attr-defined]
+            outcome = await steer(text)
         except Exception:
             return False
         if outcome == "complete_delivered":
             return True
+        if outcome == "revert_to_followup":
+            return "followup"
         if type(outcome).__name__ == "SteerQueued":
             queued = getattr(outcome, "run", None)
             queued_id = getattr(queued, "id", None)
             if queued is not None and isinstance(queued_id, str):
                 self._runs[queued_id] = queued
+                self._arm(queued_id)
+                return queued_id
             return True
         return False
 

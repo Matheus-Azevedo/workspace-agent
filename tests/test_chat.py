@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from workspace_agent.chat import (
     ACCOUNT_URL,
     NOTICE_EMPTY,
@@ -126,6 +128,63 @@ def test_plus_stays_before_history() -> None:
     assert "Nenhum chat aberto nesta pasta e nesta conta." in CHAT_HTML
 
 
+def test_slash_menu_is_in_the_composer() -> None:
+    assert 'id="menu-slash"' in CHAT_HTML
+    assert "atualizaMenuSlash" in CHAT_HTML
+    assert "filtroSlash" in CHAT_HTML
+    assert "slashCache" in CHAT_HTML
+    assert "marcaItemSlash" in CHAT_HTML
+    assert 'scrollIntoView({ block: "nearest" })' in CHAT_HTML
+
+
+def test_composer_textarea_grows_with_content() -> None:
+    assert "ajustaAlturaPedido" in CHAT_HTML
+    assert "scrollHeight" in CHAT_HTML
+    assert "min(40vh, 280px)" in CHAT_HTML
+    assert "tetoAlturaPedido" in CHAT_HTML
+
+
+def test_editor_document_lists_slash_commands_and_skills(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "workspace_agent.commands.user_commands_dir",
+        lambda: tmp_path / "sem-comandos-da-maquina",
+    )
+    repo = tmp_path / "repo"
+    commands = repo / ".cursor" / "commands" / "ops"
+    commands.mkdir(parents=True)
+    (commands / "fluxo.md").write_text(
+        "---\ndescription: Fluxo nested\n---\nCorpo do fluxo.\n",
+        encoding="utf-8",
+    )
+    skill = tmp_path / "pessoal" / "minha" / "SKILL.md"
+    skill.parent.mkdir(parents=True)
+    skill.write_text("# Minha\n\nResumo da skill.\n", encoding="utf-8")
+
+    runs, port, _holder = _runs()
+    runs.catalog = Catalog((Folder("repo", str(repo)),), "repo")
+    runs.is_dir = lambda path: Path(path).is_dir()
+    runs.skills_for = lambda: [{"name": "minha", "summary": "Resumo da skill.", "path": str(skill)}]
+    runs.read_skill = lambda name: skill.read_text(encoding="utf-8") if name == "minha" else None
+    _hold(runs, "agent-1", "repo", "pessoal", "um fio")
+
+    document = runs.editor_document()
+    slash = {item["name"]: item for item in document["slash"]}
+    assert slash["/worktree"]["kind"] == "builtin"
+    assert slash["/ops/fluxo"]["kind"] == "command"
+    assert slash["/ops/fluxo"]["description"] == "repo · Fluxo nested"
+    assert slash["/minha"]["kind"] == "skill"
+    assert slash["/minha"]["description"] == "Resumo da skill."
+
+    assert runs._for_agent(str(repo), "/ops/fluxo") == "Corpo do fluxo."
+    assert runs._for_agent(str(repo), "/minha").startswith("# Minha")
+    outcome = runs.create("repo", "/minha")
+    assert outcome.status == 201
+    assert port.opened[0].prompt.startswith("# Minha")
+    created = next(item for item in runs.board.listed() if any(line.text == "/minha" for line in item.lines))
+    assert created.lines[0].kind == "user"
+    assert created.lines[0].text == "/minha"
+
+
 def test_mode_menu_changes_the_button() -> None:
     assert 'data-mode="Agente"' in CHAT_HTML
     assert 'data-mode="Plan"' in CHAT_HTML
@@ -234,6 +293,127 @@ def test_working_header_and_stop() -> None:
     assert document["working"] is False
     assert document["sendLabel"] == "Enviar"
     assert port.cancelled == [("agent-1", "run-1")]
+
+
+def test_composer_keeps_send_and_has_stop_button() -> None:
+    assert 'id="chat-parar"' in CHAT_HTML
+    assert 'id="chat-enviar"' in CHAT_HTML
+    assert CHAT_HTML.find('id="chat-parar"') < CHAT_HTML.find('id="chat-enviar"')
+    assert "parar.hidden = !agenteTrabalhando" in CHAT_HTML
+    assert 'enviar.setAttribute("aria-label", "Parar")' not in CHAT_HTML
+
+
+def test_editor_send_while_running_steers_the_run() -> None:
+    runs, port, _holder = _runs()
+    item = _hold(runs, "agent-1", "repo", "pessoal", "primeiro", status="running")
+    item.run_id = "run-1"
+    runs.board.hold(item)
+    document = runs.editor_act({"action": "send", "text": "direciona agora"})
+    assert port.steered == [("agent-1", "run-1", "direciona agora")]
+    assert len(port.opened) == 0
+    assert document["working"] is True
+    assert document["refused"] == ""
+    assert any(
+        line.kind == "user" and line.text == "direciona agora" and line.state == "steer"
+        for line in item.lines
+    )
+
+
+def test_editor_refused_steer_keeps_working() -> None:
+    runs, port, _holder = _runs()
+    port.accept_steer = False
+    item = _hold(runs, "agent-1", "repo", "pessoal", "primeiro", status="running")
+    item.run_id = "run-1"
+    runs.board.hold(item)
+    document = runs.editor_act({"action": "send", "text": "nao entra"})
+    assert port.steered == [("agent-1", "run-1", "nao entra")]
+    assert document["refused"]
+    assert document["working"] is True
+    assert all(line.text != "nao entra" for line in item.lines)
+
+
+def test_editor_revert_to_followup_queues_until_run_ends() -> None:
+    runs, port, _holder = _runs()
+    port.accept_steer = "followup"
+    port._count = 1
+    item = _hold(runs, "agent-1", "repo", "pessoal", "primeiro", status="running")
+    item.run_id = "run-1"
+    runs.board.hold(item)
+    document = runs.editor_act({"action": "send", "text": "depois"})
+    assert document["refused"] == ""
+    assert document["working"] is True
+    assert item.pending_followups == ["depois"]
+    assert any(line.text == "depois" and line.state == "steer" for line in item.lines)
+    assert port.sent == []
+    port.events = [RunLine("status", state="finished")]
+    after = runs.editor_document()
+    assert after["working"] is True
+    assert port.sent == [("agent-1", "depois")]
+    active = runs.board.active("agent-1")
+    assert active is not None
+    assert active.run_id == "run-2"
+    assert active.pending_followups == []
+
+
+def test_editor_steer_queued_rebinds_run_id() -> None:
+    runs, port, _holder = _runs()
+    port.accept_steer = "run-queued"
+    item = _hold(runs, "agent-1", "repo", "pessoal", "primeiro", status="running")
+    item.run_id = "run-1"
+    runs.board.hold(item)
+    document = runs.editor_act({"action": "send", "text": "fila"})
+    assert document["refused"] == ""
+    assert document["working"] is True
+    active = runs.board.active("agent-1")
+    assert active is not None
+    assert active.run_id == "run-queued"
+    assert runs.board.get("agent-1", "run-1") is None
+
+
+def test_sdk_steer_ignores_supports_false() -> None:
+    port = SdkPort()
+    port._ensure_loop()
+
+    class _Run:
+        id = "run-1"
+        agent_id = "agent-1"
+        status = "running"
+
+        def supports(self, operation: str) -> bool:
+            return operation in {"stream", "wait", "cancel", "conversation"}
+
+        async def steer(self, text: str) -> str:
+            assert text == "entra"
+            return "complete_delivered"
+
+    port._runs["run-1"] = _Run()
+    try:
+        assert port.steer("agent-1", "run-1", "entra") is True
+    finally:
+        port.close()
+
+
+def test_sdk_steer_reports_followup_outcome() -> None:
+    port = SdkPort()
+    port._ensure_loop()
+
+    class _Run:
+        id = "run-1"
+        agent_id = "agent-1"
+        status = "running"
+
+        def supports(self, operation: str) -> bool:
+            return False
+
+        async def steer(self, text: str) -> str:
+            del text
+            return "revert_to_followup"
+
+    port._runs["run-1"] = _Run()
+    try:
+        assert port.steer("agent-1", "run-1", "espera") == "followup"
+    finally:
+        port.close()
 
 
 def test_other_models_switch_to_composer_and_dismiss_keeps_it() -> None:
