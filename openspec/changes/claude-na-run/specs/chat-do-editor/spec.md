@@ -40,3 +40,8 @@ Com uma conta Claude em uso, o chat SHALL NOT mostrar o aviso de limite do perí
 - **WHEN** a conta em uso é Claude e a conta Cursor tem o período esgotado
 - **THEN** a run Claude abre
 - **THEN** o aviso de limite não aparece
+
+#### Scenario: Escolher modelo sem limite
+
+- **WHEN** a conta em uso é Claude e a pessoa escolhe um modelo Claude
+- **THEN** a escolha não passa pelo limite do período nem vira Composer

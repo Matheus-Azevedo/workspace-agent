@@ -22,10 +22,26 @@ Um `POST /runs` que abre outro agente enquanto já existe run em `running`, de q
 
 ### Requirement: Celular na mesma API
 
-O celular SHALL listar, continuar e parar as conversas Claude pelas mesmas rotas. A resposta SHALL NOT trazer a chave nem o provedor de autenticação.
+O celular SHALL listar, continuar e parar as conversas Claude pelas mesmas rotas. `GET /modelos` e `POST /modelos` SHALL seguir o provedor da conta em uso e SHALL manter a forma da resposta: os modelos Claude com `parameters` vazio e `choice.id` igual a `auto` para Padrão. A resposta SHALL NOT trazer a chave nem o provedor de autenticação.
 
 #### Scenario: Lista do celular
 
 - **WHEN** o celular autenticado pede a lista de conversas e há uma conversa Claude
 - **THEN** ela aparece com id do agente, pasta e estado
 - **THEN** a resposta não contém a chave
+
+#### Scenario: Modelos no celular
+
+- **WHEN** a conta em uso é Claude e o celular autenticado pede `GET /modelos`
+- **THEN** a resposta é 200 com os modelos Claude, `parameters` vazio e `choice.id` `auto`
+- **THEN** não é 409
+
+### Requirement: Best-of-n pelo provedor
+
+`/best-of-n` SHALL criar um checkout a cada modelo da lista do provedor da conta em uso.
+
+#### Scenario: Best-of-n na conta Claude
+
+- **WHEN** a conta em uso é Claude e a pessoa envia `/best-of-n`
+- **THEN** cada checkout leva o id de um modelo Claude
+- **THEN** nenhum checkout leva um modelo do Cursor

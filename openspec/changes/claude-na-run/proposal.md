@@ -15,6 +15,15 @@ Rastreio: RF-003, RF-004, RF-005, RF-007, RNF-001, RNF-004.
 - Um roteador escolhe o adaptador pela conta da conversa. `Runs` continua com uma porta só.
 - A chave vai só para o subprocesso do agente, por `ClaudeAgentOptions.env`. O ambiente do processo não recebe a chave. O diretório de configuração do subprocesso fica no diretório desta cópia, por conta, e não lê `~/.claude`.
 - O seletor de modelos mostra os modelos Claude da conta quando a conta em uso é Claude. A troca para o Composer e o aviso de limite não valem para essa conta.
+- A run Claude abre com o prompt de sistema `claude_code` do SDK. Sem ele, o SDK usa um prompt mínimo, sem as instruções de segurança do Claude Code.
+- Servidores MCP e plugins continuam por conta, e a run Claude recebe os ligados da conta Claude, com as ferramentas pré-aprovadas. Trocar de conta troca essa lista.
+- «Trazer da conta», na aba MCP e plugins, copia servidores e plugins de outra conta, sem `secret`, `oauth` nem `Authorization`, desligados e pedindo Entrar.
+- A origem Marketplace segue o provedor: `cursor/plugins` para conta Cursor, `anthropics/claude-plugins-official` para conta Claude.
+- A aba Skills mostra os grupos pelo provedor: conta Claude troca o grupo Cursor (`~/.cursor/skills-cursor`) pelo grupo Claude (`~/.claude/skills`). Plugin, Agente e Suas valem para os dois.
+- As regras de `.cursor/rules` e o `.cursorrules` entram na run Claude, sem escrever arquivo na pasta, com um interruptor na aba Skills.
+- No modo Plan, a run Claude para no plano e espera Construir. Trocar modo ou modelo no meio da conversa vale na sessão Claude.
+- O celular lista e escolhe modelos Claude pelas mesmas rotas, com a mesma forma de resposta. `/best-of-n` e o menu `/` seguem o provedor.
+- Só o cliente da run em curso e o da conversa em foco ficam vivos. O instalador confere o `claude-agent-sdk`.
 - Detalhes da conta Claude não mostra consumo inventado. Diz numa frase que o consumo fica no Console da Anthropic e traz o link.
 - `claude-agent-sdk` entra no `pyproject.toml`, ao lado do `cursor-sdk`. O import acontece só ao abrir uma run Claude.
 - ADR-005 registra o segundo SDK. Ele altera o item 1 do ADR-001 e o item 4 do ADR-004, que diziam «sem outro SDK».
@@ -25,7 +34,9 @@ Rastreio: RF-003, RF-004, RF-005, RF-007, RNF-001, RNF-004.
 - Login do claude.ai, OAuth ou uso da assinatura. Produto de terceiro não oferece esse login. Só chave da API do Console.
 - Amazon Bedrock, Claude Platform on AWS, Vertex e Foundry. Ficam para depois.
 - Tirar, trocar ou reduzir o `cursor-sdk`. O Cursor continua o caminho atual e o padrão.
-- Servidores MCP externos e plugins na run Claude. A aba MCP e plugins continua do Cursor nesta change e diz isso para a conta Claude.
+- Comandos, subagentes e hooks de plugin, e a opção `plugins` do SDK. Do plugin entram só os servidores MCP e as skills.
+- Instalar plugin de fonte `npm`, `archive` ou `command`.
+- Escrever `CLAUDE.md` ou `.claude/rules` na pasta da pessoa. A ponte das regras é feita na hora da run.
 - Parâmetros do modelo Claude (esforço, contexto, velocidade), Context Usage e custo por run na tela.
 - Painel novo, ícone novo na faixa ou mudança em `docs/design/editor.html`.
 - Duas runs ao mesmo tempo, uma de cada provedor. A regra de uma run por vez continua.
@@ -34,17 +45,17 @@ Rastreio: RF-003, RF-004, RF-005, RF-007, RNF-001, RNF-004.
 
 ### New Capabilities
 
-- `claude-na-run`: o adaptador do `claude-agent-sdk`, a chave só no subprocesso, o mapeamento das mensagens para o fio, o Parar, a continuação e a retomada.
+- `claude-na-run`: o adaptador do `claude-agent-sdk`, a chave só no subprocesso, o prompt `claude_code`, os servidores MCP da conta, as regras do Cursor, o mapeamento das mensagens para o fio, o Parar, a continuação e a retomada.
 
 ### Modified Capabilities
 
-- `configuracoes-do-editor`: a aba Conta aceita conta Claude, confere a chave antes de gravar e mostra Detalhes sem consumo inventado.
+- `configuracoes-do-editor`: a aba Conta aceita conta Claude, confere a chave antes de gravar e mostra Detalhes sem consumo inventado. MCP e plugins ganham «Trazer da conta» e o catálogo pelo provedor. Skills mostra os grupos pelo provedor e o interruptor das regras do Cursor.
 - `chat-do-editor`: o seletor de modelos e o aviso de limite seguem o provedor da conta em uso. A conversa guarda o provedor pela conta.
 - `run`: a run escolhe o adaptador pela conta. A regra de uma run por vez vale para os dois provedores.
 
 ## Impact
 
-- Código: `copy_store.py`, `keys.py`, `editor_settings.py`, `runs.py`, `models.py`, `__main__.py`, `http.py`, `editor-extension/configuracoes.html`, `editor-extension/chat.html`. Novos: `claude_run.py`, `ports.py`, `claude_keys.py`.
+- Código: `copy_store.py`, `keys.py`, `editor_settings.py`, `runs.py`, `models.py`, `__main__.py`, `http.py`, `editor-extension/configuracoes.html`, `editor-extension/chat.html`. Também `mcp_servers.py`, `plugins.py`, `commands.py` e `scripts/instalar`. Novos: `claude_run.py`, `ports.py`, `claude_keys.py`, `rules.py`.
 - Dependência: `claude-agent-sdk`, que traz o binário nativo do Claude Code no wheel do Linux x86_64.
 - Caderno: ADR-005 novo, `CONVENCOES-APP.md`, `01-visao-e-escopo.md` e `03-arquitetura-e-stack.md` passam a dizer que há dois SDKs.
 - O celular continua na mesma API e não recebe a chave.
@@ -56,3 +67,7 @@ Rastreio: RF-003, RF-004, RF-005, RF-007, RNF-001, RNF-004.
 - https://code.claude.com/docs/en/agent-sdk/quickstart
 - https://code.claude.com/docs/en/agent-sdk/python
 - https://code.claude.com/docs/en/agent-sdk/sessions
+- https://code.claude.com/docs/en/agent-sdk/mcp
+- https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts
+- https://code.claude.com/docs/en/memory
+- https://code.claude.com/docs/en/plugins/marketplace-reference
