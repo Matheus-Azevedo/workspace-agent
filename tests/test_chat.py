@@ -132,9 +132,19 @@ def test_slash_menu_is_in_the_composer() -> None:
     assert 'id="menu-slash"' in CHAT_HTML
     assert "atualizaMenuSlash" in CHAT_HTML
     assert "filtroSlash" in CHAT_HTML
+    assert "slashNoPedido" in CHAT_HTML
     assert "slashCache" in CHAT_HTML
     assert "marcaItemSlash" in CHAT_HTML
     assert 'scrollIntoView({ block: "nearest" })' in CHAT_HTML
+    assert "slash-cmd" in CHAT_HTML
+    assert "marcaSlashNoTexto" in CHAT_HTML
+    assert "background: #0e639c" in CHAT_HTML
+
+
+def test_user_slash_commands_are_marked_like_links() -> None:
+    view = thread_view([RunLine("user", text="roda /todos agora")], "finished")
+    assert 'class="slash-cmd"' in str(view["html"])
+    assert ">/todos<" in str(view["html"])
 
 
 def test_composer_textarea_grows_with_content() -> None:

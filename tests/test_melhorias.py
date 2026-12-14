@@ -532,9 +532,8 @@ def test_14_6_tool_line_has_verb_diff_and_error() -> None:
     html = str(thread_view([ok, fail], "finished")["html"])
     assert "Editou" in html and "+3" in html and "−1" in html
     assert "fail" in html
-    assert 'class="atividade"' in html
-    assert "Alterou 1 arquivo" in html
-    assert "Rodou 1 comando" in html
+    assert html.count('class="atividade"') == 1
+    assert "Alterou 1 arquivo · Rodou 1 comando" in html
     message = type(
         "M",
         (),
@@ -562,10 +561,8 @@ def test_activity_boxes_group_tools_and_shorten_paths() -> None:
         RunLine("tool", text="/home/user/proj/src/c.ts", name="read", state="completed"),
     ]
     html = str(thread_view(lines, "finished")["html"])
-    assert html.count('class="atividade"') == 3
-    assert "Explorou 2 arquivos" in html
-    assert "Rodou 1 comando" in html
-    assert "Explorou 1 arquivo" in html
+    assert html.count('class="atividade"') == 1
+    assert "Explorou 3 arquivos · Rodou 1 comando" in html
     assert "src/a.ts" in html
     assert "/home/user/proj/src/a.ts" not in html
     assert "mostraEnvioOtimista" in CHAT
