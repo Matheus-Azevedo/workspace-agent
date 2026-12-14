@@ -1,0 +1,32 @@
+# ADR-005 — Claude pelo Claude Agent SDK
+
+**Estado:** proposto  
+**Data:** 2026-12-13
+
+## Contexto
+
+O runtime abre a run com o `cursor-sdk` ([ADR-001](ADR-001-processo-python-sdk.md)). O [ADR-004](ADR-004-aplicativo-unico.md), item 4, diz que não entra outro SDK. A pessoa quer usar o Claude, com a chave da API da Anthropic, no mesmo chat, na pasta cadastrada e com as conversas que o celular lista.
+
+A extensão Claude Code no painel Extensões abre outro painel de agente, fora dessas conversas. A Anthropic não permite que produto de terceiro ofereça login do claude.ai.
+
+## Decisão
+
+1. O runtime passa a ter dois SDKs: `cursor-sdk`, o padrão, e `claude-agent-sdk`. O segundo entra só pela run, nunca pela extensão Claude Code.
+2. O provedor é da conta. A conta em uso decide qual SDK abre a run. A conversa fica no provedor da conta em que nasceu.
+3. O Claude autentica só pela chave da API do Console da Anthropic, conferida antes de gravar. Sem login do claude.ai, sem OAuth da assinatura.
+4. A chave entra só no ambiente do subprocesso do agente. O diretório de configuração desse subprocesso fica no diretório desta cópia, por conta. O `~/.claude` da pessoa não entra.
+5. Cliente, segredo, túnel e bridge continuam como no ADR-002 e no ADR-003. A chave Claude não vai para o celular, para o log nem para `api.cursor.com`.
+6. Este ADR altera o item 1 do ADR-001 e o item 4 do ADR-004 só no ponto «sem outro SDK». O resto deles continua.
+
+## Consequências
+
+- O wheel do `claude-agent-sdk` traz o binário nativo do Claude Code. Onde não traz, a run Claude não abre e o log diz por quê.
+- As sessões Claude ficam em `claude/<id da conta>/`, dentro do diretório desta cópia. Apagar a conta remove esse diretório.
+- Bedrock, Claude Platform on AWS, Vertex e Foundry ficam para depois.
+- A tela não chama o provedor de «Claude Code».
+
+## Referências
+
+- `openspec/changes/claude-na-run/`
+- https://code.claude.com/docs/en/agent-sdk/overview
+- https://code.claude.com/docs/en/agent-sdk/python
