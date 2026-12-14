@@ -26,5 +26,5 @@
 ## 5. Docs, issues, review
 
 - [x] 5.1 Actualizar docs do que o código passou a fazer
-- [ ] 5.2 Sincronizar issue; push só de docs/openspec se aplicável; review
-- [ ] 5.3 Parar antes do pytest; listar o que medir e clicar
+- [x] 5.2 Sincronizar issue; push só de docs/openspec se aplicável; review
+- [x] 5.3 Parar antes do pytest; listar o que medir e clicar
