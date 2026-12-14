@@ -141,17 +141,39 @@ def test_slash_menu_is_in_the_composer() -> None:
     assert "background: #0e639c" in CHAT_HTML
 
 
-def test_user_slash_commands_are_marked_like_links() -> None:
-    view = thread_view([RunLine("user", text="roda /todos agora")], "finished")
-    assert 'class="slash-cmd"' in str(view["html"])
-    assert ">/todos<" in str(view["html"])
+def test_user_slash_commands_are_marked_as_cursor_chip() -> None:
+    view = thread_view(
+        [RunLine("user", text="roda /Rastro/opsx-fluxo em https://example.com/x")],
+        "finished",
+    )
+    html = str(view["html"])
+    assert 'class="slash-cmd"' in html
+    assert ">/Rastro/opsx-fluxo<" in html
+    assert 'class="composer-link"' in html
+    assert ">https://example.com/x<" in html
+    assert "--slash-fg" in CHAT_HTML
+    assert "--slash-bg" in CHAT_HTML
+    assert "border-radius: 6px" in CHAT_HTML
+    assert "padding: 1px 4px" in CHAT_HTML
+    assert "#8fbfff" in CHAT_HTML
+    assert "#085ab2" in CHAT_HTML
+    assert ".md a:hover" in CHAT_HTML
+    assert "text-decoration: none" in CHAT_HTML
+    assert ".pedido .slash-cmd" in CHAT_HTML
 
 
-def test_composer_textarea_grows_with_content() -> None:
+def test_composer_contenteditable_paints_slash_and_links() -> None:
+    assert 'contenteditable="true"' in CHAT_HTML
+    assert 'id="pedido"' in CHAT_HTML
+    assert "marcaPedidoHtml" in CHAT_HTML
+    assert "textoPedido" in CHAT_HTML
+    assert "pintaPedido" in CHAT_HTML
+    assert "composer-link" in CHAT_HTML
     assert "ajustaAlturaPedido" in CHAT_HTML
     assert "scrollHeight" in CHAT_HTML
     assert "min(40vh, 280px)" in CHAT_HTML
     assert "tetoAlturaPedido" in CHAT_HTML
+    assert "<textarea" not in CHAT_HTML
 
 
 def test_editor_document_lists_slash_commands_and_skills(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -519,13 +541,13 @@ def test_model_menu_has_search_auto_and_parameters() -> None:
     assert marked["parameters"][0]["kind"] == "menu"
 
 
-def test_second_agent_is_refused_while_a_run_is_going(tmp_path: Path) -> None:
+def test_second_agent_opens_while_a_run_is_going(tmp_path: Path) -> None:
     port = _Port()
     running = _up(tmp_path, port, key=_token("lida-"))
     try:
         assert running.home is not None
         secret = running.home.phone.secret or ""
-        _home(
+        first = _home(
             running.home.host,
             running.home.port,
             "POST",
@@ -543,9 +565,10 @@ def test_second_agent_is_refused_while_a_run_is_going(tmp_path: Path) -> None:
         )
     finally:
         stop_quietly(running)
-    assert status == 409
-    assert "Já existe uma run." in body
-    assert len(port.opened) == 1
+    assert first[0] == 201
+    assert status == 201
+    assert "Já existe uma run." not in body
+    assert len(port.opened) == 2
 
 
 def test_closed_tab_reopens_with_the_thread() -> None:
