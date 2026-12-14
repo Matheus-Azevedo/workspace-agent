@@ -16,7 +16,9 @@ A extensão Claude Code no painel Extensões abre outro painel de agente, fora d
 3. O Claude autentica só pela chave da API do Console da Anthropic, conferida antes de gravar. Sem login do claude.ai, sem OAuth da assinatura.
 4. A chave entra só no ambiente do subprocesso do agente. O diretório de configuração desse subprocesso fica no diretório desta cópia, por conta. O `~/.claude` da pessoa não entra.
 5. Cliente, segredo, túnel e bridge continuam como no ADR-002 e no ADR-003. A chave Claude não vai para o celular, para o log nem para `api.cursor.com`.
-6. Este ADR altera o item 1 do ADR-001 e o item 4 do ADR-004 só no ponto «sem outro SDK». O resto deles continua.
+6. Servidores MCP e plugins continuam do workspace, por conta. As skills continuam globais, com os grupos filtrados pelo provedor da conta. A run Claude recebe tudo isso pelo processo, como a do Cursor. Do plugin entram só servidores e skills. As regras de `.cursor/rules` entram na run Claude na hora, sem escrever arquivo na pasta.
+7. A run Claude abre com o prompt de sistema `claude_code` do SDK, não com o prompt mínimo.
+8. Este ADR altera o item 1 do ADR-001 e o item 4 do ADR-004 só no ponto «sem outro SDK». O resto deles continua.
 
 ## Consequências
 

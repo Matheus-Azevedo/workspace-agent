@@ -48,7 +48,7 @@ Alternativa recusada: um seletor Cursor ou Claude no compositor. Mudaria `docs/d
 
 Novo `ports.py` com `ProviderPorts`, que tem a mesma interface que `Runs` já usa. `open` e `resume` escolhem a porta pelo provedor da conta do pedido (`RunRequest.provider`, preenchido por `Runs` a partir de `active_account` ou da conta da conversa). `send`, `steer`, `pull`, `cancel` e `live` escolhem pela forma do id do agente: o id de agente Claude começa com `claude-`. O id do Cursor começa com `agent-` e as abas vazias com `draft-`. Assim a conversa restaurada de `conversations.json` acha a porta certa sem campo novo.
 
-`Runs` continua com uma porta. `__main__.py` monta `ProviderPorts(SdkPort(), ClaudePort())` e liga `questions`, `skills_for`, `read_skill` e `on_change` nas duas. `servers_for` só vai para `SdkPort`.
+`Runs` continua com uma porta. `__main__.py` monta `ProviderPorts(SdkPort(), ClaudePort())` e liga `questions`, `servers_for`, `skills_for`, `read_skill` e `on_change` nas duas. A porta Claude recebe também `rules_for` (D18) e o provedor da conta nas skills (D15).
 
 ### D5. `ClaudePort` com `ClaudeSDKClient`
 
@@ -69,11 +69,13 @@ O id de run é local (`claude-run-<n>`), porque o SDK não tem objeto run. Se o 
 Opções fixas da abertura:
 
 - `cwd`: a pasta, ou o checkout da worktree, como hoje.
-- `env`: `ANTHROPIC_API_KEY` com a chave da conta, `CLAUDE_CONFIG_DIR` com `<raiz>/claude/<id da conta>/` (modo `0700`) e vazio em `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` e `CLAUDE_CODE_USE_FOUNDRY`. O `env` do SDK é somado ao ambiente herdado, então o processo não precisa exportar nada.
-- `setting_sources=["project"]`: o `CLAUDE.md` e o `.claude/` da pasta entram, como as regras da pasta entram no Cursor. O `~/.claude` da pessoa não entra, nem o login dela.
+- `env`: `ANTHROPIC_API_KEY` com a chave da conta, `CLAUDE_CONFIG_DIR` com `<raiz>/claude/<id da conta>/` (modo `0700`) e vazio em `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` e `CLAUDE_CODE_USE_FOUNDRY`, e `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, para o binário embutido não mandar telemetria nem procurar atualização (a confirmar no spike). O `env` do SDK é somado ao ambiente herdado, então o processo não precisa exportar nada.
+- `setting_sources=["project"]`: o `CLAUDE.md`, o `.claude/CLAUDE.md`, o `.claude/rules/` e o `.claude/skills/` da pasta entram, como as regras da pasta entram no Cursor. O `~/.claude` da pessoa não entra, nem o login dela.
+- `system_prompt={"type": "preset", "preset": "claude_code", "append": <regras do Cursor da D18>}`. Sem `system_prompt`, o SDK usa um prompt mínimo, sem as instruções de segurança do Claude Code; a run deste produto edita arquivos e roda comandos, então usa o preset. O `CLAUDE.md` vem de `setting_sources`, não do preset.
 - `include_partial_messages=True`, para o texto chegar aos pedaços.
 - `permission_mode`: `plan` no modo Plan; `acceptEdits` nos outros, com `can_use_tool` que aprova as ferramentas, como a run do Cursor já faz sem perguntar. É a paridade com `Runs._sdk_mode`, que só distingue Plan.
-- `mcp_servers={"workspace": create_sdk_mcp_server(...)}` com `read_skill`, a mesma ferramenta de skills ligadas de `sdk_run.py`.
+- `mcp_servers`: o servidor interno `workspace` (`create_sdk_mcp_server`) com `read_skill` e `read_rule`, mais os servidores ligados da conta (D14).
+- `allowed_tools`: `mcp__workspace__*` e `mcp__<servidor>__*` de cada servidor ligado. O `acceptEdits` não aprova ferramenta MCP; sem essa lista o Claude vê a ferramenta e não consegue chamar. `AskUserQuestion` não entra nessa lista, para passar por `can_use_tool` (D6).
 - `model`: o id escolhido, ou nada quando a escolha é Padrão.
 
 ### D6. Pergunta com alternativas
@@ -82,20 +84,22 @@ O Claude pergunta pela ferramenta `AskUserQuestion`. `can_use_tool` intercepta e
 
 ### D7. Mensagens do SDK para o fio
 
-| Mensagem do SDK                             | Linha do fio (`RunLine`)                                                                                                                       |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `StreamEvent` com `text_delta`              | `assistant`, `delta=True`                                                                                                                      |
-| `StreamEvent` com `thinking_delta`          | `thinking`, `delta=True`                                                                                                                       |
-| `AssistantMessage` → `TextBlock`            | `assistant`, se o texto não veio em pedaços                                                                                                    |
-| `AssistantMessage` → `ThinkingBlock`        | `thinking`, se não veio em pedaços                                                                                                             |
-| `ToolUseBlock` `TodoWrite`                  | `todos`, com `content` e `status` de cada item                                                                                                 |
-| `ToolUseBlock` `ExitPlanMode`               | `plan`, com `input.plan`                                                                                                                       |
-| `ToolUseBlock` `mcp__workspace__read_skill` | `tool` com nome `skill`                                                                                                                        |
-| `ToolUseBlock` `AskUserQuestion`            | nenhuma: a pergunta já entrou por `can_use_tool`                                                                                               |
-| outro `ToolUseBlock`                        | `tool`, nome da ferramenta e alvo lido de `file_path`, `path`, `pattern`, `command`, `url`, `query` ou `description`. `call` é o `id` do bloco |
-| `UserMessage` → `ToolResultBlock`           | atualiza o estado da linha `tool` com o mesmo `call`: `completed`, ou `error` quando `is_error`                                                |
-| `ResultMessage`                             | `status`: `finished`, ou `error` quando `is_error`. Custo e uso não entram no fio                                                              |
-| `SystemMessage`                             | nenhuma                                                                                                                                        |
+| Mensagem do SDK                                | Linha do fio (`RunLine`)                                                                                                                       |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `StreamEvent` com `text_delta`                 | `assistant`, `delta=True`                                                                                                                      |
+| `StreamEvent` com `thinking_delta`             | `thinking`, `delta=True`                                                                                                                       |
+| `AssistantMessage` → `TextBlock`               | `assistant`, se o texto não veio em pedaços                                                                                                    |
+| `AssistantMessage` → `ThinkingBlock`           | `thinking`, se não veio em pedaços                                                                                                             |
+| `ToolUseBlock` `TodoWrite`                     | `todos`, com `content` e `status` de cada item                                                                                                 |
+| `ToolUseBlock` `ExitPlanMode`                  | `plan`, com `input.plan`                                                                                                                       |
+| `ToolUseBlock` `mcp__workspace__read_skill`    | `tool` com nome `skill`                                                                                                                        |
+| `ToolUseBlock` `mcp__workspace__read_rule`     | `tool` com nome `regra` e o nome da regra                                                                                                      |
+| `ToolUseBlock` `mcp__<servidor>__<ferramenta>` | `tool` com o nome da ferramenta e `extra.server` com o servidor, como a linha `mcp` do Cursor                                                  |
+| `ToolUseBlock` `AskUserQuestion`               | nenhuma: a pergunta já entrou por `can_use_tool`                                                                                               |
+| outro `ToolUseBlock`                           | `tool`, nome da ferramenta e alvo lido de `file_path`, `path`, `pattern`, `command`, `url`, `query` ou `description`. `call` é o `id` do bloco |
+| `UserMessage` → `ToolResultBlock`              | atualiza o estado da linha `tool` com o mesmo `call`: `completed`, ou `error` quando `is_error`                                                |
+| `ResultMessage`                                | `status`: `finished`, ou `error` quando `is_error`. Custo e uso não entram no fio                                                              |
+| `SystemMessage`                                | nenhuma                                                                                                                                        |
 
 As funções de mapeamento ficam puras e sem import do SDK, como `lines_from_message` e `lines_from_delta`, e leem os campos com `getattr`. O teste usa objetos falsos.
 
@@ -109,29 +113,118 @@ A conta do Cursor continua sendo gravada como hoje.
 
 ### D9. Modelos da conta Claude
 
-A lista vem de `GET /v1/models` com a chave da conta em uso, na mesma rota da janela que hoje lista os do Cursor. A primeira linha é Padrão: sem `model`, o SDK escolhe. A escolha fica em `model.json`, na chave `claude`, para não misturar com a escolha do Cursor no topo do arquivo. Sem parâmetros de modelo nesta change. `decide_model`, o aviso de limite e a troca para o Composer não rodam para conta Claude.
+A lista vem de `GET /v1/models` com a chave da conta em uso, na mesma rota da janela que hoje lista os do Cursor. A primeira linha é Padrão: sem `model`, o SDK escolhe. A escolha fica em `model.json`, na chave `claude`, para não misturar com a escolha do Cursor no topo do arquivo. Sem parâmetros de modelo nesta change. `decide_model`, o aviso de limite e a troca para o Composer não rodam para conta Claude, nem em `_prepare_model` nem em `_set_model`.
+
+A API do celular segue o mesmo provedor. `GET /modelos` e `POST /modelos` passam a ler a chave e a lista pela conta em uso (`active_account`), e não por `read_platform_key`, que fica vazio com conta Claude (D2). A resposta mantém a forma de `models_document`: os modelos Claude vão com `parameters: []` e `choice.id` continua `"auto"` para Padrão. Assim o app `../cloud-agent` não muda; «Padrão» é só o rótulo no editor.
+
+`/best-of-n` cria um checkout a cada modelo da lista do provedor da conta em uso, e não da lista guardada do Cursor (`read_models`).
 
 ### D10. Detalhes sem consumo inventado
 
 A conta Claude não tem período nem percentagens. Detalhes diz «O consumo desta conta fica no Console da Anthropic.» e traz o link `https://platform.claude.com/`, com o ícone de abrir fora, no mesmo estilo do link do Cursor. `usage.py` não é chamado para conta Claude.
 
-### D11. MCP fora desta change
-
-Os servidores ligados em MCP e plugins não entram na run Claude. A aba, com conta Claude em uso, diz «Os servidores desta aba entram só na run do Cursor.». A ferramenta de skills ligadas entra, porque é do próprio processo.
-
-### D12. Nome na tela
+### D11. Nome na tela
 
 O rótulo é «Claude Agent» no seletor e «Claude» na aba Conta. A diretriz da Anthropic não permite «Claude Code» nem visual que imite o Claude Code em produto de terceiro.
 
-### D13. Apagar e Sair
+### D12. Apagar, Sair e Relogar
 
-Apagar uma conta Claude remove a chave, as conversas, o perfil `browser/<id>/` (que existe por conta, como hoje) e `claude/<id>/`, que guarda as transcrições das sessões. Sair deixa `claude/<id>/` no disco, como deixa as conversas.
+Apagar uma conta Claude remove a chave, as conversas, o perfil `browser/<id>/` (que existe por conta, como hoje) e `claude/<id>/`, que guarda as transcrições das sessões. Sair deixa `claude/<id>/` no disco, como deixa as conversas. Relogar renova o perfil do navegador da conta; a conta Claude não tem login no navegador, então Relogar não aparece nela.
 
-### D14. Falhas
+### D13. Falhas
 
 - Binário ausente (`CLINotFoundError`): a run responde 502 «A run não começou.» e o log diz «O Claude Agent não foi encontrado nesta máquina.».
 - `ProcessError`: a linha `status` vai a `error`. O `stderr` não entra no log, porque pode trazer trecho do ambiente.
 - Chave recusada na run: `ResultMessage` com erro vira `status` `error`. O log não traz a chave.
+
+### D14. MCP e plugins da conta entram na run Claude
+
+Servidores e plugins já são por conta em `mcp.json` (campo `account`), e o OAuth dos servidores é feito pelo próprio workspace (`mcp_servers.py`), com o token indo como cabeçalho `Authorization`. Por isso a run Claude recebe o mesmo que a run do Cursor: `servers_for_run(account)` da conta Claude em uso, já convertido por `mcp_servers.run_config` (`{"type": "http"|"sse", "url", "headers"}` ou `{"command", "args", "env", "cwd"}`), que é o formato de `mcp_servers` do SDK. `servers_for` passa a ir para as duas portas.
+
+O nome `workspace` fica reservado ao servidor interno. Um servidor da pessoa com esse nome não é passado à run Claude e o log diz por quê. O SDK troca `.` e espaço por `_` no nome da ferramenta (`mcp__meu_servidor__x`); o adaptador guarda o mapa do nome trocado para o nome da aba, e a linha do fio mostra o nome da aba.
+
+O plugin continua sendo uma embalagem: o workspace abre o plugin e entrega as peças pelos caminhos dele, para as duas runs. Do plugin entram só os servidores MCP e as skills. Comandos, subagentes e hooks de plugin no formato Claude ficam fora, e a opção `plugins` do SDK não é usada: ela carregaria essas peças por fora dos interruptores da aba, sem estado nem linha na aba.
+
+Trocar para a conta Claude troca a lista de servidores e plugins, porque a lista já é da conta. Uma conta Claude nova começa com a lista vazia e com «Trazer da conta» (D16).
+
+### D15. Skills por provedor
+
+`skills.json` continua global, com as desligadas pelo nome. O que muda é quais grupos a aba Skills mostra e a run recebe, pelo provedor da conta em uso:
+
+| Grupo         | Origem                    | Conta Cursor | Conta Claude                                                          |
+| ------------- | ------------------------- | ------------ | --------------------------------------------------------------------- |
+| Cursor        | `~/.cursor/skills-cursor` | sim          | não: são skills internas do Cursor e citam ferramentas que só ele tem |
+| Claude (novo) | `~/.claude/skills`        | não          | sim                                                                   |
+| Plugin X      | plugins ligados da conta  | sim          | sim                                                                   |
+| Agente        | `~/.agents/skills`        | sim          | sim                                                                   |
+| Suas          | `pessoal/`                | sim          | sim                                                                   |
+
+O grupo Claude é lido pelo workspace e entregue por `read_skill`, como os outros. O `~/.claude` não é carregado pelo SDK: o `CLAUDE_CONFIG_DIR` continua isolado, então as skills da pessoa entram e o login e as configurações dela não. As skills de `.claude/skills/` da pasta entram pelo próprio SDK (`setting_sources=["project"]`) e não aparecem na aba, como as da pasta não aparecem para o Cursor.
+
+`run_skills` e `_skills_public` recebem o provedor. Com o mesmo nome em dois grupos, vale o primeiro da ordem da tabela, como já vale hoje (`seen`).
+
+### D16. Trazer da conta
+
+A aba MCP e plugins ganha «Trazer da conta», com a lista das outras contas, Cursor ou Claude. Escolher uma conta copia para a conta em uso os servidores adicionados à mão e os plugins dela:
+
+- Servidor: copia `name`, `scope`, `command`, `args`, `cwd`, `env`, `url`, `transport` e `headers` sem `Authorization`. Não copia `secret` nem `oauth`. Chega desligado, com estado `login` quando tem `url` e `next` quando é comando. Ligar faz a conferência de hoje; o de endereço pede Entrar.
+- Plugin: registra o mesmo `path` na conta em uso, desligado, e os servidores do plugin nascem dele como em `_register_plugin`.
+- Nome que já existe na conta em uso não é copiado. A aba diz quantos vieram e quantos já existiam.
+- Nada muda na conta de origem. Logs registra a cópia sem `env`, cabeçalho ou token.
+
+### D17. Catálogo de plugins por provedor
+
+Com conta Cursor em uso, a origem Marketplace continua `cursor/plugins`. Com conta Claude em uso, a origem passa a ser o marketplace oficial da Anthropic, `anthropics/claude-plugins-official`, lido de `.claude-plugin/marketplace.json` (campos `name`, `owner`, `plugins[].name`, `plugins[].source`, `plugins[].description`). O rótulo da origem diz de qual catálogo é.
+
+Fontes que o workspace instala, sempre com `git` e sem executar nada do plugin:
+
+| `source`                                          | Instalação                                                                                         |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `"./caminho"`                                     | `sparse-checkout` desse caminho no repositório do marketplace, como `install_marketplace` faz hoje |
+| `{"source": "github", "repo", "ref"?, "sha"?}`    | `git clone` de `https://github.com/<repo>`, no `ref` quando houver                                 |
+| `{"source": "url", "url", "ref"?}`                | `git clone` da URL, só `https://`                                                                  |
+| `{"source": "git-subdir", "url", "path", "ref"?}` | `sparse-checkout` de `path`                                                                        |
+| `npm`, `archive`, `command`                       | não instala; a linha diz que essa fonte não é aceita aqui                                          |
+
+A cópia fica em `plugins/claude/<nome>/`, separada de `plugins/<nome>/` do catálogo do Cursor, para nomes iguais não colidirem. Repositório e Esta máquina continuam valendo para os dois provedores, e `read_manifest` já aceita `.claude-plugin/plugin.json`.
+
+### D18. Regras do Cursor na run Claude
+
+O Claude lê `CLAUDE.md`, `.claude/CLAUDE.md` e `.claude/rules/` da pasta, e lê `AGENTS.md` só quando não há `CLAUDE.md`. Ele não lê `.cursor/rules`. A ponte é feita na hora da run, sem escrever arquivo na pasta da pessoa. Novo `rules.py`, puro, lê `.cursor/rules/**/*.mdc` e `*.md` e o `.cursorrules` da raiz, e separa pelo cabeçalho do Cursor:
+
+| Regra do Cursor                                            | Na run Claude                                                                                                                                |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `alwaysApply: true`, e o `.cursorrules`                    | texto no `append` do preset, com o nome do arquivo como título                                                                               |
+| com `globs`                                                | listada na descrição de `read_rule` com os globs: «leia antes de mexer em arquivos que casem com …»                                          |
+| só com `description`                                       | listada na descrição de `read_rule` com a descrição                                                                                          |
+| sem nada (manual)                                          | não entra, como no Cursor, que pede a menção                                                                                                 |
+| `AGENTS.md` da raiz, quando a pasta também tem `CLAUDE.md` | texto no `append`, porque o Claude só lê `AGENTS.md` quando não há `CLAUDE.md`. Sem `CLAUDE.md`, o Claude já lê sozinho e a ponte não repete |
+
+`read_rule(nome)` devolve o texto da regra, com o mesmo limite de tamanho de `read_skill`. O texto da regra não entra no log.
+
+A aba Skills ganha, com conta Claude em uso, o interruptor «Regras do Cursor na run Claude», ligado por padrão e gravado em `skills.json` como `"cursorRules": false` quando desligado. Desligar serve para a pasta que já mantém `CLAUDE.md` com o mesmo conteúdo.
+
+### D19. Plano espera Construir
+
+No modo Plan, o Claude termina o plano chamando `ExitPlanMode`, que pede permissão para sair do plano. Aprovar faria o Claude começar a editar sem a pessoa apertar Construir. Por isso, no modo Plan, `can_use_tool` nega `ExitPlanMode` com a frase «O plano foi mostrado; espere Construir.» e sem `interrupt`. O cartão do plano já nasce do bloco da ferramenta (D7), e a run termina.
+
+Construir (`Runs._build`) passa a conversa para Agente e envia «Construa o plano.». No adaptador Claude, esse envio chama `set_permission_mode("acceptEdits")` antes do `query`.
+
+### D20. Modo e modelo seguem a conversa
+
+O Cursor recebe modo e modelo a cada envio. O cliente Claude nasce com opções fixas. Antes de cada `query`, o adaptador compara o modo e o modelo do pedido com os que o cliente está usando: modo diferente chama `set_permission_mode` (`plan` ou `acceptEdits`); modelo diferente chama `set_model`, com `None` para Padrão. `RunRequest` já leva `mode` e `model`; `send` e `steer` passam a levar os dois também para a porta Claude.
+
+### D21. Comandos da conta Claude
+
+O menu `/` lê hoje `~/.cursor/commands` e `.cursor/commands` (`commands.py`) e o texto é expandido antes da porta, o que já funciona com o Claude. Com conta Claude em uso, o menu também lista `.claude/commands` da pasta e `~/.claude/commands`, e o workspace expande os dois do mesmo jeito. O `~/.claude` é lido pelo workspace, como o grupo Claude de skills, e o `CLAUDE_CONFIG_DIR` continua isolado. Com o mesmo nome, a pasta vence a máquina e `.claude` vence `.cursor`. Os comandos de worktree continuam interceptados antes.
+
+### D22. Clientes vivos
+
+Cada `ClaudeSDKClient` mantém um subprocesso. O adaptador mantém conectados só o cliente da run em curso e o da conversa em foco. Ao trocar o foco, ou quando uma run termina numa conversa fora de foco, o cliente dessa conversa é desconectado. `live` passa a ser falso para ela, e a próxima mensagem usa `resume`, que já existe. `Runs` avisa a porta da troca de foco por `focus(agent_id)`; a porta do Cursor ignora.
+
+### D23. Instalador
+
+`scripts/instalar` confere hoje só a versão do `cursor-sdk`. Passa a conferir também a do `claude-agent-sdk`, lida do `pyproject.toml`, e a dizer «workspace-agent, cursor-sdk e claude-agent-sdk no .venv». Depois da instalação, confere se o pacote trouxe o binário do Claude Code; se não trouxe, avisa que a run Claude não abre nesta máquina até o Claude Code nativo estar no `PATH`. O instalador não executa o binário.
 
 ## Risks / Trade-offs
 
@@ -140,10 +233,17 @@ Apagar uma conta Claude remove a chave, as conversas, o perfil `browser/<id>/` (
 - `can_use_tool` aprova tudo fora do Plan → é a paridade com a run do Cursor de hoje. Uma aprovação na tela fica para outra change.
 - Wheel sem binário em outra arquitetura → `CLINotFoundError` tratado; o README diz para instalar o Claude Code nativo.
 - Duas árvores de sessão (`~/.cursor` e `claude/<id>/`) → a do Claude fica dentro do diretório desta cópia e sai com Apagar.
+- `allowed_tools` no modo Plan pode deixar uma ferramenta MCP que escreve passar → spike 1.2; se passar, no Plan só `mcp__workspace__*` entra na lista.
+- Servidor de comando sem `"type": "stdio"` → a documentação mostra o formato sem `type`; o spike confirma, e o adaptador acrescenta `"type": "stdio"` se o SDK pedir.
+- Regra do Cursor duplicada com `CLAUDE.md` → o interruptor da D18.
+- Retomar uma conversa fora de foco custa a subida de um subprocesso → aceito pela troca de dez processos por dois (D22).
+- Negar `ExitPlanMode` pode fazer o Claude tentar sair do plano de novo → a frase da negação diz para esperar; o spike confere que a run termina.
+- Plugin do catálogo do Cursor numa conta Claude, ou o contrário → entram só MCP e skills, que não dependem do provedor; a skill pode citar ferramenta do outro lado, como já acontece hoje.
+- Cópia de `env` em «Trazer da conta» pode levar um valor sensível digitado como variável → o arquivo continua `0600` (`is_private`), a cópia fica na mesma máquina e na mesma pessoa, e o log não traz o valor. `secret`, `oauth` e `Authorization` não são copiados.
 
 ## Migration Plan
 
-Sem migração. Conta sem `provider` é Cursor. `model.json` sem `claude` usa Padrão para conta Claude. `conversations.json` não muda de forma.
+Sem migração. Conta sem `provider` é Cursor. `model.json` sem `claude` usa Padrão para conta Claude. `conversations.json` e `mcp.json` não mudam de forma. `skills.json` sem `cursorRules` é ligado.
 
 ## Open Questions
 
@@ -152,3 +252,8 @@ Resolvidas pelo spike da task 1.2, sem mudar as decisões acima:
 - `ClaudeAgentOptions.session_id` fixa o id na abertura?
 - `query()` durante `receive_response()` entra como direcionamento?
 - `interrupt()` fecha a resposta com `ResultMessage` ou só encerra o iterador?
+- O SDK aceita servidor de comando sem `"type": "stdio"`?
+- No modo Plan, `allowed_tools` com `mcp__<servidor>__*` deixa passar ferramenta MCP que escreve?
+- Negar `ExitPlanMode` no modo Plan termina a run com o plano?
+- `set_permission_mode` e `set_model` entre dois `query` valem para o turno seguinte?
+- `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` é respeitado pelo binário embutido?

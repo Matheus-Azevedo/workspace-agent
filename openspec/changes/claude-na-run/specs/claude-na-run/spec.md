@@ -40,7 +40,7 @@ A chave da conta Claude SHALL entrar só no ambiente do subprocesso do agente, p
 
 ### Requirement: Configuração isolada
 
-A sessão SHALL usar `CLAUDE_CONFIG_DIR` em `claude/<id da conta>/`, na raiz do diretório desta cópia, com modo `0700`. A sessão SHALL NOT ler `~/.claude` nem usar o login do claude.ai que houver nesta máquina. `setting_sources` SHALL ser só `project`.
+A sessão SHALL usar `CLAUDE_CONFIG_DIR` em `claude/<id da conta>/`, na raiz do diretório desta cópia, com modo `0700`, e `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`. A sessão SHALL NOT ler `~/.claude` nem usar o login do claude.ai que houver nesta máquina. `setting_sources` SHALL ser só `project`.
 
 #### Scenario: Diretório da conta
 
@@ -48,6 +48,7 @@ A sessão SHALL usar `CLAUDE_CONFIG_DIR` em `claude/<id da conta>/`, na raiz do 
 - **THEN** `env["CLAUDE_CONFIG_DIR"]` aponta para `claude/pessoal/` dentro do diretório desta cópia
 - **THEN** esse diretório existe com modo `0700`
 - **THEN** `setting_sources` é `["project"]`
+- **THEN** `env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"]` é `1`
 
 ### Requirement: Import só na run Claude
 
@@ -166,3 +167,114 @@ O produto SHALL autenticar o Claude só pela chave da API. A janela SHALL NOT of
 - **THEN** o formulário pede nome e chave da API
 - **THEN** não há botão de entrar com o claude.ai
 - **THEN** o texto «Claude Code» não aparece
+
+### Requirement: Prompt do Claude Code
+
+A sessão SHALL abrir com o prompt de sistema `claude_code` do SDK, e o texto que o workspace acrescenta SHALL ir em `append`. A sessão SHALL NOT abrir com o prompt mínimo do SDK.
+
+#### Scenario: Preset na abertura
+
+- **WHEN** a run Claude abre
+- **THEN** `system_prompt` é o preset `claude_code`
+
+### Requirement: Servidores MCP da conta na run Claude
+
+A run Claude SHALL receber os servidores ligados da conta Claude em uso, inclusive os de plugin ligado, no formato de `mcp_servers.run_config`, junto com o servidor interno `workspace`. As ferramentas desses servidores e as de `workspace` SHALL estar em `allowed_tools`. `AskUserQuestion` SHALL NOT estar em `allowed_tools`. Servidor desligado, de plugin desligado ou de outra conta SHALL NOT entrar. A linha de ferramenta MCP SHALL mostrar o nome do servidor como está na aba.
+
+#### Scenario: Servidor ligado
+
+- **WHEN** a conta Claude tem `github` ligado e `postgres` desligado e a run abre
+- **THEN** `mcp_servers` tem `workspace` e `github`, sem `postgres`
+- **THEN** `allowed_tools` tem `mcp__workspace__*` e `mcp__github__*`
+
+#### Scenario: Servidor da outra conta
+
+- **WHEN** a conta Cursor tem `jira` ligado e a run Claude abre
+- **THEN** `jira` não está em `mcp_servers`
+
+#### Scenario: Linha do servidor
+
+- **WHEN** chega o uso de `mcp__meu_servidor__buscar` e o servidor na aba se chama `meu.servidor`
+- **THEN** a linha mostra a ferramenta `buscar` e o servidor `meu.servidor`
+
+### Requirement: Regras do Cursor na run Claude
+
+Com o interruptor ligado, a run Claude SHALL receber as regras da pasta em `.cursor/rules` e o `.cursorrules` da raiz, sem escrever arquivo na pasta. Regra com `alwaysApply: true` e o `.cursorrules` SHALL entrar no `append` do prompt. Regra com `globs` ou só com `description` SHALL ser listada na ferramenta `read_rule`, com os globs ou a descrição, e SHALL ser lida por ela. Regra sem nenhum desses campos SHALL NOT entrar. Quando a pasta tem `AGENTS.md` e também `CLAUDE.md`, o `AGENTS.md` SHALL entrar no `append`. Sem `CLAUDE.md`, a ponte SHALL NOT repetir o `AGENTS.md`. O texto da regra SHALL NOT entrar em Logs. Com o interruptor desligado, nenhuma regra do Cursor SHALL entrar.
+
+#### Scenario: Regra sempre aplicada
+
+- **WHEN** a pasta tem `.cursor/rules/estilo.mdc` com `alwaysApply: true`
+- **THEN** o `append` do prompt traz o texto de `estilo.mdc`
+- **THEN** nenhum arquivo novo aparece na pasta
+
+#### Scenario: Regra por glob
+
+- **WHEN** a pasta tem `.cursor/rules/api.mdc` com `globs: src/api/**`
+- **THEN** a descrição de `read_rule` lista `api` com `src/api/**`
+- **THEN** `read_rule("api")` devolve o texto da regra
+
+#### Scenario: AGENTS.md com CLAUDE.md
+
+- **WHEN** a pasta tem `AGENTS.md` e `CLAUDE.md`
+- **THEN** o `append` traz o texto de `AGENTS.md`
+
+#### Scenario: AGENTS.md sozinho
+
+- **WHEN** a pasta tem `AGENTS.md` e não tem `CLAUDE.md`
+- **THEN** o `append` não traz `AGENTS.md`
+
+#### Scenario: Regra manual
+
+- **WHEN** a pasta tem uma regra sem `alwaysApply`, `globs` e `description`
+- **THEN** ela não está no `append` nem em `read_rule`
+
+### Requirement: Plano espera Construir
+
+No modo Plan, a run Claude SHALL negar `ExitPlanMode` sem interromper, SHALL mostrar o cartão do plano e SHALL terminar sem editar arquivo. Construir SHALL passar a sessão para `acceptEdits` antes de enviar «Construa o plano.».
+
+#### Scenario: Plano pronto
+
+- **WHEN** a conversa está em Plan e o Claude chama `ExitPlanMode` com um plano
+- **THEN** a ferramenta é negada
+- **THEN** o fio mostra o cartão do plano com Construir
+- **THEN** nenhum arquivo da pasta mudou
+
+#### Scenario: Construir
+
+- **WHEN** a pessoa aciona Construir
+- **THEN** o adaptador chama `set_permission_mode("acceptEdits")` e depois envia «Construa o plano.» na mesma sessão
+
+### Requirement: Modo e modelo seguem a conversa
+
+Antes de cada envio numa sessão Claude viva, o adaptador SHALL aplicar o modo e o modelo atuais da conversa: `set_permission_mode` quando o modo mudou e `set_model` quando o modelo mudou, com `None` para Padrão. Sem mudança, o adaptador SHALL NOT chamar essas funções.
+
+#### Scenario: Trocar para Plan
+
+- **WHEN** a conversa estava em Agente, a pessoa escolhe Plan e envia
+- **THEN** o adaptador chama `set_permission_mode("plan")` antes do envio
+
+#### Scenario: Trocar de modelo
+
+- **WHEN** a pessoa escolhe outro modelo Claude na conversa aberta e envia
+- **THEN** o adaptador chama `set_model` com esse id antes do envio
+
+### Requirement: Clientes vivos
+
+O adaptador SHALL manter conectados só o cliente da run em curso e o da conversa em foco. Trocar o foco, ou terminar uma run fora de foco, SHALL desconectar o cliente dessa conversa. A próxima mensagem nela SHALL usar `resume`.
+
+#### Scenario: Troca de aba
+
+- **WHEN** a conversa A está parada, a pessoa passa para a aba B e envia nela
+- **THEN** o cliente de A é desconectado
+- **WHEN** a pessoa volta para A e envia
+- **THEN** o adaptador abre A com `resume`
+
+### Requirement: Comandos da conta Claude
+
+Com conta Claude em uso, o menu `/` SHALL listar também `.claude/commands` da pasta e `~/.claude/commands`, e o workspace SHALL expandir esses comandos como expande os de `.cursor/commands`. Com o mesmo nome, a pasta SHALL vencer a máquina e `.claude` SHALL vencer `.cursor`. Com conta Cursor, o menu SHALL continuar como hoje.
+
+#### Scenario: Comando da pasta
+
+- **WHEN** a conta em uso é Claude e a pasta tem `.claude/commands/revisar.md`
+- **THEN** o menu `/` lista `revisar`
+- **THEN** enviar `/revisar` manda o texto do arquivo para a run
