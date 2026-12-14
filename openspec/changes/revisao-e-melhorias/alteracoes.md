@@ -1,5 +1,9 @@
 # Alterações durante a construção
 
+## 2026-12-14 — Node/npx dos MCP stdio
+
+A janela sobe sem Node no PATH (arranque da sessão gráfica). Plugins como `devtools-for-agents` trazem `command: npx` e `${PLUGIN_DATA}`; o probe/run falhavam ou pediam ajuste manual (chrome-devtools). A cópia passa a achar o Node no nvm ou em `~/.local/share/workspace-agent/node/`, gravar caminho absoluto, expandir `${PLUGIN_DATA}` / `${PLUGIN_ROOT}` / `${CLAUDE_PLUGIN_ROOT}`, e meter o `bin` do Node no PATH do env do stdio. Vale ao adicionar servidor, ao registar plugin, no probe (`_check`) e em `run_config` (run e probe). HTTP/OAuth (Atlassian) não muda. Comando, env e segredo continuam fora da tela e do log.
+
 A passagem de proposta dizia para não implementar. O fluxo pedido implementa `tasks.md`. A proposta e o design passam a dizer isso.
 
 Os cenários «O que a janela mostrou» e as frases de `tasks.md` que descreviam a janela quebrada saíram do contrato. O spec ficou assim: a letra sai do lugar do ícone, o rótulo Extension Development Host sai da barra, Logs lista as ações, a barra sem pasta continua `#007ACC`, os modos nascem fechados, Arquivos abre a pasta escolhida, Detalhes tem Trocar e Apagar, e Skills separa as quatro origens.

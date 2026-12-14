@@ -80,7 +80,7 @@ Rastreio: tasks `1.1` a `15.11`. A janela é o Code-OSS em `Remote-Agent/code-os
 **DEPOIS:** `src/workspace_agent/repos.py` grava uma conexão por conta, serviço e usuário, pergunta ao serviço o usuário do token e lista os repositórios sob pedido. A aba desenha uma linha por conexão e a linha de conectar mais uma.
 
 **ANTES (MCP e plugins):** o servidor é só um nome; o plugin é só um nome; a run não recebe servidor.
-**DEPOIS:** `src/workspace_agent/mcp_servers.py` grava comando ou endereço, lê estado e ferramentas do servidor, faz o login OAuth e monta os `mcp_servers` da conta em uso. `src/workspace_agent/plugins.py` pesquisa o marketplace, instala do marketplace, de um repositório ou desta máquina, lê skills e servidores do plugin e remove. A aba ganha pesquisa e Remover.
+**DEPOIS:** `src/workspace_agent/mcp_servers.py` grava comando ou endereço, lê estado e ferramentas do servidor, faz o login OAuth e monta os `mcp_servers` da conta em uso. `harden_stdio` / `find_node` resolvem `npx`/`node` e `${PLUGIN_DATA}` para o Node do nvm ou da cópia do instalar e metem o `bin` no PATH do env; `run_config` aplica isso na run e no probe. `src/workspace_agent/plugins.py` pesquisa o marketplace, instala do marketplace, de um repositório ou desta máquina, lê skills e servidores do plugin e remove. A aba ganha pesquisa e Remover.
 
 **ANTES (Skills e pergunta na run):** a run não recebe skill; a pergunta nativa é recusada pelo SDK.
 **DEPOIS:** `src/workspace_agent/questions.py` guarda a pergunta pendente de cada agente. `sdk_run.py` cria o agente e retoma com duas ferramentas próprias: `skills` (lista e lê as ligadas) e `ask_question` (espera a resposta do chat).

@@ -60,6 +60,7 @@
 - [x] 12.3 Adicionar servidor deste computador (comando e variáveis) ou de endereço (URL e cabeçalho). A linha mostra o estado e o número de ferramentas lidos do servidor. Entrar faz o login do servidor que pede, no perfil do navegador da conta em uso. Ligar e Desligar.
 - [x] 12.4 Adicionar plugin do marketplace do Cursor, de um repositório git ou de uma pasta desta máquina. O plugin traz os servidores MCP e as skills dele.
 - [x] 12.5 A run chama só os servidores ligados da conta em uso. O comando, o endereço e o segredo não aparecem na tela, no log nem no celular.
+- [x] 12.6 Servidor stdio com `npx`/`node` ou placeholders do plugin (`${PLUGIN_DATA}`, etc.) resolve para o Node do nvm ou da cópia do instalar, grava caminho absoluto, põe o bin no PATH do env e não depende do PATH da sessão gráfica. Comando e env não aparecem na tela nem no log.
 
 ## 13. Skills na run
 
