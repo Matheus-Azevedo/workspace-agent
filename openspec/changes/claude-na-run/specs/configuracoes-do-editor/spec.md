@@ -57,15 +57,105 @@ Adicionar conta SHALL perguntar o provedor: Cursor ou Claude. A conta Claude SHA
 
 ### Requirement: Detalhes da conta Claude
 
-Detalhes de uma conta Claude SHALL mostrar inicial, nome, provedor, «Chave gravada», Trocar, Apagar e Sair, e SHALL NOT mostrar Relogar. SHALL dizer «O consumo desta conta fica no Console da Anthropic.» e trazer o link `https://platform.claude.com/` com o ícone de abrir fora, sem botão cheio. SHALL NOT mostrar plano, percentagens, renovação nem gasto. SHALL NOT ler o consumo no Cursor.
+Detalhes de uma conta Claude SHALL mostrar inicial, nome, provedor, «Chave gravada», Trocar, Apagar e Sair, e SHALL NOT mostrar Relogar. SHALL mostrar o gasto das runs deste workspace no mês e, com chave Admin gravada, o gasto da organização no mês, cada um com o rótulo do que mede. Sem chave Admin, SHALL mostrar o link de texto «Adicionar chave Admin». SHALL dizer «O resto do consumo (créditos, teto mensal e limites) fica no Console da Anthropic.» e trazer o link `https://platform.claude.com/` com o ícone de abrir fora, sem botão cheio. SHALL NOT mostrar plano, percentagem, renovação, sessão nem semanal. SHALL NOT ler o consumo no Cursor.
 
-#### Scenario: Detalhes
+#### Scenario: Detalhes sem chave Admin
 
-- **WHEN** a pessoa abre Detalhes da conta Claude
-- **THEN** vê a frase do Console da Anthropic e o link
-- **THEN** não vê plano, percentagem nem renovação
+- **WHEN** a pessoa abre Detalhes de uma conta Claude sem chave Admin
+- **THEN** vê o gasto das runs deste workspace, a frase do Console e o link
+- **THEN** vê «Adicionar chave Admin» e não vê a linha da organização
+- **THEN** não vê plano, percentagem, renovação, sessão nem semanal
 - **THEN** não vê Relogar
 - **THEN** o valor da chave não está na tela
+- **THEN** nenhum pedido sai para `api.cursor.com` nem para a Anthropic
+
+### Requirement: Gasto das runs deste workspace
+
+Ao fim de cada resposta da run Claude, o processo SHALL somar o custo e os tokens do `ResultMessage` em `claude-spend.json`, na raiz da cópia, por conta e por mês UTC. O arquivo SHALL NOT ter chave, segredo, prompt nem caminho. Detalhes SHALL mostrar a soma do mês corrente como «Gasto das runs deste workspace em <mês>», em dólar, com «(estimativa)», e os tokens de entrada, saída e cache. Apagar a conta SHALL tirá-la do arquivo. Sair SHALL deixá-la.
+
+#### Scenario: Soma do mês
+
+- **WHEN** duas runs da conta Claude `pessoal` terminam em dezembro, com US$ 0,10 e US$ 0,25
+- **THEN** `claude-spend.json` tem `pessoal`, mês `2026-12`, com 0,35 e duas runs
+- **THEN** Detalhes mostra «US$ 0,35 (estimativa)»
+
+#### Scenario: Mês sem run
+
+- **WHEN** a conta Claude não tem run no mês corrente
+- **THEN** Detalhes diz «Nenhuma run Claude neste mês.»
+
+#### Scenario: Run do Cursor
+
+- **WHEN** uma run do Cursor termina
+- **THEN** `claude-spend.json` não muda
+
+#### Scenario: Apagar tira o gasto
+
+- **WHEN** a pessoa apaga a conta Claude `pessoal`
+- **THEN** `pessoal` sai de `claude-spend.json`
+
+### Requirement: Chave Admin da conta Claude
+
+A chave Admin SHALL ser opcional. Antes de gravar, o processo SHALL conferi-la na API de uso e custo da Anthropic, e SHALL gravá-la só se for aceita. Ela SHALL ficar em `accounts.json` (`0600`), na conta Claude, e SHALL NOT aparecer na aba, inteira ou em pedaço. O formulário SHALL dizer que a chave Admin vê e muda a organização inteira e que o workspace só a usa para ler o gasto. Trocar SHALL conferir a nova antes de substituir. Retirar SHALL apagar só a chave Admin. Apagar e Sair SHALL levar a chave Admin junto com a conta.
+
+#### Scenario: Chave Admin aceita
+
+- **WHEN** a pessoa grava uma chave Admin e a Anthropic responde 200
+- **THEN** a conta Claude tem `adminKey` em `accounts.json`
+- **THEN** Detalhes mostra «Chave Admin gravada», Trocar e Retirar, sem o valor
+
+#### Scenario: Chave comum no campo Admin
+
+- **WHEN** a Anthropic responde 401 ou 403 à chave colada no campo Admin
+- **THEN** nada é gravado
+- **THEN** a aba diz «Essa chave não é de administrador da organização.»
+
+#### Scenario: Admin sem rede
+
+- **WHEN** a conferência da chave Admin não alcança a Anthropic
+- **THEN** nada é gravado
+- **THEN** a aba diz que não conseguiu conferir a chave
+
+#### Scenario: Retirar chave Admin
+
+- **WHEN** a pessoa retira a chave Admin
+- **THEN** a conta continua com a chave da run e sem `adminKey`
+- **THEN** a linha da organização some de Detalhes
+
+#### Scenario: Logs sem a chave Admin
+
+- **WHEN** o valor da chave Admin aparece num texto que iria para Logs ou para o fio
+- **THEN** o valor é escondido
+
+### Requirement: Gasto da organização
+
+Com chave Admin gravada, Detalhes SHALL mostrar «Gasto da organização em <mês>», lido em `GET /v1/organizations/analytics/cost` desde o início do mês UTC, em dólar, com «(antes dos créditos)» e «Atualizado até <data e hora>». A leitura SHALL rodar em segundo plano, com o estado de carregando que Detalhes já tem, e SHALL NOT repetir antes de 15 minutos para a mesma conta. Sem dado do mês, Detalhes SHALL dizer «Ainda sem dados do mês na Anthropic.». Se o relatório não estiver disponível para a organização, a leitura SHALL usar `GET /v1/organizations/cost_report`. Falha SHALL dizer «Não foi possível ler o gasto da organização.» e a resposta SHALL NOT ir para Logs.
+
+#### Scenario: Valor lido
+
+- **WHEN** a resposta traz `amount` `"1234"` e `data_refreshed_at`
+- **THEN** Detalhes mostra «US$ 12,34 (antes dos créditos)» e a data de atualização
+
+#### Scenario: Sem dados do mês
+
+- **WHEN** a resposta traz `data` vazio e `data_refreshed_at` nulo
+- **THEN** Detalhes diz «Ainda sem dados do mês na Anthropic.»
+
+#### Scenario: Leitura guardada
+
+- **WHEN** a pessoa abre Detalhes duas vezes em menos de 15 minutos
+- **THEN** sai um pedido só para a Anthropic
+
+#### Scenario: Relatório antigo
+
+- **WHEN** a resposta diz que o relatório não está disponível para a organização
+- **THEN** a leitura usa `GET /v1/organizations/cost_report` do mês
+
+#### Scenario: Falha na leitura
+
+- **WHEN** a Anthropic responde 500 ou a rede falha
+- **THEN** Detalhes diz «Não foi possível ler o gasto da organização.»
+- **THEN** Logs não traz a resposta nem a chave
 
 ### Requirement: MCP e plugins seguem a conta Claude
 

@@ -19,13 +19,19 @@ Com uma conta Claude em uso, abrir uma run SHALL criar uma sessão do `claude-ag
 
 ### Requirement: Chave só no subprocesso
 
-A chave da conta Claude SHALL entrar só no ambiente do subprocesso do agente, por `ClaudeAgentOptions.env`, em `ANTHROPIC_API_KEY`. O ambiente do processo Python SHALL NOT ganhar `ANTHROPIC_API_KEY`. O mesmo `env` SHALL deixar vazios `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` e `CLAUDE_CODE_USE_FOUNDRY`. A chave Claude SHALL NOT ir para `api.cursor.com`, para o celular, para Logs, para `conversations.json` nem para a resposta da API.
+A chave da conta Claude SHALL entrar só no ambiente do subprocesso do agente, por `ClaudeAgentOptions.env`, em `ANTHROPIC_API_KEY`. O ambiente do processo Python SHALL NOT ganhar `ANTHROPIC_API_KEY`. O mesmo `env` SHALL deixar vazios `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` e `CLAUDE_CODE_USE_FOUNDRY`. A chave Claude SHALL NOT ir para `api.cursor.com`, para o celular, para Logs, para `conversations.json` nem para a resposta da API. A chave Admin da conta SHALL NOT entrar no `env` da sessão nem em `os.environ`.
 
 #### Scenario: Chave no env da sessão
 
 - **WHEN** a run Claude abre com a chave da conta
 - **THEN** as opções da sessão trazem essa chave em `env["ANTHROPIC_API_KEY"]`
 - **THEN** `os.environ` não tem `ANTHROPIC_API_KEY` depois da abertura
+
+#### Scenario: Chave Admin fora da run
+
+- **WHEN** a run Claude abre numa conta com chave Admin gravada
+- **THEN** as opções da sessão não trazem a chave Admin em nenhum campo de `env`
+- **THEN** `os.environ` não tem a chave Admin
 
 #### Scenario: Cursor não recebe a chave Claude
 
@@ -88,6 +94,22 @@ As mensagens do SDK SHALL virar as mesmas linhas do fio que o chat já desenha. 
 
 - **WHEN** o `ResultMessage` chega com `is_error`
 - **THEN** o estado da run é `error`
+
+### Requirement: Custo do fim da resposta
+
+Ao chegar o `ResultMessage`, a porta Claude SHALL entregar `total_cost_usd` e `usage` ao retorno de gasto, com a conta da run. Se o valor for acumulado da sessão, a porta SHALL entregar só a diferença desde a resposta anterior. Custo e uso SHALL NOT entrar no fio nem na API do celular.
+
+#### Scenario: Gasto entregue
+
+- **WHEN** o `ResultMessage` chega com `total_cost_usd` 0,10 e 1000 tokens de entrada
+- **THEN** o retorno de gasto recebe a conta, 0,10 e os tokens
+- **THEN** o fio não tem custo nem tokens
+
+#### Scenario: Parar sem resultado
+
+- **WHEN** Parar encerra a resposta e nenhum `ResultMessage` chega
+- **THEN** nada é somado
+- **THEN** o estado da run é `cancelled`
 
 ### Requirement: Pergunta segura a run
 
