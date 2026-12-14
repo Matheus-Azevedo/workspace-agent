@@ -195,6 +195,7 @@ class SdkPort:
         self._lanes: dict[tuple[str, str], dict[str, object]] = {}
         self._current: tuple[str, str] | None = None
         self._agents: dict[str, object] = {}
+        self._slots: dict[str, tuple[str, str]] = {}
         self._runs: dict[str, object] = {}
         self._inbox: dict[str, list[RunLine]] = {}
         self._readers: set[str] = set()
@@ -209,8 +210,9 @@ class SdkPort:
         self.on_change: Callable[[], None] = lambda: None
 
     def open(self, request: RunRequest) -> Opened:
-        self._ensure_slot(slot_for(request.account, request.cwd))
-        agent_id, run_id = self._call(self._open(request))
+        slot = slot_for(request.account, request.cwd)
+        self._ensure_slot(slot)
+        agent_id, run_id = self._call(self._open(request, slot))
         return Opened(agent_id, run_id)
 
     def send(self, agent_id: str, prompt: str, mode: str = "") -> str:
@@ -261,8 +263,9 @@ class SdkPort:
         return found or None
 
     def resume(self, request: RunRequest) -> str:
-        self._ensure_slot(slot_for(request.account, request.cwd))
-        return self._call(self._resume(request))
+        slot = slot_for(request.account, request.cwd)
+        self._ensure_slot(slot)
+        return self._call(self._resume(request, slot))
 
     def live(self, agent_id: str) -> bool:
         return agent_id in self._agents
@@ -304,6 +307,7 @@ class SdkPort:
         self._loop = None
         self._thread = None
         self._lanes = {}
+        self._slots = {}
         self._current = None
 
     def _ensure_slot(self, slot: tuple[str, str]) -> None:
@@ -344,10 +348,11 @@ class SdkPort:
         except Exception as exc:
             raise RunStartError from exc
 
-    def _client(self) -> object | None:
-        if self._current is None:
+    def _client(self, slot: tuple[str, str] | None = None) -> object | None:
+        target = slot if slot is not None else self._current
+        if target is None:
             return None
-        lane = self._lanes.get(self._current)
+        lane = self._lanes.get(target)
         if lane is None:
             return None
         return lane.get("client")
@@ -356,6 +361,9 @@ class SdkPort:
         from cursor_sdk import AsyncClient
 
         slot = (account, workspace)
+        if slot in self._lanes:
+            self._current = slot
+            return
         try:
             bridge = await AsyncClient.launch_bridge(workspace=workspace)
             client = await bridge.__aenter__()
@@ -398,10 +406,10 @@ class SdkPort:
 
         return on_delta, bind
 
-    async def _open(self, request: RunRequest) -> tuple[str, str]:
+    async def _open(self, request: RunRequest, slot: tuple[str, str]) -> tuple[str, str]:
         from cursor_sdk import AgentOptions, LocalAgentOptions, SendOptions
 
-        client = self._client()
+        client = self._client(slot)
         if client is None:
             raise RunStartError
         holder: dict[str, str] = {"agent": ""}
@@ -417,6 +425,7 @@ class SdkPort:
         agent_id = agent.agent_id
         holder["agent"] = agent_id
         self._accounts[agent_id] = request.account
+        self._slots[agent_id] = slot
         on_delta, bind = self._delta_pair()
         send = SendOptions(
             mcp_servers=servers or None,
@@ -436,6 +445,9 @@ class SdkPort:
         agent = self._agents.get(agent_id)
         if agent is None:
             raise RunStartError
+        slot = self._slots.get(agent_id)
+        if slot is not None:
+            self._current = slot
         on_delta, bind = self._delta_pair()
         options = SendOptions(
             mcp_servers=self._servers(agent_id),
@@ -448,10 +460,10 @@ class SdkPort:
         self._arm(run.id)
         return run.id
 
-    async def _resume(self, request: RunRequest) -> str:
+    async def _resume(self, request: RunRequest, slot: tuple[str, str]) -> str:
         from cursor_sdk import AgentOptions, AsyncAgent, LocalAgentOptions, SendOptions
 
-        client = self._client()
+        client = self._client(slot)
         if client is None:
             raise RunStartError
         holder = {"agent": request.agent_id}
@@ -471,6 +483,7 @@ class SdkPort:
                 raise AgentGone() from exc
             raise
         self._accounts[agent.agent_id] = request.account
+        self._slots[agent.agent_id] = slot
         on_delta, bind = self._delta_pair()
         run = await agent.send(
             request.prompt,

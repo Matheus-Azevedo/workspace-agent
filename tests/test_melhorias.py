@@ -569,6 +569,29 @@ def test_activity_boxes_group_tools_and_shorten_paths() -> None:
     assert "atividade-top" in CHAT
 
 
+def test_activity_and_thinking_collapse_like_cursor() -> None:
+    """Thinking entre ferramentas não abre outra caixa nem vários «Pensou»."""
+    lines = [
+        RunLine("tool", text="a.py", name="edit", state="completed"),
+        RunLine("thinking", text="", extra={"ms": 3000}),
+        RunLine("tool", text="b.py", name="edit", state="completed"),
+        RunLine("thinking", text=""),
+        RunLine("tool", text="c.py", name="read", state="completed"),
+        RunLine("thinking", text="plano", extra={"ms": 2000}),
+        RunLine("assistant", text="Pronto."),
+        RunLine("tool", text="d.py", name="edit", state="completed"),
+        RunLine("thinking", text="", extra={"ms": 1000}),
+    ]
+    html = str(thread_view(lines, "finished")["html"])
+    assert html.count('class="atividade"') == 2
+    assert "Alterou 2 arquivos · Explorou 1 arquivo" in html
+    assert "Alterou 1 arquivo" in html
+    assert html.count("Pensou") == 2
+    assert "Pensou por 5s" in html
+    assert "Pensou por 1s" in html
+    assert "Pronto." in html
+
+
 def test_14_7_editor_document_pulls_while_running() -> None:
     catalog = Catalog((Folder("repo", "/tmp/repo"),), "repo")
     port = _FakePort()

@@ -35,6 +35,7 @@ _RULE = re.compile(r"^([-*_])(\s*\1){2,}$")
 _SLASH_CMD = re.compile(
     r"(?<![A-Za-z0-9_./-])(/[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*)"
 )
+_URL_IN_USER = re.compile(r"https?://[^\s<>\"']+")
 _VERBS = {
     "read": ("Lendo", "Leu"),
     "edit": ("Editando", "Editou"),
@@ -484,13 +485,29 @@ def _activity_title(batch: Sequence[object], live: bool) -> str:
 
 
 def _user_html(text: str) -> str:
-    """Escapa o pedido e marca comandos `/` como os links do fio."""
+    """Escapa o pedido e marca `/comando` (chip) e URLs como no Cursor."""
+    hits: list[tuple[int, int, str, str]] = []
+    for match in _SLASH_CMD.finditer(text):
+        hits.append((match.start(1), match.end(1), "slash", match.group(1)))
+    for match in _URL_IN_USER.finditer(text):
+        hits.append((match.start(), match.end(), "link", match.group(0)))
+    hits.sort(key=lambda item: (item[0], -item[1]))
+    kept: list[tuple[int, int, str, str]] = []
+    cursor = 0
+    for start, end, kind, token in hits:
+        if start < cursor:
+            continue
+        kept.append((start, end, kind, token))
+        cursor = end
     pieces: list[str] = []
     last = 0
-    for match in _SLASH_CMD.finditer(text):
-        pieces.append(html.escape(text[last : match.start()]))
-        pieces.append(f'<span class="slash-cmd">{html.escape(match.group(1))}</span>')
-        last = match.end()
+    for start, end, kind, token in kept:
+        pieces.append(html.escape(text[last:start]))
+        if kind == "slash":
+            pieces.append(f'<span class="slash-cmd">{html.escape(token)}</span>')
+        else:
+            pieces.append(f'<span class="composer-link">{html.escape(token)}</span>')
+        last = end
     pieces.append(html.escape(text[last:]))
     return "".join(pieces)
 
@@ -797,9 +814,28 @@ def thread_view(
         elif kind == "assistant" and text:
             pieces.append('<div class="assistant md">' + render_markdown(text) + "</div>")
             index += 1
-        elif kind == "thinking":
-            pieces.append(_thinking(line, index, running and index == last_real))
-            index += 1
+        elif kind in {"tool", "thinking"}:
+            # Como no Cursor: um resumo de ferramentas e no máximo um «Pensou»
+            # até o próximo texto do assistente (thinking no meio não parte a caixa).
+            tools_batch: list[object] = []
+            thoughts: list[object] = []
+            cursor = index
+            while cursor < len(lines) and getattr(lines[cursor], "kind", "") in {"tool", "thinking"}:
+                item = lines[cursor]
+                if getattr(item, "kind", "") == "tool":
+                    tools_batch.append(item)
+                else:
+                    thoughts.append(item)
+                cursor += 1
+            live_here = running and last_real >= index and last_real < cursor
+            if tools_batch:
+                pieces.append(_activity_box(tools_batch, current_tool, activity, running))
+                activity += 1
+            merged = _merge_thinking(thoughts)
+            if merged is not None:
+                thinking_live = live_here and getattr(lines[last_real], "kind", "") == "thinking"
+                pieces.append(_thinking(merged, index, thinking_live))
+            index = cursor
         elif kind == "plan":
             pieces.append(_plan(line, todo_states))
             index += 1
@@ -817,15 +853,6 @@ def thread_view(
         elif kind == "image":
             pieces.append(_image(line, image_url))
             index += 1
-        elif kind == "tool":
-            batch = [line]
-            cursor = index + 1
-            while cursor < len(lines) and getattr(lines[cursor], "kind", "") == "tool":
-                batch.append(lines[cursor])
-                cursor += 1
-            pieces.append(_activity_box(batch, current_tool, activity, running))
-            activity += 1
-            index = cursor
         else:
             index += 1
     if pending is not None:
@@ -938,6 +965,32 @@ def _activity_box(batch: Sequence[object], current_tool: object | None, box_id: 
         f"<div><b>{spin}{html.escape(title)}</b></div></button>"
         f'<ul class="atividade-lista">{items}</ul></section>'
     )
+
+
+def _merge_thinking(thoughts: Sequence[object]) -> object | None:
+    """Um só «Pensou» por bloco de trabalho. Sem texto e sem duração, some."""
+    if not thoughts:
+        return None
+    texts: list[str] = []
+    total_ms = 0
+    has_ms = False
+    for item in thoughts:
+        text = str(getattr(item, "text", "") or "")
+        if text and text not in texts:
+            texts.append(text)
+        extra = getattr(item, "extra", {}) or {}
+        ms = extra.get("ms")
+        if isinstance(ms, int) and ms > 0:
+            total_ms += ms
+            has_ms = True
+    if not texts and not has_ms:
+        return None
+    payload: dict[str, object] = {"ms": total_ms} if has_ms else {}
+    return type(
+        "_Thought",
+        (),
+        {"kind": "thinking", "text": "\n\n".join(texts), "extra": payload},
+    )()
 
 
 def _thinking(line: object, index: int, live: bool) -> str:

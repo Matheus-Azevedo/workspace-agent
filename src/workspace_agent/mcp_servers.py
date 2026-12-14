@@ -16,10 +16,18 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 PROTOCOL = "2025-06-18"
+SESSION_ENV_KEYS = (
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "XAUTHORITY",
+    "XDG_RUNTIME_DIR",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "PATH",
+)
 BROWSERS = (
     "microsoft-edge",
     "microsoft-edge-stable",
@@ -68,7 +76,91 @@ def is_private(document: dict[str, object]) -> bool:
     return False
 
 
-def run_config(item: dict[str, object]) -> dict[str, object] | None:
+def session_env(environ: Mapping[str, str] | None = None) -> dict[str, str]:
+    """Ambiente da sessão gráfica do processo. Não grava em mcp.json nem vai para a tela."""
+    source = os.environ if environ is None else environ
+    return {key: source[key] for key in SESSION_ENV_KEYS if source.get(key)}
+
+
+def find_node(environ: Mapping[str, str] | None = None, home: Path | None = None) -> Path | None:
+    """Node do nvm ou da cópia do instalar, sem depender do PATH da sessão gráfica."""
+    source = os.environ if environ is None else environ
+    base = home if home is not None else Path.home()
+    nvm = Path(source["NVM_DIR"]) if source.get("NVM_DIR") else base / ".nvm"
+    data = Path(source.get("XDG_DATA_HOME") or (base / ".local" / "share")) / "workspace-agent" / "node"
+    for root in (nvm / "versions" / "node", data):
+        if not root.is_dir():
+            continue
+        for child in sorted(root.iterdir(), reverse=True):
+            binary = child / "bin" / "node"
+            if binary.is_file() and os.access(binary, os.X_OK):
+                return binary
+    which = shutil.which("node", path=source.get("PATH"))
+    return Path(which) if which else None
+
+
+def _expand_placeholders(text: str, plugin_root: str) -> str:
+    if not plugin_root:
+        return text
+    for name in ("${CLAUDE_PLUGIN_ROOT}", "${PLUGIN_ROOT}", "${PLUGIN_DATA}"):
+        text = text.replace(name, plugin_root)
+    return text
+
+
+def harden_stdio(
+    item: dict[str, object],
+    *,
+    plugin_root: str = "",
+    environ: Mapping[str, str] | None = None,
+    home: Path | None = None,
+) -> dict[str, object]:
+    """Resolve npx/node e placeholders do plugin. Sem logar comando nem env."""
+    if not isinstance(item.get("command"), str) or not item["command"]:
+        return item
+    source = os.environ if environ is None else environ
+    root = plugin_root
+    if not root and isinstance(item.get("cwd"), str):
+        root = str(item["cwd"])
+    command = _expand_placeholders(str(item["command"]), root)
+    args = [
+        _expand_placeholders(str(arg), root)
+        for arg in item.get("args") or []
+        if isinstance(arg, (str, int, float))
+    ]
+    node = find_node(source, home)
+    name = Path(command).name
+    if node is not None:
+        if name in {"node", "nodejs"}:
+            command = str(node)
+        elif name == "npx":
+            npx = node.parent / "npx"
+            command = str(npx) if npx.is_file() else str(node.parent / "npx")
+        elif Path(command).suffix.lower() in {".js", ".mjs", ".cjs"} and name not in {"node", "npx"}:
+            args = [command, *args]
+            command = str(node)
+    elif name in {"node", "nodejs", "npx"}:
+        found = shutil.which(command, path=source.get("PATH")) or shutil.which(name, path=source.get("PATH"))
+        if found:
+            command = found
+    env = {str(key): str(value) for key, value in (item.get("env") or {}).items()} if isinstance(item.get("env"), dict) else {}
+    if node is not None:
+        bin_dir = str(node.parent)
+        path = env.get("PATH") or source.get("PATH") or ""
+        parts = [part for part in path.split(os.pathsep) if part]
+        if bin_dir not in parts:
+            env["PATH"] = os.pathsep.join([bin_dir, *parts]) if parts else bin_dir
+    out = dict(item)
+    out["command"] = command
+    out["args"] = args
+    if env:
+        out["env"] = env
+    return out
+
+
+def run_config(
+    item: dict[str, object],
+    environ: Mapping[str, str] | None = None,
+) -> dict[str, object] | None:
     """O formato que o SDK recebe. Fica entre este processo e o SDK."""
     url = item.get("url")
     if isinstance(url, str) and url:
@@ -78,13 +170,15 @@ def run_config(item: dict[str, object]) -> dict[str, object] | None:
             headers["Authorization"] = f"Bearer {secret}"
         kind = "sse" if item.get("transport") == "sse" else "http"
         return {"type": kind, "url": url, "headers": headers}
-    command = item.get("command")
-    if isinstance(command, str) and command:
-        args = [str(arg) for arg in item.get("args") or [] if isinstance(arg, (str, int, float))]
-        env = {str(key): str(value) for key, value in (item.get("env") or {}).items()} if isinstance(item.get("env"), dict) else {}
-        config: dict[str, object] = {"command": command, "args": args, "env": env}
-        if isinstance(item.get("cwd"), str) and item.get("cwd"):
-            config["cwd"] = item["cwd"]
+    if isinstance(item.get("command"), str) and item["command"]:
+        hardened = harden_stdio(item, environ=environ)
+        args = [str(arg) for arg in hardened.get("args") or [] if isinstance(arg, (str, int, float))]
+        env = session_env(environ)
+        if isinstance(hardened.get("env"), dict):
+            env.update({str(key): str(value) for key, value in hardened["env"].items()})
+        config: dict[str, object] = {"command": str(hardened["command"]), "args": args, "env": env}
+        if isinstance(hardened.get("cwd"), str) and hardened.get("cwd"):
+            config["cwd"] = hardened["cwd"]
         return config
     return None
 

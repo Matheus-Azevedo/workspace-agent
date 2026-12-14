@@ -862,6 +862,12 @@ class EditorSettings:
             target = next((item for item in servers if item.get("account") == account and item.get("name") == name), None)
             if target is None:
                 return
+            if isinstance(target.get("command"), str) and target["command"]:
+                hardened = mcp_servers.harden_stdio(target)
+                target["command"] = hardened.get("command", target["command"])
+                target["args"] = hardened.get("args", target.get("args") or [])
+                if isinstance(hardened.get("env"), dict):
+                    target["env"] = hardened["env"]
             target["state"] = "checking"
             self._store_mcp(servers, self._plugins())
             snapshot = dict(target)
@@ -909,6 +915,7 @@ class EditorSettings:
                 self._announce(NEED_COMMAND, "MCP", True)
                 return "empty"
             record.update({"command": command, "args": args, "env": mcp_servers.parse_pairs(str(action.get("env") or ""))})
+            record.update(mcp_servers.harden_stdio(record))
         else:
             url = str(action.get("url") or "").strip()
             if not url.startswith(("https://", "http://")):

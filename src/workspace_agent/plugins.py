@@ -11,6 +11,8 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
+from workspace_agent import mcp_servers
+
 MARKETPLACE_REPO = "https://github.com/cursor/plugins"
 MARKETPLACE_INDEX = "https://raw.githubusercontent.com/cursor/plugins/main/.cursor-plugin/marketplace.json"
 MARKETPLACE_API = "https://cursor.com/api/dashboard/list-marketplace-plugins"
@@ -229,11 +231,12 @@ def plugin_servers(folder: Path) -> dict[str, dict[str, object]]:
             if isinstance(raw.get("headers"), dict):
                 record["headers"] = {str(k): str(v) for k, v in raw["headers"].items()}
         elif isinstance(raw.get("command"), str):
-            record["command"] = raw["command"].replace("${CLAUDE_PLUGIN_ROOT}", root)
-            record["args"] = [str(arg).replace("${CLAUDE_PLUGIN_ROOT}", root) for arg in raw.get("args") or []]
+            record["command"] = raw["command"]
+            record["args"] = [str(arg) for arg in raw.get("args") or []]
             if isinstance(raw.get("env"), dict):
                 record["env"] = {str(k): str(v) for k, v in raw["env"].items()}
             record["cwd"] = root
+            record = mcp_servers.harden_stdio(record, plugin_root=root)
         else:
             continue
         found[name] = record
