@@ -133,6 +133,20 @@ def test_files_and_source_control_fill_the_half_and_files_open_in_the_viewer() -
     assert "justify-content: center" in SHELL_JS
     assert 'workbench.activityBar.location", "top"' in SHELL_JS
     assert "wa-viewer-rail" in SHELL_JS
+    assert "width: leftWidth, height: editor.height" in SHELL_JS
+    # placeRail reagenda se o editor ainda não tem largura
+    assert "attempt" in SHELL_JS
+    assert "visibility: visible" in SHELL_JS
+    SIDEBAR_JS = (
+        CODE / "out/vs/workbench/browser/parts/sidebar/sidebarPart.js"
+    ).read_text(encoding="utf-8")
+    assert "wa-viewer-rail" in SIDEBAR_JS
+    assert "--wa-left-px" in SIDEBAR_JS
+    PANE_JS = (
+        CODE / "out/vs/workbench/browser/parts/paneCompositePart.js"
+    ).read_text(encoding="utf-8")
+    assert "wa-viewer-rail" in PANE_JS
+    assert "widthForBar" in PANE_JS
 
 
 def test_worktree_finds_git_in_subfolders(tmp_path: Path) -> None:
