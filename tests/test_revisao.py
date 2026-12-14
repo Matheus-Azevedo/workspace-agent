@@ -251,6 +251,13 @@ def test_terminal_tab_stays_open_when_last_instance_closes() -> None:
     assert WINDOW_SETTINGS["terminal.integrated.hideOnLastClosed"] is False
 
 
+def test_native_extensions_view_is_hidden_for_open_vsx() -> None:
+    assert 'const NATIVE_EXTENSIONS = "workbench.view.extensions"' in SHELL_JS
+    assert "hideNativeExtensions" in SHELL_JS
+    assert "workbench.view.extension.wa-extensoes" in SHELL_JS
+    assert "ViewContainerLocation.Panel" in SHELL_JS
+
+
 def test_rail_pins_respect_saved_order_and_flags() -> None:
     assert "pickRailSeed" in SHELL_JS
     assert "coreInsertIndex" in SHELL_JS
@@ -534,6 +541,7 @@ def test_packaged_icon_theme_comes_from_open_vsx(tmp_path: Path) -> None:
     assert all(url.startswith("https://open-vsx.org/") for url in listener.gallery_client.urls)
     assert listener._icon_package({"action": "fileIcon", "name": "Seti (Cursor)"}) == ""
     assert "workbench.extensions.installExtension" in SOURCE
+    assert "workbench.extensions.uninstallExtension" in SOURCE
 
 
 def test_usage_reads_the_period_like_the_cursor_dashboard() -> None:

@@ -12,6 +12,7 @@ from workspace_agent.domain import Catalog
 from workspace_agent.editor_settings import EditorSettings
 from workspace_agent.folders import Folders
 from workspace_agent.gallery import (
+    ABSENT,
     CLOSED,
     ExtensionRefused,
     GALLERY,
@@ -27,6 +28,7 @@ from workspace_agent.gallery import (
     list_installed,
     recommended_url,
     search_url,
+    uninstall_extension,
 )
 from workspace_agent.http import HomeListener
 from workspace_agent.keys import write_key
@@ -110,8 +112,13 @@ def test_half_follows_the_drawing_and_keeps_fictional_names_there() -> None:
     assert "RECOMENDADAS" in PAGE
     assert "ext-mark" in PAGE
     assert "ext-state" in PAGE
-    assert ">Ativa</span>" in PAGE
-    assert ">Instalar</button>" in PAGE
+    assert "Desinstalar" in PAGE
+    assert "Instalar" in PAGE
+    assert "Instalando" in PAGE
+    assert "Desinstalando" in PAGE
+    assert "markBusy" in PAGE
+    assert "data-action" in PAGE
+    assert "Ativa" in DESIGN
     assert "Português (Brasil)" not in PAGE
     assert "EditorConfig" not in PAGE
     assert ">Ícones<" not in PAGE
@@ -198,6 +205,48 @@ def test_community_copy_comes_from_open_vsx(tmp_path: Path) -> None:
     assert packed.read_bytes() == original
     assert list_installed(dest_root)[0]["state"] == "active"
     assert list_installed(dest_root)[0]["name"] == "Material Icon Theme"
+
+
+def test_uninstall_removes_copy_and_extensions_json(tmp_path: Path) -> None:
+    dest_root = tmp_path / "editor" / "extensions"
+    assert install_local_vsix(_packed(tmp_path, PUBLIC, ".cursor"), dest_root, tmp_path) is None
+    folder = dest_root / "pkief.material-icon-theme-5.0.0"
+    assert folder.is_dir()
+    (dest_root / "extensions.json").write_text(
+        json.dumps(
+            [
+                {
+                    "identifier": {"id": "pkief.material-icon-theme"},
+                    "version": "5.0.0",
+                    "relativeLocation": folder.name,
+                },
+                {
+                    "identifier": {"id": "outra.ext"},
+                    "version": "1.0.0",
+                    "relativeLocation": "outra.ext-1.0.0",
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+    shown = gallery_view(
+        dest_root,
+        FakeGallery(),
+        {"action": "uninstall", "namespace": "PKief", "extension": "material-icon-theme"},
+    )
+    assert shown.get("notice") is None
+    assert shown["uninstallId"] == "pkief.material-icon-theme"
+    assert list_installed(dest_root) == ()
+    assert not folder.exists()
+    remaining = json.loads((dest_root / "extensions.json").read_text(encoding="utf-8"))
+    assert remaining == [
+        {
+            "identifier": {"id": "outra.ext"},
+            "version": "1.0.0",
+            "relativeLocation": "outra.ext-1.0.0",
+        }
+    ]
+    assert uninstall_extension(dest_root, "PKief", "material-icon-theme") == ABSENT
 
 
 def test_local_vsix_is_copied_and_foreign_folders_stay_unlisted(tmp_path: Path) -> None:
