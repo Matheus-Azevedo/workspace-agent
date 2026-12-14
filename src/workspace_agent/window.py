@@ -7,6 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from workspace_agent.copy_store import data_home, ensure_editor_dir
+from workspace_agent.shortcut import repo_icon
 
 EDITORS = ("code-oss",)
 ELECTRON = Path(".build") / "electron" / "code-oss"
@@ -59,6 +60,9 @@ def _dev_env() -> dict[str, str]:
     env = dict(os.environ)
     env.pop("ELECTRON_RUN_AS_NODE", None)
     env.update(DEV_ENV)
+    icon = repo_icon()
+    if icon.is_file():
+        env["WORKSPACE_AGENT_ICON"] = str(icon)
     return env
 
 
