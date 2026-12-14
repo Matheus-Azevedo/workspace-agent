@@ -248,13 +248,20 @@ A aba MCP e plugins SHALL pesquisar os servidores e os plugins pelo nome. Adicio
 
 ### Requirement: Servidores e plugins como no Cursor
 
-Adicionar servidor SHALL aceitar este computador, com comando e variáveis, ou endereço, com URL e cabeçalho. A linha SHALL mostrar o estado e o número de ferramentas lidos do próprio servidor. O servidor que pede login SHALL mostrar Entrar, e Entrar SHALL fazer o login no perfil do navegador da conta em uso. Ligar e Desligar SHALL valer para o próximo envio. Adicionar plugin SHALL aceitar o marketplace do Cursor, um repositório git ou uma pasta desta máquina, e o plugin SHALL trazer os servidores MCP e as skills dele. A run SHALL chamar só os servidores ligados da conta em uso. O comando, o endereço e o segredo SHALL NOT aparecer na tela, no log nem no celular.
+Adicionar servidor SHALL aceitar este computador, com comando e variáveis, ou endereço, com URL e cabeçalho. A linha SHALL mostrar o estado e o número de ferramentas lidos do próprio servidor. O servidor que pede login SHALL mostrar Entrar, e Entrar SHALL fazer o login no perfil do navegador da conta em uso. Ligar e Desligar SHALL valer para o próximo envio. Adicionar plugin SHALL aceitar o marketplace do Cursor, um repositório git ou uma pasta desta máquina, e o plugin SHALL trazer os servidores MCP e as skills dele. A run SHALL chamar só os servidores ligados da conta em uso. O comando, o endereço e o segredo SHALL NOT aparecer na tela, no log nem no celular. Servidor stdio com `npx` ou `node`, ou com `${PLUGIN_DATA}` / `${PLUGIN_ROOT}` / `${CLAUDE_PLUGIN_ROOT}`, SHALL resolver para o Node do nvm ou da cópia do `instalar`, SHALL gravar caminho absoluto quando gravar, SHALL pôr o `bin` desse Node no PATH do env do stdio, e SHALL NOT depender do PATH da sessão gráfica. A run e o probe SHALL aplicar a mesma resolução.
 
 #### Scenario: Servidor deste computador
 
 - **WHEN** a pessoa adiciona um servidor com comando
 - **THEN** a linha mostra o estado e o número de ferramentas que o servidor listou
 - **THEN** o comando e as variáveis não aparecem na tela
+
+#### Scenario: npx sem Node no PATH da sessão
+
+- **WHEN** o PATH da sessão não tem Node e o servidor ou plugin declara `npx` (ou `node`) com ou sem `${PLUGIN_DATA}`
+- **THEN** o registro efectivo usa o `npx`/`node` absoluto do nvm ou da cópia do instalar
+- **THEN** o PATH do env do stdio inclui o `bin` desse Node
+- **THEN** o comando e o env não aparecem na tela nem no log
 
 #### Scenario: Servidor que pede login
 
