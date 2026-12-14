@@ -13,43 +13,154 @@ from pathlib import Path
 
 MARKETPLACE_REPO = "https://github.com/cursor/plugins"
 MARKETPLACE_INDEX = "https://raw.githubusercontent.com/cursor/plugins/main/.cursor-plugin/marketplace.json"
+MARKETPLACE_API = "https://cursor.com/api/dashboard/list-marketplace-plugins"
 MANIFESTS = (".cursor-plugin/plugin.json", ".claude-plugin/plugin.json", "plugin.json")
 _SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+_SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 Run = Callable[..., object]
 FetchIndex = Callable[[], object]
 
 
-def fetch_index() -> object:
+def fetch_cursor_api() -> object:
+    body = json.dumps({"query": "", "limit": 500}).encode("utf-8")
+    request = urllib.request.Request(
+        MARKETPLACE_API,
+        data=body,
+        headers={
+            "User-Agent": "workspace-agent",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+        return json.loads(response.read().decode("utf-8"))
+
+
+def fetch_github_index() -> object:
     request = urllib.request.Request(MARKETPLACE_INDEX, headers={"User-Agent": "workspace-agent"})
     with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310
         return json.loads(response.read().decode("utf-8"))
 
 
+def fetch_index() -> object:
+    """Lista do marketplace: API do Cursor; se falhar, o JSON do GitHub."""
+    try:
+        data = fetch_cursor_api()
+    except Exception:
+        data = None
+    if isinstance(data, dict) and isinstance(data.get("plugins"), list) and data["plugins"]:
+        return data
+    return fetch_github_index()
+
+
+def _safe_relpath(text: str) -> bool:
+    if not text or text.startswith("/") or text.startswith("\\"):
+        return False
+    parts = [part for part in text.replace("\\", "/").split("/") if part not in {"", "."}]
+    if not parts or any(part == ".." for part in parts):
+        return False
+    return all(_SEGMENT.match(part) for part in parts)
+
+
+def _has_entries(value: object) -> bool:
+    if isinstance(value, list):
+        return len(value) > 0
+    if isinstance(value, dict):
+        return len(value) > 0
+    return False
+
+
 def catalog(data: object) -> list[dict[str, str]]:
     raw = data.get("plugins") if isinstance(data, dict) else None
     rows: list[dict[str, str]] = []
+    seen: set[str] = set()
     for item in raw if isinstance(raw, list) else []:
         if not isinstance(item, dict):
             continue
-        name = item.get("name")
-        source = item.get("source")
-        if isinstance(name, str) and isinstance(source, str) and _SAFE.match(source):
-            rows.append(
-                {
-                    "name": name,
-                    "source": source,
-                    "description": str(item.get("description") or ""),
-                }
-            )
+        row = _row_from_item(item)
+        if row is None or row["source"] in seen:
+            continue
+        seen.add(row["source"])
+        rows.append(row)
     return rows
+
+
+def _row_from_item(item: dict[str, object]) -> dict[str, str] | None:
+    name = item.get("name")
+    if not isinstance(name, str) or not name.strip():
+        return None
+    slug = name.strip()
+    display = item.get("displayName")
+    label = display.strip() if isinstance(display, str) and display.strip() else slug
+    description = item.get("description")
+    if not isinstance(description, str):
+        description = ""
+
+    git_url = item.get("gitUrl") or item.get("repositoryUrl") or ""
+    if not isinstance(git_url, str):
+        git_url = ""
+    git_url = git_url.strip()
+    git_path_raw = item.get("gitPath")
+    git_path = git_path_raw.strip() if isinstance(git_path_raw, str) else ""
+    if git_path in {".", "./"}:
+        git_path = ""
+
+    source_raw = item.get("source")
+    source = source_raw.strip() if isinstance(source_raw, str) else ""
+
+    if source and _safe_relpath(source):
+        # Índice do GitHub: source é a pasta no monorepo.
+        path = source
+        url = git_url or MARKETPLACE_REPO
+        key = source
+    elif git_url:
+        # API do Cursor: repositório próprio ou pasta no monorepo.
+        path = git_path if git_path and _safe_relpath(git_path) else ""
+        url = git_url
+        key = slug if _SAFE.match(slug) else (Path(path).name if path else "")
+        if not key or not _SAFE.match(key):
+            return None
+    else:
+        return None
+
+    return {
+        "name": label,
+        "source": key,
+        "description": description,
+        "slug": slug,
+        "gitUrl": url,
+        "gitPath": path,
+        "mcp": "1" if _has_entries(item.get("mcpServers")) else "",
+        "skills": "1" if _has_entries(item.get("skills")) else "",
+    }
 
 
 def search(rows: list[dict[str, str]], text: str, limit: int = 30) -> list[dict[str, str]]:
     needle = text.strip().lower()
     if not needle:
         return rows[:limit]
-    hits = [row for row in rows if needle in row["name"].lower() or needle in row["description"].lower()]
-    hits.sort(key=lambda row: (needle not in row["name"].lower(), row["name"]))
+
+    def haystack(row: dict[str, str]) -> str:
+        return " ".join(
+            part
+            for part in (
+                row.get("name") or "",
+                row.get("slug") or "",
+                row.get("source") or "",
+                row.get("description") or "",
+            )
+            if part
+        ).lower()
+
+    hits = [row for row in rows if needle in haystack(row)]
+    hits.sort(
+        key=lambda row: (
+            needle not in (row.get("name") or "").lower(),
+            needle not in (row.get("slug") or "").lower(),
+            row.get("name") or "",
+        )
+    )
     return hits[:limit]
 
 
@@ -135,22 +246,68 @@ def plugin_name(folder: Path, fallback: str) -> str:
     return str(name) if isinstance(name, str) and name else fallback
 
 
-def install_marketplace(root: Path, source: str, run: Run = subprocess.run) -> Path:
-    """Baixa só a subpasta do plugin no repositório do marketplace."""
-    if not _SAFE.match(source):
+def _is_marketplace_repo(url: str) -> bool:
+    cleaned = url.rstrip("/").lower()
+    return cleaned == MARKETPLACE_REPO.lower() or cleaned.endswith("/cursor/plugins") or cleaned.endswith(
+        "/cursor/plugins.git"
+    )
+
+
+def install_marketplace(
+    root: Path,
+    source: str,
+    run: Run = subprocess.run,
+    *,
+    git_url: str = "",
+    git_path: str = "",
+) -> Path:
+    """Baixa o plugin do marketplace (API ou monorepo do GitHub)."""
+    url = (git_url or MARKETPLACE_REPO).strip()
+    path = (git_path or "").strip()
+    if path in {".", "./"}:
+        path = ""
+    # No monorepo oficial, `source` é a pasta (teaching ou third_party/gmail).
+    if not path and source and _safe_relpath(source) and _is_marketplace_repo(url):
+        path = source
+    leaf = Path(path).name if path else source.strip()
+    if not leaf or not _SAFE.match(leaf):
         raise ValueError("source")
-    dest = root / "plugins" / source
+    if path and not _safe_relpath(path):
+        raise ValueError("source")
+    dest = root / "plugins" / leaf
     if dest.exists():
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
+    if path:
+        _sparse_copy(url, path, dest, run)
+    else:
+        _clone_repo(url, dest, run)
+    return dest
+
+
+def _sparse_copy(url: str, path: str, dest: Path, run: Run) -> None:
     with tempfile.TemporaryDirectory(dir=dest.parent) as scratch:
         work = Path(scratch) / "repo"
-        run(["git", "clone", "--depth", "1", "--filter=blob:none", "--sparse", MARKETPLACE_REPO, str(work)], check=True, capture_output=True, timeout=180)
-        run(["git", "-C", str(work), "sparse-checkout", "set", source], check=True, capture_output=True, timeout=180)
-        if not (work / source).is_dir():
-            raise FileNotFoundError(source)
-        shutil.move(str(work / source), str(dest))
-    return dest
+        run(
+            ["git", "clone", "--depth", "1", "--filter=blob:none", "--sparse", url, str(work)],
+            check=True,
+            capture_output=True,
+            timeout=180,
+        )
+        run(
+            ["git", "-C", str(work), "sparse-checkout", "set", path],
+            check=True,
+            capture_output=True,
+            timeout=180,
+        )
+        source_dir = work / path
+        if not source_dir.is_dir():
+            raise FileNotFoundError(path)
+        shutil.move(str(source_dir), str(dest))
+
+
+def _clone_repo(url: str, dest: Path, run: Run) -> None:
+    run(["git", "clone", "--depth", "1", url, str(dest)], check=True, capture_output=True, timeout=180)
 
 
 def repository_url(text: str) -> str | None:
@@ -188,3 +345,13 @@ def remove_copy(root: Path, path: str) -> None:
     base = (root / "plugins").resolve()
     if target != base and str(target).startswith(str(base) + "/") and target.is_dir():
         shutil.rmtree(target)
+
+
+def lookup_market_row(rows: list[dict[str, str]], source: str) -> dict[str, str] | None:
+    needle = source.strip()
+    if not needle:
+        return None
+    for row in rows:
+        if row.get("source") == needle or row.get("slug") == needle or row.get("name") == needle:
+            return row
+    return None
