@@ -93,6 +93,8 @@ def _line_from_json(raw: object) -> RunLine | None:
     state = raw.get("state") if isinstance(raw.get("state"), str) else ""
     if raw.get("mark") == "Direcionamento":
         state = "steer"
+    elif raw.get("mark") == "Na fila":
+        state = "queued"
     extra = raw.get("extra") if isinstance(raw.get("extra"), dict) else {}
     hidden = {"key", "secret", "token", "api_key", "apiKey"}
     clean = {str(key): value for key, value in extra.items() if str(key) not in hidden}
@@ -197,6 +199,8 @@ def render_line(line: RunLine) -> str:
         payload = {"kind": "user", "text": line.text}
         if line.state == "steer":
             payload["mark"] = "Direcionamento"
+        elif line.state == "queued":
+            payload["mark"] = "Na fila"
     elif line.kind == "tool":
         payload = {"kind": "tool", "name": line.name, "state": line.state}
         added = line.extra.get("added")
@@ -394,13 +398,24 @@ class Runs:
             body += "\n"
         return _text(200, body)
 
-    def send(self, agent_id: str, prompt: str) -> Outcome:
+    def send(self, agent_id: str, prompt: str, delivery: str = "steer") -> Outcome:
         if not self.board.knows(agent_id):
             return _text(404, "Essa run não existe.")
         if prompt.strip() == "":
             return _text(400, "Informe o prompt.")
         active = self.board.active(agent_id)
         if active is not None and active.status == "running":
+            mode = (delivery or "steer").strip().lower()
+            if mode == "queue":
+                return self._queue(agent_id, active, prompt)
+            if mode == "parallel":
+                folder = next(
+                    (item.folder for item in self.board.listed() if item.agent_id == agent_id),
+                    "",
+                )
+                if not folder:
+                    return _text(404, "Essa run não existe.")
+                return self.create(folder, prompt)
             return self._steer(agent_id, active, prompt)
         prepared, blocked = self._prepare_model()
         if blocked:
@@ -609,7 +624,10 @@ class Runs:
         elif kind == "dismiss":
             self.notice_hidden = True
         elif kind == "send":
-            self._editor_send(str(action.get("text") or ""))
+            self._editor_send(
+                str(action.get("text") or ""),
+                str(action.get("delivery") or "steer"),
+            )
         elif kind == "stop":
             self._editor_stop()
         elif kind == "answer":
@@ -637,6 +655,16 @@ class Runs:
             self._images.append(path)
         base = self.image_base if self.image_base.endswith("/") else self.image_base + "/"
         return f"{base}editor/imagem/{self._images.index(path)}"
+
+    def _queue(self, agent_id: str, active: LocalRun, prompt: str) -> Outcome:
+        text = prompt.strip()
+        active.pending_followups.append(text)
+        active.lines.append(RunLine("user", text=text, state="queued"))
+        self.changes.bump()
+        return _json(
+            200,
+            {"agentId": agent_id, "runId": active.run_id, "status": "running"},
+        )
 
     def _steer(self, agent_id: str, active: LocalRun, prompt: str) -> Outcome:
         steer = getattr(self.port, "steer", None)
@@ -846,20 +874,27 @@ class Runs:
         current[param_id] = value
         self._set_model(ident, [{"id": key, "value": val} for key, val in current.items()])
 
-    def _editor_send(self, text: str) -> None:
+    def _editor_send(self, text: str, delivery: str = "steer") -> None:
         parsed = interpret(text)
         if parsed is not None:
             self._worktree_command(parsed[0], parsed[1])
             return
         folder, account = self.scope()
         focus = self._focused()
+        mode = (delivery or "steer").strip().lower()
         if focus is None or focus.agent_id.startswith("draft-"):
             outcome = self.create(folder, text)
             self._keep(outcome)
             if outcome.status == 201 and focus is not None and focus.agent_id.startswith("draft-"):
                 self.board.drop_agent(focus.agent_id)
             return
-        outcome = self.send(focus.agent_id, text)
+        if mode == "parallel":
+            active = self.board.active(focus.agent_id)
+            if active is not None and active.status == "running":
+                outcome = self.create(folder, text)
+                self._keep(outcome)
+                return
+        outcome = self.send(focus.agent_id, text, delivery=mode)
         self._keep(outcome)
 
     def _editor_stop(self) -> None:

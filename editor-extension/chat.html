@@ -907,6 +907,29 @@
       .send:hover {
         filter: brightness(1.05);
       }
+      .send-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        position: relative;
+      }
+      .send-more {
+        width: 18px;
+        min-width: 18px;
+        max-width: 18px;
+        border-radius: 999px;
+        background: var(--send-bg);
+        color: var(--send-fg);
+      }
+      .send-more[hidden] {
+        display: none;
+      }
+      .send-menu {
+        right: 0;
+        bottom: calc(100% + 6px);
+        left: auto;
+        min-width: 220px;
+      }
       .dictation-bar {
         display: flex;
         align-items: center;
@@ -1331,6 +1354,17 @@
             Ask<small>Responde sem editar.</small>
           </button>
         </div>
+        <div class="menu send-menu" id="menu-envio" hidden>
+          <button class="menu-item" type="button" data-delivery="steer">
+            Direcionar<small>Entra na run em curso.</small>
+          </button>
+          <button class="menu-item" type="button" data-delivery="queue">
+            Enfileirar<small>Espera a run atual terminar.</small>
+          </button>
+          <button class="menu-item" type="button" data-delivery="parallel">
+            Paralelo<small>Abre outra aba e outra run.</small>
+          </button>
+        </div>
         <div class="menu model-menu" id="menu-modelo" hidden>
           <div class="model-home" id="modelo-home"></div>
           <div class="model-side" id="modelo-panel" hidden>
@@ -1518,18 +1552,46 @@
                 <rect x="4.5" y="4.5" width="7" height="7" rx="1" fill="currentColor"></rect>
               </svg>
             </button>
-            <button class="send" id="chat-enviar" type="button" aria-label="Enviar" title="Enviar">
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <path
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.7"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  d="M8 12.25V3.75M4.75 7L8 3.75 11.25 7"
-                ></path>
-              </svg>
-            </button>
+            <div class="send-group">
+              <button
+                class="send"
+                id="chat-enviar"
+                type="button"
+                aria-label="Enviar"
+                title="Enviar"
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M8 12.25V3.75M4.75 7L8 3.75 11.25 7"
+                  ></path>
+                </svg>
+              </button>
+              <button
+                class="send send-more"
+                id="chat-envio-mais"
+                type="button"
+                aria-label="Opções de envio"
+                title="Opções de envio"
+                aria-expanded="false"
+                hidden
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M4.5 6.25L8 9.75l3.5-3.5"
+                  ></path>
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
       </form>
@@ -1545,6 +1607,7 @@
       const chipModo = document.getElementById("chip-modo");
       const chipModelo = document.getElementById("chip-modelo");
       const enviar = document.getElementById("chat-enviar");
+      const envioMais = document.getElementById("chat-envio-mais");
       const parar = document.getElementById("chat-parar");
       const pedido = document.getElementById("pedido");
 
@@ -1748,9 +1811,18 @@
         ajustaAlturaPedido();
       }
 
-      function blocoUsuario(text) {
+      function blocoUsuario(text, delivery) {
+        const mark =
+          delivery === "queue"
+            ? '<p class="steer-mark">Na fila</p>'
+            : delivery === "steer" && agenteTrabalhando
+              ? '<p class="steer-mark">Direcionamento</p>'
+              : "";
         return (
-          '<p class="user">' + marcaPedidoHtml(String(text || "").replace(/\n/g, "\n")) + "</p>"
+          mark +
+          '<p class="user">' +
+          marcaPedidoHtml(String(text || "").replace(/\n/g, "\n")) +
+          "</p>"
         );
       }
 
@@ -1760,7 +1832,7 @@
 
       function fioTemPedido(data, text) {
         if (!text) return false;
-        const needle = blocoUsuario(text);
+        const needle = '<p class="user">' + marcaPedidoHtml(String(text || "")) + "</p>";
         const lista = [];
         if (Array.isArray(data.blocks)) lista.push.apply(lista, data.blocks);
         if (data.patch && Array.isArray(data.patch.blocks))
@@ -1772,22 +1844,41 @@
         });
       }
 
-      function mostraEnvioOtimista(text) {
-        const user = blocoUsuario(text);
+      function mostraEnvioOtimista(text, delivery) {
+        if (delivery === "parallel") {
+          agenteTrabalhando = true;
+          atualizaAcaoComposer();
+          vazio.hidden = true;
+          return;
+        }
+        const user = blocoUsuario(text, delivery);
         const working = blocoTrabalhando();
         const semWorking = blocos.filter(function (item) {
           return String(item).indexOf('class="working"') === -1;
         });
         const jaTem = semWorking.some(function (item) {
-          return item === user;
+          return item === user || String(item).indexOf(blocoUsuario(text)) !== -1;
         });
         const base = jaTem ? semWorking : semWorking.concat([user]);
         const desde = Math.min(blocos.length, base.length - (jaTem ? 0 : 1));
-        blocos = base.concat([working]);
+        blocos = delivery === "queue" ? base : base.concat([working]);
         marcaFio(Math.max(0, desde));
         agenteTrabalhando = true;
         atualizaAcaoComposer();
         vazio.hidden = true;
+      }
+
+      function enviaPedido(delivery) {
+        const text = textoPedido();
+        if (!text.trim()) return;
+        const modo = delivery || (agenteTrabalhando ? "steer" : "steer");
+        envioPendente = text;
+        aguardandoEnvio = true;
+        mostraEnvioOtimista(text, modo);
+        post({ action: "send", text: text, delivery: modo });
+        definePedido("");
+        atualizaAcaoComposer();
+        fechaMenus();
       }
       const ICONE_ENVIAR =
         '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M8 12.25V3.75M4.75 7L8 3.75 11.25 7"></path></svg>';
@@ -1964,6 +2055,11 @@
         mic.setAttribute("aria-label", ditando ? "Stop Voice Input" : "Voice Input");
         mic.title = ditando ? "Stop and insert text" : "Voice Input";
         parar.hidden = !agenteTrabalhando || ditando;
+        envioMais.hidden = !agenteTrabalhando || ditando;
+        if (!agenteTrabalhando || ditando) {
+          document.getElementById("menu-envio").hidden = true;
+          envioMais.setAttribute("aria-expanded", "false");
+        }
         ajustaAlturaPedido();
         if (ditando) {
           enviar.setAttribute("aria-label", "Confirm dictation");
@@ -1972,8 +2068,8 @@
             '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M3.75 8.25l2.75 2.75 5.75-5.75"></path></svg>';
           return;
         }
-        enviar.setAttribute("aria-label", "Enviar");
-        enviar.title = "Enviar";
+        enviar.setAttribute("aria-label", agenteTrabalhando ? "Direcionar" : "Enviar");
+        enviar.title = agenteTrabalhando ? "Direcionar (Enter). Alt+Enter enfileira." : "Enviar";
         enviar.innerHTML = ICONE_ENVIAR;
         atualizaMenuSlash();
       }
@@ -2778,14 +2874,16 @@
         document.getElementById("menu-modo").hidden = true;
         document.getElementById("menu-modelo").hidden = true;
         document.getElementById("menu-contexto").hidden = true;
+        document.getElementById("menu-envio").hidden = true;
         fechaMenuSlash();
         chipModo.setAttribute("aria-expanded", "false");
         chipModelo.setAttribute("aria-expanded", "false");
         document.getElementById("btn-contexto").setAttribute("aria-expanded", "false");
+        envioMais.setAttribute("aria-expanded", "false");
         fechaPainelModelo();
       }
       document.addEventListener("click", function (event) {
-        if (!event.target.closest(".menu, .chip, .context-btn, #pedido")) fechaMenus();
+        if (!event.target.closest(".menu, .chip, .context-btn, #pedido, .send-group")) fechaMenus();
         if (!event.target.closest("#chat-history, #chat-hist")) {
           historico.hidden = true;
           document.getElementById("chat-hist").setAttribute("aria-expanded", "false");
@@ -2893,14 +2991,11 @@
           escolheSlash(slashVisivel[slashIndice].name);
           return;
         }
-        const text = textoPedido();
-        if (!text.trim()) return;
-        envioPendente = text;
-        aguardandoEnvio = true;
-        mostraEnvioOtimista(text);
-        post({ action: "send", text: text });
-        definePedido("");
-        atualizaAcaoComposer();
+        if (event.altKey && agenteTrabalhando) {
+          enviaPedido("queue");
+          return;
+        }
+        enviaPedido("steer");
       });
       window.addEventListener("keydown", function (event) {
         if (ditando && event.key === "Escape") {
@@ -2951,14 +3046,23 @@
           confirmaDictacao();
           return;
         }
-        const text = textoPedido();
-        if (!text.trim()) return;
-        envioPendente = text;
-        aguardandoEnvio = true;
-        mostraEnvioOtimista(text);
-        post({ action: "send", text: text });
-        definePedido("");
-        atualizaAcaoComposer();
+        enviaPedido("steer");
+      });
+      envioMais.addEventListener("click", function (event) {
+        event.stopPropagation();
+        if (envioMais.hidden) return;
+        const menu = document.getElementById("menu-envio");
+        const abrir = menu.hidden;
+        fechaMenus();
+        if (abrir) {
+          menu.hidden = false;
+          envioMais.setAttribute("aria-expanded", "true");
+        }
+      });
+      document.getElementById("menu-envio").addEventListener("click", function (event) {
+        const button = event.target.closest("[data-delivery]");
+        if (!button) return;
+        enviaPedido(button.getAttribute("data-delivery") || "steer");
       });
       fio.addEventListener("change", function (event) {
         const name = event.target.name || "";

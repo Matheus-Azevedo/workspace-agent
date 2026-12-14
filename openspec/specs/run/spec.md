@@ -121,7 +121,7 @@ Prompt vazio SHALL ser recusado sem chamar o porto.
 
 ### Requirement: Várias runs e steer na mesma conversa
 
-Um envio na conversa cuja run está em `running` SHALL chamar `steer` dessa run. A resposta atual SHALL ceder. Outro agente SHALL NOT ser aberto nesse envio. Se a conta ou o adaptador recusar o `steer`, a resposta SHALL dizer que a mensagem não entrou e SHALL NOT abrir outro agente. Com uma run em `running`, `POST /runs` (ou o envio noutra conversa) SHALL abrir outro agente e outra run com 201. A run anterior SHALL continuar. O app SHALL NOT responder 409 por já existir uma run. Se a conta ou o SDK recusar de facto a segunda run, a tela SHALL mostrar essa recusa. Cada conta e cada pasta SHALL ter o seu cliente. Com duas runs ao mesmo tempo, operações de um agente SHALL usar o cliente desse agente.
+Um envio na conversa cuja run está em `running` SHALL aceitar `delivery` `steer` (padrão), `queue` ou `parallel`. Com `steer`, o envio SHALL chamar `steer` dessa run: a resposta atual cede e outro agente SHALL NOT ser aberto. Com `queue`, o texto SHALL entrar em `pending_followups` sem chamar `steer` e SHALL marcar a linha como Na fila; ao terminar a run, o flush SHALL abrir a próxima run no mesmo agente. Com `parallel`, o envio SHALL abrir outro agente e outra run com 201 e a run anterior SHALL continuar. Se a conta ou o adaptador recusar o `steer`, a resposta SHALL dizer que a mensagem não entrou e SHALL NOT abrir outro agente. Com uma run em `running`, `POST /runs` (ou o envio noutra conversa) SHALL abrir outro agente e outra run com 201. A run anterior SHALL continuar. O app SHALL NOT responder 409 por já existir uma run. Se a conta ou o SDK recusar de facto a segunda run, a tela SHALL mostrar essa recusa. Cada conta e cada pasta SHALL ter o seu cliente. Com duas runs ao mesmo tempo, operações de um agente SHALL usar o cliente desse agente.
 
 #### Scenario: Direcionar
 
@@ -129,6 +129,19 @@ Um envio na conversa cuja run está em `running` SHALL chamar `steer` dessa run.
 - **THEN** o texto entra nessa run
 - **THEN** a resposta não é 409
 - **THEN** outro agente não é aberto
+
+#### Scenario: Enfileirar
+
+- **WHEN** a run ainda está em `running` e a mesma conversa envia com `delivery` `queue`
+- **THEN** o texto fica na fila sem chamar steer
+- **THEN** a linha marca Na fila
+- **THEN** ao terminar a run, o texto abre outra run no mesmo agente
+
+#### Scenario: Paralelo no mesmo pedido
+
+- **WHEN** a run ainda está em `running` e a mesma conversa envia com `delivery` `parallel`
+- **THEN** a resposta é 201 com o agente novo
+- **THEN** a run anterior continua `running`
 
 #### Scenario: Steer recusado
 

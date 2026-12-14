@@ -31,7 +31,8 @@ class _Port:
     def open(self, request: RunRequest) -> Opened:
         self.opened.append(request)
         self._count += 1
-        return Opened("agent-local", f"run-{self._count}")
+        agent = "agent-local" if len(self.opened) == 1 else f"agent-{self._count}"
+        return Opened(agent, f"run-{self._count}")
 
     def send(self, agent_id: str, prompt: str) -> str:
         self.sent.append((agent_id, prompt))
@@ -512,6 +513,82 @@ def test_post_follow_up_while_running(tmp_path: Path) -> None:
     assert payload["status"] == "running"
     assert port.steered
     assert len(port.opened) == 1
+
+
+def test_post_queue_while_running(tmp_path: Path) -> None:
+    port = _Port()
+    running = _up(tmp_path, port, key=_token("lida-"))
+    try:
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs",
+            secret,
+            {"folder": "repo", "prompt": "um prompt"},
+        )
+        status, body = _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs/agent-local",
+            secret,
+            {"prompt": "espera", "delivery": "queue"},
+        )
+        _status, thread = _home(
+            running.home.host,
+            running.home.port,
+            "GET",
+            "/runs/agent-local/run-1",
+            secret,
+        )
+    finally:
+        stop(running)
+
+    assert status == 200
+    payload = json.loads(body)
+    assert payload["agentId"] == "agent-local"
+    assert port.steered == []
+    assert len(port.opened) == 1
+    assert any(json.loads(line).get("mark") == "Na fila" for line in thread.splitlines() if line.strip())
+
+
+def test_post_parallel_while_running(tmp_path: Path) -> None:
+    port = _Port()
+    running = _up(tmp_path, port, key=_token("lida-"))
+    try:
+        assert running.home is not None
+        secret = running.listener.phone.secret or ""
+        _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs",
+            secret,
+            {"folder": "repo", "prompt": "um prompt"},
+        )
+        status, body = _home(
+            running.home.host,
+            running.home.port,
+            "POST",
+            "/runs/agent-local",
+            secret,
+            {"prompt": "outra", "delivery": "parallel"},
+        )
+    finally:
+        stop(running)
+
+    assert status == 201
+    payload = json.loads(body)
+    assert payload["agentId"] != "agent-local"
+    assert payload["status"] == "running"
+    assert port.steered == []
+    assert len(port.opened) == 2
+    first = running.runs.board.active("agent-local")
+    assert first is not None
+    assert first.status == "running"
 
 
 def test_cancel_run(tmp_path: Path) -> None:

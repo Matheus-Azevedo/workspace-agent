@@ -384,6 +384,8 @@ def _line_record(line: object, redactions: tuple[str, ...]) -> dict[str, object]
     }
     if line.state == "steer":
         record["mark"] = "Direcionamento"
+    elif line.state == "queued":
+        record["mark"] = "Na fila"
     if clean:
         record["extra"] = clean
     return record
