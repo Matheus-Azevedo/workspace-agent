@@ -231,6 +231,10 @@
         background: var(--raised);
         border-radius: 8px;
       }
+      .user .slash-cmd {
+        color: var(--link);
+        font-weight: 500;
+      }
       .assistant {
         margin: 0;
       }
@@ -716,11 +720,11 @@
         box-sizing: border-box;
         margin: 0 14px 8px;
         width: calc(100% - 28px);
-        padding: 8px 10px;
-        border: 1px solid var(--line);
+        padding: 10px 12px;
+        border: 1px solid #1177bb;
         border-radius: 8px;
-        background: var(--soft);
-        color: var(--muted);
+        background: #0e639c;
+        color: #fff;
         font-size: 12px;
       }
       .uso-aviso p {
@@ -728,21 +732,32 @@
         flex: 1;
       }
       .uso-aviso a {
-        color: var(--link);
-        text-decoration: none;
+        color: #fff;
+        text-decoration: underline;
         white-space: nowrap;
       }
       .uso-aviso a:hover {
         text-decoration: underline;
+        opacity: 0.9;
       }
       .uso-aviso .fechar {
-        height: 22px;
-        padding: 0 6px;
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        padding: 0;
         border: 0;
+        border-radius: 6px;
         background: transparent;
-        color: var(--muted);
-        font: inherit;
+        color: #fff;
+        font-size: 20px;
+        line-height: 1;
         cursor: pointer;
+      }
+      .uso-aviso .fechar:hover {
+        background: rgba(255, 255, 255, 0.15);
       }
       .composer {
         position: relative;
@@ -1523,8 +1538,25 @@
           .replace(/"/g, "&quot;");
       }
 
+      function marcaSlashNoTexto(text) {
+        const raw = String(text || "");
+        const pattern =
+          /(^|[^A-Za-z0-9_./-])(\/[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*)/g;
+        let out = "";
+        let last = 0;
+        let match;
+        while ((match = pattern.exec(raw))) {
+          out += escapeHtml(raw.slice(last, match.index));
+          out += escapeHtml(match[1]);
+          out += '<span class="slash-cmd">' + escapeHtml(match[2]) + "</span>";
+          last = match.index + match[0].length;
+        }
+        out += escapeHtml(raw.slice(last));
+        return out;
+      }
+
       function blocoUsuario(text) {
-        return '<p class="user">' + escapeHtml(text) + "</p>";
+        return '<p class="user">' + marcaSlashNoTexto(text) + "</p>";
       }
 
       function blocoTrabalhando() {
@@ -1751,24 +1783,29 @@
         atualizaMenuSlash();
       }
 
-      function filtroSlash(prompt) {
-        if (
-          agenteTrabalhando ||
-          ditando ||
-          !prompt.startsWith("/") ||
-          prompt.indexOf(" ") !== -1 ||
-          prompt.indexOf("\n") !== -1
-        ) {
-          return null;
-        }
+      function slashNoPedido(prompt, caret) {
+        if (agenteTrabalhando || ditando) return null;
+        const text = String(prompt || "");
+        const pos =
+          typeof caret === "number" && caret >= 0 && caret <= text.length ? caret : text.length;
+        const before = text.slice(0, pos);
+        const match = /(^|[\s])(\/[^\s]*)$/.exec(before);
+        if (!match) return null;
+        const token = match[2];
+        const start = before.length - token.length;
         if (
           slashCache.some(function (item) {
-            return item.name === prompt;
+            return item.name === token;
           })
         ) {
           return null;
         }
-        return prompt.slice(1);
+        return { filter: token.slice(1), start: start, end: pos };
+      }
+
+      function filtroSlash(prompt) {
+        const info = slashNoPedido(prompt);
+        return info ? info.filter : null;
       }
 
       function fechaMenuSlash() {
@@ -1779,13 +1816,24 @@
       }
 
       function escolheSlash(name) {
-        pedido.value = name;
+        const caret =
+          typeof pedido.selectionStart === "number" ? pedido.selectionStart : pedido.value.length;
+        const info = slashNoPedido(pedido.value, caret);
+        if (info) {
+          pedido.value = pedido.value.slice(0, info.start) + name + pedido.value.slice(info.end);
+          const pos = info.start + name.length;
+          if (typeof pedido.setSelectionRange === "function") {
+            pedido.setSelectionRange(pos, pos);
+          }
+        } else {
+          pedido.value = name;
+          const fim = pedido.value.length;
+          if (typeof pedido.setSelectionRange === "function") {
+            pedido.setSelectionRange(fim, fim);
+          }
+        }
         fechaMenuSlash();
         pedido.focus();
-        const fim = pedido.value.length;
-        if (typeof pedido.setSelectionRange === "function") {
-          pedido.setSelectionRange(fim, fim);
-        }
         atualizaAcaoComposer();
       }
 
@@ -1810,11 +1858,13 @@
       function desenhaMenuSlash() {
         const menu = document.getElementById("menu-slash");
         if (!menu) return;
-        const filter = filtroSlash(String(pedido.value || ""));
-        if (filter === null) {
+        const caret = typeof pedido.selectionStart === "number" ? pedido.selectionStart : undefined;
+        const info = slashNoPedido(String(pedido.value || ""), caret);
+        if (!info) {
           fechaMenuSlash();
           return;
         }
+        const filter = info.filter;
         slashVisivel = slashCache.filter(function (item) {
           const token = String(item.name || "").replace(/^\//, "");
           return !filter || token.toLowerCase().indexOf(filter.toLowerCase()) !== -1;
@@ -1865,7 +1915,8 @@
       }
 
       function atualizaMenuSlash() {
-        if (filtroSlash(String(pedido.value || "")) === null) {
+        const caret = typeof pedido.selectionStart === "number" ? pedido.selectionStart : undefined;
+        if (!slashNoPedido(String(pedido.value || ""), caret)) {
           fechaMenuSlash();
           return;
         }
@@ -2592,6 +2643,12 @@
       pedido.addEventListener("input", function () {
         slashIndice = 0;
         atualizaAcaoComposer();
+      });
+      pedido.addEventListener("keyup", function () {
+        atualizaMenuSlash();
+      });
+      pedido.addEventListener("click", function () {
+        atualizaMenuSlash();
       });
       pedido.addEventListener("keydown", function (event) {
         const menuAberto = !document.getElementById("menu-slash").hidden;

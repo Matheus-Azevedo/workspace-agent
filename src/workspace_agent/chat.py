@@ -32,6 +32,9 @@ _LIST = re.compile(r"^(\s*)([-*+]|\d+[.)])\s+(.*)$")
 _TASK = re.compile(r"^\[([ xX])\]\s+(.*)$")
 _HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 _RULE = re.compile(r"^([-*_])(\s*\1){2,}$")
+_SLASH_CMD = re.compile(
+    r"(?<![A-Za-z0-9_./-])(/[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*)"
+)
 _VERBS = {
     "read": ("Lendo", "Leu"),
     "edit": ("Editando", "Editou"),
@@ -459,6 +462,39 @@ def _group_title(group: str, count: int, running: bool) -> str:
     return f"{head} {count} {unit}"
 
 
+def _activity_title(batch: Sequence[object], live: bool) -> str:
+    """Um título para a janela única: grupos mistos entram separados por ·."""
+    order: list[str] = []
+    counts: dict[str, int] = {}
+    for line in batch:
+        group = _tool_group(str(getattr(line, "name", "") or ""))
+        if group not in counts:
+            order.append(group)
+            counts[group] = 0
+        counts[group] += 1
+    if not order:
+        return _group_title("other", 0, live)
+    if len(order) == 1:
+        return _group_title(order[0], counts[order[0]], live)
+    parts = [
+        _group_title(group, counts[group], live and group == order[-1])
+        for group in order
+    ]
+    return " · ".join(parts)
+
+
+def _user_html(text: str) -> str:
+    """Escapa o pedido e marca comandos `/` como os links do fio."""
+    pieces: list[str] = []
+    last = 0
+    for match in _SLASH_CMD.finditer(text):
+        pieces.append(html.escape(text[last : match.start()]))
+        pieces.append(f'<span class="slash-cmd">{html.escape(match.group(1))}</span>')
+        last = match.end()
+    pieces.append(html.escape(text[last:]))
+    return "".join(pieces)
+
+
 @lru_cache(maxsize=1024)
 def render_markdown(text: str) -> str:
     # Memo: só a bolha que está a chegar volta a ser renderizada; as antigas saem do cache.
@@ -751,10 +787,12 @@ def thread_view(
         kind = getattr(line, "kind", "")
         text = getattr(line, "text", "")
         if kind == "user" and getattr(line, "state", "") == "steer":
-            pieces.append(f'<p class="steer-mark">{STEER_MARK}</p><p class="user">{html.escape(text)}</p>')
+            pieces.append(
+                f'<p class="steer-mark">{STEER_MARK}</p><p class="user">{_user_html(text)}</p>'
+            )
             index += 1
         elif kind == "user":
-            pieces.append(f'<p class="user">{html.escape(text)}</p>')
+            pieces.append(f'<p class="user">{_user_html(text)}</p>')
             index += 1
         elif kind == "assistant" and text:
             pieces.append('<div class="assistant md">' + render_markdown(text) + "</div>")
@@ -780,13 +818,9 @@ def thread_view(
             pieces.append(_image(line, image_url))
             index += 1
         elif kind == "tool":
-            group = _tool_group(str(getattr(line, "name", "") or ""))
             batch = [line]
             cursor = index + 1
             while cursor < len(lines) and getattr(lines[cursor], "kind", "") == "tool":
-                next_group = _tool_group(str(getattr(lines[cursor], "name", "") or ""))
-                if next_group != group:
-                    break
                 batch.append(lines[cursor])
                 cursor += 1
             pieces.append(_activity_box(batch, current_tool, activity, running))
@@ -893,9 +927,8 @@ def _tool_line(line: object, current: bool) -> str:
 
 
 def _activity_box(batch: Sequence[object], current_tool: object | None, box_id: int, _running: bool) -> str:
-    group = _tool_group(str(getattr(batch[0], "name", "") or ""))
     live = any(line is current_tool for line in batch)
-    title = _group_title(group, len(batch), live)
+    title = _activity_title(batch, live)
     spin = '<i class="spin"></i>' if live else ""
     items = "".join(_tool_line(line, line is current_tool) for line in batch)
     expanded = "true" if live else "false"
