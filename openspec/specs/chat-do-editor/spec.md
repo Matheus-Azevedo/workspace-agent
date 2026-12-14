@@ -17,7 +17,7 @@ A IDE SHALL seguir `docs/design/editor.html` à risca. Ordem, cópia, cores e o 
 
 ### Requirement: Chat como o Cursor
 
-O chat SHALL usar abas, com uma conversa visível. No fim da faixa, mais SHALL ficar na frente do ícone de histórico. Mais SHALL abrir outra aba. Fechar SHALL fechar só aquela aba. O compositor SHALL ter o pedido, o modo, o modelo e o envio. Com a run parada, enviar SHALL continuar o mesmo agente. Com a run em curso, enviar SHALL direcionar essa run chamando `steer` da run: a mensagem entra nela, a resposta atual cede e outro agente SHALL NOT ser aberto. O envio em curso SHALL NOT receber a recusa de run já existente. Se a conta recusar o `steer`, a tela SHALL dizer isso e SHALL NOT tratar a mensagem como entregue. Parar SHALL cancelar a run em curso. Cada conta SHALL ter o seu cliente do SDK. Trocar de conta ou de pasta SHALL NOT reutilizar o cliente da primeira run. Enquanto a run trabalha, o fio SHALL receber os eventos na hora e SHALL mostrar Trabalhando, o passo que está acontecendo e o texto à medida que chega. O fio SHALL NOT esperar a run acabar para mostrar esse texto. O passo concluído SHALL permanecer na lista. Ao terminar, Trabalhando SHALL recolher em Pensou. O modo SHALL abrir Agente, Plan, Debug e Ask. O modelo SHALL abrir a busca, Auto e os modelos da conta, com os parâmetros do modelo marcado.
+O chat SHALL usar abas, com uma conversa visível. No fim da faixa, mais SHALL ficar na frente do ícone de histórico. Mais SHALL abrir outra aba. Fechar SHALL fechar só aquela aba. O compositor SHALL ter o pedido, o modo, o modelo e o envio. Com a run parada, enviar SHALL continuar o mesmo agente. Com a run em curso na conversa em foco, enviar SHALL direcionar essa run chamando `steer` da run: a mensagem entra nela, a resposta atual cede e outro agente SHALL NOT ser aberto nessa conversa. O envio em curso SHALL NOT receber a recusa de run já existente. Se a conta recusar o `steer`, a tela SHALL dizer isso e SHALL NOT tratar a mensagem como entregue. Com uma conversa a trabalhar, enviar noutra aba (ou Novo chat) SHALL abrir outro agente e outra run. Parar SHALL cancelar só a run da conversa em foco; as outras SHALL continuar. Cada aba em curso SHALL mostrar o próprio Trabalhando. O menu slash SHALL seguir o estado da conversa em foco e SHALL poder abrir numa conversa parada mesmo com outra a trabalhar. Cada conta SHALL ter o seu cliente do SDK. Trocar de conta ou de pasta SHALL NOT reutilizar o cliente da primeira run. Com duas runs ao mesmo tempo, cada agente SHALL usar o cliente da sua conta e pasta. Enquanto a run trabalha, o fio SHALL receber os eventos na hora e SHALL mostrar Trabalhando, o passo que está acontecendo e o texto à medida que chega. O fio SHALL NOT esperar a run acabar para mostrar esse texto. O passo concluído SHALL permanecer na lista. Ao terminar, Trabalhando SHALL recolher em Pensou. O modo SHALL abrir Agente, Plan, Debug e Ask. O modelo SHALL abrir a busca, Auto e os modelos da conta, com os parâmetros do modelo marcado. O comando `/` chamado no fio SHALL aparecer como o chip amarelo do Cursor (não com a cor de link). Os links do fio SHALL usar a cor `textLink` do tema, sem sublinhado em repouso e com sublinhado no hover.
 
 #### Scenario: Modo
 
@@ -47,8 +47,21 @@ O chat SHALL usar abas, com uma conversa visível. No fim da faixa, mais SHALL f
 
 - **WHEN** a run está em curso
 - **THEN** o fio mostra Trabalhando, o passo atual em andamento e o texto que já chegou
-- **WHEN** a pessoa para
-- **THEN** a run deixa de estar em curso e o botão volta a enviar
+- **WHEN** a pessoa para na conversa em foco
+- **THEN** só essa run deixa de estar em curso e o botão dessa aba volta a enviar
+
+#### Scenario: Segunda aba enquanto outra trabalha
+
+- **WHEN** uma conversa tem run em curso e a pessoa envia noutra aba
+- **THEN** abre outro agente e outra run
+- **THEN** a run anterior continua
+- **THEN** cada aba mostra o próprio Trabalhando
+
+#### Scenario: Chip de comando e links
+
+- **WHEN** a pessoa enviou `/comando` ou há um link no fio
+- **THEN** o comando aparece como chip amarelo do Cursor
+- **THEN** o link usa a cor textLink sem sublinhado em repouso e com sublinhado no hover
 
 #### Scenario: Limite dos outros modelos
 
