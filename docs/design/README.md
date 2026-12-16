@@ -2,18 +2,12 @@
 
 A janela que o processo abre é o Code-OSS. Fechar essa janela grava o diretório desta cópia e encerra o processo. Configurações é o último ícone da faixa, com as abas do `editor.html`. `GET /` não é mais essa tela. A run não aparece na página local. Quem dirige a run é o app.
 
-Os HTML desta pasta são o desenho. Para ver a maquete, abra [`index.html`](index.html) no navegador. Esse arquivo aparece com barra e abas. Os dados são fictícios. O processo não abre mais o Chrome nem o Edge como janela.
+Os HTML desta pasta são o desenho. Para ver a maquete, abra [`index.html`](index.html) no navegador. Os dados são fictícios. As páginas da época em que a janela era o navegador (Configurações, Logs, Pastas, Chave, Celular e Túnel) saíram em 2026-12-16; o que elas mostravam está hoje nas abas de Configurações do `editor.html` e no `inicio.html`.
 
-| Página        | Arquivo                                  | O que mostra                                                                                                                                           |
-| ------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Configurações | [configuracoes.html](configuracoes.html) | Chave e modelos, celular, túnel, atalho e, por último, a lista de pastas                                                                               |
-| Logs          | [logs.html](logs.html)                   | Ação e erro, o mais recente primeiro. A lista cresce quando chega um registro.                                                                         |
-| Pastas        | [pastas.html](pastas.html)               | Detalhe do bloco: lista, vazia, escolha, gravando, recusa e retirada                                                                                   |
-| Chave         | [chave.html](chave.html)                 | Sem chave, validando, gravada, recusada, sem permissão, sem rede, trocar e apagar                                                                      |
-| Celular       | [celular.html](celular.html)             | Endereço da casa e segredo, confirmação de gerar outro, gerando                                                                                        |
-| Túnel         | [tunel.html](tunel.html)                 | Desligado, ligando, ligado, caiu e desligar                                                                                                            |
-| Editor        | [editor.html](editor.html)               | Janela de um espaço: barra com o nome e a cor do espaço, Detalhes da conta (Cursor ou Claude), sem Pastas e sem App. O chat fica. A outra metade troca |
-| Início        | [inicio.html](inicio.html)               | Espaços (ADR-006, change `espacos`): o que o atalho geral abre. Lista, Novo espaço, que grava o lançador, contas, celular e migração                   |
+| Página | Arquivo                    | O que mostra                                                                                                                                           |
+| ------ | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Editor | [editor.html](editor.html) | Janela de um espaço: barra com o nome e a cor do espaço, Detalhes da conta (Cursor ou Claude), sem Pastas e sem App. O chat fica. A outra metade troca |
+| Início | [inicio.html](inicio.html) | Espaços (ADR-006, change `espacos`): o que o atalho geral abre. Lista, Novo espaço, que grava o lançador, contas, celular e migração                   |
 
 ## Início
 
