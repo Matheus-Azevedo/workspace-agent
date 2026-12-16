@@ -2,7 +2,7 @@
 
 **Estado:** aceite  
 **Data:** 2026-12-01  
-**Atualizado:** 2026-12-12
+**Atualizado:** 2026-12-16
 
 ## Contexto
 
@@ -16,6 +16,8 @@ A run na pasta desta máquina precisa do runtime local do SDK oficial. O cliente
 4. A change `fundacao` deste repositório não espera a do app.
 
 A embalagem no código está no [ADR-004](ADR-004-aplicativo-unico.md): a janela e o runtime sobem e encerram juntos. O SDK, o runtime local e a API do celular continuam os desta decisão.
+
+O [ADR-006](ADR-006-espacos.md) ajusta os itens 2 e 3: o `--user-data-dir` passa a ser o `editor/` de cada espaço, em `espacos/<id>/editor/`, e o agente nasce com `cwd` na raiz principal do espaço e `dirs` nos outros diretórios dele. A barra de título mostra o nome do espaço no lugar da pasta.
 
 ## Consequências
 

@@ -20,6 +20,7 @@ A extensão Claude Code no painel Extensões abre outro painel de agente, fora d
 7. A run Claude abre com o prompt de sistema `claude_code` do SDK, não com o prompt mínimo.
 8. Detalhes da conta Claude mostra o gasto estimado das runs deste workspace, somado localmente, sem segredo novo. Uma chave Admin opcional, conferida antes de gravar e guardada na conta como a chave da run, serve só para ler o gasto da organização. Ela não entra na run, no celular nem no log.
 9. Este ADR altera o item 1 do ADR-001 e o item 4 do ADR-004 só no ponto «sem outro SDK». O resto deles continua.
+10. Com o [ADR-006](ADR-006-espacos.md), «a conta em uso» é a conta fixa do espaço. A conta Claude entra num espaço como a do Cursor. Os servidores MCP e os plugins ficam no espaço.
 
 ## Consequências
 

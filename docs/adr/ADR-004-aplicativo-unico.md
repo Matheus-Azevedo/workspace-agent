@@ -1,7 +1,8 @@
 # ADR-004 — Um aplicativo
 
-**Estado:** aceite  
-**Data:** 2026-12-12
+**Estado:** aceite, emendado pelo [ADR-006](ADR-006-espacos.md)  
+**Data:** 2026-12-12  
+**Atualizado:** 2026-12-16
 
 ## Contexto
 
@@ -15,9 +16,13 @@ O ADR-001 deixa o processo Python como pai e o Code-OSS como janela que esse pro
 4. O runtime continua Python e `cursor-sdk`. Não entra outro SDK. Os gits continuam dois: este repositório e `Remote-Agent/code-oss`.
 5. O código segue esta decisão. O lançador desta cópia abre o aplicativo, com a escuta no ar antes da janela. A janela aberta sem esse lançador sobe o mesmo runtime e não abre uma segunda janela.
 
+### Emenda de 2026-12-16
+
+O [ADR-006](ADR-006-espacos.md) troca «um aplicativo» por «um aplicativo por espaço». Cada espaço tem a sua janela e o seu runtime, no mesmo tempo de vida. O item 5 vale por espaço: o lançador de um espaço abre aquele espaço, e a janela aberta sem o lançador sobe o runtime do mesmo espaço, sem segunda janela. A escuta da casa, o segredo e o túnel do item 3 passam ao guia. A janela não troca mais de pasta nem de conta.
+
 ## Consequências
 
-- O atalho da Área de trabalho abre esse aplicativo.
+- O atalho da Área de trabalho abre esse aplicativo. Depois do ADR-006, o atalho geral abre o Início e cada espaço tem o seu.
 - `chat-do-editor` nasce dentro do aplicativo, não num processo que a pessoa sobe à parte.
 - Fundir as duas árvores git fica de fora.
 

@@ -64,6 +64,23 @@ O processo é dono da raiz. O celular pede pela API e não abre o arquivo.
 
 O Code-OSS desta cópia usa `editor/`, dentro desse diretório, como dados do usuário. Aí ficam layout, zoom, tema, ícones, extensões instaladas e os editores abertos. O arquivo aberto volta por esse workbench. O login que fica no navegador vai para `browser/<id>/` da conta em uso: Entrar, Conectar, o site que a run abre e a página da conta em cursor.com. Não usa o perfil do navegador do sistema. Relogar renova a sessão nesse perfil. Sair deixa o perfil no disco. Apagar remove o perfil dessa conta. O contrato está em `janela-do-editor`, `configuracoes-do-editor`, `chat-do-editor` e `extensoes-do-editor`.
 
+### Depois de `espacos`
+
+**Estado:** decidido no [ADR-006](adr/ADR-006-espacos.md), ainda não está no código.
+
+| Caminho                                                                                                                                   | Conteúdo                                                                                              | Dono                      |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------- |
+| `accounts.json`, `accounts.lock`                                                                                                          | Contas e chaves, sem conta «em uso»                                                                   | máquina, `0600`           |
+| `browser/<id da conta>/`                                                                                                                  | Perfil de navegador da conta                                                                          | máquina, `0700`           |
+| `pessoal/`                                                                                                                                | Skills da pessoa                                                                                      | máquina                   |
+| `phone-secret.json`, `guia.json`, `guia-credencial.json`, `guia.lock`                                                                     | Segredo do celular, descoberta e credencial do guia                                                   | guia, `0600` nos segredos |
+| `inicio/editor/`                                                                                                                          | `--user-data-dir` do Início                                                                           | Início                    |
+| `espacos/<id>/espaco.json`                                                                                                                | Id, nome, conta, diretórios e cor                                                                     | espaço                    |
+| `espacos/<id>/conversations.json`, `mcp.json`, `plugins/`, `repositorios.json`, `skills.json`, `model.json`, `modelos.json`, `worktrees/` | O que hoje fica na raiz, só deste espaço; `modelos.json` é a lista lida da conta                      | espaço                    |
+| `espacos/<id>/editor/`                                                                                                                    | `--user-data-dir` e `extensions/` da janela do espaço                                                 | espaço                    |
+| `espacos/<id>/runtime.json`, `espaco.lock`                                                                                                | Porta local e credencial do runtime no ar                                                             | espaço, `0600`            |
+| `migracao-<data>/`                                                                                                                        | Os arquivos antigos da raiz e `indice.json`, até a pessoa criar os espaços que os adotam ou descartar | máquina                   |
+
 ## O que `configuracoes-do-editor` deixou no código
 
 **Data:** 2026-12-12. O `src/` desta change ainda espera o commit de `prosseguir`.

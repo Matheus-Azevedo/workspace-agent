@@ -2,9 +2,12 @@
 
 **Data:** 2026-12-01  
 **Estado:** aceite para o primeiro corte  
-**Decisões:** [ADR-001](adr/ADR-001-processo-python-sdk.md), [ADR-002](adr/ADR-002-rede-e-segredo.md), [ADR-003](adr/ADR-003-tunel-de-saida.md), [ADR-004](adr/ADR-004-aplicativo-unico.md)
+**Atualizado:** 2026-12-16  
+**Decisões:** [ADR-001](adr/ADR-001-processo-python-sdk.md), [ADR-002](adr/ADR-002-rede-e-segredo.md), [ADR-003](adr/ADR-003-tunel-de-saida.md), [ADR-004](adr/ADR-004-aplicativo-unico.md), [ADR-005](adr/ADR-005-claude-agent-sdk.md), [ADR-006](adr/ADR-006-espacos.md)
 
-## Peças
+## Peças hoje
+
+Até a change `espacos`, o código é o desenho abaixo: uma cópia, uma janela, e a pasta e a conta trocadas por dentro. A secção [Espaços](#espaços) é o desenho que vem a seguir.
 
 ```text
 cloud-agent (app Android)
@@ -26,11 +29,46 @@ O app não importa este código. A janela aberta é o Code-OSS. Ela tem duas met
 
 O desenho acima é o que o código faz hoje. `aplicativo-unico` já juntou a janela e o runtime. `chat-do-editor` pôs o chat nessa metade: as conversas nascidas neste processo, com `steer` enquanto a run corre, `resume` depois que o processo sobe de novo, e `conversations.json` sem a chave. `chat-cursor-runs-ecra-e-velocidade` permite várias runs ao mesmo tempo (cliente por conta+pasta), entrega o ambiente da sessão gráfica aos MCP stdio e alinha chip `/` e links ao Cursor. O ditado e o Voice chat passam por `speech.py` (`POST /editor/transcribe`); o webview do Code-OSS libera `media` e `microphone`. Com a run em curso, `SendOptions.on_delta` empurra texto e pensamento token a token para o fio (e `messages()` não repete o que já veio por delta); `GET /editor/chat?wait=1&rev=…` segura até a porta avisar que o fio mudou e devolve só os blocos do fio que mudaram depois da revisão que o webview mostra; o webview troca só esses blocos. `extensoes-do-editor` pôs a galeria na outra metade: a busca consulta o Open VSX e a cópia fica em `editor/extensions`. O desenho da janela permanece. O celular continua cliente da mesma API. A decisão de um aplicativo está no [ADR-004](adr/ADR-004-aplicativo-unico.md). A worktree do Cursor fica no chat: `worktrees.py` acha os `.git` e o checkout fica fora da pasta principal. A Source Control da faixa é a nativa do Code-OSS. O tema gravado em `editor/User/settings.json` é o que a janela abre. O consumo da conta sai de `usage.py`, lido no serviço do Cursor e mostrado em Detalhes; com os dois bolsos cheios, Auto ainda envia. `revisao-e-melhorias` pôs várias contas de repositório, MCP e plugins na run, as skills ligadas na run e o fio do chat como o Cursor. `skills-na-run` continua a escuta da pergunta no celular. `comandos-do-editor` vem a seguir.
 
+## Espaços
+
+**Estado:** decidido no [ADR-006](adr/ADR-006-espacos.md). A change `espacos` implementa. Nada desta secção está no código ainda.
+
+```text
+cloud-agent (app Android, sem mudança)
+        │  um endereço, um segredo
+        ├── em casa ─────────► 0.0.0.0:8765 (Cabo e Wi-Fi, no Início)
+        └── fora de casa ────► túnel único (no Início)
+                                    │
+                                    ▼
+guia (python -m workspace_agent.guia, sem janela, um por máquina)
+        │  segredo do celular, porta 8765, túnel, lock guia.lock
+        │  lê espacos/*/espaco.json e conversations.json (sem chave)
+        │  troca o segredo pela credencial interna e encaminha
+        ├──────────────► runtime do espaço A (127.0.0.1:porta própria)
+        │                   ├── janela Code-OSS, --user-data-dir espacos/A/editor
+        │                   ├── cursor-sdk: cwd = raiz principal, dirs = outras
+        │                   └── conta fixa, MCP, plugins, repositórios de A
+        └──────────────► runtime do espaço B (pode estar sem janela)
+
+Início (atalho geral): janela Code-OSS com user-data-dir próprio
+        lista de espaços, Novo, Editar diretórios, Criar atalho,
+        Contas, Celular (segredo, túnel, cloudflared), Instalar
+```
+
+Peças:
+
+- **Espaço.** `espacos/<id>/espaco.json` guarda id, nome, conta, diretórios (o primeiro é a raiz principal) e a cor. Ao lado ficam `conversations.json`, `mcp.json` (servidores e plugins), `plugins/`, `repositorios.json`, `skills.json`, `model.json`, `worktrees/`, o `<nome>.code-workspace` e `editor/`, que é o `--user-data-dir` com `extensions/`. `runtime.json` (modo `0600`) diz a porta local e a credencial do runtime enquanto ele está no ar. `espaco.lock` é o lock do runtime.
+- **Da máquina.** `accounts.json` e `browser/<id da conta>/` são compartilhados. Quem grava `accounts.json` segura `accounts.lock`. As skills da máquina e `pessoal/` são lidas por todos os espaços. O guia grava `phone-secret.json`, `guia.json` (porta de controle em `127.0.0.1` e pid) e `guia-credencial.json` (`0600`).
+- **Runtime do espaço.** O mesmo pacote `workspace_agent`, subido com `--espaco <id>`. O escopo é constante: `Runs` recebe o espaço na subida e não lê `folders.json` nem a conta ativa de `accounts.json`. `SdkPort` não guarda conta corrente: cada pedido leva conta, `cwd` e `dirs`. A escuta local continua em `127.0.0.1` e passa a pedir a credencial interna, salvo `/mcp/retorno`. As rotas do celular continuam no mesmo `route()`, servidas pela escuta local sob `/celular/`.
+- **Guia.** Um processo Python pequeno. Confere o segredo, resolve o espaço do pedido e encaminha: `GET /pastas` e `GET /conversas` são respondidos do disco; os outros pedidos vão ao runtime do espaço, que sobe sem janela se estiver fechado. `POST /runs` e `GET /comandos` escolhem o espaço pelo nome; as rotas `/runs/{agentId}/…` pelo índice agente → espaço, montado das conversas gravadas e atualizado a cada 201. `GET /conversas` vem agrupado por espaço. `GET /modelos` responde no guia com a união das listas que cada espaço guardou em `modelos.json`; `POST /modelos` grava a escolha do celular no guia, sem mudar o modelo do editor. O chat novo do celular usa essa escolha se o espaço tem o modelo; o chat existente usa o modelo gravado na conversa.
+- **Início.** Uma janela Code-OSS com `--user-data-dir` em `inicio/editor` e a mesma extensão em modo Início. Fala com o guia pela porta de controle, com a credencial interna. Abrir um espaço pede ao guia; o guia sobe o runtime do espaço com janela, ou traz a janela que já está aberta.
+- **Ciclo de vida.** Qualquer lançador sobe o guia se `guia.lock` estiver livre. O lançador de um espaço pede ao guia para abrir o espaço. Se o runtime do espaço já está no ar com janela, relançar o Code-OSS com o mesmo `--user-data-dir` traz a janela para a frente. Se está sem janela, o runtime abre a janela. Fechar a janela pede o fim só ao runtime daquele espaço. O guia fica até Encerrar o guia.
+
 ## Camadas
 
 | Camada         | Responsabilidade                                                                                                                                                                                                                                                                |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Domínio        | Pasta, agente, run, evento. Sem SDK e sem socket                                                                                                                                                                                                                                |
+| Domínio        | Espaço, pasta, agente, run, evento. Sem SDK e sem socket                                                                                                                                                                                                                        |
 | Aplicação      | Um caso de uso por ação: listar pastas, cadastrar, retirar, gravar chave, apagar chave, listar modelos, gravar a escolha, mostrar segredo, gerar segredo, ligar túnel, desligar túnel, instalar o cloudflared, instalar este computador, criar, acompanhar, continuar, cancelar |
 | Adaptador SDK  | `cursor-sdk` com `local` e `cwd`. Sobe e derruba a bridge                                                                                                                                                                                                                       |
 | Adaptador HTTP | Atende o app. Confere o segredo. Não repassa a chave da plataforma                                                                                                                                                                                                              |
