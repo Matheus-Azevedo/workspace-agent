@@ -1,39 +1,70 @@
 ## Context
 
-O produto é o editor de código integrado ao app. O processo continua o runtime. A aba Skills, em `configuracoes-do-editor`, lista as skills instaladas e deixa Ligar ou Desligar sem apagar o arquivo. O chat do editor, em `chat-do-editor`, já mostra a pergunta com alternativas. A criação do agente local hoje pede só `cwd`. O plano antigo desta change carregava as fontes `user`, `project` e `plugins` inteiras e tratava o formulário do celular como o lugar da pergunta. Isso foi remodelado.
+Hoje a pergunta com alternativas vive em `questions.py`: `Questions.ask` cria a pergunta de um agente e a ferramenta da run espera `Question.wait()` sem prazo (`sdk_run.py:240`). O editor mostra o cartão e responde por `Runs._answer`, que olha a conversa em foco (`runs.py:914-930`). O celular só tem as nove rotas de `FoldersClient`, e nenhuma delas fala de pergunta. O app tem a change `pergunta-na-conversa` esperando o formato.
+
+A parte de skills desta change foi feita na `revisao-e-melhorias` (task 13.1, `tests/test_melhorias.py::test_13_1_run_skills_respect_disabled_and_personal`): a run recebe as skills ligadas por `read_skill`, lidas de `skills.json` a cada envio. Depois da `espacos`, esse `skills.json` é o do espaço.
+
+Esta change vem depois da `espacos` (#24): o celular fala com o guia, e o guia encaminha `/runs/{agentId}/…` ao runtime dono do agente.
 
 ## Goals / Non-Goals
 
 **Goals:**
 
-- A run local usa as skills que estão ligadas nesta máquina, na pasta escolhida e nos plugins.
-- A escuta entrega ao celular a mesma pergunta que o editor mostra e devolve a escolha à run.
+- O celular vê a pergunta pendente de uma conversa e responde, e a run segue.
+- A mesma pergunta, respondida de um lado, deixa de pedir resposta do outro.
 
 **Non-Goals:**
 
-- Implementar antes de a pessoa pedir.
-- Copiar skills para cada pasta.
-- Embutir a lista de skills no prompt.
-- Desenhar a tela das opções. Ela fica na change `pergunta-na-conversa` do app.
-- Logar o texto da skill, a chave ou o segredo.
-- Apagar o arquivo ao desligar a skill.
+- Os itens de Non-goals da `proposal.md`.
 
 ## Decisions
 
-1. A run obedece o interruptor da aba Skills. `LocalAgentOptions` pede as fontes `user`, `project` e `plugins`, e o processo tira as skills desligadas. A skill continua no lugar em que já está. Copiar o arquivo para cada repositório espalha a skill e fica velho. Carregar a fonte inteira ignoraria o Desligar.
-2. A pergunta é a mesma nos dois clientes. O editor já tem o cartão. A escuta publica o texto e as opções para o celular autenticado e só segue quando a escolha volta, com o segredo. Uma linha com o nome da ferramenta não substitui as opções. A tela que a pessoa toca é do app.
-3. O domínio não vê o SDK nem o segredo. O adaptador lê a pergunta na stream e publica o que o celular precisa. A resposta volta pelo mesmo porto.
+### D1. Duas rotas novas, as nove de hoje intactas
+
+`GET /runs/{agentId}/pergunta` e `POST /runs/{agentId}/pergunta`, na escuta do espaço (`/celular/runs/{agentId}/pergunta` atrás do guia, com a credencial interna). O guia encaminha as duas pelo índice agente → espaço, como as outras rotas `/runs/{agentId}/…`; o requisito «Encaminhar ao espaço» da `espacos` ganha as duas (delta `guia`). Não se usa uma linha nova no fio de `GET /runs/{a}/{r}`: o app de hoje leria uma linha que não conhece.
+
+Alternativa recusada: um campo `question` na resposta de `GET /runs/{a}/{r}`. Mudaria uma rota que o app de hoje já lê.
+
+### D2. Formato
+
+`GET` devolve 200 com:
+
+```json
+{
+  "id": "pergunta-3",
+  "title": "Antes de seguir",
+  "questions": [{ "prompt": "Qual banco?", "options": ["Postgres", "SQLite"], "multiple": false }]
+}
+```
+
+ou 204 sem corpo quando não há pergunta pendente. Agente desconhecido: 404 «Essa run não existe.», como as rotas irmãs.
+
+`POST` recebe `{"id": "pergunta-3", "answers": ["SQLite"]}` ou `{"id": "pergunta-3", "skip": true}`. Uma resposta por pergunta, na ordem; com `multiple`, as opções vêm juntas no texto da resposta, separadas por vírgula. Respostas: 200 aceita; 409 «Essa pergunta já foi respondida.» quando o `id` não é mais o pendente; 400 quando falta resposta.
+
+O `id` vem de `Question.id`, que já existe. Ele evita que uma escolha atrasada responda uma pergunta nova.
+
+### D3. Uma pergunta, dois lados
+
+`Questions` passa a ter `answer_by_id(agent_id, id, answers)` e `skip_by_id(agent_id, id)`, sem depender do foco. O editor continua por `_answer`. O primeiro que responder resolve a pergunta; o segundo recebe 409 (celular) ou vê o cartão fechado (editor). `Runs` registra no fio a pergunta e a resposta como hoje (`_record_question`), com «respondida pelo celular» no estado, para o editor saber de onde veio.
+
+### D4. Os dois provedores
+
+A run do Cursor pergunta pela ferramenta `ask_question` do processo; a do Claude, depois da `claude-na-run`, por `AskUserQuestion` no `can_use_tool`. As duas passam por `Questions.ask`. As rotas novas não sabem o provedor.
+
+### D5. O que não entra no log
+
+Logs registra «pergunta respondida pelo celular» ou «pulada», sem o texto da pergunta, das opções ou da resposta, e sem segredo nem credencial.
 
 ## Risks / Trade-offs
 
-- [A skill depende de programa neste computador] → a run tenta o trabalho aqui. Se o programa falta, a resposta diz a falha. Esta change não instala pacote.
-- [A run espera a escolha] → o celular mostra a pergunta enquanto a run está em curso. Sem resposta, a run não inventa a opção.
-- [O interruptor ainda não está gravado] → a aba Skills grava `skills.json` na raiz do diretório desta cópia. Esta change lê esse arquivo. Sem ele, não há o que filtrar.
+- O app de hoje não mostra a pergunta → a run continua esperando, como hoje; a `pergunta-na-conversa` resolve. Esta change não inventa resposta.
+- Resposta do celular e do editor ao mesmo tempo → o `id` e o lock de `Questions` deixam só uma valer.
+- Espaço fechado com run esperando pergunta → o runtime não desce por ociosidade com run em curso (D8 da `espacos`), então a pergunta continua lá.
 
 ## Migration Plan
 
-Nada migra. Runs já abertas continuam como foram criadas. Rollback é voltar a criar o agente só com `cwd`.
+Nada migra. As rotas novas só respondem a quem as chamar.
 
 ## Open Questions
 
-- O formato exato da pergunta na stream do SDK fica para o code-spec, quando a implementação for pedida.
+- Nenhuma. O formato fica como em D2, e a `pergunta-na-conversa` do app usa esse formato.

@@ -161,7 +161,7 @@ As transcrições das sessões ficam em `espacos/<id>/claude/`, o `CLAUDE_CONFIG
 
 ### D14. MCP e plugins do espaço entram na run Claude
 
-Depois da `espacos`, servidores e plugins são do espaço, em `espacos/<id>/mcp.json`, e o OAuth dos servidores é feito pelo próprio workspace (`mcp_servers.py`), com o token indo como cabeçalho `Authorization`. Por isso a run Claude recebe o mesmo que a run do Cursor: `servers_for_run` do espaço, já convertido por `mcp_servers.run_config` (`{"type": "http"|"sse", "url", "headers"}` ou `{"command", "args", "env", "cwd"}`), que é o formato de `mcp_servers` do SDK. `servers_for` vai para a porta do espaço, qualquer que seja.
+Depois da `espacos`, servidores e plugins são do espaço, em `espacos/<id>/mcp.json`, e o OAuth dos servidores é feito pelo próprio workspace (`mcp_servers.py`), com o token indo como cabeçalho `Authorization`. Por isso a run Claude recebe o mesmo que a run do Cursor: `servers_for_run` do espaço, já convertido por `mcp_servers.run_config` (`{"type": "http"|"sse", "url", "headers"}` ou `{"command", "args", "env", "cwd"}`), que é o formato de `mcp_servers` do SDK, salvo o `cwd`: o tipo de servidor de comando do SDK não tem esse campo (spike 1.2), e o adaptador troca o comando por `env -C <cwd> <comando> <args>`, sem shell. `servers_for` vai para a porta do espaço, qualquer que seja.
 
 O nome `workspace` fica reservado ao servidor interno. Um servidor da pessoa com esse nome não é passado à run Claude e o log diz por quê. O SDK troca `.` e espaço por `_` no nome da ferramenta (`mcp__meu_servidor__x`); o adaptador guarda o mapa do nome trocado para o nome da aba, e a linha do fio mostra o nome da aba.
 
@@ -273,7 +273,7 @@ A instalação em si não muda: o passo `pacote` já roda `pip install -e .`, qu
 
 O rótulo do passo existe em dois lugares, `scripts/instalar` e `STEPS` em `installer.py`, e o teste `test_15_3_script_and_runtime_list_the_same_steps` exige os dois iguais. Os dois mudam juntos.
 
-Depois da instalação, confere se o pacote trouxe o binário do Claude Code; se não trouxe, avisa que a run Claude não abre nesta máquina até o Claude Code nativo estar no `PATH`. O instalador não executa o binário.
+Depois da instalação, confere se o pacote trouxe o binário do Claude Code, em `claude_agent_sdk/_bundled/claude`, com a versão em `_bundled/claude.version` (spike 1.2); se não trouxe, avisa que a run Claude não abre nesta máquina até o Claude Code nativo estar no `PATH`. O instalador não executa o binário.
 
 ### D24. Gasto das runs da conta
 
@@ -324,7 +324,8 @@ A chave da run não lê o gasto: os relatórios de uso e custo da Anthropic acei
 - Trocar a chave da conta Claude por uma de outra organização → a Anthropic não diz a organização; a confirmação antes de gravar avisa que todos os espaços da conta passam a usá-la.
 - Plugin copiado de outro espaço fica desatualizado em relação à origem → é o preço da independência (D16); atualizar continua por espaço.
 - `allowed_tools` no modo Plan pode deixar uma ferramenta MCP que escreve passar → spike 1.2; se passar, no Plan só `mcp__workspace__*` entra na lista.
-- Servidor de comando sem `"type": "stdio"` → a documentação mostra o formato sem `type`; o spike confirma, e o adaptador acrescenta `"type": "stdio"` se o SDK pedir.
+- Servidor de comando com `cwd` → o SDK não tem esse campo (spike 1.2); o adaptador usa `env -C <cwd>` antes do comando, sem shell, e o teste confere que nenhum texto vira comando de shell.
+- O pacote traz `mcp`, `starlette` e `uvicorn` para o `.venv` → só entram no import da run Claude; o `pyproject.toml` fixa a versão do `claude-agent-sdk`, e o instalador confere.
 - Regra do Cursor duplicada com `CLAUDE.md` → o interruptor da D18.
 - Retomar uma conversa fora de foco custa a subida de um subprocesso → aceito pela troca de dez processos por dois (D22).
 - Negar `ExitPlanMode` pode fazer o Claude tentar sair do plano de novo → a frase da negação diz para esperar; o spike confere que a run termina.
@@ -340,18 +341,26 @@ Sem migração própria; a da `espacos` já correu. Conta sem `provider` é Curs
 
 ## Open Questions
 
-Resolvidas pelo spike da task 1.2, sem mudar as decisões acima:
+Respondidas pela parte sem chave do spike (task 1.2, 2026-12-16, `claude-agent-sdk` 0.2.195, Claude Code 2.1.348, Linux x86_64), só lendo o pacote instalado:
 
-- `ClaudeAgentOptions.session_id` fixa o id na abertura?
+- `session_id` existe e vira `--session-id` na abertura; `resume` vira `--resume`. Falta ver numa chamada real que o id fica o pedido (task 1.5).
+- `add_dirs` existe (`list[str | Path]`) e vira um `--add-dir` por diretório.
+- `type` do servidor de comando é opcional (`McpStdioServerConfig`, «optional for backwards compatibility»). Mas o tipo não tem `cwd`: o `cwd` que `mcp_servers.run_config` devolve não chega ao servidor. O adaptador troca o comando por `env -C <cwd> <comando> <args>` quando há `cwd` (o `env` do coreutils aceita `-C` desde a 8.28), sem shell.
+- O binário vem no wheel em `claude_agent_sdk/_bundled/claude` (cerca de 300 MB, executável), com a versão em `_bundled/claude.version`. O instalador confere esses dois arquivos sem executar nada.
+- `setting_sources` ausente vira `["user", "project"]`, que leria o `~/.claude` da pessoa. A porta passa `["project"]` sempre, explícito (D5).
+- `env` das opções é somado por cima do ambiente herdado e vence nas chaves que define; `CLAUDECODE` é tirado. Por isso as variáveis de provedor vão vazias de propósito (D5).
+- O cliente tem `interrupt`, `set_permission_mode`, `set_model`, `query` e `disconnect`; o `ResultMessage` traz `total_cost_usd`, `usage`, `model_usage` e `session_id`.
+- Dependências que entram com o pacote: `anyio`, `jsonschema`, `mcp` (que traz `starlette`, `uvicorn` e `pydantic`) e `sniffio`. Python 3.10 ou mais.
+
+Ficam para a parte com chave (task 1.5), sem mudar as decisões acima:
+
+- O `--session-id` pedido é o id que a sessão usa, e `resume` acha a sessão com os mesmos `cwd` e `add_dirs`?
 - `query()` durante `receive_response()` entra como direcionamento?
 - `interrupt()` fecha a resposta com `ResultMessage` ou só encerra o iterador? Se fecha, traz `total_cost_usd`?
 - `total_cost_usd` e `usage` do `ResultMessage` são do turno ou acumulados da sessão, com `ClaudeSDKClient` e depois de `resume`?
-- O SDK aceita servidor de comando sem `"type": "stdio"`?
 - No modo Plan, `allowed_tools` com `mcp__<servidor>__*` deixa passar ferramenta MCP que escreve?
 - Negar `ExitPlanMode` no modo Plan termina a run com o plano?
 - `set_permission_mode` e `set_model` entre dois `query` valem para o turno seguinte?
 - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` é respeitado pelo binário embutido?
-- Onde o wheel do `claude-agent-sdk` guarda o binário do Claude Code, e por qual caminho o instalador confere que ele veio, sem executá-lo?
-- `ClaudeAgentOptions` tem `add_dirs` (ou outro nome) para os outros diretórios do espaço, e `resume` aceita os mesmos `cwd` e `add_dirs`?
 - O `CLAUDE.md` e o `.claude/` dos diretórios em `add_dirs` entram com `setting_sources=["project"]`?
 - Dois `ClaudeSDKClient` com runs ao mesmo tempo no mesmo processo funcionam sem interferir (entrega `parallel`)?

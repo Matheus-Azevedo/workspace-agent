@@ -18,3 +18,8 @@ A change foi proposta em 2026-12-16, sem código.
   - Mudaram junto o requisito «Modelo da conta» (MODIFIED), o «Modelo do chat aberto pelo celular» (ADDED), as «Conversas de todos os espaços» do guia, as tasks 3.3, 3.6, 3.10 e 3.11, e os testes.
 - **Caderno.** O ADR-006 ganhou o item 11. RF-010 e RF-011 em `02-requisitos.md`, o Guia em `03-arquitetura-e-stack.md`, a tabela de arquivos em `01-visao-e-escopo.md` e a `CONVENCOES-APP.md` foram alinhados.
 - A `claude-na-run` (#22) foi revista para vir depois desta change e segue a mesma regra de modelos. Ver o `alteracoes.md` dela.
+
+## 2026-12-16 — Desenho do editor e skills-na-run
+
+- `docs/design/editor.html` virou a janela de um espaço (task 0.4): sem as abas Pastas e App, sem troca de conta, Detalhes com Trocar, barra de título com o nome e a cor do espaço, barra azul com o nome, Área de trabalho com Recriar atalho deste espaço. O mock mostra também a variante Claude de Detalhes, da `claude-na-run`. Antes, o mock foi refeito a partir do editor real de hoje, aberto isolado e fotografado: faixa de ícones no topo da metade esquerda (com Pesquisar e Executar e Depurar), Source Control nativa com Graph, Terminal com sessões, compositor do chat com Agente, modelo, contexto, anexo, microfone e enviar. As mudanças da `espacos` e da `claude-na-run` foram aplicadas em cima desse retrato; Source Control mostra um repositório por diretório do espaço. O `docs/design/README.md` acompanha.
+- `skills-na-run` revista (task 5.2): ficou só a pergunta no celular, com duas rotas novas encaminhadas pelo guia; as nove rotas de hoje não mudam.

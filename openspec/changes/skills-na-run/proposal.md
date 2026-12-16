@@ -1,33 +1,42 @@
 ## Why
 
-A aba Skills do editor liga e desliga cada skill sem apagar o arquivo. A run de hoje não olha esse estado: ou não carrega skill nenhuma, ou o plano antigo carregava todas as fontes. A pergunta com alternativas do chat já está em `chat-do-editor`. Falta a escuta entregar essa mesma pergunta ao celular e receber a escolha. A tela que mostra as opções é do app.
+Durante uma run, o agente pode perguntar com alternativas («Qual banco? Postgres / SQLite»). No editor, o chat mostra um cartão com as opções e a run espera a escolha, sem limite de tempo (`questions.py`, `sdk_run.py`). No celular, essa pergunta não aparece: uma run aberta pelo celular fica parada até alguém responder no editor.
+
+Esta change leva a pergunta ao celular e devolve a escolha à mesma run. A tela com as opções é do app, na change `pergunta-na-conversa` do `../cloud-agent`.
+
+A primeira parte desta change, a run usar só as skills ligadas, já está no código pela `revisao-e-melhorias` (task 13.1, requisito «Skills ligadas na run do chat»). Ela sai daqui.
+
+**Depende de `espacos` (#24).** Esta change se implementa depois dela: o celular fala com o guia, que encaminha ao espaço dono da conversa.
 
 ## What Changes
 
-- Ao criar o agente local, o processo carrega as skills que estão ligadas: as do usuário, as da pasta escolhida e as dos plugins. O interruptor é lido de `skills.json`, na raiz do diretório desta cópia. Uma skill desligada não entra na run e o arquivo continua. O prompt não recebe a lista colada.
-- Quando a run faz uma pergunta com opções, a escuta entrega ao celular autenticado o mesmo texto e as mesmas opções que o chat do editor mostra, e devolve a escolha à mesma run. A run espera essa escolha.
-- A tela do Diretório local que mostra as opções fica no app, na change `pergunta-na-conversa`.
+- Duas rotas novas na escuta do espaço, encaminhadas pelo guia pelo índice agente → espaço, como as outras rotas `/runs/{agentId}/…`:
+  - `GET /runs/{agentId}/pergunta`: a pergunta pendente dessa conversa (título, perguntas, opções, se aceita várias), ou 204 sem pergunta.
+  - `POST /runs/{agentId}/pergunta`: a escolha (`answers`) ou o pular (`skip`). A run recebe a resposta como se viesse do editor.
+- A pergunta é uma só para os dois lados: o que responder primeiro, editor ou celular, vale; o outro passa a ver a pergunta respondida. O fio da conversa registra a resposta como hoje.
+- Vale para qualquer espaço: a run do Cursor e, depois de `claude-na-run`, a do Claude (`AskUserQuestion` usa o mesmo `Questions`).
+- As nove rotas que o app usa hoje não mudam. O app de hoje não chama as rotas novas; a versão com `pergunta-na-conversa` passa a chamá-las enquanto a run está em `running`.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `skills`: a run local carrega as skills ligadas do usuário, da pasta e dos plugins.
-- `pergunta`: a escuta entrega a pergunta da run ao celular e recebe a escolha.
+- `pergunta`: a pergunta da run chega ao celular e a escolha volta à mesma run.
 
 ### Modified Capabilities
 
+- `guia` (da `espacos`): encaminha também `GET` e `POST /runs/{agentId}/pergunta`.
+
 ## Impact
 
-- `LocalAgentOptions` em `src/workspace_agent/sdk_run.py` passa a pedir as fontes, limitadas às skills ligadas. Sem biblioteca nova.
-- A escuta da casa entrega a pergunta e recebe a escolha. O app desenha as opções.
-- Depende da aba Skills em `configuracoes-do-editor` e do cartão de pergunta em `chat-do-editor`.
-- Não se implementa código até que seja pedido.
+- Código: `http.py` (as duas rotas na escuta do espaço), `runs.py` (ler e responder a pergunta pendente de um agente sem depender do foco da janela), `questions.py` (a resposta de fora do editor) e o encaminhamento do guia.
+- O app `../cloud-agent` muda na change `pergunta-na-conversa`, que desenha a tela. Este repositório não toca o app.
+- Sem biblioteca nova. Não se implementa código até que seja pedido.
 
 ## Non-goals
 
-- Não implementar enquanto a pessoa não pedir.
-- Não copiar o arquivo da skill para dentro de cada pasta.
-- Não enviar a lista de skills como texto do prompt.
-- Não desenhar a tela das opções neste repositório. Ela fica no app.
-- Não gravar o texto da skill, a chave nem o segredo no log.
+- Carregar skills na run: já está no código, pela `revisao-e-melhorias`.
+- Desenhar a tela das opções: fica no app.
+- Mudar as nove rotas de hoje ou o formato das linhas do fio.
+- Prazo para a pergunta: a run continua esperando até alguém responder ou pular.
+- Gravar no log o texto da pergunta, a chave ou o segredo.
