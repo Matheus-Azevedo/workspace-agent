@@ -2,7 +2,7 @@
 
 **Estado:** aceite  
 **Data:** 2026-12-01  
-**Atualizado:** 2026-12-13
+**Atualizado:** 2026-12-16
 
 ## Contexto
 
@@ -20,6 +20,7 @@ A run local precisa continuar neste disco, com arquivo ainda não commitado. A n
 6. Desligar o túnel, ou encerrar o processo, fecha o caminho de fora. Em casa, o endereço da rede local segue enquanto o processo estiver no ar.
 7. Se a ligação de saída cair, a aba mostra a falha e o endereço de fora deixa de valer até a pessoa ligar de novo.
 8. A ferramenta do ponto do meio é o quick tunnel do `cloudflared`, sem conta e sem credencial gravada. O comando aponta para a escuta da casa em `127.0.0.1`. A aba App confere se o binário está no `PATH` ou em `~/.local/bin`. Se não estiver, pergunta e, com confirmação, baixa o binário oficial do Linux para `~/.local/bin` e não o executa nessa instalação. O teste não baixa nem executa o binário.
+9. Desde o [ADR-006](ADR-006-espacos.md), o túnel é um só por máquina e quem o segura é o guia. Ligar, desligar, verificar e instalar o `cloudflared` ficam na seção Celular do Início. O comando aponta para a escuta da casa do guia em `127.0.0.1`. Fechar a janela de um espaço não desliga o túnel. Encerrar o guia desliga.
 
 ## Consequências
 

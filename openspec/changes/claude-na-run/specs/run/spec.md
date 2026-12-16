@@ -1,47 +1,65 @@
 ## ADDED Requirements
 
-### Requirement: Adaptador pela conta
+### Requirement: Adaptador pelo espaço
 
-`Runs` SHALL falar com uma porta só. Essa porta SHALL abrir e retomar pelo provedor da conta do pedido e SHALL enviar, direcionar, ler, cancelar e conferir se o agente está vivo pela forma do id: `claude-` vai para o adaptador Claude, o resto para o adaptador do Cursor. O domínio SHALL NOT importar nenhum dos dois SDKs.
+O runtime de um espaço SHALL montar um adaptador só, pelo provedor gravado em `espaco.json`: o do Cursor para `cursor` e o do Claude para `claude`. `Runs` SHALL falar só com esse adaptador. Uma conversa restaurada cujo id não é do adaptador do espaço SHALL responder que o agente salvo não foi encontrado e SHALL NOT chamar o adaptador. O domínio SHALL NOT importar nenhum dos dois SDKs.
 
-#### Scenario: Conversa restaurada
+#### Scenario: Espaço Claude
 
-- **WHEN** o processo sobe com uma conversa `claude-<uuid>` e outra `agent-…` em `conversations.json` e a pessoa envia texto em cada uma
-- **THEN** a primeira vai para o adaptador Claude
-- **THEN** a segunda vai para o adaptador do Cursor
+- **WHEN** o runtime do espaço Claude Pesquisa sobe e a pessoa envia um prompt
+- **THEN** o adaptador Claude abre a run
+- **THEN** o adaptador do Cursor não existe nesse runtime
 
-### Requirement: Uma run por vez nos dois provedores
+#### Scenario: Conversa de outro provedor
 
-Um `POST /runs` que abre outro agente enquanto já existe run em `running`, de qualquer provedor, SHALL responder 409 e SHALL dizer que já existe uma run. Sem chave na conta em uso, Cursor ou Claude, a run SHALL NOT começar.
+- **WHEN** `conversations.json` de um espaço Claude tem uma conversa `agent-…` e a pessoa envia texto nela
+- **THEN** a resposta é 404 e diz que o agente salvo não foi encontrado
+- **THEN** o adaptador Claude não é chamado
 
-#### Scenario: Claude com Cursor em curso
+### Requirement: Várias runs no espaço Claude
 
-- **WHEN** uma run do Cursor está em `running` e chega um pedido de abrir agente com a conta Claude em uso
-- **THEN** a resposta é 409 e diz que já existe uma run
+As regras de entrega da spec `run` SHALL valer para o espaço Claude: com uma run em `running`, `steer` SHALL mandar o texto à mesma sessão, `queue` SHALL guardar o texto até a run terminar e `parallel` SHALL abrir outra sessão Claude com 201, sem parar a anterior. Cada agente SHALL usar o próprio cliente. Sem chave na conta do espaço, a run SHALL NOT começar.
+
+#### Scenario: Paralelo no Claude
+
+- **WHEN** uma run Claude está em `running` e a pessoa envia noutra conversa do mesmo espaço
+- **THEN** a resposta é 201 com outro agente `claude-…`
+- **THEN** a primeira run continua em `running`
+
+#### Scenario: Espaço sem conta
+
+- **WHEN** o espaço Claude ficou sem conta e chega um `POST /runs` para ele
+- **THEN** a resposta é 409 e diz que uma run local não começa
 - **THEN** o adaptador Claude não é chamado
 
 ### Requirement: Celular na mesma API
 
-O celular SHALL listar, continuar e parar as conversas Claude pelas mesmas rotas. `GET /modelos` e `POST /modelos` SHALL seguir o provedor da conta em uso e SHALL manter a forma da resposta: os modelos Claude com `parameters` vazio e `choice.id` igual a `auto` para Padrão. A resposta SHALL NOT trazer a chave nem o provedor de autenticação.
+O celular SHALL listar, continuar e parar as conversas Claude pelas mesmas rotas, encaminhadas pelo guia ao espaço. O runtime de um espaço Claude SHALL guardar a lista Claude em `modelos.json`, e `GET /modelos` SHALL trazer esses modelos na lista unida, com a forma da resposta de hoje: os modelos Claude com `parameters` vazio e `choice.id` igual a `auto` para Padrão. Um chat novo aberto pelo celular SHALL usar a escolha do celular só quando o espaço tem esse modelo; senão, a escolha do espaço. A resposta SHALL NOT trazer a chave nem o provedor de autenticação.
 
 #### Scenario: Lista do celular
 
-- **WHEN** o celular autenticado pede a lista de conversas e há uma conversa Claude
-- **THEN** ela aparece com id do agente, pasta e estado
+- **WHEN** o celular autenticado pede a lista de conversas e há uma conversa Claude num espaço
+- **THEN** ela aparece com id do agente, o nome do espaço como pasta e o estado
 - **THEN** a resposta não contém a chave
 
 #### Scenario: Modelos no celular
 
-- **WHEN** a conta em uso é Claude e o celular autenticado pede `GET /modelos`
-- **THEN** a resposta é 200 com os modelos Claude, `parameters` vazio e `choice.id` `auto`
+- **WHEN** há um espaço Claude e um espaço Cursor com listas guardadas e o celular autenticado pede `GET /modelos`
+- **THEN** a resposta é 200 com os modelos Claude, de `parameters` vazio, e os do Cursor
 - **THEN** não é 409
+
+#### Scenario: Modelo Claude num espaço Cursor
+
+- **WHEN** o celular escolhe um modelo Claude e abre um chat novo num espaço Cursor
+- **THEN** a run abre no Cursor com a escolha do espaço
+- **THEN** a resposta é 201
 
 ### Requirement: Best-of-n pelo provedor
 
-`/best-of-n` SHALL criar um checkout a cada modelo da lista do provedor da conta em uso.
+`/best-of-n` SHALL criar um checkout a cada modelo da lista do provedor do espaço.
 
-#### Scenario: Best-of-n na conta Claude
+#### Scenario: Best-of-n no espaço Claude
 
-- **WHEN** a conta em uso é Claude e a pessoa envia `/best-of-n`
+- **WHEN** o espaço é Claude e a pessoa envia `/best-of-n`
 - **THEN** cada checkout leva o id de um modelo Claude
 - **THEN** nenhum checkout leva um modelo do Cursor

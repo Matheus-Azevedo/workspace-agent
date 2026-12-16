@@ -1,0 +1,1182 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Início — workspace-agent</title>
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      .win-frame {
+        --bg: #1e1e1e;
+        --fg: #cccccc;
+        --muted: #858585;
+        --line: #3c3c3c;
+        --soft: #252526;
+        --falha: #f48771;
+        max-width: 880px;
+        border: 1px solid #3c3c3c;
+        border-radius: 8px;
+        overflow: hidden;
+        background: #1e1e1e;
+        color: #cccccc;
+        font-size: 14px;
+        line-height: 1.45;
+      }
+      .win-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 38px;
+        padding-left: 14px;
+        background: #3c3c3c;
+        border-bottom: 1px solid #252526;
+        font-size: 12px;
+      }
+      .win-title b {
+        color: #e6e6e6;
+        font-weight: 600;
+      }
+      .win-title .sep {
+        width: 1px;
+        height: 12px;
+        background: #6b6b6b;
+      }
+      .win-title .where {
+        color: #a6a6a6;
+      }
+      .win-title .ctl {
+        margin-left: auto;
+        display: flex;
+      }
+      .win-title .ctl span {
+        display: grid;
+        place-items: center;
+        width: 46px;
+        height: 38px;
+        color: #cccccc;
+      }
+      .inicio {
+        display: grid;
+        grid-template-columns: 180px minmax(0, 1fr);
+        min-height: 440px;
+      }
+      .inicio-nav {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 14px 8px;
+        background: #252526;
+        border-right: 1px solid var(--line);
+      }
+      .inicio-nav span {
+        padding: 6px 10px;
+        border-radius: 6px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .inicio-nav span.on {
+        background: #04395e;
+        color: #ffffff;
+      }
+      .inicio-nav .guia {
+        margin-top: auto;
+        font-size: 12px;
+      }
+      .ponto {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #89d185;
+        margin-right: 6px;
+        vertical-align: middle;
+      }
+      .ponto.off {
+        background: #858585;
+      }
+      .ponto.falha {
+        background: #f48771;
+      }
+      .inicio-body {
+        padding: 18px 20px;
+        min-width: 0;
+      }
+      .inicio-body h2 {
+        font-size: 16px;
+        color: #e6e6e6;
+        margin-bottom: 4px;
+      }
+      .hint {
+        color: var(--muted);
+        font-size: 13px;
+        margin-bottom: 14px;
+      }
+      .head-row {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .work {
+        padding: 10px 12px;
+        background: #252526;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        margin-bottom: 8px;
+      }
+      .espaco {
+        display: grid;
+        grid-template-columns: 6px minmax(0, 1fr) auto;
+        gap: 12px;
+        align-items: center;
+      }
+      .espaco .cor {
+        align-self: stretch;
+        border-radius: 3px;
+      }
+      .espaco b {
+        display: block;
+        color: #e6e6e6;
+      }
+      .espaco small,
+      .work small {
+        display: block;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .mono {
+        font-family: ui-monospace, monospace;
+        font-size: 12px;
+      }
+      .estado {
+        font-size: 12px;
+        color: #d4d4d4;
+        margin-right: 6px;
+      }
+      .acts {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .acao,
+      .novo,
+      .fechar {
+        height: 28px;
+        padding: 0 10px;
+        border-radius: 8px;
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .acao {
+        border: 0;
+        background: #0e639c;
+        color: #fff;
+      }
+      .acao:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .novo,
+      .fechar {
+        border: 1px solid var(--line);
+        background: #3c3c3c;
+        color: var(--fg);
+      }
+      .fechar {
+        color: var(--falha);
+        border-color: #f4877155;
+      }
+      .mais {
+        width: 28px;
+        padding: 0;
+      }
+      .menu {
+        position: relative;
+        margin: -4px 0 8px auto;
+        width: 220px;
+        padding: 4px;
+        background: #252526;
+        border: 1px solid #454545;
+        border-radius: 8px;
+        box-shadow: 0 6px 18px #0008;
+      }
+      .menu span {
+        display: block;
+        padding: 6px 10px;
+        border-radius: 6px;
+        font-size: 13px;
+      }
+      .menu span.on {
+        background: #04395e;
+        color: #fff;
+      }
+      .menu span.perigo {
+        color: var(--falha);
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin: 10px 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .field input,
+      .field .select {
+        height: 28px;
+        padding: 0 8px;
+        border: 1px solid #454545;
+        border-radius: 8px;
+        background: #3c3c3c;
+        color: var(--fg);
+        font: inherit;
+        font-size: 13px;
+        display: flex;
+        align-items: center;
+      }
+      .field input.erro {
+        border-color: #f48771;
+      }
+      .field .erro-texto {
+        color: var(--falha);
+      }
+      .field .select::after {
+        content: "▾";
+        margin-left: auto;
+        color: var(--muted);
+      }
+      .cores {
+        display: flex;
+        gap: 8px;
+      }
+      .cores span {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 2px solid transparent;
+      }
+      .cores span.on {
+        border-color: #ffffff;
+      }
+      .dir {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+      }
+      .tag {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 0 6px;
+        border: 1px solid #007acc;
+        border-radius: 999px;
+        color: #75beff;
+        font-size: 11px;
+        vertical-align: 1px;
+      }
+      .foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 16px;
+        padding-top: 12px;
+        border-top: 1px solid var(--line);
+      }
+      .foot .hint {
+        margin: 0;
+        font-size: 12px;
+      }
+      .aviso {
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid #007acc;
+        background: #04395e;
+        color: #e6e6e6;
+        font-size: 13px;
+        margin-bottom: 12px;
+      }
+      .aviso.falha {
+        border-color: #f48771;
+        background: #5a1d1d;
+      }
+      .aviso.leve {
+        border-color: #cca700;
+        background: #4d3c00;
+      }
+      .avatar {
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: #007acc;
+        color: #fff;
+        font-size: 13px;
+        font-weight: 600;
+        flex: none;
+      }
+      .who {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+      .conta {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+      }
+      .bloco + .bloco {
+        margin-top: 20px;
+      }
+      .sub {
+        display: block;
+        margin: 4px 0 0 44px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .interruptor {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+      }
+      .interruptor i {
+        width: 30px;
+        height: 16px;
+        border-radius: 999px;
+        background: #3c3c3c;
+        border: 1px solid #6b6b6b;
+        position: relative;
+      }
+      .interruptor i::after {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #cccccc;
+      }
+      .dialogo {
+        max-width: 460px;
+        margin: 40px auto;
+        padding: 18px;
+        background: #252526;
+        border: 1px solid #454545;
+        border-radius: 10px;
+        box-shadow: 0 10px 30px #000a;
+      }
+      .dialogo h2 {
+        font-size: 15px;
+      }
+      .dialogo .acts {
+        justify-content: flex-end;
+        margin-top: 14px;
+      }
+      .mig td,
+      .mig th {
+        text-align: left;
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--line);
+        font-size: 12px;
+        vertical-align: top;
+      }
+      .mig th {
+        color: var(--muted);
+        font-weight: 600;
+      }
+      .mig input {
+        height: 26px;
+        padding: 0 8px;
+        border: 1px solid #454545;
+        border-radius: 8px;
+        background: #3c3c3c;
+        color: #cccccc;
+        font: inherit;
+        font-size: 12px;
+      }
+      .mig {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 8px;
+      }
+      .duas {
+        max-width: 880px;
+        display: grid;
+        gap: 12px;
+      }
+      .duas .barra {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 38px;
+        padding-left: 14px;
+        border-radius: 8px 8px 0 0;
+        font-size: 12px;
+        color: #e6e6e6;
+      }
+      .duas .barra .ws {
+        color: #f0f0f0cc;
+      }
+      .duas .estado-barra {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        height: 22px;
+        padding: 0 10px;
+        border-radius: 0 0 8px 8px;
+        background: #007acc;
+        color: #fff;
+        font-size: 12px;
+      }
+      .duas .meio {
+        height: 60px;
+        background: #1e1e1e;
+        border-left: 1px solid #3c3c3c;
+        border-right: 1px solid #3c3c3c;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="sheet">
+      <nav class="mocknav" aria-label="Telas">
+        <a href="index.html">Índice</a><a class="on" href="inicio.html">Início</a
+        ><a href="editor.html">Editor</a>
+      </nav>
+      <h1>Início e espaços</h1>
+      <p class="lead">
+        O atalho geral <code>workspace-agent</code> da área de trabalho abre esta janela, não o
+        editor. Aqui a pessoa escolhe ou cria um espaço: nome, uma conta e um ou mais diretórios.
+        Criar espaço grava o lançador dele na área de trabalho e no menu; esse lançador abre o
+        editor direto no espaço. Decisão no ADR-006, change <code>espacos</code>. Os nomes, e-mails
+        e caminhos são fictícios.
+      </p>
+
+      <!-- 1. Lista -->
+      <section class="variant">
+        <header class="vhead">
+          <h2>Lista de espaços</h2>
+          <p>
+            O que o atalho geral abre. Cada espaço mostra a cor, o nome, a conta, os diretórios e se
+            está aberto. Abrir abre o editor do espaço e fecha o Início.
+          </p>
+        </header>
+        <div class="win-frame">
+          <div class="win-title">
+            <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
+            <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
+          </div>
+          <div class="inicio">
+            <nav class="inicio-nav" aria-label="Início">
+              <span class="on">Espaços</span><span>Contas</span><span>Celular</span
+              ><span class="guia"><i class="ponto"></i>Guia no ar · 192.168.0.20:8765</span>
+            </nav>
+            <div class="inicio-body">
+              <div class="head-row">
+                <div>
+                  <h2>Espaços</h2>
+                  <p class="hint">
+                    Cada espaço abre o editor com uma conta e os seus diretórios. O celular vê os
+                    espaços como pastas.
+                  </p>
+                </div>
+                <button class="acao" type="button">Novo espaço</button>
+              </div>
+              <div class="work espaco">
+                <span class="cor" style="background: #8b0000"></span>
+                <div>
+                  <b>workspace-neoron</b>
+                  <small>Ana · ana@neoron.example</small>
+                  <small class="mono">/home/ana/dev/Neoron/neoron-direct · mais 2 diretórios</small>
+                </div>
+                <div class="acts">
+                  <span class="estado"><i class="ponto"></i>Aberto</span>
+                  <button class="novo" type="button">Trazer</button>
+                  <button class="novo mais" type="button" aria-label="Mais">⋯</button>
+                </div>
+              </div>
+              <div class="work espaco">
+                <span class="cor" style="background: #00508b"></span>
+                <div>
+                  <b>workspace-inova</b>
+                  <small>Ana · ana@inova.example</small>
+                  <small class="mono"
+                    >/home/ana/dev/Inova/farmacia_digital_do_brasil · mais 1 diretório</small
+                  >
+                </div>
+                <div class="acts">
+                  <span class="estado"><i class="ponto off"></i>Fechado</span>
+                  <button class="acao" type="button">Abrir</button>
+                  <button class="novo mais" type="button" aria-label="Mais">⋯</button>
+                </div>
+              </div>
+              <div class="menu" aria-label="Mais ações de workspace-inova">
+                <span class="on">Editar diretórios</span><span>Renomear e cor</span
+                ><span>Recriar atalho</span><span class="perigo">Apagar espaço</span>
+              </div>
+              <div class="work espaco">
+                <span class="cor" style="background: #3a7d44"></span>
+                <div>
+                  <b>pessoal</b>
+                  <small>Ana · ana@example.com</small>
+                  <small class="mono">/home/ana/dev/loja-api</small>
+                </div>
+                <div class="acts">
+                  <span class="estado"
+                    ><i class="ponto off"></i>Sem janela, atendendo o celular</span
+                  >
+                  <button class="acao" type="button">Abrir</button>
+                  <button class="novo mais" type="button" aria-label="Mais">⋯</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Vazia -->
+      <section class="variant">
+        <header class="vhead">
+          <h2>Sem espaço</h2>
+          <p>Primeira subida numa máquina nova, sem dados antigos para migrar.</p>
+        </header>
+        <div class="win-frame">
+          <div class="win-title">
+            <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
+            <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
+          </div>
+          <div class="inicio">
+            <nav class="inicio-nav" aria-label="Início">
+              <span class="on">Espaços</span><span>Contas</span><span>Celular</span
+              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+            </nav>
+            <div class="inicio-body">
+              <h2>Nenhum espaço ainda.</h2>
+              <p class="hint">
+                Um espaço junta uma conta e os diretórios de um trabalho, por exemplo os
+                repositórios de um cliente. Cada um abre a sua janela.
+              </p>
+              <button class="acao" type="button">Novo espaço</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Novo -->
+      <section class="variant">
+        <header class="vhead">
+          <h2>Novo espaço</h2>
+          <p>
+            Nome, cor, conta e diretórios. O primeiro diretório é o principal: a run começa nele e
+            os outros entram junto. As setas mudam a ordem. Criar espaço grava o espaço e o
+            lançador.
+          </p>
+        </header>
+        <div class="win-frame">
+          <div class="win-title">
+            <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
+            <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
+          </div>
+          <div class="inicio">
+            <nav class="inicio-nav" aria-label="Início">
+              <span class="on">Espaços</span><span>Contas</span><span>Celular</span
+              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+            </nav>
+            <div class="inicio-body">
+              <h2>Novo espaço</h2>
+              <label class="field">Nome <input value="workspace-neoron" /></label>
+              <div class="field">
+                Cor da barra
+                <div class="cores">
+                  <span class="on" style="background: #8b0000"></span
+                  ><span style="background: #00508b"></span><span style="background: #3a7d44"></span
+                  ><span style="background: #6c3483"></span><span style="background: #9a6700"></span
+                  ><span style="background: #3c3c3c"></span>
+                </div>
+              </div>
+              <div class="field">
+                Conta
+                <div class="select">Ana · ana@neoron.example</div>
+                <small>A conta não muda depois. Para outra conta, crie outro espaço.</small>
+              </div>
+              <div class="field">
+                Diretórios
+                <div class="work dir">
+                  <div>
+                    <b>neoron-direct</b><span class="tag">Principal</span>
+                    <small class="mono">/home/ana/dev/Neoron/neoron-direct</small>
+                  </div>
+                  <div class="acts">
+                    <button class="novo mais" type="button" aria-label="Descer">↓</button
+                    ><button class="fechar" type="button">Retirar</button>
+                  </div>
+                </div>
+                <div class="work dir">
+                  <div>
+                    <b>neoron-api</b>
+                    <small class="mono">/home/ana/dev/Neoron/neoron-api</small>
+                  </div>
+                  <div class="acts">
+                    <button class="novo mais" type="button" aria-label="Subir">↑</button
+                    ><button class="novo mais" type="button" aria-label="Descer">↓</button
+                    ><button class="fechar" type="button">Retirar</button>
+                  </div>
+                </div>
+                <div class="work dir">
+                  <div>
+                    <b>infra</b>
+                    <small class="mono">/home/ana/dev/Neoron/infra</small>
+                  </div>
+                  <div class="acts">
+                    <button class="novo mais" type="button" aria-label="Subir">↑</button
+                    ><button class="fechar" type="button">Retirar</button>
+                  </div>
+                </div>
+                <div><button class="novo" type="button">Escolher diretório</button></div>
+              </div>
+              <div class="foot">
+                <p class="hint">
+                  Grava o lançador <b>workspace-neoron</b> na área de trabalho e no menu.
+                </p>
+                <div class="acts">
+                  <button class="novo" type="button">Cancelar</button
+                  ><button class="acao" type="button">Criar espaço</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Conta no formulário -->
+      <section class="variant">
+        <header class="vhead">
+          <h2>Novo espaço — escolher ou adicionar conta</h2>
+          <p>
+            A lista é a das contas da máquina. Adicionar conta abre o campo da chave ali mesmo; a
+            chave é conferida na conta antes de gravar e não aparece de novo.
+          </p>
+        </header>
+        <div class="win-frame">
+          <div class="win-title">
+            <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
+            <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
+          </div>
+          <div class="inicio">
+            <nav class="inicio-nav" aria-label="Início">
+              <span class="on">Espaços</span><span>Contas</span><span>Celular</span
+              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+            </nav>
+            <div class="inicio-body">
+              <h2>Novo espaço</h2>
+              <label class="field">Nome <input value="workspace-inova" /></label>
+              <div class="field">
+                Conta
+                <div class="select">Escolha a conta</div>
+              </div>
+              <div class="menu" style="margin: -6px 0 10px 0; width: 100%">
+                <span>Ana · ana@neoron.example</span><span>Ana · ana@example.com</span
+                ><span class="on">Adicionar conta</span>
+              </div>
+              <div class="work">
+                <label class="field" style="margin-top: 0"
+                  >Chave da plataforma <input value="••••••••••••••••"
+                /></label>
+                <small>Conferida na conta antes de gravar. Fica neste computador.</small>
+                <div class="acts" style="margin-top: 10px">
+                  <button class="acao" type="button" disabled>Validando…</button
+                  ><button class="novo" type="button">Cancelar</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Recusas -->
+      <section class="variant">
+        <header class="vhead">
+          <h2>Novo espaço — recusas</h2>
+          <p>Nome repetido e nenhum diretório. Nada é gravado.</p>
+        </header>
+        <div class="win-frame">
+          <div class="win-title">
+            <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
+            <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
+          </div>
+          <div class="inicio">
+            <nav class="inicio-nav" aria-label="Início">
+              <span class="on">Espaços</span><span>Contas</span><span>Celular</span
+              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+            </nav>
+            <div class="inicio-body">
+              <h2>Novo espaço</h2>
+              <label class="field"
+                >Nome <input class="erro" value="workspace-neoron" /><span class="erro-texto"
+                  >Já existe um espaço com esse nome.</span
+                ></label
+              >
+              <div class="field">
+                Conta
+                <div class="select">Ana · ana@neoron.example</div>
+              </div>
+              <div class="field">
+                Diretórios
+                <span class="erro-texto">Escolha pelo menos um diretório.</span>
+                <div><button class="novo" type="button">Escolher diretório</button></div>
+              </div>
+              <div class="foot">
+                <p class="hint">Nada foi gravado.</p>
+                <div class="acts">
+                  <button class="novo" type="button">Cancelar</button
+                  ><button class="acao" type="button">Criar espaço</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. Criado -->
+      <section class="variant">
+        <header class="vhead">
+          <h2>Espaço criado</h2>
+          <p>
+            O lançador foi gravado. Abrir agora abre o editor do espaço. Se o ambiente não marcar o
+            lançador como confiável, o espaço fica criado e o aviso diz o que falta.
+          </p>
+        </header>
+        <div class="win-frame">
+          <div class="win-title">
+            <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
+            <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
+          </div>
+          <div class="inicio">
+            <nav class="inicio-nav" aria-label="Início">
+              <span class="on">Espaços</span><span>Contas</span><span>Celular</span
+              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+            </nav>
+            <div class="inicio-body">
+              <div class="aviso">
+                <b>workspace-neoron</b> criado. O lançador está na área de trabalho e no menu de
+                aplicações.
+              </div>
+              <div class="aviso leve">
+                O lançador foi gravado, mas o ambiente não o marcou como confiável. Clique com o
+                botão direito nele e escolha Permitir iniciar.
+              </div>
+              <div class="work espaco">
+                <span class="cor" style="background: #8b0000"></span>
+                <div>
+                  <b>workspace-neoron</b>
+                  <small>Ana · ana@neoron.example</small>
+                  <small class="mono">/home/ana/dev/Neoron/neoron-direct · mais 2 diretórios</small>
+                </div>
+                <div class="acts">
+                  <span class="estado"><i class="ponto off"></i>Fechado</span>
+                  <button class="acao" type="button">Abrir agora</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. Editar diretórios -->
+      <section class="variant">
+        <header class="vhead">
+          <h2>Editar diretórios</h2>
+          <p>
+            Acrescentar, retirar e reordenar. Retirar não apaga o diretório. Com o espaço aberto e
+            uma run em curso, a mudança vale na próxima subida.
+          </p>
+        </header>
+        <div class="win-frame">
+          <div class="win-title">
+            <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
+            <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
+          </div>
+          <div class="inicio">
+            <nav class="inicio-nav" aria-label="Início">
+              <span class="on">Espaços</span><span>Contas</span><span>Celular</span
+              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+            </nav>
+            <div class="inicio-body">
+              <h2>workspace-inova — diretórios</h2>
+              <div class="aviso leve">
+                O espaço está aberto com uma run em curso. A mudança vale quando ele abrir de novo.
+              </div>
+              <div class="work dir">
+                <div>
+                  <b>farmacia_digital_do_brasil</b><span class="tag">Principal</span>
+                  <small class="mono">/home/ana/dev/Inova/farmacia_digital_do_brasil</small>
+                </div>
+                <div class="acts">
+                  <button class="novo mais" type="button" aria-label="Descer">↓</button
+                  ><button class="fechar" type="button">Retirar</button>
+                </div>
+              </div>
+              <div class="work dir">
+                <div>
+                  <b>inova-site</b>
+                  <small class="mono">/home/ana/dev/Inova/inova-site</small>
+                </div>
+                <div class="acts">
+                  <button class="novo mais" type="button" aria-label="Subir">↑</button
+                  ><button class="fechar" type="button">Retirar</button>
+                </div>
+              </div>
+              <div><button class="novo" type="button">Escolher diretório</button></div>
+              <div class="foot">
+                <p class="hint">Conta: Ana · ana@inova.example (fixa).</p>
+                <div class="acts">
+                  <button class="novo" type="button">Cancelar</button
+                  ><button class="acao" type="button">Gravar</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. Apagar espaço -->
+      <section class="variant">
+        <header class="vhead">
+          <h2>Apagar espaço</h2>
+          <p>Remove os dados do espaço neste computador e o lançador. Diretórios e conta ficam.</p>
+        </header>
+        <div class="win-frame">
+          <div class="win-title">
+            <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
+            <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
+          </div>
+          <div class="dialogo">
+            <h2>Apagar workspace-inova?</h2>
+            <p class="hint" style="margin-top: 8px">
+              Saem deste computador as conversas, os servidores MCP, os plugins, as conexões de
+              repositório e o estado da janela deste espaço, e o lançador. Os diretórios no disco e
+              a conta continuam. O celular deixa de ver este espaço.
+            </p>
+            <div class="acts">
+              <button class="novo" type="button">Cancelar</button
+              ><button class="fechar" type="button">Apagar espaço</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 9. Contas -->
+      <section class="variant">
+        <header class="vhead">
+          <h2>Contas</h2>
+          <p>
+            As contas são da máquina: entra-se uma vez e vários espaços usam. Não há conta «em uso».
+            Renovar a chave da mesma conta fica também em Detalhes, na janela do espaço.
+          </p>
+        </header>
+        <div class="win-frame">
+          <div class="win-title">
+            <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
+            <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
+          </div>
+          <div class="inicio">
+            <nav class="inicio-nav" aria-label="Início">
+              <span>Espaços</span><span class="on">Contas</span><span>Celular</span
+              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+            </nav>
+            <div class="inicio-body">
+              <div class="head-row">
+                <div>
+                  <h2>Contas</h2>
+                  <p class="hint">A chave fica neste computador e não aparece de novo.</p>
+                </div>
+                <button class="acao" type="button">Adicionar conta</button>
+              </div>
+              <div class="work conta">
+                <div class="who">
+                  <span class="avatar" aria-hidden="true">A</span>
+                  <span><b>Ana</b><small>Neoron · ana@neoron.example</small></span>
+                </div>
+                <div class="acts">
+                  <button class="novo" type="button">Sair</button
+                  ><button class="fechar" type="button">Apagar</button>
+                </div>
+                <small class="sub">Usada por workspace-neoron</small>
+              </div>
+              <div class="work conta">
+                <div class="who">
+                  <span class="avatar" aria-hidden="true">A</span>
+                  <span><b>Ana</b><small>Pessoal · ana@example.com</small></span>
+                </div>
+                <div class="acts">
+                  <button class="novo" type="button">Sair</button
+                  ><button class="fechar" type="button">Apagar</button>
+                </div>
+                <small class="sub">Usada por workspace-inova e pessoal</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 10. Apagar conta -->
+      <section class="variant">
+        <header class="vhead">
+          <h2>Apagar conta usada por espaços</h2>
+          <p>
+            Mostra antes os espaços afetados. Eles ficam no disco, marcados sem conta, até receberem
+            outra.
+          </p>
+        </header>
+        <div class="win-frame">
+          <div class="win-title">
+            <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
+            <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
+          </div>
+          <div class="dialogo">
+            <h2>Apagar a conta ana@example.com?</h2>
+            <p class="hint" style="margin-top: 8px">
+              A chave e o login do navegador desta conta saem deste computador. Estes espaços ficam,
+              sem conta, e não abrem run até você escolher outra conta para eles:
+            </p>
+            <div class="work" style="margin: 0">
+              <small>workspace-inova</small><small>pessoal</small>
+            </div>
+            <div class="acts">
+              <button class="novo" type="button">Cancelar</button
+              ><button class="fechar" type="button">Apagar conta</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 11. Espaço sem conta -->
+      <section class="variant">
+        <header class="vhead">
+          <h2>Espaço sem conta</h2>
+          <p>Depois de Apagar ou Sair. Escolher conta é a única troca de conta que existe.</p>
+        </header>
+        <div class="win-frame">
+          <div class="win-title">
+            <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
+            <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
+          </div>
+          <div class="inicio">
+            <nav class="inicio-nav" aria-label="Início">
+              <span class="on">Espaços</span><span>Contas</span><span>Celular</span
+              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+            </nav>
+            <div class="inicio-body">
+              <div class="work espaco">
+                <span class="cor" style="background: #00508b"></span>
+                <div>
+                  <b>workspace-inova</b>
+                  <small style="color: #f48771">Sem conta. A run não começa.</small>
+                  <small class="mono">/home/ana/dev/Inova/farmacia_digital_do_brasil</small>
+                </div>
+                <div class="acts">
+                  <button class="acao" type="button">Escolher conta</button>
+                  <button class="novo mais" type="button" aria-label="Mais">⋯</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 12. Celular -->
+      <section class="variant">
+        <header class="vhead">
+          <h2>Celular</h2>
+          <p>
+            O que era a aba App da janela. Um endereço, um segredo e um túnel para todos os espaços.
+            O guia continua no ar quando as janelas fecham.
+          </p>
+        </header>
+        <div class="win-frame">
+          <div class="win-title">
+            <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
+            <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
+          </div>
+          <div class="inicio">
+            <nav class="inicio-nav" aria-label="Início">
+              <span>Espaços</span><span>Contas</span><span class="on">Celular</span
+              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+            </nav>
+            <div class="inicio-body">
+              <section class="bloco">
+                <h2>Cabo e Wi-Fi</h2>
+                <p class="hint">
+                  Em casa, informe este endereço no app. O segredo é este e vale para todos os
+                  espaços. Ele não é a chave da plataforma.
+                </p>
+                <label class="field"
+                  >Endereço para o celular <input value="192.168.0.20:8765" readonly
+                /></label>
+                <label class="field">Segredo <input value="wsa_7f3a-9c21-4b80" readonly /></label>
+                <div class="acts">
+                  <button class="novo" type="button">Copiar segredo</button
+                  ><button class="fechar" type="button">Gerar outro</button>
+                </div>
+              </section>
+              <section class="bloco">
+                <h2>Túnel</h2>
+                <p class="hint">
+                  Ligar abre um caminho a partir deste computador para o celular na rua. Fechar uma
+                  janela de espaço não desliga o túnel.
+                </p>
+                <div class="acts">
+                  <button class="acao" type="button">Ligar túnel</button
+                  ><button class="novo" type="button">Verificar cloudflared</button>
+                </div>
+              </section>
+              <section class="bloco">
+                <h2>Guia</h2>
+                <p class="hint">
+                  O guia atende o celular por todos os espaços, abertos ou fechados. Um espaço
+                  fechado sobe sem janela quando o celular pede.
+                </p>
+                <label class="interruptor"><i></i>Subir com a sessão</label>
+                <div class="acts" style="margin-top: 10px">
+                  <button class="novo" type="button">Instalar este computador</button
+                  ><button class="fechar" type="button">Encerrar o guia</button>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 13. Porta ocupada -->
+      <section class="variant">
+        <header class="vhead">
+          <h2>Celular — porta ocupada</h2>
+          <p>
+            Outro programa está na 8765. O guia não encerra esse programa e não fica em silêncio.
+          </p>
+        </header>
+        <div class="win-frame">
+          <div class="win-title">
+            <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
+            <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
+          </div>
+          <div class="inicio">
+            <nav class="inicio-nav" aria-label="Início">
+              <span>Espaços</span><span>Contas</span><span class="on">Celular</span
+              ><span class="guia"><i class="ponto falha"></i>Sem escuta da casa</span>
+            </nav>
+            <div class="inicio-body">
+              <div class="aviso falha">
+                A porta 8765 está ocupada por outro programa. O endereço da casa não está
+                disponível. Os espaços continuam abrindo.
+              </div>
+              <label class="field">Segredo <input value="wsa_7f3a-9c21-4b80" readonly /></label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 14. Migração -->
+      <section class="variant">
+        <header class="vhead">
+          <h2>Primeira subida depois da atualização</h2>
+          <p>
+            Nenhum espaço nasce sozinho. Os arquivos antigos vão para
+            <code>migracao-&lt;data&gt;/</code> e o Início mostra cada par de conta e pasta que tem
+            conversas. Criar espaço abre Novo espaço com a conta e o diretório já escolhidos; ao
+            gravar, as conversas do par entram no espaço, e servidores MCP, plugins e tokens antigos
+            da conta são copiados. Nada é apagado sem confirmação.
+          </p>
+        </header>
+        <div class="win-frame">
+          <div class="win-title">
+            <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
+            <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
+          </div>
+          <div class="inicio-body">
+            <h2>Nenhum espaço ainda</h2>
+            <p class="hint">
+              Crie um espaço com uma conta e um diretório. As conversas que você já tinha com eles
+              entram no espaço.
+            </p>
+            <h2>Dados da versão anterior</h2>
+            <table class="mig">
+              <tr>
+                <th>Conta</th>
+                <th>Pasta</th>
+                <th>Conversas</th>
+                <th></th>
+              </tr>
+              <tr>
+                <td>ana@neoron.example</td>
+                <td class="mono">neoron-direct</td>
+                <td>5</td>
+                <td><button class="acao" type="button">Criar espaço</button></td>
+              </tr>
+              <tr>
+                <td>ana@neoron.example</td>
+                <td class="mono">loja-api</td>
+                <td>3</td>
+                <td><button class="acao" type="button">Criar espaço</button></td>
+              </tr>
+              <tr>
+                <td>ana@example.com</td>
+                <td class="mono">farmacia_digital_do_brasil</td>
+                <td>4</td>
+                <td><button class="acao" type="button">Criar espaço</button></td>
+              </tr>
+            </table>
+            <p class="hint">
+              Em Novo espaço, «Trazer servidores, plugins e tokens antigos desta conta» vem ligado.
+              A janela antiga (layout, tema e extensões) vai para o primeiro espaço criado.
+            </p>
+            <div class="foot">
+              <p class="hint">O que nenhum espaço trouxer continua guardado.</p>
+              <div class="acts">
+                <button class="fechar" type="button">Descartar dados antigos</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 15. A janela do espaço -->
+      <section class="variant">
+        <header class="vhead">
+          <h2>O que o lançador de um espaço abre</h2>
+          <p>
+            O editor de <code>editor.html</code>, sem a aba Pastas, sem a aba App e sem troca de
+            conta. A barra de título tem o nome e a cor do espaço; a barra azul mostra o nome à
+            esquerda. Duas janelas lado a lado não se confundem.
+          </p>
+        </header>
+        <div class="duas">
+          <div>
+            <div class="barra" style="background: #8b0000">
+              <b>workspace-agent</b
+              ><span class="sep" style="background: #ffffff66; width: 1px; height: 12px"></span
+              ><span class="ws">workspace-neoron</span>
+            </div>
+            <div class="meio"></div>
+            <div class="estado-barra"><span>◉ workspace-neoron</span><span>main</span></div>
+          </div>
+          <div>
+            <div class="barra" style="background: #00508b">
+              <b>workspace-agent</b
+              ><span class="sep" style="background: #ffffff66; width: 1px; height: 12px"></span
+              ><span class="ws">workspace-inova</span>
+            </div>
+            <div class="meio"></div>
+            <div class="estado-barra"><span>◉ workspace-inova</span><span>develop</span></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

@@ -4,15 +4,20 @@ A janela que o processo abre é o Code-OSS. Fechar essa janela grava o diretóri
 
 Os HTML desta pasta são o desenho. Para ver a maquete, abra [`index.html`](index.html) no navegador. Esse arquivo aparece com barra e abas. Os dados são fictícios. O processo não abre mais o Chrome nem o Edge como janela.
 
-| Página        | Arquivo                                  | O que mostra                                                                                                     |
-| ------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Configurações | [configuracoes.html](configuracoes.html) | Chave e modelos, celular, túnel, atalho e, por último, a lista de pastas                                         |
-| Logs          | [logs.html](logs.html)                   | Ação e erro, o mais recente primeiro. A lista cresce quando chega um registro.                                   |
-| Pastas        | [pastas.html](pastas.html)               | Detalhe do bloco: lista, vazia, escolha, gravando, recusa e retirada                                             |
-| Chave         | [chave.html](chave.html)                 | Sem chave, validando, gravada, recusada, sem permissão, sem rede, trocar e apagar                                |
-| Celular       | [celular.html](celular.html)             | Endereço da casa e segredo, confirmação de gerar outro, gerando                                                  |
-| Túnel         | [tunel.html](tunel.html)                 | Desligado, ligando, ligado, caiu e desligar                                                                      |
-| Editor        | [editor.html](editor.html)               | Contrato da IDE. O chat fica. A outra metade troca. A barra azul e a busca do centro fazem o que fazem no Cursor |
+| Página        | Arquivo                                  | O que mostra                                                                                                                         |
+| ------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Configurações | [configuracoes.html](configuracoes.html) | Chave e modelos, celular, túnel, atalho e, por último, a lista de pastas                                                             |
+| Logs          | [logs.html](logs.html)                   | Ação e erro, o mais recente primeiro. A lista cresce quando chega um registro.                                                       |
+| Pastas        | [pastas.html](pastas.html)               | Detalhe do bloco: lista, vazia, escolha, gravando, recusa e retirada                                                                 |
+| Chave         | [chave.html](chave.html)                 | Sem chave, validando, gravada, recusada, sem permissão, sem rede, trocar e apagar                                                    |
+| Celular       | [celular.html](celular.html)             | Endereço da casa e segredo, confirmação de gerar outro, gerando                                                                      |
+| Túnel         | [tunel.html](tunel.html)                 | Desligado, ligando, ligado, caiu e desligar                                                                                          |
+| Editor        | [editor.html](editor.html)               | Contrato da IDE. O chat fica. A outra metade troca. A barra azul e a busca do centro fazem o que fazem no Cursor                     |
+| Início        | [inicio.html](inicio.html)               | Espaços (ADR-006, change `espacos`): o que o atalho geral abre. Lista, Novo espaço, que grava o lançador, contas, celular e migração |
+
+## Início
+
+`inicio.html` manda sobre o Início, decidido no ADR-006 e a implementar na change `espacos`. O atalho geral `workspace-agent` deixa de abrir o editor e abre este modal. A pessoa escolhe um espaço ou cria um: nome, cor, uma conta e um ou mais diretórios, o primeiro como principal. Criar espaço grava o espaço e, na mesma ação, o lançador dele na área de trabalho e no menu; esse lançador abre o editor direto no espaço. Contas e Celular, que eram as abas Conta e App da janela, ficam aqui. Quando `espacos` chegar ao código, `editor.html` perde as abas Pastas e App e a troca de conta, e a aba de conta passa a ser Detalhes.
 
 ## Editor
 

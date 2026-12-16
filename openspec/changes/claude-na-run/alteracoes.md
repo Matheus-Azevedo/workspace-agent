@@ -35,3 +35,32 @@ O spike da task 1.2 anota aqui o que confirmou sobre `session_id`, direcionar co
 - A chave da run não lê o gasto da organização; os relatórios pedem chave Admin. Ela fica opcional, conferida antes de gravar, em `accounts.json` (`adminKey`), escondida em Logs por `secrets_in` e fora do `env` da run.
 - Tasks novas: 2.5, 2.6, 2.7 e 3.9 (33 no total). O spike ganhou duas perguntas: se `total_cost_usd` é do turno ou da sessão, e se o Parar traz custo.
 - Non-goals: «custo por run na tela» passa a «custo por run no chat»; sessão e semanal entram como fora de escopo.
+
+## 2026-12-16 — Menu `/` pelo provedor
+
+- A D21 só acrescentava `.claude/commands` na conta Claude. O menu junta três fontes (worktree, comandos e skills), a expansão usa a mesma lista de comandos e o celular tem uma rota de comandos. A D21 passa a dizer o que cada provedor lista nas três fontes, e o requisito vira «Menu / pelo provedor».
+- Conta Cursor: só comandos e skills do Cursor; nada de `.claude`. Conta Claude: comandos de `.claude` (pasta, projetos filhos e máquina), grupo Claude e `.claude/skills/` da pasta, sem as skills internas do Cursor; os `.cursor/commands` do projeto continuam, porque a run recebe o texto já expandido.
+- `expand_command`, `_slash_items` e `Runs.list_commands` recebem o provedor. Seis testes novos na task 4.6.
+
+## 2026-12-16 — Revisão sobre `espacos` (#24)
+
+A `espacos` será implementada antes desta change. Tudo o que dependia de «a conta em uso», da troca de conta na janela e de dados por conta na raiz passa a depender do espaço.
+
+- **Provedor fixo no espaço** (D3, D4), escolhido pela pessoa entre três alternativas. `espaco.json` grava `provider` ao nascer, Escolher conta lista só contas do mesmo provedor, e o runtime monta uma porta só. Saem `ProviderPorts`, `ports.py` e `RunRequest.provider`. Entra o delta `chave` (MODIFIED «Conta fixa do espaço»). Recusadas: provedor que segue a conta, com histórico só para leitura; e oferta de espaço novo em Escolher conta.
+- **Gasto da conta** (D24), decidido pela pessoa: dois espaços da mesma conta Claude somam no mesmo valor. `claude-spend.json` fica na raiz da cópia, ao lado de `accounts.json`, com `claude-spend.lock`, porque vários runtimes gravam nele. Detalhes diz «Gasto das runs desta conta em <mês>».
+- **«Trazer de outro espaço»** (D16), escolhido pela pessoa entre quatro alternativas. O nome muda de «Trazer da conta». A pasta do plugin instalado é copiada para `plugins/` do espaço de destino; o plugin de Esta máquina mantém o caminho. Recusadas: plugins da máquina compartilhados, reinstalar da origem, e plugins fora do Trazer.
+- **Contas no Início.** Adicionar conta Claude fica em Contas e em Novo espaço, com a escolha do provedor. Trocar fica em Detalhes, com confirmação da organização, porque a Anthropic não devolve e-mail nem organização. Apagar fica em Contas e deixa os espaços sem conta. Entra o MODIFIED «Conta e chave» em `configuracoes-do-editor`, para o Detalhes do espaço Claude não mostrar o consumo do Cursor.
+- **Dados do espaço.** `CLAUDE_CONFIG_DIR` muda de `claude/<id da conta>/` para `espacos/<id>/claude/`, que sai com Apagar espaço. Também passam ao espaço `mcp.json`, `plugins/claude/`, `skills.json` (`cursorRules`) e `model.json` (chave `claude`). A chave `claude` continua porque a migração da `espacos` copia o `model.json` antigo, com a escolha do Cursor, para todos os espaços.
+- **Várias raízes.** A run usa `cwd` na raiz principal e `add_dirs` com os outros diretórios. As regras do Cursor vêm de cada diretório, com o nome do diretório no nome da regra. O spike 1.2 ganha três perguntas: `add_dirs` e `resume`, `CLAUDE.md` dos diretórios extras, e dois clientes ao mesmo tempo.
+- **Celular.** `/modelos` segue a D11 da `espacos` (ver a entrada seguinte).
+- **Divergência com a spec `run` arquivada** (`e41a3a4`, entrega direcionar, enfileirar e paralelo). A change ainda dizia «uma run por vez nos dois provedores», com 409. O requisito passa a «Várias runs no espaço Claude», e a D22 mantém vivos os clientes de todas as runs em curso. O non-goal «duas runs, uma de cada provedor» sai.
+- **Design.** Mudam `inicio.html` (provedor em Contas e em Adicionar conta) e a variante Claude de Detalhes em `editor.html`, nas tasks 2.3 e 2.4. O non-goal «sem mudança em `editor.html`» foi ajustado.
+- **Tasks.** Continuam 33, com o mesmo número. Foram reescritas as tasks 1.1, 1.2, 1.4, 2.1, 2.3–2.6, 3.2, 3.5, 3.8, 4.1–4.6, 5.1–5.4, 6.1, 6.2 e 7.1. O grupo 5 passa a «Porta e run».
+- **Testes.** Os testes de troca de conta deram lugar aos de espaço. Entraram também os testes de dois espaços da mesma conta, de origem apagada no Trazer, de run paralela e de regras de dois diretórios.
+
+## 2026-12-16 — Modelos do celular pela regra da `espacos`
+
+A `espacos` trocou o «espaço do celular» por uma regra que vale para qualquer espaço: lista unida dos modelos dos espaços, escolha do celular para chat novo quando o espaço tem o modelo, chat existente com o seu modelo (D11 da `espacos`, decidida com a pessoa).
+
+- D9: o runtime Claude guarda a lista Claude em `modelos.json`, e a lista unida do celular passa a ter modelos do Cursor e do Claude. Um modelo Claude escolhido no celular não vale num espaço Cursor, e o contrário também; o chat novo usa a escolha do espaço.
+- Requisito «Celular na mesma API» com o cenário novo «Modelo Claude num espaço Cursor». Task 6.1 e os testes da 6.1 mudam junto.
