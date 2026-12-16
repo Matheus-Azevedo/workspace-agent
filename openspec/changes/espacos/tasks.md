@@ -5,7 +5,7 @@
 - [x] 0.1 Spike: duas janelas do Code-OSS com `--user-data-dir` diferentes ao mesmo tempo, relançamento com o mesmo diretório e `.code-workspace` de duas raízes (2026-12-16, diretórios temporários, sem a extensão)
 - [x] 0.2 Spike: `LocalAgentOptions(cwd=…, dirs=[…])` no `cursor-sdk` 1.5.3 instalado, sem chave e sem rede (2026-12-16)
 - [x] 0.3 Desenho do Início em `docs/design/inicio.html`: lista, sem espaço, Novo espaço, adicionar conta, recusas, espaço criado com o lançador, editar diretórios, apagar espaço, contas, apagar conta, espaço sem conta, celular, porta ocupada, migração e a barra do espaço
-- [ ] 0.4 Atualizar `docs/design/editor.html`: tirar as abas Pastas e App e a troca de conta; a aba de conta passa a ser Detalhes com Trocar; a barra de título com o nome e a cor do espaço; a barra de estado com o nome do espaço; Área de trabalho com Recriar atalho deste espaço
+- [x] 0.4 (2026-12-16) Atualizar `docs/design/editor.html`: tirar as abas Pastas e App e a troca de conta; a aba de conta passa a ser Detalhes com Trocar; a barra de título com o nome e a cor do espaço; a barra de estado com o nome do espaço; Área de trabalho com Recriar atalho deste espaço
 - [x] 0.5 Confirmar com a pessoa as perguntas abertas do `design.md` (2026-12-16): o guia fica no ar sem janela; nenhum espaço automático na migração, a pessoa cria e os dados antigos entram; celular com as conversas de todos os espaços agrupadas, lista de modelos unida, escolha do celular para chat novo e chat existente com o seu modelo
 - [ ] 0.6 `/opsx-code-spec` sem `TBD` que bloqueie
 
@@ -73,5 +73,5 @@
 ## 5. Documentação e fecho
 
 - [ ] 5.1 Atualizar `docs/01-visao-e-escopo.md`, `docs/03-arquitetura-e-stack.md`, `docs/CONVENCOES-APP.md`, `docs/design/README.md` e `README.md` para o que o código passou a fazer
-- [ ] 5.2 Avisar `skills-na-run`: «a conta em uso» passa a «a conta do espaço». A `claude-na-run` já foi revista em 2026-12-16: provedor fixo no espaço (`provider` em `espaco.json`), gasto Claude da conta e «Trazer de outro espaço»
+- [x] 5.2 (2026-12-16) Avisar `skills-na-run`: revista; a parte das skills saiu (feita pela `revisao-e-melhorias`) e ficou só a pergunta no celular, depois da `espacos`, com as rotas `GET`/`POST /runs/{agentId}/pergunta` encaminhadas pelo guia. A `claude-na-run` já foi revista em 2026-12-16: provedor fixo no espaço (`provider` em `espaco.json`), gasto Claude da conta e «Trazer de outro espaço»
 - [ ] 5.3 `/opsx-review`

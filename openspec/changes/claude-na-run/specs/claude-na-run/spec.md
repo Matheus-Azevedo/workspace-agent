@@ -208,6 +208,12 @@ A run Claude SHALL receber os servidores ligados do espaço, inclusive os de plu
 - **THEN** `mcp_servers` tem `workspace` e `github`, sem `postgres`
 - **THEN** `allowed_tools` tem `mcp__workspace__*` e `mcp__github__*`
 
+#### Scenario: Servidor com pasta
+
+- **WHEN** o servidor de comando `lint` tem `cwd` `/home/ana/loja-api` e a run Claude abre
+- **THEN** o comando de `lint` em `mcp_servers` começa com `env -C /home/ana/loja-api`
+- **THEN** nenhum texto do servidor passa por shell
+
 #### Scenario: Servidor de outro espaço
 
 - **WHEN** outro espaço tem `jira` ligado e a run Claude deste espaço abre

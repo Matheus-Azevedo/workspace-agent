@@ -64,3 +64,16 @@ A `espacos` trocou o «espaço do celular» por uma regra que vale para qualquer
 
 - D9: o runtime Claude guarda a lista Claude em `modelos.json`, e a lista unida do celular passa a ter modelos do Cursor e do Claude. Um modelo Claude escolhido no celular não vale num espaço Cursor, e o contrário também; o chat novo usa a escolha do espaço.
 - Requisito «Celular na mesma API» com o cenário novo «Modelo Claude num espaço Cursor». Task 6.1 e os testes da 6.1 mudam junto.
+
+## 2026-12-16 — Spike sem chave (task 1.2)
+
+Num venv à parte, fora do projeto, com o `claude-agent-sdk` 0.2.195 (Claude Code 2.1.348, Linux x86_64) instalado do PyPI. Só leitura do pacote: sem chave, sem rede para a Anthropic e sem executar o binário.
+
+- `add_dirs` existe e vira um `--add-dir` por diretório; `session_id` vira `--session-id`; `resume` vira `--resume`.
+- O servidor de comando aceita ficar sem `"type": "stdio"`, mas o tipo não tem `cwd`. O adaptador passa `env -C <cwd>` antes do comando quando há `cwd` (D14, Riscos).
+- O binário fica em `claude_agent_sdk/_bundled/claude`, cerca de 300 MB, com `_bundled/claude.version`. É isso que o instalador confere (D23).
+- `setting_sources` ausente lê `user` e `project`; a porta passa `["project"]` sempre.
+- `env` vence o ambiente herdado nas chaves que define.
+- Existem `interrupt`, `set_permission_mode` e `set_model` no cliente, e `total_cost_usd`, `usage` e `session_id` no `ResultMessage`.
+- Entram com o pacote `anyio`, `jsonschema`, `mcp` (com `starlette`, `uvicorn` e `pydantic`) e `sniffio`.
+- O que precisa de chamada real ficou na task nova 1.5, para o começo da implementação. São 34 tasks.
