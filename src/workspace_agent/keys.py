@@ -14,7 +14,7 @@ from workspace_agent.copy_store import (
     account_record,
     accounts_lock,
     data_home,
-    existing_active_id,
+    existing_cursor_id,
     read_accounts,
     remove_profile,
     write_accounts,
@@ -93,7 +93,8 @@ def read_platform_key(path: Path, account: str | None = None) -> str | None:
 def write_key(path: Path, secret: str, name: str, email: str | None) -> None:
     with accounts_lock(path):
         doc = read_accounts(path)
-        account_id = existing_active_id(path) or secrets.token_hex(8)
+        # Só uma conta do Cursor é regravada: o legado nunca sobrescreve o registro de uma conta Claude.
+        account_id = existing_cursor_id(path) or secrets.token_hex(8)
         raw_accounts = doc.get("accounts")
         accounts = [
             item
@@ -190,8 +191,19 @@ class PlatformKeys:
         root = self.path.parent
         self.gate.forget()
         with accounts_lock(self.path):
-            account_id = existing_active_id(self.path)
-            if self.path.is_file():
+            # Só a conta do Cursor sai; as contas Claude do mesmo arquivo ficam como estão.
+            account_id = existing_cursor_id(self.path)
+            doc = read_accounts(self.path)
+            raw = doc.get("accounts")
+            kept = [item for item in raw if isinstance(item, dict) and item.get("id") != account_id] if isinstance(raw, list) else []
+            if account_id is not None and kept:
+                active = doc.get("active")
+                ids = {item.get("id") for item in kept}
+                if not isinstance(active, str) or active not in ids:
+                    first = kept[0].get("id")
+                    active = first if isinstance(first, str) else None
+                write_accounts(self.path, kept, active)
+            elif account_id is not None and self.path.is_file():
                 self.path.unlink()
         if account_id:
             remove_profile(root, account_id)

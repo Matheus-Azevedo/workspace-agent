@@ -225,10 +225,10 @@ def _effort_label(choice: object, model: object) -> str:
     return ""
 
 
-def chip_label(choice: object, models: Sequence[object]) -> str:
+def chip_label(choice: object, models: Sequence[object], default: str = "Auto") -> str:
     ident = model_identity(choice)
     if ident is None:
-        return "Auto"
+        return default
     for model in models:
         if getattr(model, "id", None) == ident:
             name = str(getattr(model, "display_name", "") or ident)
@@ -239,14 +239,16 @@ def chip_label(choice: object, models: Sequence[object]) -> str:
     return ident
 
 
-def model_rows(models: Sequence[object], marked: object) -> list[dict[str, object]]:
+def model_rows(
+    models: Sequence[object], marked: object, default: str = "Auto", detail: str = "Padrão da conta"
+) -> list[dict[str, object]]:
     ident = model_identity(marked)
     current = choice_param_map(marked)
     rows: list[dict[str, object]] = [
         {
             "id": "auto",
-            "displayName": "Auto",
-            "detail": "Padrão da conta",
+            "displayName": default,
+            "detail": detail,
             "parameters": [],
             "on": ident is None,
         }
@@ -1069,14 +1071,14 @@ def _plan(line: object, todo_states: dict[str, str] | None = None) -> str:
         meta, body = _frontmatter(text)
         heading = re.search(r"^#{1,3}\s+(.+)$", body, re.M)
         name = str(meta.get("name") or (heading.group(1) if heading else "") or getattr(line, "name", "") or "Plano")
-        if name == "createPlan":
+        if name in {"createPlan", "ExitPlanMode"}:
             name = "Plano"
         overview = str(meta.get("overview") or "")
         for todo in meta.get("todos") or []:
             if isinstance(todo, dict):
                 label = str(todo.get("content") or todo.get("id") or "")
                 tasks.append((label, todo_states.get(label) or str(todo.get("status") or "")))
-        if body.strip() and getattr(line, "name", "") == "createPlan":
+        if body.strip() and getattr(line, "name", "") in {"createPlan", "ExitPlanMode"}:
             body_html = (
                 '<details class="plano-doc"><summary>Ver o plano</summary><div class="md">'
                 + render_markdown(body)

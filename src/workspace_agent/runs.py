@@ -32,7 +32,7 @@ from workspace_agent.chat import (
 )
 from workspace_agent.commands import expand_command, listed_commands
 from workspace_agent.copy_store import read_conversations
-from workspace_agent.domain import AgentGone, Folder, KeyGate, LocalRun, RunBoard, RunLine, Scope
+from workspace_agent.domain import AgentGone, Folder, KeyGate, LocalRun, RunBoard, RunLine, Scope, agent_is_of
 from workspace_agent.questions import Questions
 from workspace_agent.worktrees import AMBIGUOUS, interpret
 
@@ -231,6 +231,11 @@ def render_line(line: RunLine) -> str:
     return json.dumps(payload, ensure_ascii=False)
 
 
+CLAUDE_LABEL = "Claude Agent"
+CLAUDE_DEFAULT = "Padrão"
+CLAUDE_DEFAULT_DETAIL = "O Claude Agent escolhe o modelo"
+
+
 class Runs:
     def __init__(
         self,
@@ -251,6 +256,10 @@ class Runs:
         self.read_period = lambda: None
         self.read_models = lambda: []
         self.context_bits = lambda: {"skills": 0, "mcpTools": 0, "rulesText": ""}
+        # O provedor do espaço (`cursor` ou `claude`) decide o menu `/` e a expansão (D21); `__main__` põe o do espaço.
+        self.provider = "cursor"
+        # Os modelos do provedor do espaço, para `/best-of-n`; `__main__` troca no espaço Claude pela lista Claude.
+        self.read_provider_models: Callable[[], list[object]] = lambda: list(self.read_models() or [])
         self.skills_for: Callable[[], list[dict[str, str]]] = lambda: []
         self.read_skill: Callable[[str], str | None] = lambda _name: None
         self.save_model = None
@@ -302,7 +311,7 @@ class Runs:
         payload = {
             "commands": [
                 {"name": item.name, "description": item.label}
-                for item in listed_commands(self._root_paths())
+                for item in listed_commands(self._root_paths(), self.provider)
             ]
         }
         return _json(200, payload)
@@ -342,7 +351,7 @@ class Runs:
         item.model_id, item.model_params = _model_record(prepared)
         item.title = prompt.strip()[:48]
         item.lines.append(RunLine("user", text=prompt.strip()))
-        self._focus[self._key()] = item.agent_id
+        self._set_focus(self._key(), item.agent_id)
         self.changes.bump()
         return _json(
             201,
@@ -586,7 +595,7 @@ class Runs:
             self._new_tab()
             return
         draft.tab_open = True
-        self._focus[(folder, account)] = draft.agent_id
+        self._set_focus((folder, account), draft.agent_id)
 
     def editor_document(self) -> dict[str, object]:
         self._ensure_tab()
@@ -634,7 +643,9 @@ class Runs:
         bits = self.context_bits() if callable(self.context_bits) else {}
         if not isinstance(bits, dict):
             bits = {}
-        usage = context_usage(
+        claude = self.provider == "claude"
+        # O Context Usage estima o contexto do Cursor; no espaço Claude não há número a mostrar.
+        usage = None if claude else context_usage(
             lines,
             prepared,
             models,
@@ -652,9 +663,13 @@ class Runs:
             "history": history,
             "mode": focus.mode if focus is not None else "Agente",
             "modes": [{"name": name, "detail": detail} for name, detail in MODES],
-            "model": chip_label(prepared, models),
+            "model": chip_label(prepared, models, CLAUDE_DEFAULT if claude else "Auto"),
             "modelId": model_identity(prepared) or "auto",
-            "models": model_rows(models, prepared),
+            "provider": self.provider,
+            "modelsLabel": CLAUDE_LABEL if claude else "",
+            "models": model_rows(models, prepared, CLAUDE_DEFAULT, CLAUDE_DEFAULT_DETAIL)
+            if claude
+            else model_rows(models, prepared),
             "contextUsage": usage,
             "slash": self._slash_items(folder),
             "search": SEARCH,
@@ -796,6 +811,9 @@ class Runs:
         self.changes.bump()
 
     def _continue(self, agent_id: str, prompt: str, model: object, owned: LocalRun | None) -> str:
+        if not agent_is_of(self.provider, agent_id):
+            # Conversa restaurada de outro provedor: a porta do espaço nem é chamada.
+            raise AgentGone()
         expanded = self._for_agent(prompt)
         if self._should_resume(agent_id):
             key = self.read_key() or ""
@@ -809,12 +827,16 @@ class Runs:
         mode = self._sdk_mode(owned.mode if owned is not None else "Agente") or "agent"
         sender = self.port.send  # type: ignore[attr-defined]
         try:
-            takes_mode = "mode" in inspect.signature(sender).parameters
+            accepted = inspect.signature(sender).parameters
         except (TypeError, ValueError):
-            takes_mode = False
-        if takes_mode:
-            return sender(agent_id, expanded, mode=mode)
-        return sender(agent_id, expanded)
+            accepted = {}
+        # Só a porta que declara `mode` e `model` os recebe: a do Cursor segue como estava.
+        extra: dict[str, object] = {}
+        if "mode" in accepted:
+            extra["mode"] = mode
+        if "model" in accepted:
+            extra["model"] = model
+        return sender(agent_id, expanded, **extra)
 
     def _resume_roots(self, owned: LocalRun | None) -> tuple[str, tuple[str, ...]]:
         """A conversa volta no `cwd` em que nasceu: o armazém do agente é escopado por ele."""
@@ -837,6 +859,9 @@ class Runs:
             choice = wanted
         else:
             choice = self._model_override if self._model_override is not None else self.read_model()
+        if self.provider == "claude":
+            # O limite do período é do Cursor: no espaço Claude não há aviso, Composer nem bloqueio.
+            return choice, False
         model, notice, blocked = decide_model(choice, self.read_period(), self._composer_id())
         if notice == NOTICE_LIMIT and not self.notice_hidden:
             self.notice = notice
@@ -863,6 +888,20 @@ class Runs:
             return {"text": NOTICE_LIMIT, "href": SPENDING_URL, "link": "Mais uso"}
         return None
 
+    def _set_focus(self, key: tuple[str, str], agent_id: str) -> None:
+        """Muda a conversa em foco e avisa a porta (D22); vazio é nenhuma. A porta do Cursor não tem `focus`."""
+        if agent_id:
+            self._focus[key] = agent_id
+        else:
+            self._focus.pop(key, None)
+        notify = getattr(self.port, "focus", None)
+        if notify is not None:
+            try:
+                notify(agent_id)
+            except Exception:
+                # Soltar um cliente parado é só economia; a troca de aba não pode falhar por isso.
+                pass
+
     def _focused(self, items: list[LocalRun] | None = None) -> LocalRun | None:
         folder, account = self._key()
         if items is None:
@@ -878,7 +917,7 @@ class Runs:
         opened = [item for item in items if item.tab_open]
         if not opened:
             return None
-        self._focus[(folder, account)] = opened[-1].agent_id
+        self._set_focus((folder, account), opened[-1].agent_id)
         return opened[-1]
 
     def _new_tab(self) -> None:
@@ -888,7 +927,7 @@ class Runs:
         item = LocalRun(agent_id, agent_id, "idle", folder, account)
         item.title = "Novo chat"
         self.board.hold(item)
-        self._focus[(folder, account)] = agent_id
+        self._set_focus((folder, account), agent_id)
 
     def _close_tab(self, agent_id: str) -> None:
         if agent_id.startswith("draft-"):
@@ -898,19 +937,19 @@ class Runs:
                 item.tab_open = False
         folder, account = self._key()
         if self._focus.get((folder, account)) == agent_id:
-            self._focus.pop((folder, account), None)
+            self._set_focus((folder, account), "")
 
     def _reopen(self, agent_id: str) -> None:
         folder, account = self._key()
         for item in self.board.listed():
             if item.agent_id == agent_id and item.folder == folder and item.account == account:
                 item.tab_open = True
-                self._focus[(folder, account)] = agent_id
+                self._set_focus((folder, account), agent_id)
 
     def _select_tab(self, agent_id: str) -> None:
         folder, account = self._key()
         if any(item.agent_id == agent_id and item.tab_open for item in self.board.listed()):
-            self._focus[(folder, account)] = agent_id
+            self._set_focus((folder, account), agent_id)
 
     def _set_mode(self, mode: str) -> None:
         names = {name for name, _detail in MODES}
@@ -923,7 +962,11 @@ class Runs:
     def _set_model(self, model_id: str, params: object = None) -> None:
         models = list(self.read_models() or [])
         choice: object = merge_model_choice(model_id, params, models)
-        model, notice, blocked = decide_model(choice, self.read_period(), self._composer_id())
+        if self.provider == "claude":
+            # O limite do período é do Cursor: no espaço Claude a escolha vale como veio, sem aviso nem Composer.
+            notice, blocked = None, False
+        else:
+            model, notice, blocked = decide_model(choice, self.read_period(), self._composer_id())
         if notice == NOTICE_LIMIT:
             self.notice_hidden = False
             self.notice = notice
@@ -1142,7 +1185,7 @@ class Runs:
             self._note_worktree(AMBIGUOUS)
             return
         models = []
-        for model in self.read_models() or []:
+        for model in self.read_provider_models() or []:
             ident = getattr(model, "id", "")
             if isinstance(ident, str):
                 models.append(ident)
@@ -1176,7 +1219,7 @@ class Runs:
             seen.add(name)
         main = self._space_main(folder_name)
         if main is not None and self.is_dir(main.path):
-            for command in listed_commands(self._root_paths()):
+            for command in listed_commands(self._root_paths(), self.provider):
                 if command.name in seen:
                     continue
                 items.append(
@@ -1210,7 +1253,7 @@ class Runs:
         roots = self._root_paths()
         if not roots:
             return stripped
-        expanded = expand_command(roots, prompt)
+        expanded = expand_command(roots, prompt, self.provider)
         if expanded != stripped:
             return expanded
         if not stripped.startswith("/"):

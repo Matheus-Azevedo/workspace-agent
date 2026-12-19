@@ -1,6 +1,6 @@
 # ADR-005 — Claude pelo Claude Agent SDK
 
-**Estado:** proposto  
+**Estado:** aceito  
 **Data:** 2026-12-13
 
 ## Contexto

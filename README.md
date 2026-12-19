@@ -21,6 +21,7 @@ O script verifica cada passo e só instala o que falta. Correr de novo não estr
 - Python 3.11 ou mais novo.
 - Os pacotes do sistema `pkg-config`, `libx11-dev`, `libxkbfile-dev`, `libsecret-1-dev` e `libkrb5-dev` (mais `git` e `python3-venv`, se faltarem). Só este passo pede a senha de administrador, pelo diálogo do sistema (`pkexec`), e só se faltar algum pacote.
 - O `.venv` e `pip install -e .` (com `uv pip` quando o `.venv` não tem `pip`).
+- O `claude-agent-sdk` 0.2.195 vem nesse `pip install` e traz no wheel o binário do Claude Code (`claude_agent_sdk/_bundled/claude`, cerca de 300 MB); não há instalação à parte. `scripts/instalar` confere a versão do pacote e se o arquivo existe, sem executá-lo; se faltar, só avisa na nota do passo, e a run Claude não abre até o Claude Code nativo estar no `PATH`. A run Claude cobra pela API da Anthropic (créditos do Console), não pelo plano do claude.ai; o login do claude.ai está fora de escopo.
 - O editor em `../code-oss`: o ramo `workspace-agent` de [`Matheus-Azevedo/vscode`](https://github.com/Matheus-Azevedo/vscode/tree/workspace-agent).
 - O Node da `.nvmrc` desse clone (24.22.3), achado no nvm (`$NVM_DIR`) sem depender do `PATH`; sem nvm, o tarball oficial vai para `~/.local/share/workspace-agent/node/`.
 - O `pnpm` 12.26.0 pelo `corepack` desse Node, `pnpm install --frozen-lockfile`, `pnpm run compile` e `pnpm run electron`.

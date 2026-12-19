@@ -659,8 +659,10 @@
         <header class="vhead">
           <h2>Novo espaço — escolher ou adicionar conta</h2>
           <p>
-            A lista é a das contas da máquina. Adicionar conta abre o campo da chave ali mesmo; a
-            chave é conferida na conta antes de gravar e não aparece de novo.
+            A lista é a das contas da máquina, cada uma com o provedor (Cursor ou Claude). Adicionar
+            conta abre o formulário ali mesmo e pergunta o provedor antes dos campos; a chave é
+            conferida no provedor antes de gravar e não aparece de novo. O espaço criado usa o
+            provedor da conta escolhida, e ele não muda depois.
           </p>
         </header>
         <div class="win-frame">
@@ -681,16 +683,66 @@
                 <div class="select">Escolha a conta</div>
               </div>
               <div class="menu" style="margin: -6px 0 10px 0; width: 100%">
-                <span>Ana · ana@neoron.example</span><span>Ana · ana@example.com</span
+                <span>Ana · ana@neoron.example · Cursor</span
+                ><span>Ana · ana@example.com · Cursor</span><span>pessoal · Claude</span
                 ><span class="on">Adicionar conta</span>
               </div>
               <div class="work">
                 <label class="field" style="margin-top: 0"
-                  >Chave da plataforma <input value="••••••••••••••••"
-                /></label>
+                  >Provedor
+                  <div class="select">Cursor</div></label
+                >
+                <label class="field">Chave da plataforma <input value="••••••••••••••••" /></label>
                 <small>Conferida na conta antes de gravar. Fica neste computador.</small>
                 <div class="acts" style="margin-top: 10px">
                   <button class="acao" type="button" disabled>Validando…</button
+                  ><button class="novo" type="button">Cancelar</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4b. Conta Claude no formulário -->
+      <section class="variant">
+        <header class="vhead">
+          <h2>Adicionar conta Claude — Contas e Novo espaço</h2>
+          <p>
+            Com o provedor Claude, o formulário pede só o nome da conta e a chave da API do Console
+            da Anthropic. Não há e-mail nem botão de entrar pelo navegador: a chave é conferida na
+            Anthropic antes de gravar, e chave recusada ou sem rede não grava nada e diz por quê.
+          </p>
+        </header>
+        <div class="win-frame">
+          <div class="win-title">
+            <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
+            <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
+          </div>
+          <div class="inicio">
+            <nav class="inicio-nav" aria-label="Início">
+              <span>Espaços</span><span class="on">Contas</span><span>Celular</span
+              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+            </nav>
+            <div class="inicio-body">
+              <div class="work">
+                <label class="field" style="margin-top: 0"
+                  >Provedor
+                  <div class="select">Claude</div></label
+                >
+                <label class="field">Nome da conta <input value="pessoal" /></label>
+                <label class="field"
+                  >Chave da API <input value="••••••••••••••••" placeholder="sk-ant-"
+                /></label>
+                <small
+                  >Chave da API do Console da Anthropic. Conferida na Anthropic antes de gravar.
+                  Fica neste computador e não aparece de novo.</small
+                >
+                <span class="erro-texto" style="color: var(--falha)"
+                  >A Anthropic recusou essa chave. Nada foi gravado.</span
+                >
+                <div class="acts" style="margin-top: 10px">
+                  <button class="acao" type="button">Adicionar conta</button
                   ><button class="novo" type="button">Cancelar</button>
                 </div>
               </div>
@@ -877,7 +929,9 @@
           <h2>Contas</h2>
           <p>
             As contas são da máquina: entra-se uma vez e vários espaços usam. Não há conta «em uso».
-            Renovar a chave da mesma conta fica também em Detalhes, na janela do espaço.
+            Cada conta mostra o provedor, Cursor ou Claude. Renovar a chave da mesma conta fica
+            também em Detalhes, na janela do espaço; na conta Claude, Trocar confere a chave e pede
+            a confirmação de que é da mesma organização.
           </p>
         </header>
         <div class="win-frame">
@@ -894,14 +948,17 @@
               <div class="head-row">
                 <div>
                   <h2>Contas</h2>
-                  <p class="hint">A chave fica neste computador e não aparece de novo.</p>
+                  <p class="hint">
+                    A chave fica neste computador e não aparece de novo. Cada conta é do Cursor ou
+                    do Claude.
+                  </p>
                 </div>
                 <button class="acao" type="button">Adicionar conta</button>
               </div>
               <div class="work conta">
                 <div class="who">
                   <span class="avatar" aria-hidden="true">A</span>
-                  <span><b>Ana</b><small>Neoron · ana@neoron.example</small></span>
+                  <span><b>Ana</b><small>Cursor · Neoron · ana@neoron.example</small></span>
                 </div>
                 <div class="acts">
                   <button class="novo" type="button">Renomear</button
@@ -913,7 +970,7 @@
               <div class="work conta">
                 <div class="who">
                   <span class="avatar" aria-hidden="true">A</span>
-                  <span><b>Ana</b><small>Pessoal · ana@example.com</small></span>
+                  <span><b>Ana</b><small>Cursor · Pessoal · ana@example.com</small></span>
                 </div>
                 <div class="acts">
                   <button class="novo" type="button">Renomear</button
@@ -921,6 +978,18 @@
                   ><button class="fechar" type="button">Apagar</button>
                 </div>
                 <small class="sub">Usada por workspace-inova e pessoal</small>
+              </div>
+              <div class="work conta">
+                <div class="who">
+                  <span class="avatar" aria-hidden="true">P</span>
+                  <span><b>pessoal</b><small>Claude</small></span>
+                </div>
+                <div class="acts">
+                  <button class="novo" type="button">Renomear</button
+                  ><button class="novo" type="button">Sair</button
+                  ><button class="fechar" type="button">Apagar</button>
+                </div>
+                <small class="sub">Usada por pesquisa</small>
               </div>
               <div class="work conta">
                 <!-- Renomear: só o nome de exibição; e-mail e chave não mudam -->
@@ -943,7 +1012,8 @@
           <h2>Apagar conta usada por espaços</h2>
           <p>
             Mostra antes os espaços afetados. Eles ficam no disco, marcados sem conta, até receberem
-            outra.
+            outra. Na conta Claude só a chave sai deste computador; as conversas e a pasta claude/
+            do espaço ficam, e Escolher conta lista só contas Claude.
           </p>
         </header>
         <div class="win-frame">

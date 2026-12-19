@@ -16,7 +16,7 @@ A pessoa que roda o processo no próprio computador e abre o app no próprio cel
 
 ## O que a solução faz
 
-- Abre um aplicativo. A janela Code-OSS e o runtime Python sobem juntos, com `cursor-sdk` em runtime local e os dados em `editor/`. Configurações fica nessa janela, no último ícone da faixa.
+- Abre um aplicativo. A janela Code-OSS e o runtime Python sobem juntos, com `cursor-sdk` (o padrão) e `claude-agent-sdk` (pela conta Claude, ADR-005), ambos locais, e os dados em `editor/`. Configurações fica nessa janela, no último ícone da faixa.
 - Guarda as pastas cadastradas nessa janela, por exemplo um repositório da Neoron ou um projeto da Inova. A pessoa escolhe o diretório neste computador.
 - Recebe a chave da plataforma nessa janela, confirma com a conta e guarda aqui. O celular não a recebe. A tela Diretório local do app lista os modelos e os pontos. Auto é o padrão. A run local usa a escolha.
 - Fechar a janela grava o diretório desta cópia e encerra a janela e o runtime. Minimizar deixa os dois no ar. O atalho da área de trabalho abre esta cópia de novo.
@@ -68,18 +68,20 @@ O Code-OSS desta cópia usa `editor/`, dentro desse diretório, como dados do us
 
 **Estado:** no código, pela change `espacos` ([ADR-006](adr/ADR-006-espacos.md)). Este é o layout de hoje; a tabela acima descreve a raiz da versão anterior, que a migração move para `migracao-<data>/` na primeira subida do guia. Um espaço é uma unidade isolada: um runtime e uma janela Code-OSS (`--espaco <id>`), `Scope` imutável por run, `espaco.lock`, `runtime.json` `0600`, gravação atômica de `conversations.json` e credencial interna em toda rota da escuta local, exceto `/mcp/retorno`. A run abre com `cwd` e `dirs`. O Início (`--inicio`) lista e cria espaços; o guia (`python -m workspace_agent.guia`) é um por máquina, dono da porta 8765, do segredo do celular e do túnel.
 
-| Caminho                                                                                                                                   | Conteúdo                                                                                              | Dono                      |
-| ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------- |
-| `accounts.json`, `accounts.lock`                                                                                                          | Contas e chaves, sem conta «em uso»                                                                   | máquina, `0600`           |
-| `browser/<id da conta>/`                                                                                                                  | Perfil de navegador da conta                                                                          | máquina, `0700`           |
-| `pessoal/`                                                                                                                                | Skills da pessoa                                                                                      | máquina                   |
-| `phone-secret.json`, `guia.json`, `guia-credencial.json`, `guia.lock`                                                                     | Segredo do celular, descoberta e credencial do guia                                                   | guia, `0600` nos segredos |
-| `inicio/editor/`                                                                                                                          | `--user-data-dir` do Início                                                                           | Início                    |
-| `espacos/<id>/espaco.json`                                                                                                                | Id, nome, conta, diretórios e cor                                                                     | espaço                    |
-| `espacos/<id>/conversations.json`, `mcp.json`, `plugins/`, `repositorios.json`, `skills.json`, `model.json`, `modelos.json`, `worktrees/` | O que hoje fica na raiz, só deste espaço; `modelos.json` é a lista lida da conta                      | espaço                    |
-| `espacos/<id>/editor/`                                                                                                                    | `--user-data-dir` e `extensions/` da janela do espaço                                                 | espaço                    |
-| `espacos/<id>/runtime.json`, `espaco.lock`                                                                                                | Porta local e credencial do runtime no ar                                                             | espaço, `0600`            |
-| `migracao-<data>/`                                                                                                                        | Os arquivos antigos da raiz e `indice.json`, até a pessoa criar os espaços que os adotam ou descartar | máquina                   |
+| Caminho                                                                                                                                   | Conteúdo                                                                                                | Dono                      |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `accounts.json`, `accounts.lock`                                                                                                          | Contas e chaves, sem conta «em uso»                                                                     | máquina, `0600`           |
+| `browser/<id da conta>/`                                                                                                                  | Perfil de navegador da conta                                                                            | máquina, `0700`           |
+| `pessoal/`                                                                                                                                | Skills da pessoa                                                                                        | máquina                   |
+| `phone-secret.json`, `guia.json`, `guia-credencial.json`, `guia.lock`                                                                     | Segredo do celular, descoberta e credencial do guia                                                     | guia, `0600` nos segredos |
+| `inicio/editor/`                                                                                                                          | `--user-data-dir` do Início                                                                             | Início                    |
+| `espacos/<id>/espaco.json`                                                                                                                | Id, nome, conta, diretórios e cor                                                                       | espaço                    |
+| `espacos/<id>/conversations.json`, `mcp.json`, `plugins/`, `repositorios.json`, `skills.json`, `model.json`, `modelos.json`, `worktrees/` | O que hoje fica na raiz, só deste espaço; `modelos.json` é a lista lida da conta                        | espaço                    |
+| `espacos/<id>/editor/`                                                                                                                    | `--user-data-dir` e `extensions/` da janela do espaço                                                   | espaço                    |
+| `claude-spend.json`, `claude-spend.lock`                                                                                                  | Gasto estimado por conta Claude e mês UTC, somado ao fim de cada resposta; da máquina, gravado com lock | máquina                   |
+| `espacos/<id>/claude/`                                                                                                                    | `CLAUDE_CONFIG_DIR` do espaço Claude: transcrições das sessões; sai com Apagar espaço                   | espaço                    |
+| `espacos/<id>/runtime.json`, `espaco.lock`                                                                                                | Porta local e credencial do runtime no ar                                                               | espaço, `0600`            |
+| `migracao-<data>/`                                                                                                                        | Os arquivos antigos da raiz e `indice.json`, até a pessoa criar os espaços que os adotam ou descartar   | máquina                   |
 
 ## O que `configuracoes-do-editor` deixou no código
 
@@ -98,7 +100,7 @@ O Code-OSS desta cópia usa `editor/`, dentro desse diretório, como dados do us
 
 - O que a pessoa abre é um aplicativo. `scripts/abrir-janela` sobe a escuta e a janela Code-OSS no mesmo tempo de vida. A escuta responde antes de a janela ser lançada. Minimizar deixa os dois no ar. Fechar grava o diretório desta cópia e encerra a janela e o runtime.
 - Se a janela abrir sem esse lançador, a extensão sobe o mesmo runtime com `WORKSPACE_AGENT_JOINED=1` e, ao fechar, pede o encerramento na escuta em `127.0.0.1`. Não abre uma segunda janela.
-- O runtime continua `cursor-sdk`, local, com `cwd` numa pasta cadastrada. Não entrou outro SDK. Os gits continuam separados: este repositório e `Remote-Agent/code-oss`.
+- O runtime usava só `cursor-sdk`, local, com `cwd` numa pasta cadastrada. Nesta entrega não entrou outro SDK; o `claude-agent-sdk` veio depois (ADR-005). Os gits continuam separados: este repositório e `Remote-Agent/code-oss`.
 - O celular continua na mesma API, com o mesmo segredo. A bridge e o túnel ficam em `127.0.0.1`. A chave não vai para a resposta nem para o log.
 - O desenho permanece o de `docs/design/editor.html`. Faixa, metades, listagem de Arquivos e Configurações no último ícone não mudaram.
 - O chat das conversas deste processo já está no código. A galeria também. As skills na run e os comandos continuam em `skills-na-run` e `comandos-do-editor`.
@@ -125,7 +127,7 @@ O Code-OSS desta cópia usa `editor/`, dentro desse diretório, como dados do us
 - O `.vsix` que já está numa dessas pastas instala uma cópia em `editor/extensions` e não escreve de volta. A extensão da API pública que também está no Open VSX entra por esse registro. Pacote com API só do Cursor ou só do VS Code da Microsoft não é gravado e não fica Ativa.
 - Plugin de MCP, regra e skill continua na aba MCP e plugins. A origem «marketplace» dessa aba segue o catálogo de plugins.
 - Material Icon Theme e VSCode Icons pintam a árvore quando o pacote está em `editor/extensions`. Minimal (Cursor) e Seti (Cursor) continuam sem pacote extra. A prévia da aba Temas permanece.
-- O runtime continua Python e `cursor-sdk`, local. Não entrou outro SDK. Os dois gits continuam separados. A escuta da galeria fica em `127.0.0.1`. A chave não vai para o celular nem para o log.
+- O runtime continua Python e `cursor-sdk`, local. Nesta entrega não entrou outro SDK. Os dois gits continuam separados. A escuta da galeria fica em `127.0.0.1`. A chave não vai para o celular nem para o log.
 - As skills na run e os comandos do editor continuam em `skills-na-run` e `comandos-do-editor`.
 
 ## O que `revisao-e-melhorias` deixou no código
@@ -168,6 +170,16 @@ O Code-OSS desta cópia usa `editor/`, dentro desse diretório, como dados do us
 - `GET /` era Configurações e Logs. `configuracoes-do-editor` tirou essa tela. O chat não está nessa rota.
 - Zoom, painéis, cores e a lista de comandos estão em `src/workspace_agent/editor_shell.py` e em `editor-extension/`. O código do workbench está em `Remote-Agent/code-oss`: a barra de título desse código mostra `workspace-agent`, a pasta e «Pesquisar arquivos por nome». A faixa tem Arquivos, Visualizador, Source Control, Terminal, Logs, Extensões e Configurações no fim. A metade da esquerda troca o painel inteiro. Abrir um arquivo leva ao Visualizador. A metade do chat fica ao lado, na mesma largura, e não sai. O comando `code-oss` sobe o build desse código, do ramo `workspace-agent` de `Matheus-Azevedo/vscode`.
 - As abas de Configurações passaram para o editor em `configuracoes-do-editor`. O fio do chat passou para `chat-do-editor`. A busca no Open VSX passou para `extensoes-do-editor`. As skills na run continuam em `skills-na-run`.
+
+## O que `claude-na-run` deixou no código
+
+- `accounts.json` e `espaco.json` ganham `provider` (`cursor` ou `claude`); ausente vale `cursor`, sem migração. O provedor do espaço é o da conta e não muda. O runtime sobe com uma porta só, escolhida por ele. A conta Claude pode ter `adminKey`, opcional, no mesmo `accounts.json` (`0600`): só serve para ler o gasto da organização, fica fora da run, do celular, de Logs e das conversas, e sai com Apagar e Sair.
+- Custo: a run Claude cobra pela API da Anthropic (créditos do Console), não pelo plano do claude.ai; o login do claude.ai está fora de escopo. Detalhes mostra o gasto estimado das runs da conta no mês UTC, somado em `claude-spend.json` (dois espaços da mesma conta somam junto), e, com a chave Admin, o gasto da organização.
+- O binário do Claude Code vem no wheel do `claude-agent-sdk`; o README e `scripts/instalar` (versão 0.2.195) tratam disso.
+- Segurança: a run Claude NÃO carrega settings da pasta (`setting_sources=[]`). Um repositório clonado poderia definir `ANTHROPIC_BASE_URL` ou hooks no `.claude/settings.json`. `CLAUDE.md` e `AGENTS.md` entram por `append` do prompt; hooks e `.claude/agents` da pasta não valem. O `~/.claude` da pessoa não é carregado.
+- Skills: num espaço Claude, a aba tem o grupo Claude (lido de `~/.claude`) e o interruptor «Regras do Cursor na run Claude», gravado em `skills.json` como `cursorRules: false` quando desligado.
+- MCP e plugins: o catálogo do espaço Claude é `anthropics/claude-plugins-official`; os plugins instalados ficam em `espacos/<id>/plugins/claude/<nome>/`. «Trazer de outro espaço» copia servidores adicionados à mão (sem `secret`, `oauth` nem `Authorization`) e plugins, desligados, sem mexer na origem.
+- O menu `/` e a expansão seguem o provedor: o espaço Claude lê também `.claude/commands` e as skills da pasta.
 
 ## Glossário
 
