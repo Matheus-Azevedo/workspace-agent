@@ -33,7 +33,7 @@ A extensão Claude Code no painel Extensões abre outro painel de agente, fora d
 
 ## Referências
 
-- `openspec/changes/claude-na-run/`
+- `openspec/changes/archive/2026-12-19-claude-na-run/`
 - https://code.claude.com/docs/en/agent-sdk/overview
 - https://code.claude.com/docs/en/agent-sdk/python
 - https://code.claude.com/docs/en/agent-sdk/cost-tracking
