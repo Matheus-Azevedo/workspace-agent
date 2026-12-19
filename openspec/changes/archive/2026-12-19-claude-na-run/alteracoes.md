@@ -138,3 +138,7 @@ Conferir com uma chave de teste antes de confiar; cada linha aponta o ponto do c
 - `PeriodCache` guarda falha (`None`) por `failure_ttl` (60 s), não pelo `ttl` inteiro (a `org_cost` usava 900 s).
 - Trazer de outro espaço no espaço Claude recusa o servidor `workspace` (nome reservado, como `_add_server`), conta como «não veio» e avisa o motivo.
 - E2a, cópia legada no topo de `accounts.json`: `write_accounts` só grava `name`, `email` e `key` no topo quando a conta ativa é do Cursor; `write_key` e `PlatformKeys.delete` atuam só em conta do Cursor (`existing_cursor_id`: a ativa se for do Cursor, senão a única do Cursor) e nunca sobrescrevem nem apagam registro Claude.
+
+## 1.5 Spike com chave: não feito (2026-12-19)
+
+A pessoa tentou fazer o spike com uma chave de API e não conseguiu seguir: o Console da organização está sem crédito (`$0.00`, sem forma de pagamento), e o plano do claude.ai não paga a API. Por decisão da pessoa, a change foi arquivada com a 1.5 aberta, como aconteceu com a 5.3 da `espacos`. Os pontos marcados `# SPIKE-1.5:` em `claude_run.py` continuam no caminho seguro e sem confirmação. Na máquina, o caminho padrão para o Claude passou a ser o espaço com extensão (`claude-extensao`). Quando houver uma chave com crédito, a conferência pode ser feita numa change nova.
