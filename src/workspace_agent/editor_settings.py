@@ -10,32 +10,28 @@ from pathlib import Path
 
 from workspace_agent import mcp_servers, plugins, repos
 from workspace_agent.copy_store import (
+    accounts_lock,
     ensure_profile,
-    erase,
     key_file,
-    put_account,
     read_accounts,
     relogin,
-    sign_out,
     write_accounts,
     _write,
 )
 from workspace_agent.editor_shell import files_of
-from workspace_agent.folders import Folders, save_catalog
+from workspace_agent.folders import Folders
 from workspace_agent.gallery import icon_theme_paints
 from workspace_agent.phone import Phone
-from workspace_agent.installer import ADMIN, ASK, STEPS, Installer
 from workspace_agent.tunnel import Tunnel
 from workspace_agent.worktrees import Worktrees
 
-TABS = (
-    "Conta",
-    "Pastas",
+# A janela de um espaço: Detalhes no lugar de Conta; sem Pastas e sem App (ficam no Início).
+SPACE_TABS = (
+    "Detalhes",
     "Repositórios",
     "MCP e plugins",
     "Skills",
     "Temas",
-    "App",
     "Área de trabalho",
 )
 DASHBOARD = "https://cursor.com/dashboard"
@@ -79,6 +75,34 @@ PLUGIN_FAILED = "O plugin não foi instalado."
 NO_MANIFEST = "Essa pasta não tem .cursor-plugin/plugin.json."
 MARKET_UNREAD = "Não leu o marketplace."
 SKILL_LIMIT = 60000
+# Na janela de um espaço, a conta e os diretórios não mudam: estas ações ficam no Início e no guia.
+_SCOPE_ACTIONS = frozenset(
+    {
+        "activate",
+        "selectFolder",
+        "removeFolder",
+        "pickFolder",
+        "addAccount",
+        "editAccount",
+        "signOut",
+        "erase",
+        "clearKey",
+        "install",
+        "replaceSecret",
+        "tunnelOn",
+        "tunnelOff",
+        "tunnelCheck",
+        "tunnelInstall",
+    }
+)
+SPACE_DESKTOP_COPY = "Grava de novo o lançador que abre este espaço."
+RECREATE = "Recriar atalho deste espaço"
+OTHER_ACCOUNT = "Essa chave é de outra conta. Para usar outra conta, crie outro espaço."
+ASK_OTHER_NAME = "O nome dessa chave é diferente do da chave gravada. Confirme se é da mesma conta."
+ADD_REFUSED = "A conta não aceitou essa chave. Nada foi gravado."
+KEY_OFFLINE = "Não foi possível conferir a chave na conta. Nada foi gravado."
+KEY_REFUSED = "A conta não aceitou essa chave. A chave anterior continua."
+NO_ACCOUNT = "Este espaço está sem conta. Escolha uma no Início."
 Usage = Callable[[str], dict[str, object] | None]
 Lister = Callable[[str], tuple[str, ...]]
 Trees = Callable[[str], tuple[str, ...]]
@@ -210,6 +234,8 @@ class EditorSettings:
         self,
         root: Path,
         *,
+        machine_root: Path | None = None,
+        account: str | None = None,
         usage: Usage | None = None,
         files: Lister | None = None,
         worktrees: Trees | None = None,
@@ -217,7 +243,12 @@ class EditorSettings:
         skill_roots: tuple[Path | None, Path | None, Path | None] | None = None,
         trees: Worktrees | None = None,
     ) -> None:
+        # Raiz do espaço: MCP, plugins, repositórios, skills ligadas, worktrees e editor/.
         self.root = root
+        # Raiz da máquina: contas, browser/ e pessoal/.
+        self.machine_root = machine_root if machine_root is not None else root
+        # A conta fixa do espaço. None só fora de um runtime (sem espaço): lê a do arquivo.
+        self.account = account
         self.usage = usage
         self.files = files if files is not None else _list_dir
         self.worktrees = worktrees if worktrees is not None else (lambda _name: ())
@@ -253,8 +284,13 @@ class EditorSettings:
         self._catalog: list[dict[str, str]] | None = None
         self._mcp_lock = threading.RLock()
         self._starting = 0
-        self.installer: Installer | None = None
-        self.cloudflared = ""
+        # O espaço desta janela (id, nome, cor) e o que o Início faz por ele: o lançador.
+        self.space: dict[str, str] | None = None
+        self.recreate_shortcut: Callable[[], str | None] | None = None
+        # Confere a chave na conta (`GET /v1/me`). Sem ele, Trocar grava sem conferir: só fora do runtime.
+        self.confirm: Callable[[str], object] | None = None
+        self.key_notice = ""
+        self.key_ask = False
 
     def document(
         self,
@@ -263,6 +299,7 @@ class EditorSettings:
         address: str | None,
         tunnel: Tunnel,
     ) -> dict[str, object]:
+        """O documento de Configurações da janela de um espaço."""
         accounts = self._public_accounts()
         chosen = folders.catalog.chosen
         tree = {item.name: self.files(item.path) for item in folders.list()}
@@ -271,18 +308,29 @@ class EditorSettings:
         preview = files_of(chosen or "", tree)
         toast = self.toast
         self.toast = None
+        return self._space_document(accounts, theme, preview, toast)
+
+    def _space_document(
+        self,
+        accounts: list[dict[str, object]],
+        theme: dict[str, object],
+        preview: tuple[str, ...],
+        toast: dict[str, object] | None,
+    ) -> dict[str, object]:
+        """A janela de um espaço: Detalhes da conta do espaço, sem Pastas, sem App e sem lista de contas."""
+        own = self._account()
+        mine = [item for item in accounts if item["id"] == own]
+        self.detail_id = own if mine else None
+        detail = self._detail(mine) if mine else None
         return {
-            "tabs": list(TABS),
-            "accounts": accounts,
-            "detail": self._detail(accounts),
-            "folderActions": {"pick": "Escolher pasta", "remove": "Retirar"},
-            "folders": [
-                {"name": item.name, "path": item.path, "chosen": item.name == chosen}
-                for item in folders.list()
-            ],
+            "tabs": list(SPACE_TABS),
+            "fixed": True,
+            "space": dict(self.space) if self.space is not None else None,
+            "detail": detail,
+            "noAccount": not mine,
+            "noAccountText": NO_ACCOUNT if not mine else "",
             "files": list(preview),
-            "worktrees": list(woods.get(chosen or "", ())),
-            "title": chosen or "",
+            "title": self.space["name"] if self.space is not None else "",
             "repositories": self._repositories(),
             "repoNotice": self.repo_notice,
             "mcp": self._mcp_public(),
@@ -295,18 +343,7 @@ class EditorSettings:
             "skills": self._skills_public(),
             "themes": theme,
             "icons": list(paint_icons(preview, str(theme["fileIcon"]))),
-            "app": {
-                "address": address or "",
-                "secret": phone.ensure(),
-                "tunnel": "off" if tunnel.view().address is None else "on",
-                "tunnelAddress": tunnel.view().address or "",
-                "tunnelDown": tunnel.view().down,
-                "cloudflared": self._cloudflared_state(tunnel),
-                "cloudflaredAsk": CLOUDFLARED_ASK,
-                "cloudflaredText": CLOUDFLARED_COPY,
-                "keyVisible": False,
-            },
-            "desktop": self._desktop(),
+            "desktop": {"text": SPACE_DESKTOP_COPY, "button": RECREATE},
             "profile": self._profile_label(),
         }
 
@@ -321,36 +358,20 @@ class EditorSettings:
         home_port: int | None = None,
     ) -> str | None:
         kind = action.get("action")
-        if kind == "activate":
-            return self._activate(str(action.get("id") or ""))
+        if kind in _SCOPE_ACTIONS:
+            return "fixed"
+        if kind == "recreateShortcut":
+            return self._recreate_shortcut()
         if kind == "detail":
             self.detail_id = str(action.get("id") or "") or None
             return None
         if kind == "back":
             self.detail_id = None
             return None
-        if kind == "addAccount":
-            return self._add(action)
-        if kind == "editAccount":
-            return self._edit(action)
-        if kind == "signOut":
-            sign_out(self.root, str(action.get("id") or ""))
-            self.detail_id = None
-            return None
-        if kind == "erase":
-            erase(self.root, str(action.get("id") or ""))
-            self.detail_id = None
-            return None
         if kind == "relogin":
             account_id = str(action.get("id") or "")
-            self.last_profile = relogin(self.root, account_id)
+            self.last_profile = relogin(self.machine_root, account_id)
             return None
-        if kind == "selectFolder":
-            return self._select_folder(folders, str(action.get("name") or ""))
-        if kind == "removeFolder":
-            return folders.remove(str(action.get("name") or ""))
-        if kind == "pickFolder":
-            return self._pick_folder(folders, pick)
         if kind == "connect":
             return self._connect(str(action.get("host") or ""), str(action.get("token") or ""))
         if kind == "enterRepo":
@@ -382,103 +403,78 @@ class EditorSettings:
         if kind == "addSkill":
             return self._add_skill(str(action.get("name") or ""))
         if kind == "replaceKey":
-            return self._set_key(str(action.get("id") or ""), str(action.get("key") or ""))
-        if kind == "clearKey":
-            return self._set_key(str(action.get("id") or ""), "")
+            return self._replace_key(
+                str(action.get("id") or ""),
+                str(action.get("key") or ""),
+                action.get("confirmed") is True,
+            )
         if kind == "theme":
             return self._set_theme(str(action.get("id") or ""))
         if kind == "fileIcon":
             return self._set_file_icon(str(action.get("name") or ""))
         if kind == "productIcon":
             return self._set_product_icon(str(action.get("name") or ""))
-        if kind == "replaceSecret":
-            phone.replace()
-            self.note("Segredo novo gerado. O anterior deixou de valer. O valor não entra neste log.", "Cabo e Wi-Fi", False)
-            return None
-        if kind == "install":
-            return self._install()
-        if kind == "tunnelOn":
-            tunnel.connect(home_port)
-            if tunnel.view().address:
-                self.note("Túnel ligado. O endereço público não entra neste log.", "Túnel", False)
-            else:
-                self._announce("O túnel não ligou. O endereço de fora deixou de valer.", "Túnel", True)
-            return None
-        if kind == "tunnelOff":
-            return self._tunnel_off(tunnel)
-        if kind == "tunnelCheck":
-            self.cloudflared = ""
-            tunnel.check()
-            found = tunnel.view().installed
-            self.note(
-                "O cloudflared está instalado." if found else "O cloudflared não está instalado. Nada foi baixado.",
-                "Túnel",
-                not found,
-            )
-            return None
-        if kind == "tunnelInstall":
-            return self._tunnel_install(tunnel)
         return "unknown"
+
+    def _recreate_shortcut(self) -> str | None:
+        """Grava de novo o lançador deste espaço. O espaço e os dados dele não mudam."""
+        if self.recreate_shortcut is None:
+            return "unavailable"
+        failure = self.recreate_shortcut()
+        if failure:
+            self._announce(failure, "Área de trabalho", True)
+            return "failed"
+        self._announce("O lançador deste espaço foi gravado de novo.", "Área de trabalho", False)
+        return None
+
+    def _replace_key(self, account_id: str, key: str, confirmed: bool) -> str | None:
+        """Trocar renova a chave da mesma conta: confere a nova em `GET /v1/me` antes de gravar."""
+        self.key_notice = ""
+        self.key_ask = False
+        cleaned = key.strip()
+        if not cleaned:
+            return "empty"
+        if self.confirm is None:
+            return self._set_key(account_id, cleaned)
+        outcome = self.confirm(cleaned)
+        kind = getattr(outcome, "kind", "")
+        found = getattr(outcome, "account", None)
+        if kind in {"rejected", "forbidden", "unconfirmed"}:
+            self.key_notice = KEY_REFUSED
+            self._announce(KEY_REFUSED, "Detalhes", True)
+            return "rejected"
+        if kind != "accepted" or found is None:
+            self.key_notice = KEY_OFFLINE
+            self._announce(KEY_OFFLINE, "Detalhes", True)
+            return "offline"
+        stored = next(
+            (item for item in self._public_accounts() if item["id"] == account_id),
+            None,
+        )
+        if stored is None:
+            return "missing"
+        new_mail = (getattr(found, "email", None) or "").strip().casefold()
+        old_mail = str(stored.get("email") or "").strip().casefold()
+        if new_mail and old_mail:
+            if new_mail != old_mail:
+                self.key_notice = OTHER_ACCOUNT
+                self._announce(OTHER_ACCOUNT, "Detalhes", True)
+                return "other_account"
+        elif str(getattr(found, "name", "")).strip() != str(stored.get("name") or "").strip() and not confirmed:
+            # Sem e-mail para comparar nos dois lados, o nome da chave decide; se diferir, a pessoa confirma.
+            self.key_notice = ASK_OTHER_NAME
+            self.key_ask = True
+            return "confirm"
+        return self._set_key(
+            account_id,
+            cleaned,
+            name=str(getattr(found, "name", "")).strip() or None,
+            email=(getattr(found, "email", None) or "").strip() or None,
+        )
 
     def _announce(self, text: str, part: str, error: bool) -> None:
         self.toast = {"text": text, "error": error}
         self.note(text, part, error)
-
-    def _desktop(self) -> dict[str, object]:
-        installer = self.installer
-        return {
-            "text": DESKTOP_COPY,
-            "button": INSTALL,
-            "ask": ASK,
-            "admin": ADMIN,
-            "steps": [{"id": key, "label": label, "admin": admin} for key, admin, label in STEPS],
-            "install": installer.view() if installer is not None else {"state": "idle", "steps": [], "output": [], "result": "", "failedStep": ""},
-        }
-
-    def _install(self) -> str | None:
-        installer = self.installer
-        if installer is None:
-            return "unavailable"
-        if installer.start():
-            self.note("Instalação começou: scripts/instalar --app.", "Área de trabalho", False)
-        return None
-
-    def _tunnel_off(self, tunnel: Tunnel) -> str | None:
-        if tunnel.view().address is None:
-            return None
-        tunnel.disconnect()
-        self._announce("Túnel desligado. A escuta da casa continua.", "Túnel", False)
-        return None
-
-    def _cloudflared_state(self, tunnel: Tunnel) -> str:
-        if self.cloudflared in {"installing", "failed"}:
-            return self.cloudflared
-        installed = tunnel.view().installed
-        if installed is None:
-            return "unknown"
-        return "present" if installed else "missing"
-
-    def _tunnel_install(self, tunnel: Tunnel) -> str | None:
-        """Só depois de Verificar dizer que falta. Corre fora da resposta da aba."""
-        if self.cloudflared == "installing" or tunnel.view().installed is not False:
-            return None
-        self.cloudflared = "installing"
-
-        def work() -> None:
-            try:
-                placed = tunnel.install()
-            except Exception:
-                placed = None
-            if placed:
-                tunnel.check()
-                self.cloudflared = ""
-                self._announce("O cloudflared foi gravado em ~/.local/bin e não correu nesta instalação.", "Túnel", False)
-                return
-            self.cloudflared = "failed"
-            self._announce("Não foi possível instalar o cloudflared. Nada ficou no destino.", "Túnel", True)
-
-        self.background(work)
-        return None
 
     def _public_accounts(self) -> list[dict[str, object]]:
         doc = read_accounts(self._accounts_path())
@@ -507,9 +503,10 @@ class EditorSettings:
         return rows
 
     def _detail(self, accounts: list[dict[str, object]]) -> dict[str, object] | None:
-        if self.detail_id is None:
+        target = self.detail_id or self._account()
+        if target is None:
             return None
-        account = next((item for item in accounts if item["id"] == self.detail_id), None)
+        account = next((item for item in accounts if item["id"] == target), None)
         if account is None:
             return None
         period = self.usage(str(account["id"])) if self.usage is not None else None
@@ -545,87 +542,22 @@ class EditorSettings:
                 "external": True,
                 "filled": False,
             },
-            "back": {"text": "Contas", "arrow": True, "filled": False},
+            "fixed": True,
             "keyVisible": False,
             "key": {
                 "present": self._key_present(str(account["id"])),
                 "visible": False,
                 "replace": "Trocar",
-                "erase": "Apagar",
             },
+            "keyNotice": self.key_notice,
+            "keyAsk": self.key_ask,
             "composer": composer_allowed(period if isinstance(period, dict) else None),
         }
 
-    def _activate(self, account_id: str) -> str | None:
-        path = self._accounts_path()
-        doc = read_accounts(path)
-        raw = doc.get("accounts")
-        accounts = [item for item in raw if isinstance(item, dict)] if isinstance(raw, list) else []
-        if account_id not in {item.get("id") for item in accounts}:
-            return "missing"
-        write_accounts(path, accounts, account_id)
-        return None
-
-    def _add(self, action: dict[str, object]) -> str | None:
-        account_id = str(action.get("id") or "")
-        name = str(action.get("name") or "")
-        email = action.get("email")
-        key = str(action.get("key") or "")
-        if not account_id or not name or not key:
-            return "empty"
-        put_account(
-            self._accounts_path(),
-            account_id,
-            name,
-            email if isinstance(email, str) else None,
-            key,
-            active=True,
-        )
-        return None
-
-    def _edit(self, action: dict[str, object]) -> str | None:
-        account_id = str(action.get("id") or "")
-        name = str(action.get("name") or "").strip()
-        if not account_id or not name:
-            return "empty"
-        path = self._accounts_path()
-        doc = read_accounts(path)
-        raw = doc.get("accounts")
-        accounts = [item for item in raw if isinstance(item, dict)] if isinstance(raw, list) else []
-        found = False
-        for item in accounts:
-            if item.get("id") != account_id:
-                continue
-            item["name"] = name
-            if "email" in action:
-                email = action.get("email")
-                item["email"] = email.strip() if isinstance(email, str) else ""
-            found = True
-            break
-        if not found:
-            return "missing"
-        active = doc.get("active") if isinstance(doc.get("active"), str) else None
-        write_accounts(path, accounts, active)
-        return None
-
-    def _select_folder(self, folders: Folders, name: str) -> str | None:
-        error = folders.catalog.select(name)
-        if error:
-            return error
-        save_catalog(folders.path, folders.catalog)
-        return None
-
-    def _pick_folder(self, folders: Folders, pick: Callable[[], str | None]) -> str | None:
-        chosen = folders.choose(pick)
-        if not chosen:
-            return None
-        name = Path(chosen).name
-        error = folders.register(name, chosen)
-        if error:
-            return error
-        return self._select_folder(folders, name)
-
-    def _active_id(self) -> str | None:
+    def _account(self) -> str | None:
+        """A conta do espaço. Dentro de um runtime ela vem do `Scope` e não muda."""
+        if self.account is not None:
+            return self.account or None
         doc = read_accounts(self._accounts_path())
         active = doc.get("active")
         return active if isinstance(active, str) else None
@@ -636,7 +568,7 @@ class EditorSettings:
     def _repositories(self) -> list[dict[str, object]]:
         return repos.rows(
             self.root / "repositorios.json",
-            self._active_id(),
+            self._account(),
             self.opened_repos,
             clients=self._repo_clients(),
             entering=self.entering_repo,
@@ -656,7 +588,7 @@ class EditorSettings:
         return None
 
     def _enter_repo(self, host: str) -> str | None:
-        active = self._active_id()
+        active = self._account()
         if not active or host not in {item[0] for item in _HOSTS}:
             return "missing"
         client_id = repos.client_id_of(self.root, host)
@@ -689,7 +621,7 @@ class EditorSettings:
                     self.repo_notice = REPO_LOGIN_FAILED
                     self._announce(REPO_LOGIN_FAILED, "Repositórios", True)
                     return
-                if not opener(self.root, active, page):
+                if not opener(self.machine_root, active, page):
                     logins.cancel(host)
                     self.repo_notice = NO_BROWSER
                     self._announce(NO_BROWSER, "Repositórios", True)
@@ -731,7 +663,7 @@ class EditorSettings:
     def _connect(self, host: str, token: str) -> str | None:
         if host not in {item[0] for item in _HOSTS} or not token:
             return "empty"
-        active = self._active_id()
+        active = self._account()
         if not active:
             return "missing"
         user = ""
@@ -748,12 +680,12 @@ class EditorSettings:
                 return "offline"
         repos.connect(self.root / "repositorios.json", active, host, token, user)
         self.repo_notice = ""
-        self.last_profile = ensure_profile(self.root, active)
+        self.last_profile = ensure_profile(self.machine_root, active)
         self._announce(f"{repos.label_of(host)} conectado como {user or 'conta sem nome'}.", "Repositórios", False)
         return None
 
     def _disconnect(self, conn_id: str, host: str) -> str | None:
-        active = self._active_id()
+        active = self._account()
         if not active:
             return "missing"
         repos.disconnect(self.root / "repositorios.json", active, conn_id, host)
@@ -765,7 +697,7 @@ class EditorSettings:
         if conn_id in self.opened_repos:
             self.opened_repos.pop(conn_id)
             return None
-        active = self._active_id()
+        active = self._account()
         found = repos.token_of(self.root / "repositorios.json", active or "", conn_id)
         if found is None:
             return "missing"
@@ -792,12 +724,14 @@ class EditorSettings:
         document = {"servers": servers, "plugins": plugins}
         _write(self.root / "mcp.json", document, mcp_servers.is_private(document))
 
-    def _mine(self, item: dict[str, object], active: str | None) -> bool:
+    def _mine(self, item: dict[str, object], account: str | None = None) -> bool:
+        """Dentro do espaço, tudo é do espaço; o campo `account` só recusa item de outra conta."""
         owner = item.get("account")
-        return owner == active or owner in {None, ""}
+        expected = account if account is not None else self._account()
+        return owner == expected or owner in {None, ""}
 
     def _mcp_public(self) -> list[dict[str, object]]:
-        active = self._active_id()
+        active = self._account()
         rows: list[dict[str, object]] = []
         for item in self._servers():
             if item.get("account") != active:
@@ -815,10 +749,10 @@ class EditorSettings:
         return rows
 
     def _plugins_public(self) -> list[dict[str, object]]:
-        active = self._active_id()
+        active = self._account()
         rows: list[dict[str, object]] = []
         for item in self._plugins():
-            if not self._mine(item, active):
+            if not self._mine(item):
                 continue
             path = Path(str(item["path"])) if isinstance(item.get("path"), str) and item.get("path") else None
             rows.append(
@@ -842,15 +776,13 @@ class EditorSettings:
             return True
         if self.entering_repo or (self.repo_logins is not None and self.repo_logins.waiting()):
             return True
-        if self.cloudflared == "installing" or (self.installer is not None and self.installer.running()):
-            return True
         reading = getattr(self.usage, "loading", None)
         if self.detail_id is not None and callable(reading) and reading():
             return True
-        active = self._active_id()
+        active = self._account()
         if any(item.get("account") == active and item.get("state") == "checking" for item in self._servers()):
             return True
-        return any(self._mine(item, active) and item.get("state") == "installing" for item in self._plugins())
+        return any(self._mine(item) and item.get("state") == "installing" for item in self._plugins())
 
     def _check(self, name: str, account: str) -> None:
         """Lê estado e ferramentas do servidor fora da resposta da aba."""
@@ -896,7 +828,7 @@ class EditorSettings:
         form = str(action.get("form") or "")
         if not name or form not in {"computer", "address"}:
             return "empty"
-        active = self._active_id()
+        active = self._account()
         if not active:
             return "missing"
         record: dict[str, object] = {
@@ -937,7 +869,7 @@ class EditorSettings:
         return None
 
     def _toggle_server(self, name: str) -> str | None:
-        active = self._active_id()
+        active = self._account()
         with self._mcp_lock:
             servers = self._servers()
             target = next((item for item in servers if item.get("account") == active and item.get("name") == name), None)
@@ -953,7 +885,7 @@ class EditorSettings:
         return None
 
     def _remove_server(self, name: str) -> str | None:
-        active = self._active_id()
+        active = self._account()
         with self._mcp_lock:
             servers = self._servers()
             kept = [item for item in servers if not (item.get("account") == active and item.get("name") == name)]
@@ -964,10 +896,10 @@ class EditorSettings:
         return None
 
     def _enter(self, name: str = "") -> str | None:
-        active = self._active_id()
+        active = self._account()
         if not active:
             return "missing"
-        self.last_profile = ensure_profile(self.root, active)
+        self.last_profile = ensure_profile(self.machine_root, active)
         target = next((item for item in self._servers() if item.get("account") == active and item.get("name") == name), None)
         url = target.get("url") if target is not None else None
         if not isinstance(url, str) or not url or self.logins is None or not self.redirect:
@@ -991,7 +923,7 @@ class EditorSettings:
                     self._announce(f"O login do servidor {name} não começou.", "MCP", True)
                     return
                 opener = self.open_url
-                if opener is None or not opener(self.root, active, page):
+                if opener is None or not opener(self.machine_root, active, page):
                     self.mcp_notice = NO_BROWSER
                     self._announce(NO_BROWSER, "MCP", True)
             finally:
@@ -1043,7 +975,7 @@ class EditorSettings:
         origin = str(action.get("origin") or "")
         if origin not in {"marketplace", "repository", "machine"}:
             return "empty"
-        active = self._active_id()
+        active = self._account()
         source = str(action.get("source") or "").strip()
         url = str(action.get("url") or "").strip()
         name = str(action.get("name") or "").strip()
@@ -1098,7 +1030,7 @@ class EditorSettings:
 
     def _install_later(self, label: str, origin: str, active: str | None, install: Callable[[], Path]) -> str | None:
         with self._mcp_lock:
-            items = [item for item in self._plugins() if not (self._mine(item, active) and item.get("name") == label)]
+            items = [item for item in self._plugins() if not (self._mine(item) and item.get("name") == label)]
             items.append({"account": active, "name": label, "origin": origin, "enabled": True, "state": "installing", "path": ""})
             self._store_mcp(self._servers(), items)
         self.plugin_notice = ""
@@ -1124,7 +1056,7 @@ class EditorSettings:
     def _register_plugin(self, name: str, origin: str, folder: Path, active: str | None, source: str) -> str | None:
         servers_found = plugins.plugin_servers(folder)
         with self._mcp_lock:
-            items = [item for item in self._plugins() if not (self._mine(item, active) and item.get("name") == name)]
+            items = [item for item in self._plugins() if not (self._mine(item) and item.get("name") == name)]
             items.append(
                 {
                     "account": active,
@@ -1162,21 +1094,21 @@ class EditorSettings:
         return None
 
     def _toggle_plugin(self, name: str) -> str | None:
-        active = self._active_id()
+        active = self._account()
         with self._mcp_lock:
             items = self._plugins()
             for item in items:
-                if item.get("name") == name and self._mine(item, active):
+                if item.get("name") == name and self._mine(item):
                     item["enabled"] = item.get("enabled") is not True
                     self._store_mcp(self._servers(), items)
                     return None
         return "missing"
 
     def _remove_plugin(self, name: str) -> str | None:
-        active = self._active_id()
+        active = self._account()
         with self._mcp_lock:
             items = self._plugins()
-            doomed = next((item for item in items if item.get("name") == name and self._mine(item, active)), None)
+            doomed = next((item for item in items if item.get("name") == name and self._mine(item)), None)
             if doomed is None:
                 return "missing"
             left = [item for item in items if item is not doomed]
@@ -1210,7 +1142,7 @@ class EditorSettings:
         return {item for item in raw if isinstance(item, str)}
 
     def personal_dir(self) -> Path:
-        return self.root / "pessoal"
+        return self.machine_root / "pessoal"
 
     def _personal(self) -> list[dict[str, str]]:
         folder = self.personal_dir()
@@ -1290,7 +1222,7 @@ class EditorSettings:
 
     def _plugin_skills(self) -> list[dict[str, str]]:
         rows: list[dict[str, str]] = []
-        for item in self._plugins_on(self._active_id()):
+        for item in self._plugins_on(self._account()):
             folder = Path(str(item["path"]))
             for skill in plugins.plugin_skills(folder) if folder.is_dir() else []:
                 row = _skill_row(skill, str(item.get("name") or "plugin"))
@@ -1362,20 +1294,32 @@ class EditorSettings:
                 return key if isinstance(key, str) else ""
         return ""
 
-    def _set_key(self, account_id: str, key: str) -> str | None:
+    def _set_key(
+        self,
+        account_id: str,
+        key: str,
+        *,
+        name: str | None = None,
+        email: str | None = None,
+    ) -> str | None:
         path = self._accounts_path()
-        doc = read_accounts(path)
-        raw = doc.get("accounts")
-        accounts = [item for item in raw if isinstance(item, dict)] if isinstance(raw, list) else []
-        found = False
-        for item in accounts:
-            if item.get("id") == account_id:
-                item["key"] = key
-                found = True
-        if not found:
-            return "missing"
-        active = doc.get("active") if isinstance(doc.get("active"), str) else None
-        write_accounts(path, accounts, active)
+        with accounts_lock(path):
+            doc = read_accounts(path)
+            raw = doc.get("accounts")
+            accounts = [item for item in raw if isinstance(item, dict)] if isinstance(raw, list) else []
+            found = False
+            for item in accounts:
+                if item.get("id") == account_id:
+                    item["key"] = key
+                    if name:
+                        item["name"] = name
+                    if email and not item.get("email"):
+                        item["email"] = email
+                    found = True
+            if not found:
+                return "missing"
+            active = doc.get("active") if isinstance(doc.get("active"), str) else None
+            write_accounts(path, accounts, active)
         forget = getattr(self.usage, "forget", None)
         if callable(forget):
             forget(account_id)
@@ -1442,10 +1386,10 @@ class EditorSettings:
         return None
 
     def _accounts_path(self) -> Path:
-        return key_file(self.root)
+        return key_file(self.machine_root)
 
     def _profile_label(self) -> str | None:
-        active = self._active_id()
+        active = self._account()
         if not active:
             return None
         return f"browser/{active}"
@@ -1453,7 +1397,7 @@ class EditorSettings:
     def secret_modes(self) -> dict[str, int | None]:
         return {
             "accounts": _mode(self._accounts_path()),
-            "phone": _mode(self.root / "phone-secret.json"),
+            "phone": _mode(self.machine_root / "phone-secret.json"),
             "repositories": _mode(self.root / "repositorios.json"),
             "mcp": _mode(self.root / "mcp.json"),
         }

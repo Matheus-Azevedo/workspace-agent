@@ -8,6 +8,7 @@ from pathlib import Path
 from workspace_agent import repos
 from workspace_agent.chat import render_markdown, thread_view
 from workspace_agent.copy_store import put_account, servers_for_run
+from conftest import space_scope
 from workspace_agent.domain import Catalog, Folder, KeyGate, KeyRecord, LocalRun, RunLine
 from workspace_agent.editor_settings import EditorSettings
 from workspace_agent.folders import Folders
@@ -85,25 +86,6 @@ def test_11_1_refused_token_is_not_stored(tmp_path: Path) -> None:
     assert not (tmp_path / "repositorios.json").is_file() or not json.loads(
         (tmp_path / "repositorios.json").read_text(encoding="utf-8")
     ).get("tokens")
-
-
-def test_11_1_sign_out_hides_and_erase_removes(tmp_path: Path) -> None:
-    put_account(tmp_path / "accounts.json", "pessoal", "Ana", None, "crsr_p")
-    put_account(tmp_path / "accounts.json", "empresa", "Bia", None, "crsr_e", active=False)
-    repos.connect(tmp_path / "repositorios.json", "pessoal", "github", "tok-p", "ana")
-    repos.connect(tmp_path / "repositorios.json", "empresa", "github", "tok-e", "bia")
-    board, folders, phone = _settings(tmp_path)
-    kwargs = _kwargs(board, folders, phone, tmp_path)
-    assert any(item.get("user") == "ana" for item in _doc(board, folders, phone)["repositories"])  # type: ignore[union-attr]
-    board.apply({"action": "signOut", "id": "pessoal"}, **kwargs)
-    stored = json.loads((tmp_path / "repositorios.json").read_text(encoding="utf-8"))["tokens"]
-    assert any(item["account"] == "pessoal" for item in stored)
-    view = _doc(board, folders, phone)
-    assert not any(item.get("user") == "ana" for item in view["repositories"])  # type: ignore[union-attr]
-    put_account(tmp_path / "accounts.json", "pessoal", "Ana", None, "crsr_p", active=False)
-    board.apply({"action": "erase", "id": "pessoal"}, **kwargs)
-    left = json.loads((tmp_path / "repositorios.json").read_text(encoding="utf-8"))["tokens"]
-    assert [item["account"] for item in left] == ["empresa"]
 
 
 def test_11_2_lists_repositories_of_the_connection(tmp_path: Path) -> None:
@@ -468,9 +450,7 @@ def test_14_2_image_becomes_img(tmp_path: Path) -> None:
 def test_14_3_question_holds_and_answers() -> None:
     questions = Questions()
     pending = questions.ask("agent-1", "Escolha", [{"prompt": "Onde?", "options": ["A", "B"]}])
-    catalog = Catalog((Folder("repo", "/tmp/repo"),), "repo")
-    runs = Runs(catalog, KeyGate(KeyRecord("Ana", None)), lambda: "chave", lambda _path: True, _FakePort(), lambda: "auto")
-    runs.read_account = lambda: "pessoal"
+    runs = Runs(space_scope(Folder("repo", "/tmp/repo"), account="pessoal"), KeyGate(KeyRecord("Ana", None)), lambda: "chave", lambda _path: True, _FakePort(), lambda: "auto")
     runs.questions = questions
     item = LocalRun("agent-1", "run-1", "running", "repo", "pessoal")
     runs.board.hold(item)
@@ -503,10 +483,8 @@ def test_14_4_plan_counts_by_state_and_build_switches_mode() -> None:
     )
     html = str(thread_view([plan, todos], "finished")["html"])
     assert "1 de 3 tarefas" in html
-    catalog = Catalog((Folder("repo", "/tmp/repo"),), "repo")
     port = _FakePort()
-    runs = Runs(catalog, KeyGate(KeyRecord("Ana", None)), lambda: "chave", lambda _path: True, port, lambda: "auto")
-    runs.read_account = lambda: "pessoal"
+    runs = Runs(space_scope(Folder("repo", "/tmp/repo"), account="pessoal"), KeyGate(KeyRecord("Ana", None)), lambda: "chave", lambda _path: True, port, lambda: "auto")
     item = LocalRun("agent-1", "run-1", "finished", "repo", "pessoal")
     item.mode = "Plan"
     item.lines = [plan, todos]
@@ -593,11 +571,9 @@ def test_activity_and_thinking_collapse_like_cursor() -> None:
 
 
 def test_14_7_editor_document_pulls_while_running() -> None:
-    catalog = Catalog((Folder("repo", "/tmp/repo"),), "repo")
     port = _FakePort()
     port.inbox = [RunLine("assistant", text="chegando")]
-    runs = Runs(catalog, KeyGate(KeyRecord("Ana", None)), lambda: "chave", lambda _path: True, port, lambda: "auto")
-    runs.read_account = lambda: "pessoal"
+    runs = Runs(space_scope(Folder("repo", "/tmp/repo"), account="pessoal"), KeyGate(KeyRecord("Ana", None)), lambda: "chave", lambda _path: True, port, lambda: "auto")
     item = LocalRun("agent-1", "run-1", "running", "repo", "pessoal")
     item.lines = [RunLine("user", text="oi")]
     runs.board.hold(item)
@@ -693,11 +669,9 @@ class _FakePort:
 
 
 def _streaming_runs() -> tuple[Runs, "_FakePort"]:
-    catalog = Catalog((Folder("repo", "/tmp/repo"),), "repo")
     port = _FakePort()
     port.on_change = lambda: None  # type: ignore[attr-defined]
-    runs = Runs(catalog, KeyGate(KeyRecord("Ana", None)), lambda: "chave", lambda _path: True, port, lambda: "auto")
-    runs.read_account = lambda: "pessoal"
+    runs = Runs(space_scope(Folder("repo", "/tmp/repo"), account="pessoal"), KeyGate(KeyRecord("Ana", None)), lambda: "chave", lambda _path: True, port, lambda: "auto")
     item = LocalRun("agent-1", "run-1", "running", "repo", "pessoal")
     item.lines = [RunLine("user", text="oi")]
     runs.board.hold(item)
@@ -804,18 +778,11 @@ def test_long_poll_wakes_on_change_not_on_clock() -> None:
     assert "novo" in "".join(behind["patch"]["blocks"])  # type: ignore[index]
 
 
-def test_long_poll_wakes_on_account_switch() -> None:
+def test_long_poll_wakes_on_new_conversation_of_the_space() -> None:
     import threading
     import time
 
     runs, _port = _streaming_runs()
-    item = LocalRun("agent-emp", "run-emp", "finished", "repo", "empresa")
-    item.tab_open = True
-    item.lines = [RunLine("user", text="da empresa")]
-    runs.board.hold(item)
-    runs._focus[("repo", "empresa")] = "agent-emp"
-    holder = {"account": "pessoal"}
-    runs.read_account = lambda: holder["account"]
     wait = _waiter(runs)
     first = wait("", "", False)
     rev = str(first["rev"])
@@ -823,7 +790,11 @@ def test_long_poll_wakes_on_account_switch() -> None:
 
     def later() -> None:
         time.sleep(0.05)
-        holder["account"] = "empresa"
+        item = LocalRun("agent-novo", "run-novo", "finished", "repo", "pessoal")
+        item.tab_open = True
+        item.lines = [RunLine("user", text="outra conversa")]
+        runs.board.hold(item)
+        runs._focus[("repo", "pessoal")] = "agent-novo"
         runs.changes.bump()
 
     threading.Thread(target=later).start()
@@ -831,8 +802,8 @@ def test_long_poll_wakes_on_account_switch() -> None:
     answer = wait(rev, "agent-1", True)
     elapsed = time.monotonic() - started
     assert 0.04 <= elapsed < 1.0
-    assert answer["account"] == "empresa"
-    assert [item["id"] for item in answer["tabs"]] == ["agent-emp"]  # type: ignore[index]
+    assert answer["account"] == "pessoal"
+    assert "agent-novo" in [item["id"] for item in answer["tabs"]]  # type: ignore[index]
 
 
 def test_sdk_port_signals_each_delta() -> None:
@@ -853,7 +824,7 @@ def test_sdk_port_signals_each_delta() -> None:
     assert calls == [1, 1]
     assert [line.text for line in port._inbox["run-1"]] == ["oi", "oi"]
     runs, _port = _streaming_runs()
-    wired = Runs(runs.catalog, runs.gate, runs.read_key, runs.is_dir, port, runs.read_model)
+    wired = Runs(runs.scope(), runs.gate, runs.read_key, runs.is_dir, port, runs.read_model)
     assert port.on_change == wired.changes.bump
 
 

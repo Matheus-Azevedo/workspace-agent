@@ -1,0 +1,1480 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';"
+    />
+    <title>Início — workspace-agent</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #1e1e1e;
+        --fg: #cccccc;
+        --muted: #858585;
+        --line: #3c3c3c;
+        --soft: #252526;
+        --falha: #f48771;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          400 14px/1.45 Inter,
+          ui-sans-serif,
+          system-ui,
+          sans-serif;
+      }
+      h2 {
+        margin: 0 0 4px;
+        font-size: 16px;
+        font-weight: 600;
+        color: #e6e6e6;
+      }
+      p {
+        margin: 0;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .inicio {
+        display: grid;
+        grid-template-columns: 180px minmax(0, 1fr);
+        min-height: 100vh;
+      }
+      .inicio-nav {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 14px 8px;
+        background: var(--soft);
+        border-right: 1px solid var(--line);
+      }
+      .inicio-nav button {
+        padding: 6px 10px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        font-size: 13px;
+        text-align: left;
+        cursor: pointer;
+      }
+      .inicio-nav button.on {
+        background: #04395e;
+        color: #ffffff;
+      }
+      .ponto {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #89d185;
+        margin-right: 6px;
+        vertical-align: middle;
+      }
+      .ponto.off {
+        background: #858585;
+      }
+      .ponto.falha {
+        background: #f48771;
+      }
+      .inicio-nav .guia {
+        margin-top: auto;
+        padding: 6px 10px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .bloco + .bloco {
+        margin-top: 20px;
+      }
+      #dados-antigos {
+        margin-top: 28px;
+      }
+      .mig {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 8px 0;
+      }
+      .mig td,
+      .mig th {
+        text-align: left;
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--line);
+        font-size: 12px;
+      }
+      .mig th {
+        color: var(--muted);
+        font-weight: 600;
+      }
+      .mono {
+        font-family: ui-monospace, monospace;
+      }
+      .interruptor {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .interruptor i {
+        width: 30px;
+        height: 16px;
+        border-radius: 999px;
+        background: #3c3c3c;
+        border: 1px solid #6b6b6b;
+        position: relative;
+      }
+      .interruptor i::after {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #cccccc;
+      }
+      .interruptor.on i {
+        background: #0e639c;
+        border-color: #0e639c;
+      }
+      .interruptor.on i::after {
+        left: 16px;
+        background: #ffffff;
+      }
+      .passos {
+        margin: 8px 0 0;
+        padding-left: 18px;
+        font-size: 12px;
+      }
+      .inicio-body {
+        padding: 18px 20px;
+        min-width: 0;
+        max-width: 880px;
+      }
+      .hint {
+        color: var(--muted);
+        font-size: 13px;
+        margin-bottom: 14px;
+      }
+      .head-row {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .work {
+        padding: 10px 12px;
+        background: var(--soft);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        margin-bottom: 8px;
+      }
+      .espaco {
+        display: grid;
+        grid-template-columns: 6px minmax(0, 1fr) auto;
+        gap: 12px;
+        align-items: center;
+      }
+      .espaco .cor {
+        align-self: stretch;
+        border-radius: 3px;
+      }
+      .espaco b,
+      .conta b {
+        display: block;
+        color: #e6e6e6;
+      }
+      small {
+        display: block;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .mono {
+        font-family: ui-monospace, monospace;
+        font-size: 12px;
+      }
+      .estado {
+        font-size: 12px;
+        color: #d4d4d4;
+        margin-right: 6px;
+      }
+      .acts {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .acao,
+      .novo,
+      .fechar {
+        height: 28px;
+        padding: 0 10px;
+        border-radius: 8px;
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .acao {
+        border: 0;
+        background: #0e639c;
+        color: #fff;
+      }
+      .acao:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .novo,
+      .fechar {
+        border: 1px solid var(--line);
+        background: #3c3c3c;
+        color: var(--fg);
+      }
+      .fechar {
+        color: var(--falha);
+        border-color: #f4877155;
+      }
+      .mais {
+        width: 28px;
+        padding: 0;
+      }
+      .menu {
+        position: relative;
+        margin: -4px 0 8px auto;
+        width: 220px;
+        padding: 4px;
+        background: var(--soft);
+        border: 1px solid #454545;
+        border-radius: 8px;
+        box-shadow: 0 6px 18px #0008;
+      }
+      .menu button {
+        display: block;
+        width: 100%;
+        padding: 6px 10px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--fg);
+        font: inherit;
+        font-size: 13px;
+        text-align: left;
+        cursor: pointer;
+      }
+      .menu button:hover {
+        background: #04395e;
+        color: #fff;
+      }
+      .menu button.perigo {
+        color: var(--falha);
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin: 10px 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .field input,
+      .field select {
+        height: 28px;
+        padding: 0 8px;
+        border: 1px solid #454545;
+        border-radius: 8px;
+        background: #3c3c3c;
+        color: var(--fg);
+        font: inherit;
+        font-size: 13px;
+      }
+      .field input.erro,
+      .field select.erro {
+        border-color: var(--falha);
+      }
+      .field .erro-texto {
+        color: var(--falha);
+      }
+      .cores {
+        display: flex;
+        gap: 8px;
+      }
+      .cores button {
+        width: 22px;
+        height: 22px;
+        padding: 0;
+        border-radius: 50%;
+        border: 2px solid transparent;
+        cursor: pointer;
+      }
+      .cores button.on {
+        border-color: #ffffff;
+      }
+      .dir {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+      }
+      .dir input {
+        width: 100%;
+        height: 24px;
+        padding: 0 6px;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        background: transparent;
+        color: #e6e6e6;
+        font: inherit;
+        font-weight: 600;
+      }
+      .dir input:focus {
+        border-color: #454545;
+        background: #3c3c3c;
+      }
+      .tag {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 0 6px;
+        border: 1px solid #007acc;
+        border-radius: 999px;
+        color: #75beff;
+        font-size: 11px;
+        vertical-align: 1px;
+      }
+      .foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 16px;
+        padding-top: 12px;
+        border-top: 1px solid var(--line);
+      }
+      .foot .hint {
+        margin: 0;
+        font-size: 12px;
+      }
+      .aviso {
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid #007acc;
+        background: #04395e;
+        color: #e6e6e6;
+        font-size: 13px;
+        margin-bottom: 12px;
+      }
+      .aviso.falha {
+        border-color: var(--falha);
+        background: #5a1d1d;
+      }
+      .aviso.leve {
+        border-color: #cca700;
+        background: #4d3c00;
+      }
+      .avatar {
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: #007acc;
+        color: #fff;
+        font-size: 13px;
+        font-weight: 600;
+        flex: none;
+      }
+      .who {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+      .conta {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+      }
+      .sub {
+        grid-column: 1 / -1;
+        margin: 0 0 0 42px;
+      }
+      .dialogo {
+        max-width: 460px;
+        margin: 40px auto;
+        padding: 18px;
+        background: var(--soft);
+        border: 1px solid #454545;
+        border-radius: 10px;
+        box-shadow: 0 10px 30px #000a;
+      }
+      .dialogo h2 {
+        font-size: 15px;
+      }
+      .dialogo .acts {
+        justify-content: flex-end;
+        margin-top: 14px;
+      }
+      .espera {
+        padding: 24px;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="inicio">
+      <nav class="inicio-nav" id="nav" aria-label="Início"></nav>
+      <div class="inicio-body" id="corpo">
+        <div class="espera" role="status">Carregando…</div>
+      </div>
+    </div>
+    <script>
+      const vscode = acquireVsCodeApi();
+      let doc = null;
+      let page = "Espaços";
+      let view = { kind: "list" };
+      let form = novoForm();
+      let menu = "";
+      let pendingPick = false;
+      let faltaMais = false;
+      const nav = document.getElementById("nav");
+      const corpo = document.getElementById("corpo");
+
+      function novoForm(extra) {
+        return Object.assign(
+          { name: "", color: "", account: "", folders: [], addKey: false, key: "", bringOld: true },
+          extra || {},
+        );
+      }
+      function esc(value) {
+        return String(value ?? "")
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;");
+      }
+      function post(action) {
+        vscode.postMessage(action);
+      }
+      function spaceById(id) {
+        return ((doc && doc.spaces) || []).find((item) => item.id === id);
+      }
+      function accountLabel(item) {
+        return [item.name, item.email].filter(Boolean).join(" · ");
+      }
+      function uniqueName(base, taken) {
+        const names = new Set(taken.map((item) => item.name));
+        let name = base || "diretório";
+        let number = 2;
+        while (names.has(name)) name = (base || "diretório") + "-" + number++;
+        return name;
+      }
+
+      window.addEventListener("message", (event) => {
+        const data = event.data || {};
+        if (data.offline) {
+          corpo.innerHTML =
+            '<div class="aviso falha">O Início não alcançou o processo. Feche esta janela e abra o atalho de novo.</div>';
+          return;
+        }
+        doc = data;
+        const wasPick = pendingPick;
+        if (doc.picked && pendingPick) {
+          const list = view.kind === "folders" ? view.folders : form.folders;
+          list.push({
+            name: uniqueName(doc.picked.name, list),
+            path: doc.picked.path,
+          });
+        }
+        pendingPick = false;
+        if (doc.created) {
+          view = { kind: "list" };
+          form = novoForm();
+        }
+        if (doc.added) {
+          form.account = doc.added;
+          form.addKey = false;
+          form.key = "";
+        }
+        if (!doc.refused) faltaMais = false;
+        const stay = wasPick || doc.refused || (doc.notice && doc.notice.kind === "falha");
+        if (doc.confirmAccount) {
+          view = { kind: "confirmAccount", ...doc.confirmAccount };
+          doc.notice = null;
+        }
+        const leaves = [
+          "folders",
+          "rename",
+          "delete",
+          "eraseAccount",
+          "chooseAccount",
+          "confirmAccount",
+          "renameAccount",
+        ];
+        if (!stay && !doc.confirmAccount && leaves.includes(view.kind)) view = { kind: "list" };
+        draw();
+      });
+
+      function draw() {
+        if (!doc) return;
+        nav.innerHTML =
+          (doc.pages || ["Espaços", "Contas"])
+            .map(
+              (name) =>
+                '<button type="button" data-page="' +
+                esc(name) +
+                '" class="' +
+                (name === page ? "on" : "") +
+                '">' +
+                esc(name) +
+                "</button>",
+            )
+            .join("") + guiaNoNav();
+        let html = avisos();
+        if (view.kind === "new") html += novo();
+        else if (view.kind === "folders") html += pastas();
+        else if (view.kind === "rename") html += renomear();
+        else if (view.kind === "delete") html += apagarEspaco();
+        else if (view.kind === "discardOld") html += descartarAntigos();
+        else if (view.kind === "eraseAccount") html += apagarConta();
+        else if (view.kind === "chooseAccount") html += escolherConta();
+        else if (view.kind === "confirmAccount") html += confirmarConta();
+        else if (view.kind === "replaceSecret") html += gerarOutro();
+        else if (view.kind === "stopGuide") html += encerrarGuia();
+        else if (view.kind === "installComputer") html += instalarComputador();
+        else if (view.kind === "tunnelInstall") html += instalarCloudflared();
+        else if (page === "Contas") html += contas();
+        else if (page === "Celular") html += celular();
+        else html += lista();
+        corpo.innerHTML = html;
+        ligar();
+      }
+
+      function avisos() {
+        const list =
+          doc.notices && doc.notices.length ? doc.notices : doc.notice ? [doc.notice] : [];
+        const fieldNotice = list.filter((item) => item && item.field);
+        const shown = list.filter((item) => item && item.text && !item.field);
+        return (
+          shown
+            .map(
+              (item) =>
+                '<div class="aviso ' +
+                (item.kind === "ok" ? "" : esc(item.kind)) +
+                '" role="status">' +
+                esc(item.text) +
+                "</div>",
+            )
+            .join("") +
+          (fieldNotice.length && view.kind === "list" && page === "Espaços"
+            ? '<div class="aviso falha" role="status">' + esc(fieldNotice[0].text) + "</div>"
+            : "")
+        );
+      }
+      function fieldError(name) {
+        const list =
+          doc.notices && doc.notices.length ? doc.notices : doc.notice ? [doc.notice] : [];
+        const found = list.find((item) => item && item.field === name);
+        return found ? found.text : "";
+      }
+
+      function lista() {
+        const rows = doc.spaces || [];
+        if (!rows.length) {
+          return (
+            "<h2>Nenhum espaço ainda.</h2>" +
+            '<p class="hint">Um espaço junta uma conta e os diretórios de um trabalho, por exemplo os repositórios de um cliente. Cada um abre a sua janela.</p>' +
+            '<button class="acao" type="button" data-go="new">Novo espaço</button>' +
+            migracao()
+          );
+        }
+        return (
+          '<div class="head-row"><div><h2>Espaços</h2><p class="hint">Cada espaço abre o editor com uma conta e os seus diretórios.</p></div>' +
+          '<button class="acao" type="button" data-go="new">Novo espaço</button></div>' +
+          rows.map(linha).join("") +
+          migracao()
+        );
+      }
+
+      function accountText(id) {
+        const item = (doc.accounts || []).find((entry) => entry.id === id);
+        return item ? accountLabel(item) : id || "Sem conta";
+      }
+      function migracao() {
+        const prev = doc.previous;
+        if (!prev) return "";
+        const pairs = prev.pairs || [];
+        const rows = pairs
+          .map(
+            (pair, index) =>
+              "<tr><td>" +
+              esc(pair.accountLabel || "Sem conta") +
+              '</td><td class="mono">' +
+              esc(pair.folder) +
+              "</td><td>" +
+              esc(pair.conversations) +
+              '</td><td><button class="acao" type="button" data-pair="' +
+              index +
+              '">Criar espaço</button></td></tr>',
+          )
+          .join("");
+        const table = pairs.length
+          ? '<table class="mig"><tr><th>Conta</th><th>Pasta</th><th>Conversas</th><th></th></tr>' +
+            rows +
+            "</table>"
+          : '<p class="hint">Nenhuma conversa antiga ficou sem espaço.</p>';
+        return (
+          '<section class="bloco" id="dados-antigos"><h2>Dados da versão anterior</h2>' +
+          '<p class="hint">As conversas de cada par de conta e pasta entram no espaço que você criar com eles. O que nenhum espaço trouxer continua guardado.</p>' +
+          table +
+          '<div class="acts"><button class="fechar" type="button" data-go="discardOld">Descartar dados antigos</button></div></section>'
+        );
+      }
+      function descartarAntigos() {
+        const prev = doc.previous;
+        if (!prev) return lista();
+        const kinds = {
+          editor: "A janela antiga (layout, tema e extensões)",
+          worktrees: "Worktrees antigas",
+          model: "A escolha de modelo antiga",
+          skills: "As skills ligadas e desligadas antigas",
+        };
+        const items = (prev.leftovers || [])
+          .map((row) => {
+            if (row.kind === "conversations")
+              return (
+                esc(row.count) +
+                " conversas de " +
+                esc(accountText(row.account)) +
+                " em " +
+                esc(row.folder)
+              );
+            if (row.kind === "account-data")
+              return (
+                "Servidores, plugins e tokens de " +
+                esc(accountText(row.account)) +
+                " (" +
+                esc(row.servers || 0) +
+                " servidores, " +
+                esc(row.plugins || 0) +
+                " plugins, " +
+                esc(row.tokens || 0) +
+                " tokens)"
+              );
+            if (row.kind === "worktrees") return "Worktrees de " + esc(row.folder);
+            return esc(kinds[row.kind] || row.kind);
+          })
+          .map((text) => "<li>" + text + "</li>")
+          .join("");
+        return (
+          '<div class="dialogo"><h2>Descartar os dados antigos?</h2><p class="hint" style="margin-top:8px">Saem deste computador, sem volta:</p>' +
+          "<ul>" +
+          (items || "<li>Nada além do índice.</li>") +
+          "</ul>" +
+          (prev.pending
+            ? '<p class="hint">Uma adoção está pela metade. Espere a próxima subida do guia.</p>'
+            : "") +
+          '<div class="acts"><button class="novo" type="button" id="cancelar">Cancelar</button>' +
+          '<button class="fechar" type="button" id="confirmar-descartar">Descartar dados antigos</button></div></div>'
+        );
+      }
+      function linha(item) {
+        const first = item.folders[0] ? item.folders[0].path : "";
+        const more = item.more
+          ? " · mais " + item.more + (item.more === 1 ? " diretório" : " diretórios")
+          : "";
+        const account = item.noAccount
+          ? '<small style="color: var(--falha)">Sem conta. A run não começa.</small>'
+          : "<small>" + esc(accountLabel(item.account)) + "</small>";
+        const state = item.noAccount
+          ? ""
+          : '<span class="estado"><i class="ponto' +
+            (item.open ? "" : " off") +
+            '"></i>' +
+            esc(item.stateText || (item.open ? "Aberto" : "Fechado")) +
+            "</span>";
+        const main = item.noAccount
+          ? '<button class="acao" type="button" data-go="chooseAccount" data-id="' +
+            esc(item.id) +
+            '">Escolher conta</button>'
+          : '<button class="' +
+            (item.open ? "novo" : "acao") +
+            '" type="button" data-post=\'' +
+            esc(JSON.stringify({ action: "openSpace", id: item.id })) +
+            "'>" +
+            (item.open ? "Trazer" : "Abrir") +
+            "</button>";
+        const menuHtml =
+          menu === item.id
+            ? '<div class="menu" aria-label="Mais ações de ' +
+              esc(item.name) +
+              '">' +
+              '<button type="button" data-go="folders" data-id="' +
+              esc(item.id) +
+              '">Editar diretórios</button>' +
+              '<button type="button" data-go="rename" data-id="' +
+              esc(item.id) +
+              '">Renomear e cor</button>' +
+              '<button type="button" data-post=\'' +
+              esc(JSON.stringify({ action: "recreateShortcut", id: item.id })) +
+              "'>Recriar atalho</button>" +
+              '<button type="button" class="perigo" data-go="delete" data-id="' +
+              esc(item.id) +
+              '">Apagar espaço</button></div>'
+            : "";
+        return (
+          '<div class="work espaco"><span class="cor" style="background:' +
+          esc(item.color) +
+          '"></span><div><b>' +
+          esc(item.name) +
+          "</b>" +
+          account +
+          '<small class="mono">' +
+          esc(first) +
+          esc(more) +
+          '</small></div><div class="acts">' +
+          state +
+          main +
+          '<button class="novo mais" type="button" data-menu="' +
+          esc(item.id) +
+          '" aria-label="Mais">⋯</button></div></div>' +
+          menuHtml
+        );
+      }
+
+      function dirRows(list) {
+        return list
+          .map(
+            (item, index) =>
+              '<div class="work dir"><div><input data-fname="' +
+              index +
+              '" value="' +
+              esc(item.name) +
+              '" aria-label="Nome do diretório" />' +
+              (index === 0 ? '<span class="tag">Principal</span>' : "") +
+              '<small class="mono">' +
+              esc(item.path) +
+              '</small></div><div class="acts">' +
+              (index > 0
+                ? '<button class="novo mais" type="button" data-move="' +
+                  index +
+                  '" data-by="-1" aria-label="Subir">↑</button>'
+                : "") +
+              (index < list.length - 1
+                ? '<button class="novo mais" type="button" data-move="' +
+                  index +
+                  '" data-by="1" aria-label="Descer">↓</button>'
+                : "") +
+              '<button class="fechar" type="button" data-drop="' +
+              index +
+              '">Retirar</button></div></div>',
+          )
+          .join("");
+      }
+
+      function novo() {
+        const accounts = doc.accounts || [];
+        const err = (name) => {
+          const text = fieldError(name);
+          return text ? '<span class="erro-texto">' + esc(text) + "</span>" : "";
+        };
+        const colors = (doc.palette || [])
+          .map(
+            (color) =>
+              '<button type="button" data-color="' +
+              esc(color) +
+              '" class="' +
+              (form.color === color ? "on" : "") +
+              '" style="background:' +
+              esc(color) +
+              '" aria-label="Cor ' +
+              esc(color) +
+              '"></button>',
+          )
+          .join("");
+        const options =
+          '<option value="">Escolha a conta</option>' +
+          accounts
+            .map(
+              (item) =>
+                '<option value="' +
+                esc(item.id) +
+                '"' +
+                (form.account === item.id ? " selected" : "") +
+                ">" +
+                esc(accountLabel(item)) +
+                "</option>",
+            )
+            .join("") +
+          '<option value="__nova">Adicionar conta</option>';
+        const adicionar = form.addKey
+          ? '<div class="work"><label class="field" style="margin-top:0">Chave da plataforma' +
+            '<input id="chave" type="password" autocomplete="off" placeholder="crsr_" value="' +
+            esc(form.key) +
+            '" /></label><small>Conferida na conta antes de gravar. Fica neste computador e não aparece de novo.</small>' +
+            err("key") +
+            '<div class="acts" style="margin-top:10px"><button class="acao" type="button" id="chave-gravar">Adicionar conta</button>' +
+            '<button class="novo" type="button" id="chave-cancelar">Cancelar</button></div></div>'
+          : "";
+        const counts = doc.previous ? (doc.previous.bring || {})[form.account || ""] || {} : {};
+        const total = (counts.servers || 0) + (counts.plugins || 0) + (counts.tokens || 0);
+        const trazer = total
+          ? '<label class="field" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" id="trazer"' +
+            (form.bringOld !== false ? " checked" : "") +
+            " /> Trazer servidores, plugins e tokens antigos desta conta</label>" +
+            '<p class="hint">' +
+            esc(counts.servers || 0) +
+            " servidores, " +
+            esc(counts.plugins || 0) +
+            " plugins, " +
+            esc(counts.tokens || 0) +
+            " tokens. É cópia: o que sobra continua guardado.</p>"
+          : "";
+        const hint = form.name.trim()
+          ? "Grava o lançador <b>" + esc(form.name.trim()) + "</b> na área de trabalho e no menu."
+          : "Grava o lançador do espaço na área de trabalho e no menu.";
+        return (
+          "<h2>Novo espaço</h2>" +
+          '<label class="field">Nome <input id="nome" class="' +
+          (fieldError("name") ? "erro" : "") +
+          '" value="' +
+          esc(form.name) +
+          '" />' +
+          err("name") +
+          "</label>" +
+          '<div class="field">Cor da barra<div class="cores">' +
+          colors +
+          "</div></div>" +
+          '<div class="field">Conta<select id="conta" class="' +
+          (fieldError("account") ? "erro" : "") +
+          '">' +
+          options +
+          "</select>" +
+          err("account") +
+          "<small>A conta não muda depois. Para outra conta, crie outro espaço.</small></div>" +
+          adicionar +
+          trazer +
+          '<div class="field">Diretórios' +
+          err("folders") +
+          dirRows(form.folders) +
+          '<div><button class="novo" type="button" id="escolher">Escolher diretório</button></div></div>' +
+          '<div class="foot"><p class="hint">' +
+          hint +
+          '</p><div class="acts"><button class="novo" type="button" id="cancelar">Cancelar</button>' +
+          '<button class="acao" type="button" id="criar">Criar espaço</button></div></div>'
+        );
+      }
+
+      function pastas() {
+        const space = spaceById(view.id);
+        if (!space) return lista();
+        const err = fieldError("folders");
+        return (
+          "<h2>" +
+          esc(space.name) +
+          " — diretórios</h2>" +
+          '<p class="hint">Acrescentar, retirar e reordenar. Retirar não apaga o diretório.</p>' +
+          dirRows(view.folders) +
+          (err
+            ? '<span class="erro-texto" style="color:var(--falha)">' + esc(err) + "</span>"
+            : "") +
+          '<div><button class="novo" type="button" id="escolher">Escolher diretório</button></div>' +
+          '<div class="foot"><p class="hint">Conta: ' +
+          esc(space.account ? accountLabel(space.account) : "sem conta") +
+          ' (fixa).</p><div class="acts"><button class="novo" type="button" id="cancelar">Cancelar</button>' +
+          '<button class="acao" type="button" id="gravar-pastas">Gravar</button></div></div>'
+        );
+      }
+
+      function renomear() {
+        const space = spaceById(view.id);
+        if (!space) return lista();
+        const colors = (doc.palette || [])
+          .map(
+            (color) =>
+              '<button type="button" data-color="' +
+              esc(color) +
+              '" class="' +
+              (view.color === color ? "on" : "") +
+              '" style="background:' +
+              esc(color) +
+              '" aria-label="Cor ' +
+              esc(color) +
+              '"></button>',
+          )
+          .join("");
+        const err = fieldError("name");
+        return (
+          "<h2>Renomear e cor</h2>" +
+          '<label class="field">Nome <input id="nome" class="' +
+          (err ? "erro" : "") +
+          '" value="' +
+          esc(view.name) +
+          '" />' +
+          (err ? '<span class="erro-texto">' + esc(err) + "</span>" : "") +
+          "</label>" +
+          '<div class="field">Cor da barra<div class="cores">' +
+          colors +
+          "</div></div>" +
+          '<div class="foot"><p class="hint">O id e os dados do espaço não mudam. O lançador é regravado.</p>' +
+          '<div class="acts"><button class="novo" type="button" id="cancelar">Cancelar</button>' +
+          '<button class="acao" type="button" id="gravar-nome">Gravar</button></div></div>'
+        );
+      }
+
+      function apagarEspaco() {
+        const space = spaceById(view.id);
+        if (!space) return lista();
+        return (
+          '<div class="dialogo"><h2>Apagar ' +
+          esc(space.name) +
+          '?</h2><p class="hint" style="margin-top:8px">Saem deste computador as conversas, os servidores MCP, os plugins, as conexões de repositório e o estado da janela deste espaço, e o lançador. Os diretórios no disco e a conta continuam. O celular deixa de ver este espaço.</p>' +
+          '<div class="acts"><button class="novo" type="button" id="cancelar">Cancelar</button>' +
+          '<button class="fechar" type="button" id="confirmar-apagar">Apagar espaço</button></div></div>'
+        );
+      }
+
+      function escolherConta() {
+        const space = spaceById(view.id);
+        if (!space) return lista();
+        const options =
+          '<option value="">Escolha a conta</option>' +
+          (doc.accounts || [])
+            .map(
+              (item) =>
+                '<option value="' + esc(item.id) + '">' + esc(accountLabel(item)) + "</option>",
+            )
+            .join("");
+        return (
+          "<h2>" +
+          esc(space.name) +
+          " — escolher conta</h2>" +
+          '<p class="hint">Este espaço está sem conta. Escolher conta é a única troca de conta que existe, e a conta não muda depois.</p>' +
+          '<div class="field">Conta<select id="conta-escolhida">' +
+          options +
+          "</select></div>" +
+          '<div class="foot"><p class="hint"></p><div class="acts"><button class="novo" type="button" id="cancelar">Cancelar</button>' +
+          '<button class="acao" type="button" id="confirmar-conta">Escolher conta</button></div></div>'
+        );
+      }
+
+      function confirmarConta() {
+        const plural = view.count === 1 ? " conversa" : " conversas";
+        const verb = view.count === 1 ? " deixa" : " deixam";
+        return (
+          '<div class="dialogo"><h2>Escolher esta conta?</h2><p class="hint" style="margin-top:8px">' +
+          esc(view.count) +
+          esc(plural) +
+          " da conta " +
+          esc(accountText(view.from)) +
+          esc(verb) +
+          " de aparecer neste espaço. Elas voltam se você escolher a conta original de novo. Nada é apagado.</p>" +
+          '<div class="acts"><button class="novo" type="button" id="cancelar">Cancelar</button>' +
+          '<button class="acao" type="button" id="confirmar-troca-conta">Escolher conta</button></div></div>'
+        );
+      }
+
+      function contas() {
+        const rows = (doc.accounts || [])
+          .map((item) => {
+            const used =
+              item.usedBy && item.usedBy.length
+                ? "Usada por " + item.usedBy.join(", ")
+                : "Nenhum espaço usa esta conta.";
+            if (view.kind === "renameAccount" && view.id === item.id) {
+              const err = fieldError("name");
+              return (
+                '<div class="work conta"><label class="field" style="margin-top:0">Nome da conta<input id="nome-conta" maxlength="80" value="' +
+                esc(item.name) +
+                '" /></label>' +
+                (err
+                  ? '<span class="erro-texto" style="color:var(--falha)">' + esc(err) + "</span>"
+                  : "") +
+                '<div class="acts"><button class="acao" type="button" id="salvar-nome-conta" data-id="' +
+                esc(item.id) +
+                '">Salvar</button><button class="novo" type="button" id="cancelar">Cancelar</button></div></div>'
+              );
+            }
+            return (
+              '<div class="work conta"><div class="who"><span class="avatar" aria-hidden="true">' +
+              esc(item.initial) +
+              "</span><span><b>" +
+              esc(item.name) +
+              "</b><small>" +
+              esc([item.label, item.email].filter(Boolean).join(" · ")) +
+              '</small></span></div><div class="acts">' +
+              '<button class="novo" type="button" data-go="renameAccount" data-id="' +
+              esc(item.id) +
+              '">Renomear</button>' +
+              '<button class="novo" type="button" data-post=\'' +
+              esc(JSON.stringify({ action: "signOut", id: item.id })) +
+              "'>Sair</button>" +
+              '<button class="fechar" type="button" data-go="eraseAccount" data-id="' +
+              esc(item.id) +
+              '">Apagar</button></div><small class="sub">' +
+              esc(used) +
+              "</small></div>"
+            );
+          })
+          .join("");
+        const err = fieldError("key");
+        const form2 = faltaMais
+          ? '<div class="work"><label class="field" style="margin-top:0">Chave da plataforma<input id="chave" type="password" autocomplete="off" placeholder="crsr_" /></label>' +
+            "<small>Conferida na conta antes de gravar. Fica neste computador e não aparece de novo.</small>" +
+            (err
+              ? '<span class="erro-texto" style="color:var(--falha)">' + esc(err) + "</span>"
+              : "") +
+            '<div class="acts" style="margin-top:10px"><button class="acao" type="button" id="chave-gravar-conta">Adicionar conta</button>' +
+            '<button class="novo" type="button" id="chave-cancelar-conta">Cancelar</button></div></div>'
+          : "";
+        return (
+          '<div class="head-row"><div><h2>Contas</h2><p class="hint">A chave fica neste computador e não aparece de novo. Não há conta «em uso».</p></div>' +
+          '<button class="acao" type="button" id="adicionar-conta">Adicionar conta</button></div>' +
+          form2 +
+          (rows || '<p class="hint">Nenhuma conta ainda.</p>')
+        );
+      }
+
+      function apagarConta() {
+        const account = ((doc && doc.accounts) || []).find((item) => item.id === view.id);
+        if (!account) return contas();
+        const used = account.usedBy || [];
+        return (
+          '<div class="dialogo"><h2>Apagar a conta ' +
+          esc(account.email || account.name) +
+          '?</h2><p class="hint" style="margin-top:8px">A chave e o login do navegador desta conta saem deste computador.' +
+          (used.length
+            ? " Estes espaços ficam, sem conta, e não abrem run até você escolher outra conta para eles:"
+            : "") +
+          "</p>" +
+          (used.length
+            ? '<div class="work" style="margin:0">' +
+              used.map((name) => "<small>" + esc(name) + "</small>").join("") +
+              "</div>"
+            : "") +
+          '<div class="acts"><button class="novo" type="button" id="cancelar">Cancelar</button>' +
+          '<button class="fechar" type="button" id="confirmar-apagar-conta">Apagar conta</button></div></div>'
+        );
+      }
+
+      function guiaNoNav() {
+        const cel = doc.celular || {};
+        if (!cel.guide) return '<span class="guia"><i class="ponto off"></i>Guia fora do ar</span>';
+        if (cel.homeBusy)
+          return '<span class="guia"><i class="ponto falha"></i>Sem escuta da casa</span>';
+        return '<span class="guia"><i class="ponto"></i>Guia no ar</span>';
+      }
+      function acao(label, action, kind) {
+        return (
+          '<button class="' +
+          (kind || "novo") +
+          '" type="button" data-post=\'' +
+          esc(JSON.stringify(action)) +
+          "'>" +
+          esc(label) +
+          "</button>"
+        );
+      }
+      function celular() {
+        const cel = doc.celular || {};
+        if (!cel.guide) {
+          return (
+            '<section class="bloco"><h2>Guia</h2><div class="aviso falha" role="status">' +
+            esc(cel.text || "O guia não está no ar.") +
+            '</div><p class="hint">O guia atende o celular por todos os espaços, abertos ou fechados.</p>' +
+            '<div class="acts">' +
+            acao("Subir o guia", { action: "startGuide" }, "acao") +
+            "</div></section>" +
+            instalarBloco()
+          );
+        }
+        const segredo =
+          '<label class="field">Segredo <input id="segredo" value="' +
+          esc(cel.secret) +
+          '" readonly /></label>';
+        let html = "";
+        if (cel.homeBusy) {
+          html +=
+            '<div class="aviso falha" role="status">' +
+            esc(cel.homeText) +
+            " O endereço da casa não está disponível. Os espaços continuam abrindo.</div>" +
+            segredo +
+            '<div class="acts"><button class="novo" type="button" id="copiar-segredo">Copiar segredo</button>' +
+            '<button class="fechar" type="button" data-go="replaceSecret">Gerar outro</button></div>';
+        } else {
+          html +=
+            '<section class="bloco"><h2>Cabo e Wi-Fi</h2><p class="hint">' +
+            "Em casa, informe este endereço no app. O segredo é este e vale para todos os espaços. Ele não é a chave da plataforma." +
+            "</p>" +
+            (cel.address
+              ? '<label class="field">Endereço para o celular <input value="' +
+                esc(cel.address) +
+                '" readonly /></label>'
+              : '<div class="aviso leve" role="status">' + esc(cel.homeText) + "</div>") +
+            segredo +
+            '<div class="acts"><button class="novo" type="button" id="copiar-segredo">Copiar segredo</button>' +
+            '<button class="fechar" type="button" data-go="replaceSecret">Gerar outro</button></div></section>';
+        }
+        const ligado = cel.tunnel === "on";
+        let tunel =
+          '<section class="bloco"><h2>Túnel</h2><p class="hint">Ligar abre um caminho a partir deste computador para o celular na rua. Fechar uma janela de espaço não desliga o túnel.</p>';
+        if (ligado) {
+          tunel +=
+            '<label class="field">Endereço de fora <input id="endereco-tunel" value="' +
+            esc(cel.tunnelAddress) +
+            '" readonly /></label>';
+        } else if (cel.tunnelDown) {
+          tunel +=
+            '<div class="aviso falha" role="status">O caminho de fora caiu. O endereço de fora deixou de valer.</div>';
+        }
+        if (cel.cloudflared === "missing") {
+          tunel +=
+            '<div class="aviso leve" role="status">O cloudflared não está neste computador. Nada foi baixado.</div>';
+        } else if (cel.cloudflared === "installing") {
+          tunel += '<div class="aviso leve" role="status">Instalando o cloudflared…</div>';
+        } else if (cel.cloudflared === "failed") {
+          tunel +=
+            '<div class="aviso falha" role="status">O cloudflared não foi instalado. Nada ficou pela metade.</div>';
+        }
+        tunel +=
+          '<div class="acts">' +
+          (ligado
+            ? '<button class="novo" type="button" id="copiar-endereco">Copiar endereço</button>' +
+              acao("Desligar túnel", { action: "tunnelOff" }, "fechar")
+            : acao("Ligar túnel", { action: "tunnelOn" }, "acao")) +
+          acao("Verificar cloudflared", { action: "tunnelCheck" }) +
+          (cel.cloudflared === "missing"
+            ? '<button class="novo" type="button" data-go="tunnelInstall">Instalar cloudflared</button>'
+            : "") +
+          "</div></section>";
+        if (!cel.homeBusy) html += tunel;
+        html +=
+          '<section class="bloco"><h2>Guia</h2><p class="hint">O guia atende o celular por todos os espaços, abertos ou fechados. Um espaço fechado sobe sem janela quando o celular pede.</p>' +
+          '<button class="interruptor' +
+          (cel.autostart ? " on" : "") +
+          '" type="button" role="switch" aria-checked="' +
+          (cel.autostart ? "true" : "false") +
+          "\" data-post='" +
+          esc(JSON.stringify({ action: "autostart", on: !cel.autostart })) +
+          "'><i></i>Subir com a sessão</button>" +
+          '<div class="acts" style="margin-top: 10px">' +
+          '<button class="novo" type="button" data-go="installComputer">Instalar este computador</button>' +
+          '<button class="fechar" type="button" data-go="stopGuide">Encerrar o guia</button></div>' +
+          instalarProgresso() +
+          "</section>";
+        return html;
+      }
+      function instalarBloco() {
+        return (
+          '<section class="bloco"><h2>Este computador</h2><p class="hint">' +
+          esc((doc.desktop || {}).text || "") +
+          '</p><div class="acts"><button class="novo" type="button" data-go="installComputer">Instalar este computador</button></div>' +
+          instalarProgresso() +
+          "</section>"
+        );
+      }
+      function instalarProgresso() {
+        const install = (doc.desktop || {}).install || {};
+        if (!install.state || install.state === "idle") return "";
+        const steps = (install.steps || [])
+          .map((step) => "<li>" + esc(step.label) + " — " + esc(step.state) + "</li>")
+          .join("");
+        return (
+          '<ol class="passos">' +
+          steps +
+          "</ol>" +
+          (install.result ? '<p class="hint">' + esc(install.result) + "</p>" : "")
+        );
+      }
+      function gerarOutro() {
+        return (
+          '<div class="dialogo"><h2>Gerar outro segredo?</h2><p class="hint" style="margin-top:8px">O segredo atual deixa de valer. O celular precisa do novo para alcançar os espaços.</p>' +
+          '<div class="acts"><button class="novo" type="button" id="cancelar">Cancelar</button>' +
+          '<button class="fechar" type="button" id="confirmar-segredo">Gerar outro</button></div></div>'
+        );
+      }
+      function encerrarGuia() {
+        return (
+          '<div class="dialogo"><h2>Encerrar o guia?</h2><p class="hint" style="margin-top:8px">A escuta da casa e o túnel fecham. O celular deixa de alcançar os espaços até o guia subir de novo. Os espaços abertos continuam.</p>' +
+          '<div class="acts"><button class="novo" type="button" id="cancelar">Cancelar</button>' +
+          '<button class="fechar" type="button" id="confirmar-encerrar">Encerrar o guia</button></div></div>'
+        );
+      }
+      function instalarComputador() {
+        const desktop = doc.desktop || {};
+        const steps = (desktop.steps || [])
+          .map(
+            (step) =>
+              "<li>" +
+              esc(step.label) +
+              (step.admin ? " (" + esc(desktop.admin) + ")" : "") +
+              "</li>",
+          )
+          .join("");
+        return (
+          '<div class="dialogo"><h2>' +
+          esc(desktop.ask || "Instalar o que falta neste computador?") +
+          '</h2><p class="hint" style="margin-top:8px">' +
+          esc(desktop.text || "") +
+          '</p><ol class="passos">' +
+          steps +
+          '</ol><div class="acts"><button class="novo" type="button" id="cancelar">Cancelar</button>' +
+          '<button class="acao" type="button" id="confirmar-instalar">' +
+          esc(desktop.button || "Instalar") +
+          "</button></div></div>"
+        );
+      }
+      function instalarCloudflared() {
+        const cel = doc.celular || {};
+        return (
+          '<div class="dialogo"><h2>' +
+          esc(cel.cloudflaredAsk || "Instalar o cloudflared?") +
+          '</h2><p class="hint" style="margin-top:8px">' +
+          esc(cel.cloudflaredText || "") +
+          '</p><div class="acts"><button class="novo" type="button" id="cancelar">Cancelar</button>' +
+          '<button class="acao" type="button" id="confirmar-cloudflared">Instalar</button></div></div>'
+        );
+      }
+      function copiar(id) {
+        const input = document.getElementById(id);
+        if (!input) return;
+        input.select();
+        if (navigator.clipboard) navigator.clipboard.writeText(input.value).catch(() => {});
+      }
+
+      function value(id) {
+        const input = document.getElementById(id);
+        return input ? input.value : "";
+      }
+      function syncFormFields() {
+        if (view.kind === "new") {
+          const name = document.getElementById("nome");
+          if (name) form.name = name.value;
+          const account = document.getElementById("conta");
+          if (account && account.value !== "__nova") form.account = account.value;
+          const trazer = document.getElementById("trazer");
+          if (trazer) form.bringOld = trazer.checked;
+        }
+        if (view.kind === "rename") {
+          const name = document.getElementById("nome");
+          if (name) view.name = name.value;
+        }
+        const list = view.kind === "folders" ? view.folders : form.folders;
+        document.querySelectorAll("[data-fname]").forEach((input) => {
+          const item = list[Number(input.getAttribute("data-fname"))];
+          if (item) item.name = input.value;
+        });
+        const key = document.getElementById("chave");
+        if (key) form.key = key.value;
+      }
+
+      function ligar() {
+        nav.querySelectorAll("[data-page]").forEach((button) => {
+          button.addEventListener("click", () => {
+            page = button.getAttribute("data-page");
+            view = { kind: "list" };
+            menu = "";
+            draw();
+          });
+        });
+        corpo.querySelectorAll("[data-post]").forEach((button) => {
+          button.addEventListener("click", () => {
+            menu = "";
+            post(JSON.parse(button.getAttribute("data-post")));
+          });
+        });
+        corpo.querySelectorAll("[data-menu]").forEach((button) => {
+          button.addEventListener("click", () => {
+            const id = button.getAttribute("data-menu");
+            menu = menu === id ? "" : id;
+            draw();
+          });
+        });
+        corpo.querySelectorAll("[data-go]").forEach((button) => {
+          button.addEventListener("click", () => {
+            const kind = button.getAttribute("data-go");
+            const id = button.getAttribute("data-id") || "";
+            const space = spaceById(id);
+            menu = "";
+            if (kind === "new") {
+              form = novoForm();
+              view = { kind: "new" };
+            } else if (kind === "folders" && space) {
+              view = { kind: "folders", id, folders: space.folders.map((item) => ({ ...item })) };
+            } else if (kind === "rename" && space) {
+              view = { kind: "rename", id, name: space.name, color: space.color };
+            } else {
+              view = { kind, id };
+            }
+            doc.notice = null;
+            doc.notices = [];
+            draw();
+          });
+        });
+        corpo.querySelectorAll("[data-pair]").forEach((button) => {
+          button.addEventListener("click", () => {
+            const pair = ((doc.previous || {}).pairs || [])[
+              Number(button.getAttribute("data-pair"))
+            ];
+            if (!pair) return;
+            form = novoForm({
+              account: pair.account,
+              folders: pair.path ? [{ name: pair.folder, path: pair.path }] : [],
+            });
+            view = { kind: "new" };
+            doc.notice = null;
+            doc.notices = [];
+            draw();
+          });
+        });
+        corpo.querySelectorAll("[data-color]").forEach((button) => {
+          button.addEventListener("click", () => {
+            syncFormFields();
+            if (view.kind === "rename") view.color = button.getAttribute("data-color");
+            else form.color = button.getAttribute("data-color");
+            draw();
+          });
+        });
+        corpo.querySelectorAll("[data-drop]").forEach((button) => {
+          button.addEventListener("click", () => {
+            syncFormFields();
+            const list = view.kind === "folders" ? view.folders : form.folders;
+            list.splice(Number(button.getAttribute("data-drop")), 1);
+            draw();
+          });
+        });
+        corpo.querySelectorAll("[data-move]").forEach((button) => {
+          button.addEventListener("click", () => {
+            syncFormFields();
+            const list = view.kind === "folders" ? view.folders : form.folders;
+            const from = Number(button.getAttribute("data-move"));
+            const to = from + Number(button.getAttribute("data-by"));
+            if (to < 0 || to >= list.length) return;
+            const [moved] = list.splice(from, 1);
+            list.splice(to, 0, moved);
+            draw();
+          });
+        });
+        const on = (id, run) => {
+          const node = document.getElementById(id);
+          if (node) node.addEventListener("click", run);
+        };
+        on("cancelar", () => {
+          view = { kind: "list" };
+          doc.notice = null;
+          doc.notices = [];
+          draw();
+        });
+        on("escolher", () => {
+          syncFormFields();
+          pendingPick = true;
+          post({ action: "pickFolder" });
+        });
+        on("criar", () => {
+          syncFormFields();
+          const action = {
+            action: "createSpace",
+            name: form.name,
+            color: form.color,
+            account: form.account,
+            folders: form.folders,
+          };
+          if (document.getElementById("trazer") && form.bringOld === false) action.bringOld = false;
+          post(action);
+        });
+        on("gravar-pastas", () => {
+          syncFormFields();
+          post({ action: "updateFolders", id: view.id, folders: view.folders });
+        });
+        on("gravar-nome", () => {
+          syncFormFields();
+          post({ action: "renameSpace", id: view.id, name: view.name, color: view.color });
+        });
+        on("confirmar-descartar", () => {
+          view = { kind: "list" };
+          post({ action: "discardOld", confirm: true });
+        });
+        on("confirmar-apagar", () => post({ action: "deleteSpace", id: view.id, confirm: true }));
+        on("confirmar-conta", () =>
+          post({ action: "chooseAccount", id: view.id, account: value("conta-escolhida") }),
+        );
+        on("confirmar-troca-conta", () =>
+          post({ action: "chooseAccount", id: view.id, account: view.account, confirm: true }),
+        );
+        on("salvar-nome-conta", () =>
+          post({ action: "renameAccount", account: view.id, name: value("nome-conta") }),
+        );
+        on("confirmar-apagar-conta", () =>
+          post({ action: "eraseAccount", id: view.id, confirm: true }),
+        );
+        on("confirmar-segredo", () => {
+          view = { kind: "list" };
+          post({ action: "replaceSecret", confirm: true });
+        });
+        on("confirmar-encerrar", () => {
+          view = { kind: "list" };
+          post({ action: "stopGuide", confirm: true });
+        });
+        on("confirmar-instalar", () => {
+          view = { kind: "list" };
+          post({ action: "installComputer" });
+        });
+        on("confirmar-cloudflared", () => {
+          view = { kind: "list" };
+          post({ action: "tunnelInstall" });
+        });
+        on("copiar-segredo", () => copiar("segredo"));
+        on("copiar-endereco", () => copiar("endereco-tunel"));
+        on("chave-gravar", () => {
+          syncFormFields();
+          post({ action: "addAccount", key: form.key });
+        });
+        on("chave-cancelar", () => {
+          form.addKey = false;
+          form.key = "";
+          draw();
+        });
+        on("adicionar-conta", () => {
+          faltaMais = true;
+          draw();
+        });
+        on("chave-gravar-conta", () => post({ action: "addAccount", key: value("chave") }));
+        on("chave-cancelar-conta", () => {
+          faltaMais = false;
+          draw();
+        });
+        const select = document.getElementById("conta");
+        if (select) {
+          select.addEventListener("change", () => {
+            syncFormFields();
+            if (select.value === "__nova") {
+              form.addKey = true;
+              form.account = "";
+            }
+            draw();
+          });
+        }
+      }
+
+      setInterval(() => {
+        const install = doc && doc.desktop && doc.desktop.install;
+        const cel = doc && doc.celular;
+        const busy =
+          (install && install.state === "running") || (cel && cel.cloudflared === "installing");
+        if (busy && view.kind === "list") post({ action: "load" });
+      }, 1000);
+      post({ action: "load" });
+    </script>
+  </body>
+</html>

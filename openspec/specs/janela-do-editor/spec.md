@@ -19,17 +19,17 @@ A IDE SHALL seguir `docs/design/editor.html` nos painéis, na ordem, na cópia e
 
 ### Requirement: Barra de comandos
 
-A barra de título SHALL ser a do workbench em `Remote-Agent/code-oss`. À esquerda SHALL ficar `workspace-agent` e a pasta aberta. No centro SHALL ficar «Pesquisar arquivos por nome». À direita SHALL ficar minimizar, maximizar e fechar. O clique e Ctrl e P SHALL pesquisar os arquivos da pasta escolhida. Ctrl, Shift e P SHALL abrir os comandos. Abrir a busca SHALL NOT mudar a altura da barra nem a posição do resto da janela. Minimizar SHALL esconder a janela inteira e SHALL deixar o processo no ar. Maximizar SHALL ocupar a tela e o controle SHALL passar a restaurar. Fechar SHALL gravar o diretório desta cópia e SHALL encerrar o processo. Abrir de novo SHALL trazer a janela com a pasta que estava aberta.
+A barra de título SHALL ser a do workbench em `Remote-Agent/code-oss`. À esquerda SHALL ficar `workspace-agent` e o nome do espaço, com a cor do espaço no fundo da barra. No centro SHALL ficar «Pesquisar arquivos por nome». À direita SHALL ficar minimizar, maximizar e fechar. O clique e Ctrl e P SHALL pesquisar os arquivos dos diretórios do espaço. Ctrl, Shift e P SHALL abrir os comandos. Abrir a busca SHALL NOT mudar a altura da barra nem a posição do resto da janela. Minimizar SHALL esconder a janela inteira e SHALL deixar o runtime do espaço no ar. Maximizar SHALL ocupar a tela e o controle SHALL passar a restaurar. Fechar SHALL gravar os dados do espaço e SHALL encerrar o runtime desse espaço, como em `espacos`. Abrir de novo SHALL trazer a janela com os diretórios do espaço.
 
 #### Scenario: Controles da janela
 
 - **WHEN** a pessoa minimiza a janela
 - **THEN** a janela do Code-OSS some por inteiro
-- **THEN** o processo Python continua
+- **THEN** o runtime do espaço continua
 - **WHEN** a pessoa maximiza e depois restaura
 - **THEN** a janela volta ao tamanho anterior
-- **WHEN** a pessoa fecha e abre de novo
-- **THEN** a janela volta com a pasta que estava aberta
+- **WHEN** a pessoa fecha e abre o espaço de novo
+- **THEN** a janela volta com os diretórios do espaço
 
 #### Scenario: Abrir não empurra a janela
 
@@ -39,8 +39,8 @@ A barra de título SHALL ser a do workbench em `Remote-Agent/code-oss`. À esque
 
 #### Scenario: Pesquisar arquivo
 
-- **WHEN** a pessoa pressiona Ctrl e P
-- **THEN** o campo do centro lista os arquivos da pasta escolhida
+- **WHEN** a pessoa pressiona Ctrl e P num espaço com dois diretórios
+- **THEN** o campo do centro lista os arquivos dos dois
 
 #### Scenario: Comandos
 
@@ -81,55 +81,60 @@ Ao abrir, a janela SHALL mostrar o editor. O chat SHALL ocupar uma metade e SHAL
 
 ### Requirement: Arranque
 
-A janela SHALL ser o Code-OSS. O processo Python SHALL continuar o runtime. Abrir esta cópia SHALL subir os dois juntos. Fechar a janela SHALL gravar os dados no diretório desta cópia e SHALL encerrar o processo. A janela pequena do navegador SHALL NOT ser a janela do editor.
+A janela SHALL ser o Code-OSS. O runtime Python do espaço SHALL lançá-la, com `--user-data-dir` e `--extensions-dir` em `espacos/<id>/editor` e o `<nome>.code-workspace` do espaço. Abrir um espaço SHALL subir os dois juntos. Fechar a janela SHALL gravar os dados do espaço e SHALL encerrar o runtime dele. A janela aberta sem o runtime SHALL subir o runtime do mesmo espaço, e um segundo runtime SHALL sair se o lock do espaço já estiver tomado. A janela pequena do navegador SHALL NOT ser a janela do editor.
 
-#### Scenario: Fechar encerra o processo
+#### Scenario: Fechar encerra o espaço
 
-- **WHEN** a pessoa fecha a janela do editor
-- **THEN** os arquivos do processo ficam no diretório desta cópia
-- **THEN** o estado da janela fica em `editor/`
-- **THEN** o processo Python encerra
+- **WHEN** a pessoa fecha a janela do editor de um espaço sem run em curso
+- **THEN** os arquivos do espaço ficam em `espacos/<id>/`
+- **THEN** o estado da janela fica em `espacos/<id>/editor/`
+- **THEN** o runtime desse espaço encerra
+
+#### Scenario: Janela aberta sem o runtime
+
+- **WHEN** a janela de um espaço abre sem o runtime no ar
+- **THEN** a extensão sobe o runtime desse espaço
+- **THEN** não abre uma segunda janela
 
 ### Requirement: Dados desta cópia
 
 Esta cópia SHALL gravar os seus dados num diretório só, nesta máquina, fora do repositório que a pessoa está editando e fora do Cursor. O caminho SHALL ser `$XDG_DATA_HOME/workspace-agent` quando `XDG_DATA_HOME` estiver definido, e `~/.local/share/workspace-agent` quando não estiver.
 
-O processo Python SHALL ser o dono dos arquivos na raiz desse diretório. `accounts.json` SHALL guardar cada conta do Cursor, a chave de cada uma e qual está em uso, e SHALL ter modo `0600`. `folders.json` SHALL guardar as pastas cadastradas e a pasta escolhida. `model.json` SHALL guardar o modelo escolhido. `phone-secret.json` SHALL guardar o segredo do celular e SHALL ter modo `0600`. `repositorios.json` SHALL guardar o token de GitHub e o de GitLab de cada conta e SHALL ter modo `0600`. `mcp.json` SHALL guardar os servidores que a run chama, a conta que entrou em cada um, o alcance, o estado e o segredo de servidor, e SHALL ter modo `0600` quando houver segredo. A run SHALL chamar só os servidores ligados da conta em uso. `skills.json` SHALL guardar quais skills estão ligadas e SHALL NOT guardar o texto da skill. `conversations.json` SHALL guardar cada conversa com o id do agente, a pasta, a conta e o fio, inclusive a aba já fechada, e SHALL NOT guardar a chave, o segredo nem o token.
+Na raiz desse diretório SHALL ficar o que é da máquina: `accounts.json`, com cada conta e a chave de cada uma, modo `0600`, gravado sob `accounts.lock`; `browser/<id da conta>/`, modo `0700`; `pessoal/`; e os arquivos do guia, `phone-secret.json` e `guia-credencial.json` em modo `0600`, `guia.json` e `guia.lock`. O Início SHALL usar `inicio/editor/` como `--user-data-dir`.
 
-O celular SHALL obter esses dados pela API do processo. O celular SHALL NOT abrir esses arquivos.
+Cada espaço SHALL gravar em `espacos/<id>/`: `espaco.json` com id, nome, conta, diretórios e cor; `conversations.json` com cada conversa, o id do agente, o espaço, o `cwd` e os `dirs` em que nasceu, a conta e o fio, inclusive a aba já fechada, sem chave, segredo nem token; `mcp.json` com os servidores e os plugins do espaço, modo `0600` quando houver segredo; `plugins/`; `repositorios.json` com os tokens do espaço, modo `0600`; `skills.json` com os interruptores, sem o texto da skill; `model.json`; `modelos.json` com a lista lida da conta, sem chave; `worktrees/`; e `editor/`, o `--user-data-dir` com `extensions/`, layout, zoom, tema, ícones e os editores abertos. `runtime.json`, modo `0600`, e `espaco.lock` SHALL existir só com o runtime no ar.
 
-O Code-OSS desta cópia SHALL usar o subdiretório `editor/` como diretório de dados do usuário, o `--user-data-dir`. Nesse subdiretório SHALL ficar o que é só da janela: layout, zoom, tema, ícones, extensões instaladas e os editores abertos. O processo SHALL NOT copiar o arquivo aberto para um segundo registro. O arquivo aberto SHALL voltar pelo workbench.
+O celular SHALL obter esses dados pela API do guia. O celular SHALL NOT abrir esses arquivos. O processo SHALL NOT copiar o arquivo aberto para um segundo registro. O arquivo aberto SHALL voltar pelo workbench.
 
-Cada conta SHALL ter o seu perfil de navegador em `browser/<id>/`, dentro do mesmo diretório, com modo `0700`. O id SHALL ser o da conta em `accounts.json`. Esse perfil SHALL guardar o cookie e o login que ficam no navegador: Entrar de um MCP, Conectar de GitHub ou GitLab, o site que a run abre e a página da conta em cursor.com. A conta em uso SHALL usar só o perfil dela. O perfil da outra conta SHALL continuar no disco. Este perfil SHALL NOT ser o perfil do navegador do sistema e SHALL NOT ficar dentro de `editor/`. Relogar SHALL renovar a sessão nesse mesmo perfil e SHALL NOT apagá-lo. Sair SHALL tirar a conta da lista e SHALL deixar o perfil, as conversas, os servidores e os tokens no disco, no mesmo id. A mesma conta que entra de novo SHALL achar esse perfil. Apagar SHALL remover o perfil, as conversas, os servidores e os tokens dessa conta.
+Cada conta SHALL ter o seu perfil de navegador em `browser/<id>/`. Esse perfil SHALL guardar o cookie e o login que ficam no navegador: Entrar de um MCP, Conectar de GitHub ou GitLab, o site que a run abre e a página da conta em cursor.com. O espaço SHALL usar só o perfil da conta dele. Este perfil SHALL NOT ser o perfil do navegador do sistema e SHALL NOT ficar dentro de `editor/`.
 
 Este diretório SHALL NOT ser `~/.config/Cursor`, SHALL NOT ser `~/.cursor` e SHALL NOT ficar dentro da pasta editada. O chat já aberto no Cursor SHALL continuar no banco do Cursor.
 
 #### Scenario: Diretório desta cópia
 
-- **WHEN** a pessoa fecha a janela
-- **THEN** conversas, contas, chaves, pastas, modelo, segredo do celular, tokens, MCP e o interruptor das skills estão na raiz de `~/.local/share/workspace-agent`, ou em `$XDG_DATA_HOME/workspace-agent` se essa variável existir
-- **THEN** o Code-OSS gravou layout, tema, extensões e editores abertos em `editor/` dentro desse diretório
-- **THEN** cada conta tem o perfil de navegador em `browser/<id>/`
+- **WHEN** a pessoa fecha a janela de um espaço
+- **THEN** conversas, MCP, plugins, tokens, modelo e o interruptor das skills desse espaço estão em `espacos/<id>/`
+- **THEN** contas, chaves e o segredo do celular estão na raiz
+- **THEN** o Code-OSS gravou layout, tema, extensões e editores abertos em `espacos/<id>/editor/`
 - **THEN** nada foi escrito em `~/.config/Cursor` nem em `~/.cursor`
 
-#### Scenario: Dois perfis de navegador
+#### Scenario: Dois espaços da mesma conta
 
-- **WHEN** a conta pessoal entra num site e a conta da empresa entra noutro
-- **THEN** o cookie pessoal fica em `browser/` da conta pessoal
-- **THEN** o cookie da empresa fica em `browser/` da conta da empresa
-- **THEN** o perfil do navegador do sistema não recebe esses cookies
+- **WHEN** dois espaços usam a mesma conta e um deles entra num site
+- **THEN** o cookie fica em `browser/<id da conta>/`
+- **THEN** o outro espaço encontra esse login
 
 #### Scenario: Celular não abre o arquivo
 
 - **WHEN** o celular lista Diretório local
-- **THEN** recebe as conversas pela API do processo
+- **THEN** recebe as conversas pela API do guia
 - **THEN** não lê os arquivos no disco
 
 #### Scenario: Chave só do usuário
 
 - **WHEN** a chave da conta é gravada
 - **THEN** `accounts.json` fica com modo `0600`
-- **THEN** a chave não está em `conversations.json`
+- **THEN** a chave não está em nenhum `conversations.json`
 
 ### Requirement: Barra de ícones
 

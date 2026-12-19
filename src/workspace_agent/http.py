@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import re
 import socket
@@ -23,18 +24,17 @@ from workspace_agent.gallery import (
     icon_theme_source,
 )
 from workspace_agent.journal import Journal
-from workspace_agent.keys import PlatformKeys, read_platform_key
+from workspace_agent import spaces
+from workspace_agent.copy_store import secrets_in
+from workspace_agent.keys import PlatformKeys, confirm_account, read_platform_key
+from workspace_agent.chat import merge_model_choice
 from workspace_agent.models import (
     ModelChoice,
     ModelOption,
-    choice_from_body,
-    describe,
     fetch_models,
     load_choice,
     models_document,
-    save_choice,
 )
-from workspace_agent.installer import Installer
 from workspace_agent.phone import Phone
 from workspace_agent.runs import Outcome, Runs
 from workspace_agent.tunnel import Tunnel
@@ -47,6 +47,21 @@ ROOT_PAGE = (
 ).encode("utf-8")
 
 Pick = Callable[[], str | None]
+# O navegador desta máquina volta do login MCP sem cabeçalho; o `state` do OAuth amarra o retorno.
+OPEN_ROUTES = frozenset({"/mcp/retorno"})
+IMAGE_PREFIX = "/editor/imagem/"
+REFUSED_BODY = "Pedido recusado.".encode("utf-8")
+
+
+def credential_accepted(expected: str, header: str, path: str, query: str) -> bool:
+    """`Authorization: Bearer <credencial do runtime>`. A imagem do fio vem por `<img>`, sem cabeçalho:
+    só ela aceita a credencial na query."""
+    if path in OPEN_ROUTES:
+        return True
+    presented = header[7:] if header.startswith("Bearer ") else ""
+    if not presented and path.startswith(IMAGE_PREFIX):
+        presented = parse_qs(query).get("credencial", [""])[0]
+    return bool(expected) and bool(presented) and hmac.compare_digest(presented, expected)
 
 
 def lan_ipv4() -> str | None:
@@ -120,6 +135,14 @@ def _json_fields(raw: bytes) -> tuple[str, str]:
     return (folder if isinstance(folder, str) else "", prompt if isinstance(prompt, str) else "")
 
 
+def _json_payload(raw: bytes) -> dict[str, object]:
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError):
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
 def _json_delivery(raw: bytes) -> str:
     try:
         payload = json.loads(raw.decode("utf-8"))
@@ -131,41 +154,55 @@ def _json_delivery(raw: bytes) -> str:
     return delivery if isinstance(delivery, str) and delivery.strip() else "steer"
 
 
-class HomeListener:
+Router = Callable[[str, str, bytes, str], "tuple[int, str, str] | None"]
+NO_KEY = "Sem chave gravada, uma run local não começa."
+# Campos que só o guia põe no corpo encaminhado: o espaço do pedido e a escolha de modelo do celular.
+SPACE_FIELD = "space"
+PHONE_MODEL_FIELD = "phoneModel"
+
+
+class PhoneRoutes:
+    """As rotas do celular sobre o `Runs` de um runtime. O guia as alcança em `/celular/<rota>`.
+
+    `GET /modelos` devolve a lista que este espaço leu da conta (o guia une as listas e guarda a
+    escolha do celular). `POST /runs` usa a escolha do celular que o guia mandou, se o espaço tem o
+    modelo; `POST /runs/{a}` usa o modelo gravado na conversa.
+    """
+
     def __init__(
         self,
-        phone: Phone,
-        bind: tuple[str, int],
-        runs: Runs | None = None,
+        runs: Runs | None,
         journal: Journal | None = None,
         list_models: object | None = None,
         model_path: Path | None = None,
         read_key: Callable[[], str | None] | None = None,
+        *,
+        hidden: Callable[[], list[str]] | None = None,
+        on_models: Callable[[list[ModelOption]], None] | None = None,
+        space_models: Callable[[], list[ModelOption]] | None = None,
     ) -> None:
-        self.phone = phone
         self.runs = runs
         self.journal = journal
         self.list_models = list_models
         self.model_path = model_path
         self.read_key = read_key if read_key is not None else (lambda: None)
-        self.log: list[str] = []
+        # Segredos que não entram no log da run, além dos prompts.
+        self.hidden = hidden if hidden is not None else (lambda: [])
+        # A lista lida da conta vai para `modelos.json` do espaço.
+        self.on_models = on_models
+        # A lista do espaço para conferir a escolha do celular num chat novo.
+        self.space_models = space_models
         self._logged_lines: dict[str, int] = {}
         self._logged_body: dict[str, str] = {}
         self._hidden: list[str] = []
         self._lock = threading.Lock()
-        self._httpd = ThreadingHTTPServer(bind, self._handler())
-        self._thread: threading.Thread | None = None
 
     def route(self, method: str, path: str, raw: bytes, query: str = "") -> tuple[int, str, str] | None:
-        with self._lock:
-            if method == "GET" and path == "/modelos":
+        if method == "GET" and path == "/modelos":
+            with self._lock:
                 outcome = self._read_models()
                 self._note_models(outcome)
-                return outcome.status, outcome.body, outcome.content_type
-            if method == "POST" and path == "/modelos":
-                outcome = self._save_models(raw)
-                self._note_models(outcome)
-                return outcome.status, outcome.body, outcome.content_type
+            return outcome.status, outcome.body, outcome.content_type
         runs = self.runs
         if runs is None:
             return None
@@ -177,18 +214,21 @@ class HomeListener:
             elif method == "GET" and path == "/conversas":
                 outcome = runs.list_conversations()
             elif method == "GET" and path == "/comandos":
-                folder = parse_qs(query).get("pasta", [""])[0]
+                asked = parse_qs(query)
+                folder = self._own_name(asked.get("espaco", [""])[0]) or asked.get("pasta", [""])[0]
                 outcome = runs.list_commands(folder)
             elif method == "POST" and path == "/runs":
                 folder, prompt = _json_fields(raw)
-                outcome = runs.create(folder, prompt)
+                payload = _json_payload(raw)
+                folder = self._own_name(payload.get(SPACE_FIELD)) or folder
+                outcome = runs.create(folder, prompt, phone_choice=self._phone_model(payload.get(PHONE_MODEL_FIELD)))
             elif method == "GET" and (match := _RUN.fullmatch(path)):
                 outcome = runs.follow(match.group(1), match.group(2))
             elif method == "POST" and (match := _RUN_CANCEL.fullmatch(path)):
                 outcome = runs.cancel(match.group(1), match.group(2))
             elif method == "POST" and (match := _AGENT.fullmatch(path)):
                 _folder, prompt = _json_fields(raw)
-                outcome = runs.send(match.group(1), prompt, delivery=_json_delivery(raw))
+                outcome = runs.send(match.group(1), prompt, delivery=_json_delivery(raw), own_model=True)
             else:
                 return None
             if prompt.strip():
@@ -196,41 +236,45 @@ class HomeListener:
             self._note_run(method, path, outcome.status, outcome.body, folder)
         return outcome.status, outcome.body, outcome.content_type
 
+    def _own_name(self, space_id: object) -> str:
+        """O guia nomeia o espaço pelo id; o runtime responde pelo nome com que subiu."""
+        runs = self.runs
+        if runs is None or not isinstance(space_id, str) or not space_id:
+            return ""
+        scope = runs.scope()
+        return scope.space_name if scope.space_id and scope.space_id == space_id else ""
+
+    def _phone_model(self, raw: object) -> object | None:
+        """A escolha do celular vale se o espaço tem o modelo. Auto vale em qualquer espaço."""
+        if raw is None:
+            return None
+        if raw == "auto" or (isinstance(raw, dict) and raw.get("id") in {"auto", "", None}):
+            return "auto"
+        if not isinstance(raw, dict) or not isinstance(raw.get("id"), str):
+            return None
+        listed = self.space_models() if self.space_models is not None else []
+        if not any(getattr(item, "id", None) == raw["id"] for item in listed):
+            return None
+        return merge_model_choice(raw["id"], raw.get("params"), listed)
+
     def _read_models(self) -> Outcome:
         secret = self.read_key()
         path = self.model_path
         choice = load_choice(path) if path is not None else ModelChoice(None, ())
         if secret is None or self.list_models is None:
-            return Outcome(409, "Sem chave gravada, uma run local não começa.", "text/plain; charset=utf-8")
+            return Outcome(409, NO_KEY, "text/plain; charset=utf-8")
         try:
             listed = self.list_models(secret)  # type: ignore[operator]
         except Exception:
             listed = None
         failed = listed is None
+        if listed is not None and self.on_models is not None:
+            try:
+                self.on_models(listed)
+            except OSError:
+                pass
         document = models_document(listed or [], choice, failed)
         return Outcome(200, json.dumps(document, ensure_ascii=False), "application/json; charset=utf-8")
-
-    def _save_models(self, raw: bytes) -> Outcome:
-        secret = self.read_key()
-        path = self.model_path
-        if secret is None or self.list_models is None or path is None:
-            return Outcome(409, "Sem chave gravada, uma run local não começa.", "text/plain; charset=utf-8")
-        try:
-            data = json.loads(raw.decode("utf-8"))
-        except (UnicodeError, json.JSONDecodeError):
-            data = None
-        try:
-            listed = self.list_models(secret)  # type: ignore[operator]
-        except Exception:
-            listed = None
-        if listed is None:
-            return Outcome(502, "A lista de modelos não veio.", "text/plain; charset=utf-8")
-        picked = choice_from_body(data, listed)
-        if picked is None:
-            return Outcome(400, "Esse modelo não está na lista.", "text/plain; charset=utf-8")
-        save_choice(path, picked)
-        self._model_note = f"Modelo definido: {describe(picked, listed)}."
-        return Outcome(200, json.dumps({"id": picked.model_id or "auto"}, ensure_ascii=False), "application/json; charset=utf-8")
 
     def _note_models(self, outcome: Outcome) -> None:
         journal = self.journal
@@ -239,19 +283,14 @@ class HomeListener:
         secret = self.read_key() or ""
         if secret and secret in outcome.body:
             return
-        note = getattr(self, "_model_note", None)
-        self._model_note = None
-        if outcome.status == 200 and note:
-            journal.record(note, part="Chave")
-        elif outcome.status >= 400 and outcome.status != 409:
+        if outcome.status >= 400 and outcome.status != 409:
             journal.record(f"Modelo recusado. Retorno {outcome.status}: {outcome.body}", error=True, part="Chave")
 
     def _note_run(self, method: str, path: str, status: int, text: str, folder: str = "") -> None:
         journal = self.journal
         if journal is None or status == 401:
             return
-        secret = self.phone.secret or ""
-        hidden = [*self._hidden, secret] if secret else list(self._hidden)
+        hidden = [*self._hidden, *[item for item in self.hidden() if item]]
         if method == "GET" and _RUN.fullmatch(path) and status == 200:
             lines = text.splitlines()
             start = self._logged_lines.get(path, 0)
@@ -291,6 +330,33 @@ class HomeListener:
             self._logged_body[path] = shown
             journal.record(f"Lista de pastas. Retorno {status}: {shown}", part="Pastas")
 
+
+class HomeListener:
+    """A escuta da casa: confere o segredo do celular e entrega o pedido ao roteador.
+
+    Sem o segredo atual, 401. Rota que o roteador não conhece, 204 vazio. O log guarda só método,
+    caminho e status.
+    """
+
+    def __init__(
+        self,
+        phone: Phone,
+        bind: tuple[str, int],
+        router: Router | None = None,
+        journal: Journal | None = None,
+    ) -> None:
+        self.phone = phone
+        self.router = router
+        self.journal = journal
+        self.log: list[str] = []
+        self._lock = threading.Lock()
+        self._httpd = ThreadingHTTPServer(bind, self._handler())
+        self._thread: threading.Thread | None = None
+
+    def route(self, method: str, path: str, raw: bytes, query: str = "") -> tuple[int, str, str] | None:
+        router = self.router
+        return router(method, path, raw, query) if router is not None else None
+
     def _handler(self) -> type[BaseHTTPRequestHandler]:
         home = self
 
@@ -307,6 +373,7 @@ class HomeListener:
                 presented = header[7:] if header.startswith("Bearer ") else ""
                 accepted = presented != "" and home.phone.accepts(presented)
                 if not accepted:
+                    self._body()
                     self._finish(parsed.path, 401, "Pedido recusado.".encode("utf-8"))
                     return
                 routed = home.route(self.command, parsed.path, self._body(), parsed.query)
@@ -360,6 +427,7 @@ class HomeListener:
     def serve(self) -> None:
         self._thread = threading.Thread(
             target=self._httpd.serve_forever,
+            kwargs={"poll_interval": 0.1},
             name="workspace-agent-home",
             daemon=True,
         )
@@ -384,8 +452,12 @@ class Listener:
         tunnel: Tunnel,
         home_port: int | None,
         journal: Journal | None = None,
-        installer: Installer | None = None,
         list_models: object | None = None,
+        *,
+        space_root: Path | None = None,
+        machine_root: Path | None = None,
+        account: str | None = None,
+        credential: str | None = None,
     ) -> None:
         self.folders = folders
         self.pick = pick
@@ -399,9 +471,13 @@ class Listener:
         self._models: list[ModelOption] | None = None
         self._models_loading = False
         self.editor_settings = EditorSettings(
-            self.keys.path.parent,
+            space_root if space_root is not None else self.keys.path.parent,
+            machine_root=machine_root if machine_root is not None else self.keys.path.parent,
+            account=account,
             skill_roots=machine_skill_roots(),
         )
+        # Gerada na subida. Toda rota desta escuta a pede, salvo o retorno do login MCP.
+        self.credential = credential if credential else spaces.new_credential()
         self.extensions_dir = self.editor_settings.extensions_dir
         self.gallery_client = EmptyGallery()
         self.gallery_home = Path.home()
@@ -409,11 +485,17 @@ class Listener:
         self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self._thread: threading.Thread | None = None
         self.on_close: Callable[[], None] | None = None
+        # O Início pediu que os diretórios novos valham já; devolve se valeram (sem run em curso).
+        self.on_reload: Callable[[], bool] | None = None
+        # As rotas do celular, em `/celular/<rota>`: quem chama é o guia, com a credencial deste runtime.
+        self.phone_routes: PhoneRoutes | None = None
+        # Cada pedido do guia conta para a ociosidade do runtime sem janela.
+        self.on_phone: Callable[[], None] | None = None
+        # `/controle/janela`: o runtime sem janela abre a dele; com janela, nada muda.
+        self.on_window: Callable[[], dict[str, object]] | None = None
+        # A lista de modelos lida da conta vai para `modelos.json` do espaço.
+        self.on_models: Callable[[list[ModelOption]], None] | None = None
         self.chat_runs = None
-        self.installer = installer if installer is not None else Installer(
-            self.keys.path.parent / "instalar.log",
-            hidden=self._hidden,
-        )
         self._wire_network()
 
     def _wire_network(self) -> None:
@@ -432,7 +514,7 @@ class Listener:
         settings.redirect = self.url + "mcp/retorno"
         settings.fetch_index = plugins.fetch_index
         settings.note = lambda text, part, error: self.journal.record(text, error=error, part=part)
-        settings.installer = self.installer
+        settings.confirm = confirm_account
 
     def chat_document(self) -> dict[str, object]:
         runs = self.chat_runs
@@ -511,9 +593,9 @@ class Listener:
         secret = self.phone.secret or ""
         if secret:
             hidden.append(secret)
-        key = read_platform_key(self.keys.path) or ""
-        if key:
-            hidden.append(key)
+        hidden.extend(key for key in secrets_in(self.keys.path) if key)
+        if self.credential:
+            hidden.append(self.credential)
         address = self.tunnel.view().address
         if address:
             hidden.append(address)
@@ -544,10 +626,6 @@ class Listener:
             self.tunnel,
         )
 
-    _CHAT_SCOPE_ACTIONS = frozenset(
-        {"activate", "addAccount", "signOut", "erase", "selectFolder", "pickFolder"}
-    )
-
     def apply_settings(self, action: dict[str, object]) -> dict[str, object]:
         self.editor_settings.apply(
             action,
@@ -558,10 +636,6 @@ class Listener:
             home_port=self.home_port,
         )
         self._refresh_gate()
-        if action.get("action") in self._CHAT_SCOPE_ACTIONS:
-            runs = self.chat_runs
-            if runs is not None:
-                runs.changes.bump()
         document = self.settings_document()
         package = self._icon_package(action)
         if package:
@@ -589,7 +663,7 @@ class Listener:
     def _refresh_gate(self) -> None:
         from workspace_agent.keys import load_gate
 
-        record = load_gate(self.keys.path).record
+        record = load_gate(self.keys.path, self.keys.account).record
         if record is None:
             self.keys.gate.forget()
             return
@@ -609,7 +683,7 @@ class Listener:
         threading.Thread(target=work, daemon=True).start()
 
     def _load_models(self) -> None:
-        secret = read_platform_key(self.keys.path)
+        secret = read_platform_key(self.keys.path, self.keys.account)
         if secret is None:
             self._models = []
             return
@@ -618,6 +692,17 @@ class Listener:
         except Exception:
             listed = None
         self._models = listed if listed is not None else []
+        if listed is not None and self.on_models is not None:
+            try:
+                self.on_models(listed)
+            except OSError:
+                pass
+
+    def models_now(self) -> list[ModelOption]:
+        """A lista do espaço já, sem esperar a janela: confere a escolha do celular num chat novo."""
+        if self._models is None:
+            self._load_models()
+        return list(self._models or [])
 
     def _remember(self, text: str, error: bool = False, part: str = "Processo") -> None:
         self.journal.record(text, error=error, part=part)
@@ -628,8 +713,42 @@ class Listener:
         class _Handler(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
 
+            def _allowed(self, parsed: object) -> bool:
+                header = self.headers.get("Authorization", "")
+                path = getattr(parsed, "path", "")
+                query = getattr(parsed, "query", "")
+                if credential_accepted(listener.credential, header, path, query):
+                    return True
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                if length > 0:
+                    self.rfile.read(length)
+                self._send(REFUSED_BODY, "text/plain; charset=utf-8", 401)
+                return False
+
+            def _phone(self, parsed: object) -> None:
+                """`/celular/<rota>`: a rota do celular que o guia encaminhou, com a credencial deste runtime."""
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                raw = self.rfile.read(length) if length > 0 else b""
+                touch = listener.on_phone
+                if touch is not None:
+                    touch()
+                path = getattr(parsed, "path", "")[len("/celular"):] or "/"
+                routes = listener.phone_routes
+                routed = routes.route(self.command, path, raw, getattr(parsed, "query", "")) if routes is not None else None
+                if routed is None:
+                    # O guia já responde 204 à rota desconhecida e não a encaminha; aqui ela não existe.
+                    self.send_error(404)
+                    return
+                status, text, content_type = routed
+                self._send(text.encode("utf-8"), content_type, status)
+
             def do_GET(self) -> None:
                 parsed = urlparse(self.path)
+                if not self._allowed(parsed):
+                    return
+                if parsed.path == "/celular" or parsed.path.startswith("/celular/"):
+                    self._phone(parsed)
+                    return
                 if parsed.path == "/editor/chat":
                     query = parse_qs(parsed.query)
                     wait = query.get("wait", [""])[0] in {"1", "true", "yes"}
@@ -665,6 +784,11 @@ class Listener:
                     text = "Pronto. O servidor entrou. Pode fechar esta aba." if entered else "O login não terminou. Volte à janela e tente Entrar de novo."
                     self._send(f"<!doctype html><meta charset=utf-8><p>{escape(text)}</p>".encode("utf-8"))
                     return
+                if parsed.path == "/espaco":
+                    found = listener.editor_settings.space
+                    body = json.dumps(dict(found) if found is not None else {}, ensure_ascii=False).encode("utf-8")
+                    self._send(body, "application/json; charset=utf-8")
+                    return
                 if parsed.path == "/editor/logs":
                     body = json.dumps(listener.logs_document(), ensure_ascii=False).encode("utf-8")
                     self._send(body, "application/json; charset=utf-8")
@@ -684,11 +808,30 @@ class Listener:
 
             def do_POST(self) -> None:
                 parsed = urlparse(self.path)
+                if not self._allowed(parsed):
+                    return
+                if parsed.path == "/celular" or parsed.path.startswith("/celular/"):
+                    self._phone(parsed)
+                    return
+                if parsed.path == "/controle/janela":
+                    length = int(self.headers.get("Content-Length", "0") or "0")
+                    if length > 0:
+                        self.rfile.read(length)
+                    window = listener.on_window
+                    answer = window() if window is not None else {"opened": False, "window": False}
+                    self._send(json.dumps(answer).encode("utf-8"), "application/json; charset=utf-8")
+                    return
                 if parsed.path == "/aplicativo/fechar":
                     self._send(b"", "text/plain; charset=utf-8", 204)
                     closer = listener.on_close
                     if closer is not None:
                         closer()
+                    return
+                if parsed.path == "/espaco/recarregar":
+                    reload = listener.on_reload
+                    applied = bool(reload()) if reload is not None else False
+                    body = json.dumps({"applied": applied}).encode("utf-8")
+                    self._send(body, "application/json; charset=utf-8")
                     return
                 if parsed.path == "/editor/chat":
                     length = int(self.headers.get("Content-Length", "0") or "0")
@@ -753,10 +896,6 @@ class Listener:
                             listener.apply_settings(action),
                             ensure_ascii=False,
                         ).encode("utf-8")
-                    if action.get("action") == "erase":
-                        runs = listener.chat_runs
-                        if runs is not None:
-                            runs.drop_account(str(action.get("id") or ""))
                     self._send(body, "application/json; charset=utf-8")
                     return
                 self.send_error(404)

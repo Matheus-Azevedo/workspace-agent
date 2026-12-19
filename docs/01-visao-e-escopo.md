@@ -66,7 +66,7 @@ O Code-OSS desta cópia usa `editor/`, dentro desse diretório, como dados do us
 
 ### Depois de `espacos`
 
-**Estado:** decidido no [ADR-006](adr/ADR-006-espacos.md), ainda não está no código.
+**Estado:** no código, pela change `espacos` ([ADR-006](adr/ADR-006-espacos.md)). Este é o layout de hoje; a tabela acima descreve a raiz da versão anterior, que a migração move para `migracao-<data>/` na primeira subida do guia. Um espaço é uma unidade isolada: um runtime e uma janela Code-OSS (`--espaco <id>`), `Scope` imutável por run, `espaco.lock`, `runtime.json` `0600`, gravação atômica de `conversations.json` e credencial interna em toda rota da escuta local, exceto `/mcp/retorno`. A run abre com `cwd` e `dirs`. O Início (`--inicio`) lista e cria espaços; o guia (`python -m workspace_agent.guia`) é um por máquina, dono da porta 8765, do segredo do celular e do túnel.
 
 | Caminho                                                                                                                                   | Conteúdo                                                                                              | Dono                      |
 | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------- |

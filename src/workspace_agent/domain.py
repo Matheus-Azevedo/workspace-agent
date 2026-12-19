@@ -1,6 +1,9 @@
-"""Estado do processo e da lista de pastas, sem socket e sem disco."""
+"""Estado do processo, dos espaços e da lista de pastas, sem socket e sem disco."""
 
-from pathlib import Path
+import re
+import unicodedata
+from dataclasses import dataclass
+from pathlib import PurePath
 
 
 class Process:
@@ -67,7 +70,7 @@ class Catalog:
             return "empty_name"
         if any(item.name == cleaned for item in self._folders):
             return "duplicate_name"
-        if not Path(path).is_absolute():
+        if not PurePath(path).is_absolute():
             return "relative_path"
         self._folders.append(Folder(cleaned, path))
         return None
@@ -88,6 +91,85 @@ class Catalog:
                     self.chosen = None
                 return None
         return "missing_name"
+
+
+@dataclass(frozen=True, eq=False)
+class Space:
+    """Nome, conta fixa e diretórios. `folders[0]` é a raiz principal."""
+
+    id: str
+    name: str
+    account: str
+    folders: tuple[Folder, ...]
+    color: str = ""
+
+    @property
+    def main(self) -> Folder:
+        return self.folders[0]
+
+
+@dataclass(frozen=True, eq=False)
+class Scope:
+    """O que um runtime usa enquanto está no ar. Não muda depois da subida."""
+
+    space_id: str
+    space_name: str
+    account: str
+    roots: tuple[Folder, ...]
+
+    @property
+    def main(self) -> Folder | None:
+        return self.roots[0] if self.roots else None
+
+    def root_named(self, name: str) -> Folder | None:
+        cleaned = name.strip()
+        return next((item for item in self.roots if item.name == cleaned), None)
+
+
+def scope_of(space: Space) -> Scope:
+    return Scope(space.id, space.name, space.account, space.folders)
+
+
+def validate_space(
+    name: str,
+    account: str,
+    folders: tuple[Folder, ...],
+    taken_names: tuple[str, ...] = (),
+) -> str | None:
+    """Recusa o espaço sem consultar o disco: o caminho só precisa ser absoluto."""
+    cleaned = name.strip()
+    if cleaned == "":
+        return "empty_name"
+    if cleaned.casefold() in {item.strip().casefold() for item in taken_names}:
+        return "duplicate_space"
+    if account.strip() == "":
+        return "no_account"
+    if not folders:
+        return "no_folder"
+    seen: set[str] = set()
+    for item in folders:
+        folder_name = item.name.strip()
+        if folder_name == "":
+            return "empty_folder_name"
+        if folder_name in seen:
+            return "duplicate_name"
+        seen.add(folder_name)
+        if not PurePath(item.path).is_absolute():
+            return "relative_path"
+    return None
+
+
+def space_id_for(name: str, taken_ids: tuple[str, ...] = ()) -> str:
+    """O id nasce do nome em minúsculas com `-` e ganha sufixo se repetir."""
+    plain = unicodedata.normalize("NFKD", name.strip()).encode("ascii", "ignore").decode("ascii")
+    base = re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-") or "espaco"
+    taken = set(taken_ids)
+    if base not in taken:
+        return base
+    number = 2
+    while f"{base}-{number}" in taken:
+        number += 1
+    return f"{base}-{number}"
 
 
 class AgentGone(Exception):
@@ -131,6 +213,11 @@ class LocalRun:
         self.tab_open = True
         self.mode = "Agente"
         self.model_id = ""
+        # Os pontos do modelo gravado na conversa (id, valor).
+        self.model_params: tuple[tuple[str, str], ...] = ()
+        # Raízes com que a conversa nasceu: a retomada volta nesse `cwd`.
+        self.cwd = ""
+        self.dirs: tuple[str, ...] = ()
         self.lines: list[RunLine] = []
         # Textos que o SDK pediu para mandar como follow-up (revert_to_followup).
         self.pending_followups: list[str] = []
