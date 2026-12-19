@@ -1,0 +1,121 @@
+"""O lado do celular num espaço com extensão do Claude: só leitura (D6). Sem SDK, sem socket, sem segredo gravado.
+
+`ExtensionReadOnly` tem a mesma interface de leitura de `Runs` (`list_folders`, `list_conversations`, `list_commands`,
+`follow`, `scope`, `settle`, `close`), mas lê as sessões que a extensão gravou, pelo leitor de `extension_sessions`, e
+recusa tudo o que escreve (`create`, `send`, `cancel`) com `409` e a frase fixa `READ_ONLY`. Nenhum prompt chega
+aqui: a recusa não lê o texto nem toca o disco.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+
+from workspace_agent.domain import EXTENSION_AGENT_PREFIX, RunLine, Scope
+from workspace_agent.extension_sessions import Note, list_sessions, read_thread
+from workspace_agent.runs import Outcome, render_line
+
+READ_ONLY = "Este espaço é somente leitura no celular. Continue a conversa na extensão do Claude, no computador."
+NO_RUN = "Essa run não existe."
+NOT_LISTED = "Essa pasta não está na lista."
+
+
+def _text(status: int, body: str) -> Outcome:
+    return Outcome(status, body, "text/plain; charset=utf-8")
+
+
+def _json(status: int, payload: dict[str, object]) -> Outcome:
+    return Outcome(status, json.dumps(payload, ensure_ascii=False), "application/json")
+
+
+class ExtensionReadOnly:
+    """As conversas da extensão para o celular. `config_dir` é a pasta da conta do espaço, ou `None` se ela não vale."""
+
+    def __init__(
+        self,
+        scope: Scope,
+        config_dir: Path | None,
+        hidden: Callable[[], list[str]] | None = None,
+        note: Note | None = None,
+    ) -> None:
+        self._scope = scope
+        self._config_dir = config_dir
+        self._hidden = hidden if hidden is not None else (lambda: [])
+        self._note = note
+
+    # Leitura
+
+    def scope(self) -> Scope:
+        return self._scope
+
+    def _roots(self) -> list[str]:
+        return [item.path for item in self._scope.roots]
+
+    def list_folders(self) -> Outcome:
+        """O espaço aparece ao celular como uma pasta: nome do espaço e raiz principal."""
+        main = self._scope.main
+        folders = [] if main is None or not self._scope.space_name else [{"name": self._scope.space_name, "path": main.path}]
+        return _json(200, {"folders": folders})
+
+    def list_commands(self, folder_name: str) -> Outcome:
+        """A extensão tem os comandos dela; o celular não manda nada, então a lista é vazia."""
+        if not folder_name.strip() or folder_name.strip() != self._scope.space_name:
+            return _text(404, NOT_LISTED)
+        return _json(200, {"commands": []})
+
+    def list_conversations(self) -> Outcome:
+        if self._config_dir is None:
+            return _json(200, {"conversations": []})
+        listed = list_sessions(self._config_dir, self._roots(), note=self._note)
+        return _json(
+            200,
+            {
+                "conversations": [
+                    {
+                        "agentId": EXTENSION_AGENT_PREFIX + item.session_id,
+                        "runId": item.session_id,
+                        "folder": self._scope.space_name,
+                        # Nada roda por aqui: a extensão, no computador, é quem conversa.
+                        "status": "finished",
+                    }
+                    for item in listed
+                ]
+            },
+        )
+
+    def follow(self, agent_id: str, run_id: str) -> Outcome:
+        if self._config_dir is None or agent_id != EXTENSION_AGENT_PREFIX + run_id:
+            return _text(404, NO_RUN)
+        secrets = [item for item in self._hidden() if item]
+        lines = read_thread(self._config_dir, self._roots(), run_id, secrets, note=self._note)
+        if lines is None:
+            return _text(404, NO_RUN)
+        lines.append(RunLine("status", state="finished"))
+        return _text(200, "\n".join(render_line(line) for line in lines) + "\n")
+
+    # Escrita: sempre recusada
+
+    def create(self, folder_name: str, prompt: str, phone_choice: object | None = None) -> Outcome:
+        return _text(409, READ_ONLY)
+
+    def send(self, agent_id: str, prompt: str, delivery: str = "steer", own_model: bool = False) -> Outcome:
+        return _text(409, READ_ONLY)
+
+    def cancel(self, agent_id: str, run_id: str) -> Outcome:
+        return _text(409, READ_ONLY)
+
+    # Ciclo de vida
+
+    def rescope(self, scope: Scope) -> bool:
+        """Os diretórios mudaram no Início: vale na hora. A conta e o nome do espaço não mudam."""
+        if scope.account != self._scope.account or scope.space_name != self._scope.space_name:
+            return False
+        self._scope = scope
+        return True
+
+    def settle(self) -> bool:
+        return False
+
+    def close(self) -> None:
+        return None

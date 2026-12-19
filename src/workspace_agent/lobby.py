@@ -25,27 +25,39 @@ from urllib.parse import urlparse
 from workspace_agent import migration, shortcut, spaces
 from workspace_agent.claude_keys import ClaudeConfirm, confirm_claude_key
 from workspace_agent.copy_store import (
-    account_key,
+    account_ready,
     data_home,
     account_record,
     forget_account,
     key_file,
     provider_of,
     put_account,
+    put_extension_account,
     read_accounts,
     read_conversations,
     rename_account,
     sign_out,
 )
-from workspace_agent.domain import PROVIDERS, Folder, Space, validate_space
-from workspace_agent.editor_settings import DESKTOP_COPY, INSTALL
+from workspace_agent.domain import PROVIDERS, Folder, Space, is_extension, validate_space
+from workspace_agent.editor_settings import DESKTOP_COPY, EXTENSION_NOTE, INSTALL
+from workspace_agent.extension_account import (
+    CONFIG_ROOT,
+    DEFAULT_CONFIG,
+    config_dir_of,
+    config_root,
+    create_account_dir,
+    has_default_account,
+    own_config,
+)
+from workspace_agent.extension_install import NOT_INSTALLED, ExtensionInstaller, version_phrase
 from workspace_agent.folders import Pick, default_pick
+from workspace_agent.gallery import GalleryClient, OpenVsxClient
 from workspace_agent.guide import GuideLink
 from workspace_agent.http import REFUSED_BODY, credential_accepted
 from workspace_agent.installer import ADMIN, ASK, STEPS, Installer
 from workspace_agent.keys import Confirmation, confirm_account
 from workspace_agent.spaces import SpaceBusy, SpaceLock
-from workspace_agent.window import Launch, Which, lobby_profile_dir, open_window, window_environment
+from workspace_agent.window import Launch, Which, lobby_profile_dir, space_profile_dir, open_window, window_environment
 
 # As cores da barra de título que o Início oferece, na ordem do desenho.
 PALETTE = ("#8b0000", "#00508b", "#3a7d44", "#6c3483", "#9a6700", "#3c3c3c")
@@ -64,7 +76,9 @@ REASONS = {
 KEY_REFUSED = "A conta não aceitou essa chave. Nada foi gravado."
 KEY_OFFLINE = "Não foi possível conferir a chave na conta. Nada foi gravado."
 # O provedor aparece como «Claude», nunca como «Claude Code» (diretriz da Anthropic).
-PROVIDER_LABELS = {"cursor": "Cursor", "claude": "Claude"}
+PROVIDER_LABELS = {"cursor": "Cursor", "claude": "Claude", "claude-extension": "Extensão do Claude"}
+DEFAULT_CONFIG_LABEL = "Conta padrão da máquina (~/.claude)"
+OWN_CONFIG_LABEL = "Pasta própria"
 CLAUDE_REFUSED = "A Anthropic recusou essa chave. Nada foi gravado."
 CLAUDE_FORBIDDEN = "A Anthropic não deixa essa chave listar os modelos. Nada foi gravado."
 CLAUDE_OFFLINE = "Não foi possível conferir a chave na Anthropic. Nada foi gravado."
@@ -87,6 +101,9 @@ Reload = Callable[[str], bool | None]
 
 
 ACCOUNT_NAME_MAX = 80
+
+
+EXTENSION_SPACE_OPEN = "O espaço está aberto: a extensão do Claude é cuidada pela janela dele. Feche o espaço para tentar daqui."
 
 
 def _notice(text: str, kind: str = "ok", field: str = "") -> dict[str, object]:
@@ -160,8 +177,14 @@ class Lobby:
         ensure_guide: Callable[[], object] | None = None,
         installer: Installer | None = None,
         adopt: Callable[[Path, Space, bool], object] | None = None,
+        home: Path | None = None,
+        extension_client: GalleryClient | None = None,
     ) -> None:
         self.root = root
+        # O Open VSX do Início; os testes injetam o deles, nunca o real.
+        self._extension_client = extension_client
+        # A pasta da conta padrão é `<home>/.claude`; o app nunca escreve nela.
+        self._home = home
         self.adopt = adopt if adopt is not None else (lambda machine, space, bring: migration.adopt(machine, space, bring=bring))
         self.pick = pick
         self.confirm = confirm
@@ -197,8 +220,13 @@ class Lobby:
         raw = read_accounts(self._accounts_path()).get("accounts")
         return [item for item in raw if isinstance(item, dict)] if isinstance(raw, list) else []
 
-    def _has_key(self, account_id: str) -> bool:
-        return account_key(self._accounts_path(), account_id) is not None
+    @property
+    def home(self) -> Path:
+        return self._home if self._home is not None else Path.home()
+
+    def _ready(self, account_id: str) -> bool:
+        """A conta está pronta: com chave, ou, na de extensão, sem chave nenhuma."""
+        return account_ready(account_record(self._accounts_path(), account_id))
 
     def is_open(self, space_id: str) -> bool:
         """O espaço tem runtime no ar: o lock dele está tomado."""
@@ -233,7 +261,17 @@ class Lobby:
         email = item.get("email") if isinstance(item.get("email"), str) else ""
         label = item.get("label") if isinstance(item.get("label"), str) else ""
         provider = provider_of(item)
+        extra: dict[str, object] = {"extension": False}
+        if is_extension(provider):
+            kind = "default" if item.get("configDir") == DEFAULT_CONFIG else "own"
+            extra = {
+                "extension": True,
+                "configKind": kind,
+                "configLabel": DEFAULT_CONFIG_LABEL if kind == "default" else OWN_CONFIG_LABEL,
+                "configNote": EXTENSION_NOTE,
+            }
         return {
+            **extra,
             "id": item.get("id"),
             "name": name,
             "email": email,
@@ -244,12 +282,8 @@ class Lobby:
         }
 
     def _choices(self, space: Space, accounts: list[dict[str, object]]) -> list[dict[str, object]]:
-        """Escolher conta: só as contas com chave do provedor do espaço."""
-        return [
-            self._account_row(item)
-            for item in accounts
-            if provider_of(item) == space.provider and self._has_key(str(item["id"]))
-        ]
+        """Escolher conta: só as contas prontas do provedor do espaço."""
+        return [self._account_row(item) for item in accounts if provider_of(item) == space.provider and account_ready(item)]
 
     def document(self, **extra: object) -> dict[str, object]:
         accounts = self._accounts()
@@ -259,7 +293,7 @@ class Lobby:
         used: dict[str, list[str]] = {}
         for space in listed:
             account = by_id.get(space.account)
-            has_account = account is not None and self._has_key(space.account)
+            has_account = account is not None and account_ready(account)
             used.setdefault(space.account, []).append(space.name)
             opened = self.is_open(space.id)
             headless = opened and self._headless(space.id)
@@ -291,6 +325,8 @@ class Lobby:
             "palette": list(PALETTE),
             "spaces": rows,
             "accounts": [{**self._account_row(item), "usedBy": used.get(str(item["id"]), [])} for item in accounts],
+            # Já existe a conta padrão da máquina? Então o formulário não a oferece de novo (D2).
+            "hasDefaultAccount": has_default_account(accounts),
             "notice": notice,
             "celular": celular if isinstance(celular, dict) else self._celular(),
             "desktop": self._desktop(),
@@ -366,6 +402,7 @@ class Lobby:
                 "recreateShortcut": self._recreate_shortcut,
                 "deleteSpace": self._delete_space,
                 "openSpace": self._open_space,
+                "installExtension": self._retry_extension,
                 "addAccount": self._add_account,
                 "signOut": self._sign_out,
                 "eraseAccount": self._erase_account,
@@ -417,7 +454,7 @@ class Lobby:
     def _create_space(self, action: dict[str, object]) -> dict[str, object]:
         """Criar espaço grava o espaço e, na mesma ação, o lançador dele. Sem lançador, o espaço fica."""
         account = str(action.get("account") or "").strip()
-        if not account or not self._has_key(account):
+        if not account or not self._ready(account):
             return self._refused("no_account")
         color = str(action.get("color") or "").strip() or PALETTE[len(spaces.list_spaces(self.root)) % len(PALETTE)]
         space, error = spaces.create_space(
@@ -432,13 +469,41 @@ class Lobby:
         )
         if error or space is None:
             return self._refused(error or "no_folder")
-        adoption = self._adopt_old(space, action.get("bringOld") is not False)
+        # O espaço com extensão não herda conversa do workspace: a extensão guarda as dela na pasta da conta.
+        adoption = [] if is_extension(space.provider) else self._adopt_old(space, action.get("bringOld") is not False)
         issues = self._launcher_issues(space)
         head = f"{space.name} criado."
         if not issues:
             head += " O lançador está na área de trabalho e no menu de aplicações."
         notices = [_notice(head), *adoption, *issues]
+        if is_extension(space.provider):
+            # Sem rede o espaço fica criado; o aviso diz o que faltou e o Tentar de novo repete só a instalação.
+            notices.insert(1, self._install_extension(space))
         return self.document(notice=notices[0], notices=notices, created=space.id)
+
+    def _install_extension(self, space: Space) -> dict[str, object]:
+        """Instala a extensão do Claude no `extensions/` do espaço. Devolve o aviso; nunca desfaz o espaço.
+
+        Com o espaço aberto não instala: o runtime dele é quem cuida da pasta (versões antigas em uso, `.part`),
+        e dois processos não a mexem ao mesmo tempo.
+        """
+        if self.is_open(space.id):
+            return _notice(EXTENSION_SPACE_OPEN, "falha", "extension")
+        installer = ExtensionInstaller(
+            space_profile_dir(self.root, space.id) / "extensions",
+            self._extension_client if self._extension_client is not None else OpenVsxClient(),
+        )
+        failure = installer.ensure()
+        version = installer.installed_version()
+        if failure is None and version is not None:
+            return _notice(version_phrase(version))
+        return _notice(f"{NOT_INSTALLED} {failure or ''}".strip(), "falha", "extension")
+
+    def _retry_extension(self, action: dict[str, object]) -> dict[str, object]:
+        space = self._space(action)
+        if space is None or not is_extension(space.provider):
+            return self.document(notice=_notice(MISSING_SPACE, "falha"))
+        return self.document(notice=self._install_extension(space))
 
     def _adopt_old(self, space: Space, bring: bool) -> list[dict[str, object]]:
         """Adoção dos dados da versão anterior (D14). Falhar não desfaz o espaço: a próxima subida do guia retoma."""
@@ -535,6 +600,8 @@ class Lobby:
             return self.document(notice=_notice("Escolha o provedor da conta.", "falha", "provider"), refused="provider")
         if provider == "claude":
             return self._add_claude_account(action)
+        if is_extension(provider):
+            return self._add_extension_account(action)
         key = str(action.get("key") or "").strip()
         if not key:
             return self.document(notice=_notice("Informe a chave da plataforma.", "falha", "key"))
@@ -566,6 +633,55 @@ class Lobby:
         put_account(self._accounts_path(), account_id, name, None, key, active=False, provider="claude")
         return self.document(notice=_notice(f"Conta {name} adicionada."), added=account_id)
 
+    def _add_extension_account(self, action: dict[str, object]) -> dict[str, object]:
+        """A conta de extensão pede só o nome e a pasta (padrão da máquina ou própria). Sem chave, sem rede, sem login."""
+        name = str(action.get("name") or "").strip()[:ACCOUNT_NAME_MAX].strip()
+        if not name:
+            return self.document(notice=_notice("Informe o nome da conta.", "falha", "name"), refused="name")
+        kind = str(action.get("configKind") or "own")
+        if kind not in {"default", "own"}:
+            return self.document(notice=_notice("Escolha a conta padrão da máquina ou uma nova conta.", "falha", "configKind"), refused="configKind")
+        accounts = self._accounts()
+        if kind == "default" and has_default_account(accounts):
+            return self.document(
+                notice=_notice("Já existe a conta padrão da máquina. Crie uma nova conta, com pasta própria.", "falha", "configKind"),
+                refused="configKind",
+            )
+        account_id = self._extension_id(name)
+        created: Path | None = None
+        if kind == "own":
+            try:
+                created = create_account_dir(self.root, account_id)
+            except (OSError, ValueError):
+                return self.document(notice=_notice("Não foi possível criar a pasta da conta. Nada foi gravado.", "falha"), refused="folder")
+        config_dir = DEFAULT_CONFIG if kind == "default" else own_config(account_id)
+        try:
+            put_extension_account(self._accounts_path(), account_id, name, config_dir)
+        except OSError:
+            if created is not None:
+                try:
+                    created.rmdir()
+                except OSError:
+                    pass
+            return self.document(notice=_notice("Não foi possível gravar a conta. Nada foi gravado.", "falha"), refused="write")
+        return self.document(notice=_notice(f"Conta {name} adicionada."), added=account_id)
+
+    def _extension_id(self, name: str) -> str:
+        """O id da conta de extensão; nunca o de uma pasta que já existe (a de uma conta apagada ficou no disco)."""
+        base = _slug(name) or secrets.token_hex(4)
+        taken = {str(item["id"]) for item in self._accounts()}
+        folders = config_root(self.root)
+
+        def free(candidate: str) -> bool:
+            return candidate not in taken and not (folders / candidate).exists() and not (folders / candidate).is_symlink()
+
+        if free(base):
+            return base
+        while True:
+            candidate = f"{base}-{secrets.token_hex(2)}"
+            if free(candidate):
+                return candidate
+
     def _id_for(self, name: str, email: str | None) -> str:
         """A mesma conta que entra de novo mantém o id: o espaço dela volta a ter conta."""
         existing = self._accounts()
@@ -593,11 +709,32 @@ class Lobby:
             return self.document(notice=_notice("Essa conta não está nesta máquina.", "falha"))
         if action.get("confirm") is not True:
             return self.document(notice=_notice("Confirme para apagar a conta.", "leve"))
-        claude = provider_of(account_record(self._accounts_path(), account_id)) == "claude"
+        record = account_record(self._accounts_path(), account_id)
+        claude = provider_of(record) == "claude"
+        # A pasta da conta de extensão fica: o app só tira o registro e diz onde ela está.
+        where = self._extension_folder_note(record)
         forget_account(self.root, account_id)
+        if where:
+            return self.document(notice=_notice(where))
         if claude:
             return self.document(notice=_notice("A chave desta conta saiu deste computador. Os espaços dela ficam sem conta, com as conversas."))
         return self.document(notice=_notice("A chave e o login do navegador desta conta saíram deste computador."))
+
+    def _extension_folder_note(self, record: dict[str, object] | None) -> str:
+        """O aviso de Apagar a conta de extensão. Vazio para as outras contas. Nunca toca na pasta."""
+        if record is None or not is_extension(provider_of(record)):
+            return ""
+        if record.get("configDir") == DEFAULT_CONFIG:
+            return (
+                "A conta saiu da lista. A pasta ~/.claude continua como estava, com o login. "
+                "Os espaços dela ficam sem conta, com as conversas."
+            )
+        folder = config_dir_of(self.root, record, self.home)
+        shown = str(folder) if folder is not None else f"{self.root / CONFIG_ROOT}"
+        return (
+            f"A conta saiu da lista. A pasta {shown} e o login dela continuam neste computador; apague-a à mão se quiser. "
+            "Os espaços dela ficam sem conta, com as conversas."
+        )
 
     def _choose_account(self, action: dict[str, object]) -> dict[str, object]:
         """Escolher conta: a única troca de conta que existe, para o espaço que ficou sem conta."""
@@ -605,9 +742,9 @@ class Lobby:
         if space is None:
             return self.document(notice=_notice(MISSING_SPACE, "falha"))
         account_id = str(action.get("account") or "").strip()
-        if self._has_key(space.account):
+        if self._ready(space.account):
             return self.document(notice=_notice("Este espaço já tem conta. A conta de um espaço não muda.", "falha"))
-        if not account_id or not self._has_key(account_id):
+        if not account_id or not self._ready(account_id):
             return self._refused("no_account")
         if provider_of(account_record(self._accounts_path(), account_id)) != space.provider:
             return self._refused("wrong_provider")

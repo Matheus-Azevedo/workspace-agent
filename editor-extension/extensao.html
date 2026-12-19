@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';"
+    />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #1e1e1e;
+        --fg: #cccccc;
+        --muted: #858585;
+        --button: #0e639c;
+        --falha: #f48771;
+      }
+      body {
+        margin: 0;
+        padding: 32px;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          13px/1.5 -apple-system,
+          "Segoe UI",
+          sans-serif;
+      }
+      h1 {
+        font-size: 16px;
+        font-weight: 600;
+        margin: 0 0 8px;
+      }
+      p {
+        margin: 0 0 16px;
+        color: var(--muted);
+      }
+      button {
+        background: var(--button);
+        color: #ffffff;
+        border: 0;
+        border-radius: 2px;
+        padding: 6px 14px;
+        font: inherit;
+        cursor: pointer;
+      }
+      button[hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <h1 id="title">A extensão do Claude não foi instalada.</h1>
+    <p id="detail">
+      O espaço funciona sem ela, mas o painel do Claude só aparece depois de instalar.
+    </p>
+    <button id="retry" type="button">Tentar de novo</button>
+    <script>
+      const vscode = acquireVsCodeApi();
+      const retry = document.getElementById("retry");
+      const title = document.getElementById("title");
+      const detail = document.getElementById("detail");
+      retry.addEventListener("click", () => {
+        retry.disabled = true;
+        vscode.postMessage({ action: "retry" });
+      });
+      window.addEventListener("message", (event) => {
+        const data = event.data || {};
+        retry.disabled = false;
+        if (data.state === "unsupported") {
+          title.textContent = "A extensão do Claude não tem pacote para esta máquina.";
+          detail.textContent = "O Claude fica fora deste espaço até haver um pacote.";
+          retry.hidden = true;
+        } else if (data.state === "installed") {
+          title.textContent = "A extensão do Claude foi instalada.";
+          detail.textContent = "A janela recarrega para mostrar o painel.";
+          retry.hidden = true;
+        }
+      });
+    </script>
+  </body>
+</html>

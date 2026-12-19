@@ -20,6 +20,7 @@ from workspace_agent.claude_run import ClaudePort
 from workspace_agent.claude_spend import record_spend
 from workspace_agent.copy_store import (
     ConversationWriter,
+    account_record,
     adopted_key_path,
     data_home,
     existing_active_id,
@@ -27,9 +28,14 @@ from workspace_agent.copy_store import (
     secrets_in,
     write_conversations,
 )
-from workspace_agent.domain import Catalog, Process, Scope, Space, mark_process_up, scope_of
+from workspace_agent.domain import DEFAULT_PROVIDER, Catalog, Process, Scope, Space, is_extension, mark_process_up, scope_of
 from workspace_agent.folders import Folders, Pick, default_pick
-from workspace_agent.gallery import OpenVsxClient
+from workspace_agent.extension_account import DEFAULT_CONFIG, config_dir_of
+from workspace_agent import extension_install
+from workspace_agent.extension_install import ExtensionInstaller, UpdateLoop
+from workspace_agent.extension_runs import ExtensionReadOnly
+from workspace_agent.extension_sessions import default_folder_warning
+from workspace_agent.gallery import GalleryClient, OpenVsxClient
 from workspace_agent.http import HomeListener, Listener, PhoneRoutes
 from workspace_agent.journal import Journal
 from workspace_agent.keys import load_gate, PlatformKeys, read_platform_key
@@ -47,7 +53,7 @@ from workspace_agent.runs import Runs
 from workspace_agent.sdk_run import SdkPort
 from workspace_agent.spaces import SpaceBusy, SpaceLock, SpaceMissing
 from workspace_agent.tunnel import Link, Tunnel
-from workspace_agent.window import Launch, Which, open_window, window_environment
+from workspace_agent.window import Launch, Which, open_window, window_environment, window_unset
 
 USAGE = (
     "Uso: python -m workspace_agent --espaco <id> [--joined | --sem-janela]\n"
@@ -159,7 +165,7 @@ class Running:
     # das rotas do celular deste runtime, como o guia faria, para conferir o contrato.
     home: HomeListener | None
     tunnel: Tunnel
-    runs: Runs
+    runs: Runs | ExtensionReadOnly
     copy_root: Path
     editor: object | None
     key_path: Path
@@ -173,6 +179,55 @@ class Running:
     space: Space | None = None
     launch: Launch | None = None
     which: Which | None = None
+    # Espaço com extensão: a conferência de 24 h, parada em `stop`.
+    extension_loop: UpdateLoop | None = None
+    extension_installer: ExtensionInstaller | None = None
+    # Frase da recusa de abrir a janela (pasta da conta de extensão inválida); vazia quando não houve.
+    window_refusal: str = ""
+
+
+def _folder_warning(runs: ExtensionReadOnly, journal: Journal, since: float) -> Callable[[], str]:
+    """Aviso de pasta errada (D5): sessão do espaço no `~/.claude` padrão numa conta que não é a padrão.
+
+    Só a data de modificação; vai a Detalhes e, uma vez, a Logs com a frase fixa (sem caminho da pessoa).
+    """
+    noted = False
+
+    def check() -> str:
+        nonlocal noted
+        text = default_folder_warning(Path.home(), [item.path for item in runs.scope().roots], since)
+        if text and not noted:
+            noted = True
+            journal.record(text, error=True, part="Extensão")
+        return text
+
+    return check
+
+
+ACCOUNT_FOLDER_REFUSED = (
+    "A janela não abriu: a pasta da conta do Claude não é segura ou não existe mais. "
+    "Escolha outra conta ou crie o espaço de novo."
+)
+
+
+def _extension_window(machine: Path, accounts: Path, found: Space) -> tuple[str, tuple[str, ...], str]:
+    """`CLAUDE_CONFIG_DIR`, o que sai do ambiente da janela e a recusa (task 3.6). Vazio fora do espaço com extensão.
+
+    A conta padrão não leva a variável (e a herdada sai); outra conta leva o caminho absoluto da pasta dela.
+    Se a pasta de outra conta não vale (link simbólico, conta apagada), a recusa vem preenchida: a janela não
+    abre, para a extensão não cair no `~/.claude` da conta padrão.
+    """
+    if not is_extension(found.provider):
+        return "", (), ""
+    record = account_record(accounts, found.account)
+    standard = _is_default_account(record)
+    folder = None if standard else config_dir_of(machine, record, Path.home())
+    refused = "" if standard or folder is not None else ACCOUNT_FOLDER_REFUSED
+    return (str(folder) if folder is not None else ""), window_unset(found.provider, standard), refused
+
+
+def _is_default_account(record: dict[str, object] | None) -> bool:
+    return record is not None and record.get("configDir") == DEFAULT_CONFIG
 
 
 def show_window(running: Running) -> dict[str, object]:
@@ -182,6 +237,17 @@ def show_window(running: Running) -> dict[str, object]:
     if running.launch is None or running.which is None or running.profile is None:
         return {"opened": False, "window": False}
     scope = running.scope
+    if running.extension_loop is not None:
+        running.extension_loop.wait_first(extension_install.FIRST_WAIT)
+    window_config = (
+        _extension_window(running.machine_root, running.key_path, running.space)
+        if running.space is not None and running.machine_root is not None
+        else ("", (), "")
+    )
+    if window_config[2]:
+        running.window_refusal = window_config[2]
+        running.listener.journal.record(window_config[2], error=True, part="Extensão")
+        return {"opened": False, "window": False}
     opened, editor = open_window(
         launch=running.launch,
         which=running.which,
@@ -189,10 +255,16 @@ def show_window(running: Running) -> dict[str, object]:
         folder=running.window_target,
         space=running.space,
         env=(
-            window_environment(listener_url=running.listener.url, credential=running.credential, space_id=scope.space_id)
+            window_environment(
+                listener_url=running.listener.url,
+                credential=running.credential,
+                space_id=scope.space_id,
+                config_dir=window_config[0],
+            )
             if scope is not None and scope.space_id
             else None
         ),
+        unset=window_config[1],
     )
     if opened:
         running.editor = editor
@@ -245,6 +317,9 @@ def start(
     space: str,
     data_root: Path | None = None,
     headless: bool = False,
+    extension_client: GalleryClient | None = None,
+    extension_loop_interval: float | None = None,
+    extension_stop: threading.Event | None = None,
 ) -> Running:
     """Sobe o runtime do espaço `space`, que tem de existir em `espacos/`. Sem espaço o runtime não sobe: não há mais dados na raiz antiga.
 
@@ -276,6 +351,9 @@ def start(
             list_claude_models=list_claude_models,
             launch_window=launch_window,
             headless=headless,
+            extension_client=extension_client,
+            extension_loop_interval=extension_loop_interval,
+            extension_stop=extension_stop,
         )
     except BaseException:
         spaces.remove_runtime(root / RUNTIME_FILE)
@@ -300,6 +378,9 @@ def _start_locked(
     launch_window: bool,
     list_claude_models: object | None = None,
     headless: bool = False,
+    extension_client: GalleryClient | None = None,
+    extension_loop_interval: float | None = None,
+    extension_stop: threading.Event | None = None,
 ) -> Running:
     process = Process()
     mark_process_up(process)
@@ -318,62 +399,76 @@ def _start_locked(
     # Quem fala com `api.cursor.com` (modelos, consumo, run do Cursor) só recebe a chave de conta do Cursor:
     # num espaço Claude a chave é da Anthropic e não sai por esses caminhos.
     claude_space = found.provider == "claude"
-    read_key = lambda: None if claude_space else read_platform_key(keys.path, account)  # noqa: E731
+    extension_space = is_extension(found.provider)
+    # Só a conta do Cursor lê a chave desse caminho; a de extensão nem tem chave (D11).
+    cursor_space = found.provider == DEFAULT_PROVIDER
+    read_key = lambda: read_platform_key(keys.path, account) if cursor_space else None  # noqa: E731
     # A run lê a chave da conta do espaço, do provedor dele: o Cursor nunca recebe a do Claude (`read_key`), nem o contrário.
     run_key = lambda: read_platform_key(keys.path, account)  # noqa: E731
     # A escolha do Cursor fica no topo de `model.json`; a do Claude, na chave `claude` (a do topo não vale num espaço Claude).
     choice_key = "claude" if claude_space else None
-    port_made = run_port if run_port is not None else (ClaudePort(root / "claude") if claude_space else SdkPort())
-    runs = Runs(
-        scope,
-        keys.gate,
-        run_key,
-        folders.is_dir,
-        port_made,
-        lambda: load_choice(stored_model, choice_key).for_run(),
-    )
-    runs.restore(root / "conversations.json")
-
-    def _save_model(choice: object) -> None:
-        if choice in (None, "auto", ""):
-            save_choice(stored_model, ModelChoice(None, ()), choice_key)
-            return
-        if isinstance(choice, dict):
-            model_id = choice.get("id")
-            if not isinstance(model_id, str) or model_id.strip() in {"", "auto"}:
-                save_choice(stored_model, ModelChoice(None, ()), choice_key)
-                return
-            params: list[tuple[str, str]] = []
-            raw_params = choice.get("params")
-            if isinstance(raw_params, list):
-                for item in raw_params:
-                    if not isinstance(item, dict):
-                        continue
-                    key = item.get("id")
-                    value = item.get("value")
-                    if isinstance(key, str) and isinstance(value, str) and key and value:
-                        params.append((key, value))
-            save_choice(stored_model, ModelChoice(model_id.strip(), tuple(params)), choice_key)
-            return
-        if isinstance(choice, str):
-            save_choice(stored_model, ModelChoice(choice, ()), choice_key)
-
-    runs.save_model = _save_model
     journal = Journal()
     journal.record("Processo no ar. A janela e a escuta local subiram.", part="Processo")
-    phone_routes = PhoneRoutes(
-        runs,
-        journal,
-        (list_claude_models if list_claude_models is not None else claude_models)
-        if claude_space
-        else (list_models if list_models is not None else fetch_models),
-        stored_model,
-        run_key if claude_space else read_key,
-        hidden=lambda: [phone.secret or ""],
-        on_models=lambda listed: write_model_list(root / MODEL_LIST, listed),
-    )
-    tunnel = Tunnel(_no_tunnel)
     credential = spaces.new_credential()
+    runs: Runs | ExtensionReadOnly
+    if extension_space:
+        # Espaço com extensão: sem porta de run, sem `Runs`, sem `conversations.json` e sem modelos (D6). O celular só lê.
+        runs = ExtensionReadOnly(
+            scope,
+            config_dir_of(machine, account_record(stored_key, account), Path.home()),
+            hidden=lambda: [phone.secret or "", credential],
+            note=lambda text: journal.record(text, error=True, part="Extensão"),
+        )
+        phone_routes = PhoneRoutes(runs, journal, hidden=lambda: [phone.secret or "", credential])
+    else:
+        port_made = run_port if run_port is not None else (ClaudePort(root / "claude") if claude_space else SdkPort())
+        runs = Runs(
+            scope,
+            keys.gate,
+            run_key,
+            folders.is_dir,
+            port_made,
+            lambda: load_choice(stored_model, choice_key).for_run(),
+        )
+        runs.restore(root / "conversations.json")
+
+        def _save_model(choice: object) -> None:
+            if choice in (None, "auto", ""):
+                save_choice(stored_model, ModelChoice(None, ()), choice_key)
+                return
+            if isinstance(choice, dict):
+                model_id = choice.get("id")
+                if not isinstance(model_id, str) or model_id.strip() in {"", "auto"}:
+                    save_choice(stored_model, ModelChoice(None, ()), choice_key)
+                    return
+                params: list[tuple[str, str]] = []
+                raw_params = choice.get("params")
+                if isinstance(raw_params, list):
+                    for item in raw_params:
+                        if not isinstance(item, dict):
+                            continue
+                        key = item.get("id")
+                        value = item.get("value")
+                        if isinstance(key, str) and isinstance(value, str) and key and value:
+                            params.append((key, value))
+                save_choice(stored_model, ModelChoice(model_id.strip(), tuple(params)), choice_key)
+                return
+            if isinstance(choice, str):
+                save_choice(stored_model, ModelChoice(choice, ()), choice_key)
+
+        runs.save_model = _save_model
+        phone_routes = PhoneRoutes(
+            runs,
+            journal,
+            (list_claude_models if list_claude_models is not None else claude_models)
+            if claude_space
+            else (list_models if list_models is not None else fetch_models),
+            stored_model,
+            run_key if claude_space else read_key,
+            hidden=lambda: [phone.secret or ""],
+            on_models=lambda listed: write_model_list(root / MODEL_LIST, listed),
+        )
+    tunnel = Tunnel(_no_tunnel)
     listener = Listener(
         folders,
         pick if pick is not None else default_pick,
@@ -389,10 +484,13 @@ def _start_locked(
         account=account,
         credential=credential,
     )
-    listener.chat_runs = runs
     listener.phone_routes = phone_routes
-    listener.on_models = lambda listed: write_model_list(root / MODEL_LIST, listed)
-    phone_routes.space_models = listener.models_now
+    if not extension_space:
+        listener.chat_runs = runs
+        listener.on_models = lambda listed: write_model_list(root / MODEL_LIST, listed)
+        phone_routes.space_models = listener.models_now
+    if extension_space and not _is_default_account(account_record(stored_key, account)):
+        listener.editor_settings.extension_warning = _folder_warning(runs, journal, time.time())
     listener.editor_settings.space = {"id": found.id, "name": found.name, "color": found.color, "provider": found.provider}
     listener.editor_settings.recreate_shortcut = lambda: _recreate_launcher(machine, found.id)
 
@@ -408,81 +506,87 @@ def _start_locked(
         return True
 
     listener.on_reload = _reload_roots
-    runs.image_base = listener.url
-    runs.image_query = f"credencial={credential}"
-    port = runs.port
-    settings = listener.editor_settings
-    if isinstance(port, (SdkPort, ClaudePort)):
-        port.questions = runs.questions
-        port.servers_for = settings.servers_for_run
-        port.skills_for = settings.run_skills
-        port.read_skill = settings.read_skill
-    if isinstance(port, ClaudePort):
-        # As regras recebem as raízes atuais do espaço, lidas a cada run (o Início pode trocá-las).
-        port.append_text = lambda: settings.rules_append(runs._root_paths())
-        port.rules_for = lambda: settings.rules_for(runs._root_paths())
-        port.read_rule = lambda name: settings.read_rule(runs._root_paths(), name)
-        # Logs recebe só as frases fixas da porta; o texto de erro do SDK (traz `stderr`) nunca chega aqui.
-        port.log = lambda text: journal.record(text, error=True, part="Claude")
-        port.on_spend = lambda who, _session, spent: record_spend(
-            machine,
-            who or scope.account,
-            cost_usd=spent.cost_usd,
-            input_tokens=spent.input_tokens,
-            output_tokens=spent.output_tokens,
-            cache_read=spent.cache_read,
-            cache_write=spent.cache_write,
-        )
-    runs.provider = found.provider
-    runs.skills_for = listener.editor_settings.run_skills
-    runs.read_skill = listener.editor_settings.read_skill
-    runs.worktrees = listener.editor_settings.trees
-    # O limite do período é do Cursor: o espaço Claude não lê o consumo dele.
-    runs.read_period = (lambda: None) if claude_space else (lambda: _period(listener, account))
-    runs.read_models = lambda: list(listener._models or [])
-    if claude_space:
-        # No espaço Claude a lista da janela, a do /best-of-n e a do celular são a lista Claude.
-        claude_list = _claude_model_reader(
-            root / MODEL_LIST, run_key, list_claude_models if list_claude_models is not None else claude_models
-        )
-        runs.read_models = claude_list
-        runs.read_provider_models = claude_list
-        phone_routes.space_models = claude_list
-        phone_routes.choice_key = "claude"
-
-    def _context_bits() -> dict[str, object]:
+    writer: ConversationWriter | None = None
+    if not extension_space:
+        assert isinstance(runs, Runs)
+        runs.image_base = listener.url
+        runs.image_query = f"credencial={credential}"
+        port = runs.port
         settings = listener.editor_settings
-        skills = len(settings.run_skills()) if hasattr(settings, "run_skills") else 0
-        servers = settings.servers_for_run(account) if hasattr(settings, "servers_for_run") and account else {}
-        tools = 0
-        if isinstance(servers, dict):
-            for server in servers.values():
-                if isinstance(server, dict):
-                    listed = server.get("tools") or server.get("toolCount")
-                    if isinstance(listed, list):
-                        tools += len(listed)
-                    elif isinstance(listed, int):
-                        tools += listed
-        return {"skills": skills, "mcpTools": tools, "rulesText": rules_text(runs._root_paths())}
+        if isinstance(port, (SdkPort, ClaudePort)):
+            port.questions = runs.questions
+            port.servers_for = settings.servers_for_run
+            port.skills_for = settings.run_skills
+            port.read_skill = settings.read_skill
+        if isinstance(port, ClaudePort):
+            # As regras recebem as raízes atuais do espaço, lidas a cada run (o Início pode trocá-las).
+            port.append_text = lambda: settings.rules_append(runs._root_paths())
+            port.rules_for = lambda: settings.rules_for(runs._root_paths())
+            port.read_rule = lambda name: settings.read_rule(runs._root_paths(), name)
+            # Logs recebe só as frases fixas da porta; o texto de erro do SDK (traz `stderr`) nunca chega aqui.
+            port.log = lambda text: journal.record(text, error=True, part="Claude")
+            port.on_spend = lambda who, _session, spent: record_spend(
+                machine,
+                who or scope.account,
+                cost_usd=spent.cost_usd,
+                input_tokens=spent.input_tokens,
+                output_tokens=spent.output_tokens,
+                cache_read=spent.cache_read,
+                cache_write=spent.cache_write,
+            )
+        runs.provider = found.provider
+        runs.skills_for = listener.editor_settings.run_skills
+        runs.read_skill = listener.editor_settings.read_skill
+        runs.worktrees = listener.editor_settings.trees
+        # O limite do período é do Cursor: o espaço Claude não lê o consumo dele.
+        runs.read_period = (lambda: None) if claude_space else (lambda: _period(listener, account))
+        runs.read_models = lambda: list(listener._models or [])
+        if claude_space:
+            # No espaço Claude a lista da janela, a do /best-of-n e a do celular são a lista Claude.
+            claude_list = _claude_model_reader(
+                root / MODEL_LIST, run_key, list_claude_models if list_claude_models is not None else claude_models
+            )
+            runs.read_models = claude_list
+            runs.read_provider_models = claude_list
+            phone_routes.space_models = claude_list
+            phone_routes.choice_key = "claude"
 
-    runs.context_bits = _context_bits
+        def _context_bits() -> dict[str, object]:
+            settings = listener.editor_settings
+            skills = len(settings.run_skills()) if hasattr(settings, "run_skills") else 0
+            servers = settings.servers_for_run(account) if hasattr(settings, "servers_for_run") and account else {}
+            tools = 0
+            if isinstance(servers, dict):
+                for server in servers.values():
+                    if isinstance(server, dict):
+                        listed = server.get("tools") or server.get("toolCount")
+                        if isinstance(listed, list):
+                            tools += len(listed)
+                        elif isinstance(listed, int):
+                            tools += listed
+            return {"skills": skills, "mcpTools": tools, "rulesText": rules_text(runs._root_paths())}
 
-    def _redactions() -> tuple[str, ...]:
-        hidden = [*secrets_in(stored_key), credential]
-        if phone.secret:
-            hidden.append(phone.secret)
-        return tuple(hidden)
+        runs.context_bits = _context_bits
 
-    writer = ConversationWriter(
-        lambda: write_conversations(root, runs, account, _redactions()),
-        runs.changes,
-    )
-    runs.on_settled = writer.flush
-    runs.on_lines = writer.mark
-    writer.start()
+        def _redactions() -> tuple[str, ...]:
+            hidden = [*secrets_in(stored_key), credential]
+            if phone.secret:
+                hidden.append(phone.secret)
+            return tuple(hidden)
+
+        writer = ConversationWriter(
+            lambda: write_conversations(root, runs, account, _redactions()),
+            runs.changes,
+        )
+        runs.on_settled = writer.flush
+        runs.on_lines = writer.mark
+        writer.start()
     listener.extensions_dir = profile / "extensions"
     listener.editor_settings.extensions_dir = listener.extensions_dir
     listener.gallery_client = OpenVsxClient()
+    update_loop, extension_installer = _setup_extension(
+        found, listener, journal, profile / "extensions", extension_client, extension_loop_interval, extension_stop
+    )
     listener.serve()
     spaces.write_runtime(root / RUNTIME_FILE, os.getpid(), listener.port, credential, not headless)
     os.environ["WORKSPACE_AGENT_LISTENER"] = listener.url
@@ -496,19 +600,35 @@ def _start_locked(
         (json.dumps(notice, ensure_ascii=False) + "\n").encode("utf-8"),
         0o600,
     )
+    window_refusal = ""
     if launch_window:
-        window_open, editor = open_window(
-            launch=launch,
-            which=which,
-            profile_dir=profile,
-            folder=window_target,
-            space=found,
-            env=(
-                window_environment(listener_url=listener.url, credential=credential, space_id=scope.space_id)
-                if scope.space_id
-                else None
-            ),
-        )
+        # A janela só abre com a extensão já em disco (ela é lida na subida do Code-OSS); o celular não espera por isso.
+        if update_loop is not None:
+            update_loop.wait_first(extension_install.FIRST_WAIT)
+        window_config = _extension_window(machine, stored_key, found)
+        window_refusal = window_config[2]
+        if window_refusal:
+            journal.record(window_refusal, error=True, part="Extensão")
+            window_open, editor = False, None
+        else:
+            window_open, editor = open_window(
+                launch=launch,
+                which=which,
+                profile_dir=profile,
+                folder=window_target,
+                space=found,
+                env=(
+                    window_environment(
+                        listener_url=listener.url,
+                        credential=credential,
+                        space_id=scope.space_id,
+                        config_dir=window_config[0],
+                    )
+                    if scope.space_id
+                    else None
+                ),
+                unset=window_config[1],
+            )
     else:
         window_open, editor = False, None
     running = Running(
@@ -531,9 +651,63 @@ def _start_locked(
         space=found,
         launch=launch,
         which=which,
+        extension_loop=update_loop,
+        extension_installer=extension_installer,
+        window_refusal=window_refusal,
     )
     listener.on_window = lambda: show_window(running)
     return running
+
+
+def _setup_extension(
+    found: Space,
+    listener: Listener,
+    journal: Journal,
+    extensions_dir: Path,
+    client: GalleryClient | None,
+    interval: float | None,
+    stop_event: threading.Event | None,
+) -> tuple[UpdateLoop | None, ExtensionInstaller | None]:
+    """Espaço com extensão: instala a do Claude se falta e confere a versão nova ao subir e a cada 24 h.
+
+    Tudo numa thread: o runtime serve o celular (a lista de conversas) sem esperar a rede.
+
+    Logs recebe só a frase fixa da versão ou a recusa curta, nunca URL nem caminho. Sem rede o espaço sobe do mesmo jeito.
+    """
+    if not is_extension(found.provider):
+        return None, None
+    installer = ExtensionInstaller(
+        extensions_dir,
+        client if client is not None else OpenVsxClient(),
+        note=lambda text, failed: journal.record(text, error=failed, part="Extensão"),
+    )
+
+    loop = UpdateLoop(
+        installer.check_update,
+        **({"interval": interval} if interval is not None else {}),
+        stop_event=stop_event,
+        first=installer.ensure,
+    )
+
+    def read() -> dict[str, object]:
+        # Só a janela pergunta isto: espera a primeira instalação um tempo limitado. A lista do celular não passa por aqui.
+        loop.wait_first(extension_install.FIRST_WAIT)
+        pending = installer.pending_version
+        return {
+            "state": installer.state(),
+            "version": installer.installed_version() or "",
+            "pendingReload": bool(pending),
+            "pendingVersion": pending,
+        }
+
+    def retry() -> dict[str, object]:
+        installer.retry()
+        return read()
+
+    listener.read_extension = read
+    listener.on_extension = retry
+    loop.start()
+    return loop, installer
 
 
 def _recreate_launcher(machine: Path, space_id: str) -> str | None:
@@ -573,6 +747,8 @@ def editor_has_left(editor: object | None) -> bool:
 def stop(running: Running) -> None:
     """Grava o espaço e encerra só este runtime: escuta local, ponte do SDK, `runtime.json` e o lock."""
     try:
+        if running.extension_loop is not None:
+            running.extension_loop.stop()
         if running.writer is not None:
             running.writer.stop()
         redact = list(secrets_in(running.key_path))
@@ -587,6 +763,7 @@ def stop(running: Running) -> None:
             tuple(redact),
             running.scope.account if running.scope is not None else existing_active_id(running.key_path),
             running.machine_root,
+            provider=running.space.provider if running.space is not None else DEFAULT_PROVIDER,
         )
     finally:
         running.runs.close()
@@ -755,6 +932,10 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(2)
     if args.headless:
         app.running.window_open = False
+    if not (args.joined or args.headless) and not app.running.window_open and app.running.window_refusal:
+        print(f"workspace-agent: {app.running.window_refusal}", file=sys.stderr, flush=True)
+        close_application(app)
+        sys.exit(1)
     if not (args.joined or args.headless) and not app.running.window_open:
         app.running.listener.journal.record(
             "A janela não abriu: nem o Electron compilado do code-oss nem code-oss no PATH. Corra scripts/instalar.",
