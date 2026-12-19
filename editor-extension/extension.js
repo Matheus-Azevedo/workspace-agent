@@ -1,7 +1,6 @@
 const { spawn } = require("child_process");
 const fs = require("fs");
 const http = require("http");
-const os = require("os");
 const path = require("path");
 const vscode = require("vscode");
 const shell = require("./shell.json");
@@ -21,6 +20,22 @@ function zoomTo(current, key) {
 function listenerUrl() {
   const base = process.env.WORKSPACE_AGENT_LISTENER || "";
   return base.endsWith("/") ? base : base ? base + "/" : "";
+}
+
+// A escuta do espaço recusa pedido sem a credencial interna que o runtime gerou na subida.
+function listenerCredential() {
+  if (process.env.WORKSPACE_AGENT_CREDENTIAL) return process.env.WORKSPACE_AGENT_CREDENTIAL;
+  try {
+    const data = JSON.parse(fs.readFileSync(listenerFile(), "utf8"));
+    return typeof data.credential === "string" ? data.credential : "";
+  } catch (_error) {
+    return "";
+  }
+}
+
+function authHeaders(extra) {
+  const credential = listenerCredential();
+  return credential ? { ...extra, Authorization: "Bearer " + credential } : { ...extra };
 }
 
 // Mantém a ligação local aberta entre long-polls: sem handshake TCP por atualização do fio.
@@ -43,12 +58,14 @@ function requestJson(url, body) {
         path: target.pathname + target.search,
         agent: keepAlive,
         method: payload ? "POST" : "GET",
-        headers: payload
-          ? {
-              "Content-Type": "application/json",
-              "Content-Length": Buffer.byteLength(payload),
-            }
-          : {},
+        headers: authHeaders(
+          payload
+            ? {
+                "Content-Type": "application/json",
+                "Content-Length": Buffer.byteLength(payload),
+              }
+            : {},
+        ),
       },
       (res) => {
         const chunks = [];
@@ -69,7 +86,6 @@ function requestJson(url, body) {
 }
 
 // Chat visível: Configurações avisa a troca de conta/pasta para limpar o fio na hora.
-let chatHost = null;
 
 class SettingsPage {
   resolveWebviewView(webviewView) {
@@ -97,15 +113,6 @@ class SettingsPage {
       const base = listenerUrl();
       if (!base) return;
       const url = base + "editor/configuracoes";
-      const scopeChange =
-        message &&
-        (message.action === "activate" ||
-          message.action === "addAccount" ||
-          message.action === "signOut" ||
-          message.action === "erase" ||
-          message.action === "selectFolder" ||
-          message.action === "pickFolder");
-      if (scopeChange && chatHost) chatHost.switching();
       const data =
         !message || message.action === "load"
           ? await requestJson(url)
@@ -113,7 +120,6 @@ class SettingsPage {
       if (data) webviewView.webview.postMessage(data);
       announce(data);
       recheck(data);
-      if (scopeChange && chatHost) await chatHost.reload();
       if (data && data.installVsix) {
         try {
           await vscode.commands.executeCommand(
@@ -129,16 +135,6 @@ class SettingsPage {
         return;
       }
       applyTheme(message, data);
-      if (
-        data &&
-        message &&
-        (message.action === "selectFolder" || message.action === "pickFolder")
-      ) {
-        const chosen = (data.folders || []).find((item) => item.chosen);
-        if (chosen && chosen.path) {
-          vscode.commands.executeCommand("vscode.openFolder", vscode.Uri.file(chosen.path));
-        }
-      }
     });
   }
 }
@@ -248,10 +244,6 @@ class ChatPage {
       }
       poll();
     };
-    chatHost = {
-      switching: () => webviewView.webview.postMessage({ action: "accountSwitch" }),
-      reload: () => paint(null),
-    };
     webviewView.webview.onDidReceiveMessage(async (message) => {
       if (message && message.action === "openFile" && message.path) {
         const line = Math.max(1, Number(message.line) || 1) - 1;
@@ -322,7 +314,6 @@ class ChatPage {
     });
     webviewView.onDidDispose(() => {
       alive = false;
-      chatHost = null;
     });
   }
 }
@@ -367,9 +358,37 @@ function show(command) {
   return Promise.resolve(vscode.commands.executeCommand(command)).then(keepChat, keepChat);
 }
 
+// `--user-data-dir` desta janela: `globalStorageUri` fica em `<dir>/User/globalStorage/<extensão>`.
+let userDataDir = "";
+
+function rememberUserDataDir(context) {
+  const storage = context && context.globalStorageUri ? context.globalStorageUri.fsPath : "";
+  userDataDir = storage ? path.resolve(storage, "..", "..", "..") : "";
+}
+
+// O espaço desta janela: o do ambiente, ou o de `espacos/<id>/editor` no `--user-data-dir`.
+function spaceOfWindow() {
+  if (process.env.WORKSPACE_AGENT_ESPACO) return process.env.WORKSPACE_AGENT_ESPACO;
+  if (!userDataDir || path.basename(userDataDir) !== "editor") return "";
+  const spaceDir = path.dirname(userDataDir);
+  return path.basename(path.dirname(spaceDir)) === "espacos" ? path.basename(spaceDir) : "";
+}
+
+// O Início: janela sem espaço, aberta com `inicio/editor` no `--user-data-dir` (ou pelo ambiente).
+function lobbyWindow() {
+  if (process.env.WORKSPACE_AGENT_INICIO === "1") return true;
+  if (process.env.WORKSPACE_AGENT_ESPACO || !userDataDir) return false;
+  return (
+    path.basename(userDataDir) === "editor" && path.basename(path.dirname(userDataDir)) === "inicio"
+  );
+}
+
 function listenerFile() {
-  const base = process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share");
-  return path.join(base, "workspace-agent", "editor", "workspace-agent-listener.json");
+  if ((spaceOfWindow() || lobbyWindow()) && userDataDir) {
+    return path.join(userDataDir, "workspace-agent-listener.json");
+  }
+  // Sem espaço e sem Início não há runtime desta cópia: a raiz antiga não é mais lida.
+  return "";
 }
 
 function readListenerUrl() {
@@ -387,7 +406,14 @@ function startRuntime() {
   const python = path.join(__dirname, "..", ".venv", "bin", "python");
   if (!fs.existsSync(python)) return;
   const root = path.join(__dirname, "..");
-  const child = spawn(python, ["-m", "workspace_agent"], {
+  // O lock do espaço decide: se já há runtime dele, este sai na hora e a janela usa o que está no ar.
+  const space = spaceOfWindow();
+  // Uma janela que não é de espaço nem o Início não sobe runtime: o runtime de dados antigos saiu.
+  if (!space && !lobbyWindow()) return;
+  const args = space
+    ? ["-m", "workspace_agent", "--espaco", space, "--joined"]
+    : ["-m", "workspace_agent", "--inicio", "--joined"];
+  const child = spawn(python, args, {
     cwd: root,
     env: {
       ...process.env,
@@ -415,6 +441,7 @@ function askRuntimeToStop() {
     port: target.port,
     path: "/aplicativo/fechar",
     method: "POST",
+    headers: authHeaders({}),
   });
   req.on("error", () => {});
   req.end();
@@ -435,6 +462,68 @@ class LogsPage {
       if (webviewView.visible) paint();
     }, 2000);
     webviewView.onDidDispose(() => clearInterval(timer));
+  }
+}
+
+// A barra azul começa pelo nome do espaço. O nome vem da escuta do espaço; sem ela, do nome do workspace.
+function showSpaceName(context) {
+  const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 10000);
+  item.name = "Espaço";
+  item.tooltip = "Espaço do workspace-agent";
+  context.subscriptions.push(item);
+  let tries = 0;
+  const paint = async () => {
+    const base = listenerUrl();
+    const found = base ? await requestJson(base + "espaco") : null;
+    if (found && found.name) {
+      item.text = "◉ " + found.name;
+      item.show();
+      return;
+    }
+    if (tries++ < 30) setTimeout(paint, 1000);
+  };
+  const fallback = vscode.workspace.name
+    ? String(vscode.workspace.name).replace(/ \(Workspace\)$/, "")
+    : "";
+  if (fallback) {
+    item.text = "◉ " + fallback;
+    item.show();
+  }
+  paint();
+}
+
+// O Início: uma página só, que ocupa a janela. Fala com a escuta do Início, com a credencial.
+class LobbyPage {
+  open() {
+    const panel = vscode.window.createWebviewPanel(
+      "workspaceAgent.inicio",
+      "Início",
+      vscode.ViewColumn.One,
+      { enableScripts: true, retainContextWhenHidden: true },
+    );
+    panel.webview.html = fs.readFileSync(path.join(__dirname, "inicio.html"), "utf8");
+    const send = async (message) => {
+      const base = listenerUrl();
+      if (!base) {
+        panel.webview.postMessage({ offline: true });
+        return;
+      }
+      const url = base + "inicio";
+      const data =
+        !message || message.action === "load"
+          ? await requestJson(url)
+          : await requestJson(url, message);
+      panel.webview.postMessage(data || { offline: true });
+    };
+    panel.webview.onDidReceiveMessage(send);
+    for (const command of [
+      "workbench.action.closeSidebar",
+      "workbench.action.closeAuxiliaryBar",
+      "workbench.action.closePanel",
+    ]) {
+      Promise.resolve(vscode.commands.executeCommand(command)).catch(() => {});
+    }
+    return panel;
   }
 }
 
@@ -460,9 +549,20 @@ function paintChrome() {
   config.update("chat.agentsControl.enabled", "hidden", target);
 }
 
+function activateLobby() {
+  startRuntime();
+  new LobbyPage().open();
+}
+
 function activate(context) {
+  rememberUserDataDir(context);
+  if (lobbyWindow()) {
+    activateLobby();
+    return;
+  }
   startRuntime();
   paintChrome();
+  if (spaceOfWindow()) showSpaceName(context);
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider("workspaceAgent.extensoes", new ExtensionsPage()),
     vscode.window.registerWebviewViewProvider("workspaceAgent.chat", new ChatPage()),
@@ -508,4 +608,14 @@ function deactivate() {
   askRuntimeToStop();
 }
 
-module.exports = { activate, deactivate, zoomTo, startRuntime, askRuntimeToStop };
+module.exports = {
+  activate,
+  deactivate,
+  zoomTo,
+  startRuntime,
+  askRuntimeToStop,
+  spaceOfWindow,
+  lobbyWindow,
+  listenerFile,
+  rememberUserDataDir,
+};

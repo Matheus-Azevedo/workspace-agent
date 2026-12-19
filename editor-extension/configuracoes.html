@@ -876,6 +876,39 @@
       const open = {};
       const tabs = document.querySelector(".cfg-tabs");
       const painel = document.getElementById("painel");
+      const TAB_IDS = {
+        Conta: "conta",
+        Detalhes: "conta",
+        Pastas: "pastas",
+        Repositórios: "repositorios",
+        "MCP e plugins": "mcp",
+        Skills: "skills",
+        Temas: "temas",
+        App: "app",
+        "Área de trabalho": "atalho",
+      };
+      // As abas vêm do documento: na janela de um espaço não há Pastas nem App, e a primeira é Detalhes.
+      function syncTabs() {
+        const names = (doc && doc.tabs) || [];
+        if (!names.length) return;
+        const wanted = names.map((name) => TAB_IDS[name]).filter(Boolean);
+        if (!wanted.includes(tab)) tab = wanted[0];
+        tabs.innerHTML = names
+          .filter((name) => TAB_IDS[name])
+          .map(
+            (name) =>
+              '<button type="button" role="tab" data-cfg="' +
+              TAB_IDS[name] +
+              '" class="' +
+              (TAB_IDS[name] === tab ? "on" : "") +
+              '" aria-selected="' +
+              String(TAB_IDS[name] === tab) +
+              '">' +
+              esc(name) +
+              "</button>",
+          )
+          .join("");
+      }
       tabs.addEventListener("click", (event) => {
         const button = event.target.closest("[data-cfg]");
         if (!button) return;
@@ -895,6 +928,10 @@
         });
         doc = event.data;
         open.installStarting = false;
+        if (open.chavePosted && doc && doc.detail && !doc.detail.keyNotice) {
+          open.chave = false;
+          open.chavePosted = false;
+        }
         draw();
         painel.querySelectorAll("input[id]").forEach((input) => {
           if (
@@ -937,6 +974,7 @@
           painel.innerHTML = espera("Carregando…");
           return;
         }
+        syncTabs();
         const pages = { conta, pastas, repositorios, mcp, skills, temas, app, atalho };
         painel.innerHTML = (pages[tab] || conta)();
         painel.querySelectorAll("[data-post]").forEach((button) => {
@@ -959,8 +997,14 @@
           });
         });
         bind("chave-gravar", () => {
-          post({ action: "replaceKey", id: doc.detail.id, key: field("chave-nova") });
-          open.chave = false;
+          post({
+            action: "replaceKey",
+            id: doc.detail.id,
+            key: field("chave-nova"),
+            confirmed: !!(doc.detail && doc.detail.keyAsk),
+          });
+          // O formulário fica aberto até a conta aceitar: a recusa e o pedido de confirmação voltam no documento.
+          open.chavePosted = true;
         });
         bind("conta-editar-gravar", () => {
           const name = field("conta-editar-nome");
@@ -1214,7 +1258,7 @@
           "</span>" +
           OUT +
           "</a></p>" +
-          (open.editar
+          (!detail.fixed && open.editar
             ? '<div class="mcp-form"><label>Nome<input id="conta-editar-nome" type="text" value="' +
               esc(detail.name) +
               '" /></label>' +
@@ -1223,31 +1267,49 @@
               '" /></label>' +
               '<button class="acao" id="conta-editar-gravar" type="button">Gravar</button></div>'
             : "") +
-          '<div class="actions"><button class="novo" type="button" data-open="editar">' +
-          (open.editar ? "Cancelar" : "Editar") +
-          '</button><button class="fechar" type="button"' +
-          act({ action: "signOut", id: detail.id }) +
-          ">Sair</button></div></div>" +
+          (detail.fixed
+            ? "</div>"
+            : '<div class="actions"><button class="novo" type="button" data-open="editar">' +
+              (open.editar ? "Cancelar" : "Editar") +
+              '</button><button class="fechar" type="button"' +
+              act({ action: "signOut", id: detail.id }) +
+              ">Sair</button></div></div>") +
           "<h2>Chave</h2>" +
           '<p class="hint">' +
           (key.present === false
             ? "Nenhuma chave gravada para esta conta. O celular não a recebe."
             : "Gravada neste computador para esta conta. O celular não a recebe. A chave em si não aparece.") +
           "</p>" +
+          (detail.keyNotice ? '<p class="cfg-notice">' + esc(detail.keyNotice) + "</p>" : "") +
           (open.chave
             ? '<div class="mcp-form"><label>Nova chave<input id="chave-nova" type="password" autocomplete="off" placeholder="crsr_" /></label>' +
-              '<button class="acao" id="chave-gravar" type="button">Gravar</button></div>'
+              '<button class="acao" id="chave-gravar" type="button">' +
+              (detail.keyAsk ? "Confirmar e gravar" : "Gravar") +
+              "</button></div>"
             : "") +
           '<div class="actions"><button class="novo" type="button" data-open="chave">' +
           esc(key.replace || "Trocar") +
-          '</button><button class="fechar" type="button"' +
-          act({ action: "clearKey", id: detail.id }) +
-          ">" +
-          esc(key.erase || "Apagar") +
-          "</button></div>"
+          "</button>" +
+          (key.erase
+            ? '<button class="fechar" type="button"' +
+              act({ action: "clearKey", id: detail.id }) +
+              ">" +
+              esc(key.erase) +
+              "</button>"
+            : "") +
+          "</div>"
         );
       }
       function conta() {
+        if (doc.fixed) {
+          // Detalhes da conta do espaço: não há lista de contas, troca, Adicionar, Sair nem Apagar.
+          if (!doc.detail) {
+            return (
+              '<p class="hint">' + esc(doc.noAccountText || "Este espaço está sem conta.") + "</p>"
+            );
+          }
+          return ficha(doc.detail);
+        }
         if (doc.detail) {
           const back = doc.detail.back || {};
           return (
@@ -1797,6 +1859,18 @@
         return html;
       }
       function atalho() {
+        if (doc.fixed) {
+          const mine = doc.desktop || {};
+          return (
+            '<h2>Área de trabalho</h2><p class="hint">' +
+            esc(mine.text || "Grava de novo o lançador que abre este espaço.") +
+            '</p><button class="acao" type="button"' +
+            act({ action: "recreateShortcut" }) +
+            ">" +
+            esc(mine.button || "Recriar atalho deste espaço") +
+            "</button>"
+          );
+        }
         const data = doc.desktop || {};
         const run = data.install || {};
         const running = run.state === "running";

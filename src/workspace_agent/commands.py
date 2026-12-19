@@ -1,8 +1,11 @@
-"""Comandos da máquina e de uma pasta cadastrada. Sem socket, sem chave e sem segredo."""
+"""Comandos da máquina e dos diretórios de um espaço. Sem socket, sem chave e sem segredo."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
+
+Roots = str | Sequence[str]
 
 _SKIP = {
     ".git",
@@ -40,8 +43,14 @@ def user_commands_dir() -> Path:
     return Path.home() / ".cursor" / "commands"
 
 
-def listed_commands(folder_path: str) -> list[FolderCommand]:
-    """`~/.cursor/commands` e cada `.cursor/commands` sob a pasta cadastrada.
+def roots_of(folder_path: Roots) -> list[str]:
+    """Uma pasta ou as raízes de um espaço, na ordem, sem repetir e sem vazio."""
+    raw = [folder_path] if isinstance(folder_path, str) else list(folder_path)
+    return [item for item in dict.fromkeys(raw) if isinstance(item, str) and item.strip()]
+
+
+def listed_commands(folder_path: Roots) -> list[FolderCommand]:
+    """`~/.cursor/commands` e cada `.cursor/commands` sob cada raiz do espaço.
 
     Inclui projetos filhos (ex. `workspace-agent/.cursor/commands`). Dentro de cada
     `commands/`, subpastas entram no nome (`ops/foo.md` → `/ops/foo`).
@@ -49,11 +58,20 @@ def listed_commands(folder_path: str) -> list[FolderCommand]:
     Com o mesmo nome em mais de um projeto, o token fica `/{projeto}/opsx-fluxo`
     para todos com projeto, para a listagem e a expansão não se sobrescreverem.
     """
-    root = Path(folder_path)
     collected: list[FolderCommand] = list(_read_dir(user_commands_dir(), ""))
-    for commands_dir in _command_dirs(root):
-        project = _project_name(root, commands_dir)
-        collected.extend(_read_dir(commands_dir, project))
+    seen: set[Path] = set()
+    for raw in roots_of(folder_path):
+        root = Path(raw)
+        for commands_dir in _command_dirs(root):
+            try:
+                key = commands_dir.resolve()
+            except OSError:
+                continue
+            if key in seen:
+                continue
+            seen.add(key)
+            project = _project_name(root, commands_dir)
+            collected.extend(_read_dir(commands_dir, project))
     return sorted(_dedupe_names(collected), key=lambda item: item.name)
 
 
@@ -157,7 +175,7 @@ def _read_dir(root: Path, project: str) -> list[FolderCommand]:
     return found
 
 
-def expand_command(folder_path: str, prompt: str) -> str:
+def expand_command(folder_path: Roots, prompt: str) -> str:
     stripped = prompt.strip()
     if not stripped.startswith("/"):
         return stripped

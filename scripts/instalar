@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Verifica e instala o que este computador precisa para abrir o workspace-agent,
-# e cria o atalho na área de trabalho e no menu de aplicações.
+# e cria o atalho do Início na área de trabalho e no menu de aplicações.
 # Cada passo verifica primeiro e só faz o que falta. Correr de novo não estraga nada.
 #
 #   scripts/instalar               tudo, no terminal, com o app fechado
@@ -51,7 +51,7 @@ label() {
     dependencias) echo "Dependências do editor (pnpm install)" ;;
     compilar) echo "Compilação do editor (pnpm run compile)" ;;
     electron) echo "Electron do editor (pnpm run electron)" ;;
-    atalho) echo "Atalho na área de trabalho e no menu de aplicações" ;;
+    atalho) echo "Atalho do Início na área de trabalho e no menu de aplicações" ;;
   esac
 }
 
@@ -342,7 +342,7 @@ fix_electron() { editor_step "O download do Electron" run electron; }
 check_atalho() {
   [ -x "$VENV_PY" ] || return 1
   PYTHONPATH="$ROOT/src" "$VENV_PY" -m workspace_agent.shortcut --verificar || return 1
-  NOTE="Os dois atalhos já apontam para esta cópia."
+  NOTE="O atalho do Início e os dos espaços já apontam para esta cópia."
 }
 fix_atalho() {
   [ -x "$VENV_PY" ] || { FAIL="Falta o .venv."; return 1; }
@@ -384,5 +384,5 @@ for id in "${STEPS[@]}"; do
 done
 echo "::fim ok"
 if [ "$MODE" = full ] && [ -z "$ONLY" ]; then
-  echo "Pronto. Abra o workspace-agent pelo atalho ou com scripts/abrir-janela."
+  echo "Pronto. Abra o Início pelo atalho workspace-agent ou com scripts/abrir-janela."
 fi
