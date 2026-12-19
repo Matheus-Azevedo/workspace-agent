@@ -29,20 +29,14 @@ A seção Túnel SHALL começar sem endereço de fora. O corpo SHALL dizer que, 
 
 ### Requirement: Ligar publica o endereço da casa
 
-Ligar SHALL abrir a ligação de saída para `127.0.0.1` na porta da escuta da casa. A página SHALL mostrar a URL `https` devolvida, num campo só de leitura, e SHALL dizer que o segredo é o da página Celular. A página SHALL oferecer copiar esse endereço.
+Ligar, na seção Celular do Início, SHALL abrir a ligação de saída do guia para `127.0.0.1` na porta da escuta da casa do guia. A seção SHALL mostrar a URL `https` devolvida, num campo só de leitura, e SHALL dizer que o segredo é o da mesma seção. A seção SHALL oferecer copiar esse endereço.
 
 #### Scenario: Endereço publicado
 
-- **WHEN** a escuta da casa está no ar e a pessoa liga o túnel
+- **WHEN** a escuta da casa do guia está no ar e a pessoa liga o túnel
 - **THEN** o abridor recebe `http://127.0.0.1` e a porta dessa escuta
-- **THEN** o corpo mostra a URL `https` devolvida, só de leitura
-- **THEN** o corpo diz que o segredo é o da página Celular
-- **THEN** o corpo oferece copiar o endereço
-
-#### Scenario: Botão ocupado
-
-- **WHEN** o cliente pede `GET /tunel`
-- **THEN** o documento marca o botão de ligar como ocupado e desabilitado no envio
+- **THEN** a seção mostra a URL `https` devolvida, só de leitura
+- **THEN** a seção oferece copiar o endereço
 
 ### Requirement: Falha não deixa endereço
 
@@ -150,3 +144,17 @@ Confirmar SHALL gravar o binário oficial do Linux em `~/.local/bin/cloudflared`
 
 - **WHEN** a pessoa confirma numa arquitetura que não é `x86_64` nem `aarch64`
 - **THEN** o download não começa e a página diz que não foi possível instalar
+
+### Requirement: Um túnel por máquina
+
+SHALL haver no máximo um túnel, segurado pelo guia. A janela de um espaço SHALL NOT ligar nem desligar o túnel. Fechar a janela de um espaço SHALL NOT desligar o túnel. Encerrar o guia SHALL desligar o túnel. Pelo túnel, o celular SHALL alcançar todos os espaços, com o mesmo segredo.
+
+#### Scenario: Fechar um espaço com o túnel ligado
+
+- **WHEN** o túnel está ligado e a pessoa fecha a janela de um espaço
+- **THEN** a URL continua valendo
+
+#### Scenario: Dois espaços pelo túnel
+
+- **WHEN** o túnel está ligado e há dois espaços
+- **THEN** `GET /pastas` pelo túnel traz os dois
