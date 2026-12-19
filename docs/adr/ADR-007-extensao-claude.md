@@ -19,7 +19,7 @@ O [ADR-005](ADR-005-claude-agent-sdk.md) trouxe o Claude pela chave da API e rec
 
 ## Consequências
 
-- O formato das sessões não é documentado e muda com a extensão: o leitor é tolerante e mostra «formato não reconhecido» quando não entende (ver `openspec/changes/claude-extensao/alteracoes.md`).
+- O formato das sessões não é documentado e muda com a extensão: o leitor é tolerante e mostra «formato não reconhecido» quando não entende (ver `openspec/changes/archive/2026-12-19-claude-extensao/alteracoes.md`).
 - A versão da extensão aparece nos Logs do espaço.
 - O espaço com extensão não usa `ClaudePort`, `Runs`, gasto estimado nem chave Admin.
 - Travar a aba na metade direita pode exigir mudança no clone do Code-OSS, a medir no spike 1.2.
@@ -27,10 +27,10 @@ O [ADR-005](ADR-005-claude-agent-sdk.md) trouxe o Claude pela chave da API e rec
 
 ## Teste manual
 
-- Workspace Trust fica no comportamento padrão: a janela mostra o banner de Restricted Mode e a pessoa confia na pasta com «Trust». O app não grava confiança. A extensão não ativa em Restricted Mode, então a primeira janela de cada pasta nova fica sem o Claude até a pessoa confiar (ver `openspec/changes/claude-extensao/alteracoes.md`).
+- Workspace Trust fica no comportamento padrão: a janela mostra o banner de Restricted Mode e a pessoa confia na pasta com «Trust». O app não grava confiança. A extensão não ativa em Restricted Mode, então a primeira janela de cada pasta nova fica sem o Claude até a pessoa confiar (ver `openspec/changes/archive/2026-12-19-claude-extensao/alteracoes.md`).
 
 ## Referências
 
 - [ADR-005](ADR-005-claude-agent-sdk.md), [ADR-006](ADR-006-espacos.md)
 - [02 — requisitos](../02-requisitos.md) (RNF-003)
-- `openspec/changes/claude-extensao/`
+- `openspec/changes/archive/2026-12-19-claude-extensao/`
