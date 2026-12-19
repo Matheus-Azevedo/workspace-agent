@@ -1,3 +1,8 @@
+"""O túnel é do guia (etapa 3 de `espacos`): o Início o liga pela porta de controle do guia.
+
+O guia em teste escuta a casa em 127.0.0.1, porta 0; o abridor de mentira faz o papel do cloudflared.
+"""
+
 import json
 import socket
 import subprocess
@@ -7,7 +12,6 @@ from pathlib import Path
 
 import pytest
 
-from workspace_agent.__main__ import start, stop
 from workspace_agent.domain import Catalog, KeyGate, Process
 from workspace_agent.tunnel import (
     RELEASE,
@@ -44,93 +48,52 @@ class _Fake:
         self.on_drop()
 
 
-def _recorder():
-    def launch(_args: list[str]) -> None:
-        return None
-
-    return launch
-
-
-def _no_browser(_name: str) -> None:
-    return None
-
-
-def _exchange(host: str, port: int, raw: bytes) -> tuple[int, str]:
-    with socket.create_connection((host, port), timeout=2) as conn:
-        conn.sendall(raw)
-        data = b""
-        while True:
-            chunk = conn.recv(4096)
-            if not chunk:
-                break
-            data += chunk
-    head, _, body = data.partition(b"\r\n\r\n")
-    status = int(head.split(b" ", 2)[1])
-    return status, body.decode("utf-8")
-
-
-def _get(host: str, port: int, path: str) -> tuple[int, str]:
-    raw = f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n".encode()
-    return _exchange(host, port, raw)
-
-
-def _settings(running, action: dict | None = None) -> dict:
-    host, port = running.listener.host, running.listener.port
-    if action is None:
-        status, body = _get(host, port, "/editor/configuracoes")
-    else:
-        payload = json.dumps(action).encode()
-        raw = (
-            f"POST /editor/configuracoes HTTP/1.1\r\nHost: 127.0.0.1\r\n"
-            f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\nConnection: close\r\n\r\n"
-        ).encode() + payload
-        status, body = _exchange(host, port, raw)
-    assert status == 200
-    return json.loads(body)
-
-
-def _settled(running) -> dict:
-    """Como a aba: pergunta de novo enquanto `pending`."""
-    for _ in range(100):
-        doc = _settings(running)
-        if not doc["pending"]:
-            return doc
-        time.sleep(0.05)
-    raise AssertionError("a aba ficou pendente")
-
-
-def _home_get(host: str, port: int, path: str, presented: str) -> tuple[int, str]:
-    raw = (
-        f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n"
-        f"Authorization: Bearer {presented}\r\nConnection: close\r\n\r\n"
-    ).encode()
-    return _exchange(host, port, raw)
-
-
 def _up(
     tmp_path: Path,
     fake: _Fake,
     *,
-    home: tuple[str, int] = ("127.0.0.1", 0),
-    run_port: object | None = None,
+    home: tuple[str, int] | None = None,
     locate: object | None = None,
     install: object | None = None,
+    spawn: object | None = None,
 ):
-    return start(
-        launch=_recorder(),
-        which=_no_browser,
-        profile_dir=tmp_path / "profile",
-        folders_path=tmp_path / "folders.json",
-        pick=lambda: None,
-        key_path=tmp_path / "platform-key.json",
-        phone_path=tmp_path / "phone-secret.json",
-        home=home,
-        lan=lambda: "10.1.2.3",
-        open_tunnel=fake.open,
-        run_port=run_port,
-        locate=locate,
-        install=install,
-    )
+    """O guia desta máquina de teste, com o abridor de mentira e o cloudflared injetado."""
+    from test_guia import _guide
+
+    parts: dict[str, object] = {"opener": fake.open, "lan": lambda: "10.1.2.3"}
+    if home is not None:
+        parts["home_bind"] = home
+    if locate is not None:
+        parts["locate"] = locate
+    if install is not None:
+        parts["install"] = install
+    return _guide(tmp_path, spawn, **parts)
+
+
+def _section(guide, action: dict | None = None) -> dict:
+    """A seção Celular do Início, pela porta de controle do guia."""
+    from workspace_agent.guide import GuideLink
+
+    link = GuideLink(guide.root)
+    doc = link.document() if action is None else link.act(action)
+    assert doc is not None
+    return doc
+
+
+def _settled(guide) -> dict:
+    """Como o Início: pergunta de novo enquanto o cloudflared instala."""
+    for _ in range(100):
+        doc = _section(guide)
+        if doc["cloudflared"] != "installing":
+            return doc
+        time.sleep(0.05)
+    raise AssertionError("a seção ficou instalando")
+
+
+def _home_get(host: str, port: int, path: str, presented: str) -> tuple[int, str]:
+    from test_run import _home
+
+    return _home(host, port, "GET", path, presented)
 
 
 def test_domain_does_not_receive_tunnel_address(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -148,71 +111,123 @@ def test_domain_does_not_receive_tunnel_address(monkeypatch: pytest.MonkeyPatch)
         assert "trycloudflare" not in repr(vars(obj))
 
 
-def test_tunnel_on_targets_home_and_shows_https_url(tmp_path: Path) -> None:
+def test_tunel_endereco_publicado(tmp_path: Path) -> None:
     fake = _Fake(PUBLIC)
-    running = _up(tmp_path, fake)
+    guide = _up(tmp_path, fake)
     try:
-        assert running.home is not None
-        app = _settings(running, {"action": "tunnelOn"})["app"]
-        secret = running.listener.phone.secret or ""
-        logs = json.dumps(running.listener.logs_document())
+        assert guide.home is not None
+        doc = _section(guide, {"action": "tunnelOn"})
+        secret = guide.phone.secret or ""
+        logs = json.dumps(guide.logs_document())
+        home_port = guide.home.port
     finally:
-        stop(running)
+        guide.stop()
 
-    assert fake.calls == [running.home.port]
-    command = cloudflared_command(running.home.port)
-    assert f"http://127.0.0.1:{running.home.port}" in command
+    assert fake.calls == [home_port]
+    command = cloudflared_command(home_port)
+    assert f"http://127.0.0.1:{home_port}" in command
     assert secret not in " ".join(command)
-    assert app["tunnel"] == "on"
-    assert app["tunnelAddress"] == PUBLIC
-    assert app["tunnelDown"] is False
+    assert doc["tunnel"] == "on"
+    assert doc["tunnelAddress"] == PUBLIC
+    assert doc["tunnelDown"] is False
     assert PUBLIC not in logs
+    page = (Path(__file__).resolve().parents[1] / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
+    assert 'id="endereco-tunel"' in page and "readonly" in page
+    assert "Copiar endereço" in page
+
+
+def test_tunel_fechar_um_espaco_com_o_tunel_ligado(tmp_path: Path) -> None:
+    from test_espacos import _close, _machine, _open_space, _space
+    from test_guia import _SpacePort
+
+    machine = _machine(tmp_path)
+    neoron = _space(machine, "workspace-neoron", "ana", "neoron-direct")
+    fake = _Fake(PUBLIC)
+    guide = _up(machine, fake)
+    app = _open_space(machine, neoron, _SpacePort("neoron"))
+    try:
+        assert _section(guide, {"action": "tunnelOn"})["tunnelAddress"] == PUBLIC
+        _close(app)
+        doc = _section(guide)
+        assert doc["tunnel"] == "on"
+        assert doc["tunnelAddress"] == PUBLIC
+        assert fake.closed == 0
+        status, body = _home_get("127.0.0.1", fake.calls[0], "/pastas", guide.phone.secret or "")
+        assert status == 200
+        assert "workspace-neoron" in body
+    finally:
+        _close(app)
+        guide.stop()
+
+
+def test_tunel_dois_espacos_pelo_tunel(tmp_path: Path) -> None:
+    from test_espacos import _machine, _space
+    from test_guia import _Spawns
+
+    machine = _machine(tmp_path)
+    neoron = _space(machine, "workspace-neoron", "ana", "neoron-direct")
+    inova = _space(machine, "workspace-inova", "bia", "inova-api")
+    fake = _Fake(PUBLIC)
+    spawns = _Spawns(machine)
+    guide = _up(machine, fake, spawn=spawns)
+    try:
+        _section(guide, {"action": "tunnelOn"})
+        # O cloudflared entrega em http://127.0.0.1:<porta que o abridor recebeu>.
+        status, body = _home_get("127.0.0.1", fake.calls[0], "/pastas", guide.phone.secret or "")
+        assert status == 200
+        assert json.loads(body)["folders"] == [
+            {"name": "workspace-neoron", "path": neoron.main.path},
+            {"name": "workspace-inova", "path": inova.main.path},
+        ]
+        assert spawns.calls == []
+    finally:
+        guide.stop()
 
 
 def test_tunnel_on_without_url_drops_address(tmp_path: Path) -> None:
     fake = _Fake(None)
-    running = _up(tmp_path, fake)
+    guide = _up(tmp_path, fake)
     try:
-        doc = _settings(running, {"action": "tunnelOn"})
+        doc = _section(guide, {"action": "tunnelOn"})
     finally:
-        stop(running)
+        guide.stop()
 
-    assert doc["app"]["tunnel"] == "off"
-    assert doc["app"]["tunnelAddress"] == ""
-    assert doc["app"]["tunnelDown"] is True
+    assert doc["tunnel"] == "off"
+    assert doc["tunnelAddress"] == ""
+    assert doc["tunnelDown"] is True
     assert doc["toast"] == {"text": "O túnel não ligou. O endereço de fora deixou de valer.", "error": True}
 
 
 def test_tunnel_on_without_home_does_not_open(tmp_path: Path) -> None:
     fake = _Fake(PUBLIC)
-    running = _up(tmp_path, fake, home=("192.0.2.1", 9))
+    guide = _up(tmp_path, fake, home=("192.0.2.1", 9))
     try:
-        assert running.home is None
-        app = _settings(running, {"action": "tunnelOn"})["app"]
+        assert guide.home is None
+        doc = _section(guide, {"action": "tunnelOn"})
     finally:
-        stop(running)
+        guide.stop()
 
     assert fake.calls == []
-    assert app["tunnel"] == "off"
-    assert app["tunnelDown"] is True
+    assert doc["tunnel"] == "off"
+    assert doc["tunnelDown"] is True
 
 
 def test_drop_hides_url_and_keeps_home(tmp_path: Path) -> None:
     fake = _Fake(PUBLIC)
-    running = _up(tmp_path, fake)
+    guide = _up(tmp_path, fake)
     try:
-        assert running.home is not None
-        _settings(running, {"action": "tunnelOn"})
-        secret = running.listener.phone.secret or ""
+        assert guide.home is not None
+        _section(guide, {"action": "tunnelOn"})
+        secret = guide.phone.secret or ""
         fake.drop()
-        doc = _settings(running)
-        home_status, home_body = _home_get(running.home.host, running.home.port, "/casa", secret)
-        logs = json.dumps(running.listener.logs_document(), ensure_ascii=False)
+        doc = _section(guide)
+        home_status, home_body = _home_get(guide.home.host, guide.home.port, "/casa", secret)
+        logs = json.dumps(guide.logs_document(), ensure_ascii=False)
     finally:
-        stop(running)
+        guide.stop()
 
-    assert doc["app"]["tunnel"] == "off"
-    assert doc["app"]["tunnelDown"] is True
+    assert doc["tunnel"] == "off"
+    assert doc["tunnelDown"] is True
     assert PUBLIC not in json.dumps(doc)
     assert "O caminho de fora caiu." in logs
     assert home_status == 204
@@ -221,53 +236,46 @@ def test_drop_hides_url_and_keeps_home(tmp_path: Path) -> None:
 
 def test_home_log_omits_public_url(tmp_path: Path) -> None:
     fake = _Fake(PUBLIC)
-    running = _up(tmp_path, fake)
+    guide = _up(tmp_path, fake)
     try:
-        assert running.home is not None
-        _settings(running, {"action": "tunnelOn"})
-        logged = "\n".join(running.home.log)
+        assert guide.home is not None
+        _section(guide, {"action": "tunnelOn"})
+        _home_get(guide.home.host, guide.home.port, "/pastas", guide.phone.secret or "")
+        logged = "\n".join(guide.home.log)
     finally:
-        stop(running)
+        guide.stop()
 
+    assert logged == "GET /pastas 200"
     assert PUBLIC not in logged
 
 
 def test_app_tab_starts_off(tmp_path: Path) -> None:
     fake = _Fake(PUBLIC)
-    running = _up(tmp_path, fake)
+    guide = _up(tmp_path, fake)
     try:
-        app = _settings(running)["app"]
+        doc = _section(guide)
     finally:
-        stop(running)
+        guide.stop()
 
     assert fake.calls == []
-    assert app["tunnel"] == "off"
-    assert app["tunnelAddress"] == ""
-    assert app["tunnelDown"] is False
-    assert app["cloudflared"] == "unknown"
+    assert doc["tunnel"] == "off"
+    assert doc["tunnelAddress"] == ""
+    assert doc["tunnelDown"] is False
+    assert doc["cloudflared"] == "unknown"
 
 
 def test_stop_closes_tunnel_and_both_listeners(tmp_path: Path) -> None:
-    class _RunPort:
-        def __init__(self) -> None:
-            self.closed = 0
-
-        def close(self) -> None:
-            self.closed += 1
-
-    run_port = _RunPort()
     fake = _Fake(PUBLIC)
-    running = _up(tmp_path, fake, run_port=run_port)
-    assert running.home is not None
-    _settings(running, {"action": "tunnelOn"})
-    host, port = running.listener.host, running.listener.port
-    home_host, home_port = running.home.host, running.home.port
-    stop(running)
+    guide = _up(tmp_path, fake)
+    assert guide.home is not None
+    _section(guide, {"action": "tunnelOn"})
+    control = guide.control.port
+    home_host, home_port = guide.home.host, guide.home.port
+    guide.stop()
 
     assert fake.closed == 1
-    assert run_port.closed == 1
     with pytest.raises(OSError):
-        socket.create_connection((host, port), timeout=1)
+        socket.create_connection(("127.0.0.1", control), timeout=1)
     with pytest.raises(OSError):
         socket.create_connection((home_host, home_port), timeout=1)
 
@@ -288,11 +296,11 @@ class _Download:
 
 
 def test_check_finds_cloudflared_on_path(tmp_path: Path) -> None:
-    running = _up(tmp_path, _Fake(PUBLIC), locate=lambda: "/opt/cloudflared")
+    guide = _up(tmp_path, _Fake(PUBLIC), locate=lambda: "/opt/cloudflared")
     try:
-        app = _settings(running, {"action": "tunnelCheck"})["app"]
+        app = _section(guide, {"action": "tunnelCheck"})
     finally:
-        stop(running)
+        guide.stop()
 
     assert app["cloudflared"] == "present"
     assert "/opt/cloudflared" not in json.dumps(app)
@@ -300,17 +308,17 @@ def test_check_finds_cloudflared_on_path(tmp_path: Path) -> None:
 
 def test_check_missing_offers_install_without_download(tmp_path: Path) -> None:
     calls: list[str] = []
-    running = _up(
+    guide = _up(
         tmp_path,
         _Fake(PUBLIC),
         locate=lambda: None,
         install=lambda: calls.append("download"),
     )
     try:
-        app = _settings(running, {"action": "tunnelCheck"})["app"]
-        again = _settings(running)["app"]
+        app = _section(guide, {"action": "tunnelCheck"})
+        again = _section(guide)
     finally:
-        stop(running)
+        guide.stop()
 
     assert app["cloudflared"] == "missing"
     assert app["cloudflaredAsk"] == "Instalar o cloudflared?"
@@ -350,13 +358,13 @@ def test_confirm_install_writes_executable(tmp_path: Path, monkeypatch: pytest.M
     def locate() -> str | None:
         return str(dest) if dest.is_file() else None
 
-    running = _up(tmp_path, _Fake(PUBLIC), locate=locate, install=install)
+    guide = _up(tmp_path, _Fake(PUBLIC), locate=locate, install=install)
     try:
-        _settings(running, {"action": "tunnelCheck"})
-        _settings(running, {"action": "tunnelInstall"})
-        doc = _settled(running)
+        _section(guide, {"action": "tunnelCheck"})
+        _section(guide, {"action": "tunnelInstall"})
+        doc = _settled(guide)
     finally:
-        stop(running)
+        guide.stop()
 
     arm: list[str] = []
     install_cloudflared(
@@ -370,7 +378,7 @@ def test_confirm_install_writes_executable(tmp_path: Path, monkeypatch: pytest.M
     assert seen == [RELEASE + "amd64"]
     assert arm == [RELEASE + "arm64"]
     assert ran == []
-    assert doc["app"]["cloudflared"] == "present"
+    assert doc["cloudflared"] == "present"
 
 
 def test_install_failure_leaves_no_binary(tmp_path: Path) -> None:
@@ -382,16 +390,16 @@ def test_install_failure_leaves_no_binary(tmp_path: Path) -> None:
     def install() -> str | None:
         return install_cloudflared(dest, machine="x86_64", urlopen=urlopen)
 
-    running = _up(tmp_path, _Fake(PUBLIC), locate=lambda: None, install=install)
+    guide = _up(tmp_path, _Fake(PUBLIC), locate=lambda: None, install=install)
     try:
-        _settings(running, {"action": "tunnelCheck"})
-        _settings(running, {"action": "tunnelInstall"})
-        doc = _settled(running)
+        _section(guide, {"action": "tunnelCheck"})
+        _section(guide, {"action": "tunnelInstall"})
+        doc = _settled(guide)
     finally:
-        stop(running)
+        guide.stop()
 
     assert not dest.exists()
-    assert doc["app"]["cloudflared"] == "failed"
+    assert doc["cloudflared"] == "failed"
 
 
 def test_install_unknown_arch_skips_download(tmp_path: Path) -> None:
@@ -405,14 +413,14 @@ def test_install_unknown_arch_skips_download(tmp_path: Path) -> None:
     def install() -> str | None:
         return install_cloudflared(dest, machine="i686", urlopen=urlopen)
 
-    running = _up(tmp_path, _Fake(PUBLIC), locate=lambda: None, install=install)
+    guide = _up(tmp_path, _Fake(PUBLIC), locate=lambda: None, install=install)
     try:
-        _settings(running, {"action": "tunnelCheck"})
-        _settings(running, {"action": "tunnelInstall"})
-        doc = _settled(running)
+        _section(guide, {"action": "tunnelCheck"})
+        _section(guide, {"action": "tunnelInstall"})
+        doc = _settled(guide)
     finally:
-        stop(running)
+        guide.stop()
 
     assert seen == []
     assert not dest.exists()
-    assert doc["app"]["cloudflared"] == "failed"
+    assert doc["cloudflared"] == "failed"

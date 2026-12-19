@@ -11,10 +11,14 @@ from workspace_agent.chat import (
     render_markdown,
     thread_view,
 )
-from workspace_agent.copy_store import erase, persist_copy, put_account, sign_out
-from workspace_agent.domain import AgentGone, Catalog, Folder, KeyGate, KeyRecord, LocalRun, RunLine
+from workspace_agent.copy_store import persist_copy, put_account, sign_out, write_conversations
+from workspace_agent.editor_settings import EditorSettings
+from workspace_agent.keys import read_platform_key
+from workspace_agent.domain import AgentGone, Folder, KeyGate, KeyRecord, LocalRun, RunLine
 from workspace_agent.runs import RunRequest, Runs
 from workspace_agent.sdk_run import SdkPort, lines_from_message
+from conftest import space_scope
+from test_espacos import _apply
 from test_run import _Port, _home, _token, _up
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,23 +98,17 @@ def _local(running, method: str, path: str, payload: dict[str, object] | None = 
     return _home(running.listener.host, running.listener.port, method, path, None, payload)
 
 
-def _runs(account: str = "pessoal") -> tuple[Runs, _Port, dict[str, str]]:
-    holder = {"account": account}
+def _runs(account: str = "pessoal", *folders: Folder) -> tuple[Runs, _Port]:
     port = _Port()
-    catalog = Catalog(
-        (Folder("repo", "/tmp/repo"), Folder("outra", "/tmp/outra")),
-        "repo",
-    )
     runs = Runs(
-        catalog,
+        space_scope(*(folders or (Folder("repo", "/tmp/repo"),)), account=account),
         KeyGate(KeyRecord("Ana", None)),
         lambda: "chave-de-teste-abcdef",
         lambda _path: True,
         port,
         lambda: "auto",
     )
-    runs.read_account = lambda: holder["account"]
-    return runs, port, holder
+    return runs, port
 
 
 def _hold(runs: Runs, agent_id: str, folder: str, account: str, text: str, status: str = "finished") -> LocalRun:
@@ -192,8 +190,7 @@ def test_editor_document_lists_slash_commands_and_skills(tmp_path: Path, monkeyp
     skill.parent.mkdir(parents=True)
     skill.write_text("# Minha\n\nResumo da skill.\n", encoding="utf-8")
 
-    runs, port, _holder = _runs()
-    runs.catalog = Catalog((Folder("repo", str(repo)),), "repo")
+    runs, port = _runs("pessoal", Folder("repo", str(repo)))
     runs.is_dir = lambda path: Path(path).is_dir()
     runs.skills_for = lambda: [{"name": "minha", "summary": "Resumo da skill.", "path": str(skill)}]
     runs.read_skill = lambda name: skill.read_text(encoding="utf-8") if name == "minha" else None
@@ -207,8 +204,8 @@ def test_editor_document_lists_slash_commands_and_skills(tmp_path: Path, monkeyp
     assert slash["/minha"]["kind"] == "skill"
     assert slash["/minha"]["description"] == "Resumo da skill."
 
-    assert runs._for_agent(str(repo), "/ops/fluxo") == "Corpo do fluxo."
-    assert runs._for_agent(str(repo), "/minha").startswith("# Minha")
+    assert runs._for_agent("/ops/fluxo") == "Corpo do fluxo."
+    assert runs._for_agent("/minha").startswith("# Minha")
     outcome = runs.create("repo", "/minha")
     assert outcome.status == 201
     assert port.opened[0].prompt.startswith("# Minha")
@@ -222,7 +219,7 @@ def test_mode_menu_changes_the_button() -> None:
     assert 'data-mode="Plan"' in CHAT_HTML
     assert 'data-mode="Debug"' in CHAT_HTML
     assert 'data-mode="Ask"' in CHAT_HTML
-    runs, _port, _holder = _runs()
+    runs, _port = _runs()
     _hold(runs, "agent-1", "repo", "pessoal", "um fio")
     document = runs.editor_act({"action": "mode", "mode": "Plan"})
     assert [item["name"] for item in document["modes"]] == ["Agente", "Plan", "Debug", "Ask"]
@@ -311,7 +308,7 @@ def test_live_text_shows_before_the_run_ends(tmp_path: Path) -> None:
 
 
 def test_working_header_and_stop() -> None:
-    runs, port, _holder = _runs()
+    runs, port = _runs()
     item = _hold(runs, "agent-1", "repo", "pessoal", "um fio", status="running")
     item.run_id = "run-1"
     item.lines.append(RunLine("tool", text="src/health.ts", name="read", state="running"))
@@ -342,7 +339,7 @@ def test_composer_keeps_send_and_has_stop_button() -> None:
 
 
 def test_editor_send_while_running_steers_the_run() -> None:
-    runs, port, _holder = _runs()
+    runs, port = _runs()
     item = _hold(runs, "agent-1", "repo", "pessoal", "primeiro", status="running")
     item.run_id = "run-1"
     runs.board.hold(item)
@@ -368,7 +365,7 @@ def test_queue_mark_shows_in_thread_view() -> None:
 
 
 def test_editor_queue_while_running_waits_for_flush() -> None:
-    runs, port, _holder = _runs()
+    runs, port = _runs()
     port._count = 1
     item = _hold(runs, "agent-1", "repo", "pessoal", "primeiro", status="running")
     item.run_id = "run-1"
@@ -390,7 +387,7 @@ def test_editor_queue_while_running_waits_for_flush() -> None:
 
 
 def test_editor_parallel_while_running_opens_another_agent() -> None:
-    runs, port, _holder = _runs()
+    runs, port = _runs()
     item = _hold(runs, "agent-1", "repo", "pessoal", "primeiro", status="running")
     item.run_id = "run-1"
     runs.board.hold(item)
@@ -412,7 +409,7 @@ def test_editor_parallel_while_running_opens_another_agent() -> None:
 
 
 def test_editor_refused_steer_keeps_working() -> None:
-    runs, port, _holder = _runs()
+    runs, port = _runs()
     port.accept_steer = False
     item = _hold(runs, "agent-1", "repo", "pessoal", "primeiro", status="running")
     item.run_id = "run-1"
@@ -425,7 +422,7 @@ def test_editor_refused_steer_keeps_working() -> None:
 
 
 def test_editor_revert_to_followup_queues_until_run_ends() -> None:
-    runs, port, _holder = _runs()
+    runs, port = _runs()
     port.accept_steer = "followup"
     port._count = 1
     item = _hold(runs, "agent-1", "repo", "pessoal", "primeiro", status="running")
@@ -448,7 +445,7 @@ def test_editor_revert_to_followup_queues_until_run_ends() -> None:
 
 
 def test_editor_steer_queued_rebinds_run_id() -> None:
-    runs, port, _holder = _runs()
+    runs, port = _runs()
     port.accept_steer = "run-queued"
     item = _hold(runs, "agent-1", "repo", "pessoal", "primeiro", status="running")
     item.run_id = "run-1"
@@ -509,7 +506,7 @@ def test_sdk_steer_reports_followup_outcome() -> None:
 
 
 def test_other_models_switch_to_composer_and_dismiss_keeps_it() -> None:
-    runs, _port, _holder = _runs()
+    runs, _port = _runs()
     _hold(runs, "agent-1", "repo", "pessoal", "um fio")
     runs.read_model = lambda: "grok-4.7"
     runs.read_period = lambda: {"limited": True, "other": 100, "auto": 10}
@@ -530,7 +527,7 @@ def test_other_models_switch_to_composer_and_dismiss_keeps_it() -> None:
 
 
 def test_named_model_does_not_start_when_both_pockets_are_empty() -> None:
-    runs, port, _holder = _runs()
+    runs, port = _runs()
     runs.read_model = lambda: "grok-4.7"
     runs.read_period = lambda: {"limited": True, "other": 100, "auto": 100}
     outcome = runs.create("repo", "um prompt")
@@ -542,7 +539,7 @@ def test_named_model_does_not_start_when_both_pockets_are_empty() -> None:
 
 
 def test_auto_still_starts_when_both_pockets_are_empty() -> None:
-    runs, port, _holder = _runs()
+    runs, port = _runs()
     runs.read_model = lambda: "auto"
     runs.read_period = lambda: {"limited": True, "other": 100, "auto": 100}
     outcome = runs.create("repo", "um prompt com auto")
@@ -568,7 +565,7 @@ def test_context_usage_modal_and_composer_actions_exist() -> None:
     assert "getUserMedia" in CHAT_HTML
     assert "SpeechRecognition" not in CHAT_HTML
     assert "editor/transcribe" in EXTENSION
-    runs, _port, _holder = _runs()
+    runs, _port = _runs()
     _hold(runs, "agent-1", "repo", "pessoal", "um fio " * 200)
     runs.read_models = lambda: [_Named()]
     runs._model_override = {"id": "grok-4.7", "params": [{"id": "effort", "value": "medium"}]}
@@ -585,7 +582,7 @@ def test_model_menu_has_search_auto_and_parameters() -> None:
     assert 'id="modelo-panel"' in CHAT_HTML
     assert "posicionaMenuModelo" in CHAT_HTML
     assert "model-side" in CHAT_HTML
-    runs, _port, _holder = _runs()
+    runs, _port = _runs()
     _hold(runs, "agent-1", "repo", "pessoal", "um fio")
     runs.read_models = lambda: [_Named()]
     runs._model_override = "grok-4.7"
@@ -632,7 +629,7 @@ def test_second_agent_opens_while_a_run_is_going(tmp_path: Path) -> None:
 
 
 def test_closed_tab_reopens_with_the_thread() -> None:
-    runs, _port, _holder = _runs()
+    runs, _port = _runs()
     _hold(runs, "agent-1", "repo", "pessoal", "fio intacto")
     runs.editor_act({"action": "close", "id": "agent-1"})
     closed = runs.editor_document()
@@ -646,20 +643,174 @@ def test_closed_tab_reopens_with_the_thread() -> None:
     assert "fio intacto" in str(opened["threadHtml"])
 
 
-def test_close_keeps_the_thread_without_the_key(tmp_path: Path) -> None:
-    key = "chave-da-conta-abcdef"
-    runs, _port, _holder = _runs()
-    item = _hold(runs, "agent-1", "repo", "pessoal", f"texto {key} fim")
-    item.lines.append(RunLine("assistant", text="resposta"))
-    persist_copy(tmp_path, runs, (key,), "pessoal")
-    stored = (tmp_path / "conversations.json").read_text(encoding="utf-8")
-    assert "agent-1" in stored
-    assert "repo" in stored
-    assert "pessoal" in stored
-    assert "resposta" in stored
-    assert key not in stored
-    assert "secret" not in stored
-    assert not (tmp_path / "editor" / "conversations.json").exists()
+def _partial_port():
+    """A run escreve um texto e segue em curso até `finish()`."""
+    from test_espacos import _SlowPort
+
+    class _Partial(_SlowPort):
+        def __init__(self) -> None:
+            super().__init__()
+            self.said = False
+
+        def pull(self, agent_id: str, run_id: str) -> list[object]:
+            if not self.done and not self.said:
+                self.said = True
+                return [RunLine("assistant", text="texto parcial da run")]
+            return super().pull(agent_id, run_id)
+
+    return _Partial()
+
+
+def _neoron(tmp_path: Path, *folders: str):
+    from test_espacos import _machine, _space
+
+    machine = _machine(tmp_path)
+    return machine, _space(machine, "workspace-neoron", "ana", *(folders or ("neoron-direct",)))
+
+
+def test_chat_conversa_sem_segredo(tmp_path: Path) -> None:
+    from test_espacos import ANA_KEY, _close, _done_port, _open_space, _phone, _until
+    from workspace_agent.spaces import space_dir
+
+    machine, space = _neoron(tmp_path)
+    stored = space_dir(machine, space.id) / "conversations.json"
+    app = _open_space(machine, space, _done_port())
+    credential = app.running.credential
+    secret = app.running.home.phone.secret
+    try:
+        status, body = _phone(
+            app, "POST", "/runs", {"folder": "workspace-neoron", "prompt": f"texto {ANA_KEY} e {credential} fim"}
+        )
+        assert status == 201
+        agent = json.loads(body)["agentId"]
+        assert _until(lambda: stored.is_file() and agent in stored.read_text(encoding="utf-8"), 3.0)
+        during = stored.read_text(encoding="utf-8")
+    finally:
+        _close(app)
+    after = stored.read_text(encoding="utf-8")
+    for text in (during, after):
+        assert ANA_KEY not in text
+        assert credential not in text
+        assert secret not in text
+    record = next(item for item in json.loads(after)["conversations"] if item["agentId"] == agent)
+    assert record["folder"] == "workspace-neoron"
+    assert record["account"] == "ana"
+    assert record["cwd"] == space.main.path
+    assert [line["kind"] for line in record["thread"]][:1] == ["user"]
+    assert "texto" in record["thread"][0]["text"] and "fim" in record["thread"][0]["text"]
+    assert "secret" not in after
+    assert not (machine / "conversations.json").exists()
+    assert not (space_dir(machine, space.id) / "editor" / "conversations.json").exists()
+
+
+def test_chat_queda_do_processo(tmp_path: Path) -> None:
+    import time
+
+    from test_espacos import _close, _open_space, _phone, _until
+    from workspace_agent.spaces import space_dir
+
+    machine, space = _neoron(tmp_path)
+    root = space_dir(machine, space.id)
+    stored = root / "conversations.json"
+    port = _partial_port()
+    app = _open_space(machine, space, port)
+    try:
+        status, body = _phone(app, "POST", "/runs", {"folder": "workspace-neoron", "prompt": "escreve algo"})
+        assert status == 201
+        created = json.loads(body)
+        status, thread = _phone(app, "GET", f"/runs/{created['agentId']}/{created['runId']}")
+        assert status == 200
+        assert "texto parcial da run" in thread
+        # O runtime cai aqui: sem `stop` e sem fechar a janela. O gravador já pôs o texto no disco.
+        assert _until(lambda: stored.is_file() and "texto parcial da run" in stored.read_text(encoding="utf-8"), 3.0)
+        assert app.running.process.running is True
+        assert app.running.runs.board.any_running()
+        assert not (root / "conversations.json.tmp").exists()
+        # No máximo uma gravação por segundo, mesmo com muitas mudanças seguidas.
+        writer = app.running.writer
+        before = writer.writes
+        for _ in range(20):
+            app.running.runs.changes.bump()
+            time.sleep(0.015)
+        assert writer.writes - before <= 1
+    finally:
+        port.finish()
+        _close(app)
+
+
+def test_chat_processo_sobe_de_novo(tmp_path: Path) -> None:
+    from test_espacos import _close, _open_space, _phone
+    from workspace_agent.domain import Space
+    from workspace_agent.spaces import write_space
+
+    machine, space = _neoron(tmp_path, "neoron-direct", "neoron-core")
+    main, other = space.folders
+    first_port = _ResumePort()
+    first_port.events = [RunLine("status", state="finished")]
+    first = _open_space(machine, space, first_port)
+    try:
+        status, body = _phone(first, "POST", "/runs", {"folder": "workspace-neoron", "prompt": "nasce na direct"})
+        assert status == 201
+        agent = json.loads(body)["agentId"]
+    finally:
+        _close(first)
+    # No Início, a pessoa põe a outra raiz em primeiro lugar enquanto o espaço está fechado.
+    write_space(machine, Space(space.id, space.name, space.account, (other, main), space.color))
+    later = _ResumePort()
+    later.events = [RunLine("status", state="finished")]
+    second = _open_space(machine, space, later)
+    try:
+        listed, conversations = _phone(second, "GET", "/conversas")
+        sent, reply = _phone(second, "POST", f"/runs/{agent}", {"prompt": "continua"})
+    finally:
+        _close(second)
+    assert listed == 200
+    assert [item["agentId"] for item in json.loads(conversations)["conversations"]] == [agent]
+    assert sent == 201
+    assert json.loads(reply)["agentId"] == agent
+    assert [request.agent_id for request in later.resumed] == [agent]
+    assert later.resumed[0].cwd == main.path
+    assert later.resumed[0].dirs == (other.path,)
+    assert later.resumed[0].account == "ana"
+    assert later.opened == []
+
+
+def test_chat_aba_fechada(tmp_path: Path) -> None:
+    from test_espacos import _close, _done_port, _open_space, _phone
+
+    machine, space = _neoron(tmp_path)
+    port = _done_port()
+    port.events = [RunLine("assistant", text="fio intacto"), RunLine("status", state="finished")]
+    app = _open_space(machine, space, port)
+    try:
+        status, body = _phone(app, "POST", "/runs", {"folder": "workspace-neoron", "prompt": "pergunta"})
+        assert status == 201
+        created = json.loads(body)
+        agent = created["agentId"]
+        assert _phone(app, "GET", f"/runs/{agent}/{created['runId']}")[0] == 200
+        runs = app.running.runs
+        closed = runs.editor_act({"action": "close", "id": agent})
+        assert agent not in [tab["id"] for tab in closed["tabs"]]
+        assert any(item["id"] == agent for item in closed["history"])
+        opened = runs.editor_act({"action": "open", "id": agent})
+        assert agent in [tab["id"] for tab in opened["tabs"]]
+        assert "fio intacto" in str(opened["threadHtml"])
+        runs.editor_act({"action": "close", "id": agent})
+    finally:
+        _close(app)
+    # Depois de o espaço fechar e abrir de novo, a aba fechada volta do histórico com o mesmo fio.
+    again = _open_space(machine, space, _done_port())
+    try:
+        runs = again.running.runs
+        document = runs.editor_document()
+        assert agent not in [tab["id"] for tab in document["tabs"]]
+        assert any(item["id"] == agent for item in document["history"])
+        reopened = runs.editor_act({"action": "open", "id": agent})
+        assert agent in [tab["id"] for tab in reopened["tabs"]]
+        assert "fio intacto" in str(reopened["threadHtml"])
+        assert "pergunta" in str(reopened["threadHtml"])
+    finally:
+        _close(again)
 
 
 def test_each_account_and_folder_has_its_own_client() -> None:
@@ -690,7 +841,12 @@ def test_each_account_and_folder_has_its_own_client() -> None:
 
 
 def test_restart_resumes_the_saved_agent(tmp_path: Path) -> None:
-    (tmp_path / "conversations.json").write_text(
+    from conftest import space_args
+    from workspace_agent.spaces import space_dir
+
+    (tmp_path / "repo").mkdir()
+    args = space_args(tmp_path, path=tmp_path / "repo", name="repo", account="pessoal")
+    (space_dir(tmp_path, str(args["space"])) / "conversations.json").write_text(
         json.dumps(
             {
                 "conversations": [
@@ -789,7 +945,7 @@ def test_markdown_plan_and_question() -> None:
     assert "<pre>" in str(view["html"])
     assert "Construir" in str(view["html"])
     assert "<strong>" in render_markdown(SAMPLE)
-    runs, _port, _holder = _runs()
+    runs, _port = _runs()
     item = _hold(runs, "agent-1", "repo", "pessoal", "pergunta")
     item.lines.append(
         RunLine(
@@ -815,75 +971,97 @@ def test_scrollbar_is_the_cursor_one() -> None:
     assert "#bfbfbf66" in CHAT_HTML
 
 
-def test_folder_switch_keeps_the_other_conversations() -> None:
-    runs, _port, _holder = _runs()
+def test_chat_dois_espacos_abertos(tmp_path: Path) -> None:
+    neoron_dir = tmp_path / "espacos" / "neoron"
+    inova_dir = tmp_path / "espacos" / "inova"
+    neoron_dir.mkdir(parents=True)
+    inova_dir.mkdir(parents=True)
+    neoron, _port = _runs("pessoal", Folder("app", "/tmp/app"))
+    inova, _other = _runs("pessoal", Folder("api", "/tmp/api"))
+    _hold(neoron, "agent-neoron", "app", "pessoal", "da neoron")
+    _hold(inova, "agent-inova", "api", "pessoal", "da inova")
+    write_conversations(neoron_dir, neoron, "pessoal", ())
+    write_conversations(inova_dir, inova, "pessoal", ())
+    again, _third = _runs("pessoal", Folder("app", "/tmp/app"))
+    again.restore(neoron_dir / "conversations.json")
+    document = again.editor_document()
+    assert [item["id"] for item in document["history"]] == ["agent-neoron"]
+    assert "agent-inova" not in json.dumps(document["tabs"])
+    assert "agent-inova" not in (neoron_dir / "conversations.json").read_text(encoding="utf-8")
+
+
+def test_chat_conversa_de_outra_pasta_fica_fora_das_abas() -> None:
+    runs, _port = _runs("pessoal")
     _hold(runs, "agent-repo", "repo", "pessoal", "da repo")
     _hold(runs, "agent-outra", "outra", "pessoal", "da outra")
-    runs.catalog.select("outra")
-    document = runs.editor_document()
-    assert [item["id"] for item in document["tabs"]] == ["agent-outra"]
-    assert any(item.agent_id == "agent-repo" for item in runs.board.listed())
-
-
-def test_account_switch_keeps_the_other_signed_in() -> None:
-    runs, _port, holder = _runs("pessoal")
-    _hold(runs, "agent-pessoal", "repo", "pessoal", "da pessoal")
     _hold(runs, "agent-empresa", "repo", "empresa", "da empresa")
-    holder["account"] = "empresa"
     document = runs.editor_document()
-    assert [item["id"] for item in document["tabs"]] == ["agent-empresa"]
-    assert any(item.account == "pessoal" for item in runs.board.listed())
+    assert [item["id"] for item in document["tabs"]] == ["agent-repo"]
+    assert {item.agent_id for item in runs.board.listed()} >= {"agent-outra", "agent-empresa"}
 
 
-def test_account_switch_refreshes_chat_ui() -> None:
-    assert "accountSwitch" in EXTENSION
-    assert "chatHost" in EXTENSION
-    assert "Trocando conta" in CHAT_HTML
+def test_chat_sem_troca_de_conta_na_janela() -> None:
+    # A janela de um espaço não troca de conta: a extensão não avisa o chat de troca nenhuma.
+    assert "accountSwitch" not in EXTENSION
+    assert "chatHost" not in EXTENSION
     assert "chat-loading" in CHAT_HTML
-    assert "_CHAT_SCOPE_ACTIONS" in HTTP
-    assert "_chat_mark" in HTTP
 
 
-def test_new_chat_belongs_to_the_current_folder_and_account() -> None:
-    runs, _port, _holder = _runs("pessoal")
+def test_chat_chat_novo() -> None:
+    runs, _port = _runs("pessoal", Folder("neoron-app", "/tmp/neoron-app"))
     document = runs.editor_act({"action": "new"})
     opened = document["tabs"][-1]
-    assert opened["folder"] == "repo"
+    assert opened["folder"] == "neoron-app"
     assert opened["account"] == "pessoal"
+    assert document["folder"] == "neoron-app"
+    assert document["account"] == "pessoal"
 
 
-def test_sign_out_leaves_threads_and_relogin_brings_them_back(tmp_path: Path) -> None:
-    put_account(tmp_path / "accounts.json", "pessoal", "Ana", None, "chave-pessoal-123456")
-    put_account(tmp_path / "accounts.json", "empresa", "Bia", None, "chave-empresa-123456", active=False)
-    runs, _port, holder = _runs("pessoal")
+def test_chat_conta_apagada(tmp_path: Path) -> None:
+    from workspace_agent.lobby import Lobby
+    from workspace_agent.spaces import create_space
+
+    machine = tmp_path / "maquina"
+    folder = tmp_path / "repo"
+    folder.mkdir()
+    accounts = machine / "accounts.json"
+    put_account(accounts, "pessoal", "Ana", None, "chave-pessoal-123456")
+    space, error = create_space(machine, "neoron", "pessoal", (Folder("repo", str(folder)),))
+    assert error is None and space is not None
+    root = machine / "espacos" / space.id
+    runs, port = _runs("pessoal")
+    runs.read_key = lambda: read_platform_key(accounts, "pessoal")
     _hold(runs, "agent-pessoal", "repo", "pessoal", "fio pessoal")
-    _hold(runs, "agent-empresa", "repo", "empresa", "fio empresa")
+    write_conversations(root, runs, "pessoal", ("chave-pessoal-123456",))
+    # A pessoa apaga a conta no Início, e não na janela do espaço.
+    lobby = Lobby(machine, spawn=lambda _id: True, launcher=lambda _space: None)
+    lobby.apply({"action": "eraseAccount", "id": "pessoal", "confirm": True})
+    stored = json.loads((root / "conversations.json").read_text(encoding="utf-8"))
+    assert [item["agentId"] for item in stored["conversations"]] == ["agent-pessoal"]
+    assert read_platform_key(accounts, "pessoal") is None
+    outcome = runs.create("repo", "outra pergunta")
+    assert outcome.status == 409
+    assert port.opened == []
+    # Dentro da janela de um espaço, Apagar não existe: a ação é recusada e a conta fica.
+    put_account(accounts, "pessoal", "Ana", None, "chave-pessoal-123456")
+    board = EditorSettings(root, machine_root=machine, account="pessoal")
+    assert _apply(board, {"action": "erase", "id": "pessoal"}) == "fixed"
+    assert read_platform_key(accounts, "pessoal") == "chave-pessoal-123456"
+
+
+def test_chat_sair_e_entrar_de_novo_acha_as_conversas(tmp_path: Path) -> None:
+    put_account(tmp_path / "accounts.json", "pessoal", "Ana", None, "chave-pessoal-123456")
+    runs, _port = _runs("pessoal")
+    _hold(runs, "agent-pessoal", "repo", "pessoal", "fio pessoal")
     sign_out(tmp_path, "pessoal")
-    holder["account"] = "empresa"
-    document = runs.editor_document()
-    assert [item["id"] for item in document["tabs"]] == ["agent-empresa"]
-    persist_copy(tmp_path, runs, ("chave-pessoal-123456", "chave-empresa-123456"), "empresa")
+    write_conversations(tmp_path, runs, "pessoal", ("chave-pessoal-123456",))
     stored = (tmp_path / "conversations.json").read_text(encoding="utf-8")
     assert "agent-pessoal" in stored
-    assert "agent-empresa" in stored
     assert "chave-pessoal-123456" not in stored
-    holder["account"] = "pessoal"
-    again = runs.editor_document()
-    assert any(item["id"] == "agent-pessoal" for item in again["tabs"])
-
-
-def test_erase_removes_only_that_account(tmp_path: Path) -> None:
-    put_account(tmp_path / "accounts.json", "pessoal", "Ana", None, "chave-pessoal-123456")
-    put_account(tmp_path / "accounts.json", "empresa", "Bia", None, "chave-empresa-123456", active=False)
-    runs, _port, holder = _runs("pessoal")
-    _hold(runs, "agent-pessoal", "repo", "pessoal", "fio pessoal")
-    _hold(runs, "agent-empresa", "repo", "empresa", "fio empresa")
-    erase(tmp_path, "pessoal")
-    runs.drop_account("pessoal")
-    holder["account"] = "empresa"
-    persist_copy(tmp_path, runs, ("chave-pessoal-123456", "chave-empresa-123456"), "empresa")
-    stored = json.loads((tmp_path / "conversations.json").read_text(encoding="utf-8"))
-    assert [item["account"] for item in stored["conversations"]] == ["empresa"]
+    put_account(tmp_path / "accounts.json", "pessoal", "Ana", None, "chave-pessoal-654321")
+    again, _other = _runs("pessoal")
+    again.restore(tmp_path / "conversations.json")
+    assert any(item["id"] == "agent-pessoal" for item in again.editor_document()["history"])
 
 
 def test_question_is_not_delivered_to_the_phone() -> None:
@@ -939,7 +1117,7 @@ def stop_quietly(running) -> None:
 def test_chat_always_has_an_open_tab_and_drafts_are_not_saved(tmp_path: Path) -> None:
     from workspace_agent.copy_store import _write_conversations
 
-    runs, _port, _holder = _runs()
+    runs, _port = _runs()
     first = runs.editor_document()
     assert first["empty"] is False
     assert len(first["tabs"]) == 1

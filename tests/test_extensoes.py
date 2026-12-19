@@ -1,5 +1,6 @@
 """Galeria Open VSX. Sem rede e sem o marketplace da Microsoft."""
 
+from conftest import space_args
 import inspect
 import json
 import socket
@@ -35,6 +36,7 @@ from workspace_agent.keys import write_key
 from workspace_agent.phone import Phone
 from workspace_agent.tunnel import Tunnel
 from workspace_agent.window import open_window
+from conftest import with_credential
 
 ROOT = Path(__file__).resolve().parents[1]
 EXTENSION = ROOT / "editor-extension"
@@ -94,7 +96,7 @@ def _vsix(manifest: dict[str, object], marker: bytes) -> bytes:
 
 def _exchange(host: str, port: int, raw: bytes) -> tuple[int, str]:
     with socket.create_connection((host, port), timeout=2) as conn:
-        conn.sendall(raw)
+        conn.sendall(with_credential(raw))
         data = b""
         while True:
             chunk = conn.recv(4096)
@@ -380,11 +382,10 @@ def test_gallery_route_stays_on_loopback_and_hides_the_key(tmp_path: Path) -> No
         launch=lambda _args: None,
         which=lambda _name: None,
         profile_dir=tmp_path / "editor",
-        folders_path=tmp_path / "folders.json",
+        **space_args(tmp_path),
         pick=lambda: None,
         key_path=tmp_path / "accounts.json",
         phone_path=tmp_path / "phone-secret.json",
-        home=("127.0.0.1", 0),
         launch_window=False,
     )
     try:
@@ -404,7 +405,9 @@ def test_gallery_route_stays_on_loopback_and_hides_the_key(tmp_path: Path) -> No
         notes = " ".join(note.text for note in running.listener.journal.entries())
         assert secret not in notes
         assert "/editor/extensoes" not in inspect.getsource(HomeListener.route)
-        home = running.home
+        from conftest import phone_gateway
+
+        home = phone_gateway(running).home
         assert home is not None
         token = home.phone.secret or ""
         phone_status, phone_body = _exchange(

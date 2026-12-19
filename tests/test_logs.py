@@ -1,3 +1,4 @@
+from conftest import space_args
 import json
 import socket
 from pathlib import Path
@@ -8,6 +9,7 @@ from workspace_agent.__main__ import start, stop
 from workspace_agent.domain import Catalog, KeyGate, Process
 from workspace_agent.journal import Journal
 from workspace_agent.tunnel import Link
+from conftest import with_credential
 
 
 PUBLIC = "https://exemplo.trycloudflare.com"
@@ -19,7 +21,7 @@ def _launch(_args: list[str]) -> None:
 
 def _exchange(host: str, port: int, raw: bytes) -> tuple[int, str]:
     with socket.create_connection((host, port), timeout=2) as conn:
-        conn.sendall(raw)
+        conn.sendall(with_credential(raw))
         data = b""
         while True:
             chunk = conn.recv(4096)
@@ -56,11 +58,10 @@ def _up(tmp_path: Path, **kwargs: object):
         launch=_launch,
         which=lambda _name: None,
         profile_dir=tmp_path / "profile",
-        folders_path=tmp_path / "folders.json",
+        **space_args(tmp_path),
         pick=lambda: None,
         key_path=tmp_path / "platform-key.json",
         phone_path=tmp_path / "phone-secret.json",
-        home=("127.0.0.1", 0),
         **kwargs,
     )
 
@@ -81,50 +82,48 @@ def test_logs_empty_shows_startup(tmp_path: Path) -> None:
 
     assert status == 200
     entries = json.loads(body)["entries"]
-    assert [entry["text"] for entry in entries] == ["Processo no ar. A janela e a escuta da casa subiram."]
+    assert [entry["text"] for entry in entries] == ["Processo no ar. A janela e a escuta local subiram."]
     assert entries[0]["part"] == "Processo"
 
 
-def test_logs_action_is_newest_first(tmp_path: Path) -> None:
-    running = _up(tmp_path, open_tunnel=_link(PUBLIC))
-    try:
-        _settings(running, {"action": "tunnelOn"})
-        status, body = _logs(running)
-    finally:
-        stop(running)
+# O túnel e o segredo do celular são do guia: as ações e o log delas ficam no guia (etapa 3 de `espacos`).
 
-    assert status == 200
-    texts = [entry["text"] for entry in json.loads(body)["entries"]]
+
+def _guide_logs(tmp_path: Path, opener, action: dict[str, object]) -> tuple[object, list[dict[str, object]], str]:
+    from test_guia import _guide
+    from workspace_agent.guide import GuideLink
+
+    guide = _guide(tmp_path, opener=opener)
+    try:
+        old = guide.phone.secret or ""
+        link = GuideLink(tmp_path)
+        assert link.act(action) is not None
+        logs = link.logs()
+        assert logs is not None
+    finally:
+        guide.stop()
+    return guide, logs["entries"], old  # type: ignore[return-value]
+
+
+def test_logs_action_is_newest_first(tmp_path: Path) -> None:
+    _guide, entries, _old = _guide_logs(tmp_path, _link(PUBLIC), {"action": "tunnelOn"})
+    texts = [entry["text"] for entry in entries]
     assert texts[0].startswith("Túnel ligado.")
-    assert texts[-1].startswith("Processo no ar.")
+    assert texts[-1].startswith("Guia no ar.")
 
 
 def test_logs_marks_failure(tmp_path: Path) -> None:
-    running = _up(tmp_path, open_tunnel=_link(None))
-    try:
-        _settings(running, {"action": "tunnelOn"})
-        status, body = _logs(running)
-    finally:
-        stop(running)
-
-    assert status == 200
-    first = json.loads(body)["entries"][0]
+    _guide, entries, _old = _guide_logs(tmp_path, _link(None), {"action": "tunnelOn"})
+    first = entries[0]
     assert first["error"] is True
     assert first["part"] == "Túnel"
-    assert "O endereço de fora deixou de valer." in first["text"]
+    assert "O endereço de fora deixou de valer." in str(first["text"])
 
 
 def test_logs_omit_phone_secret(tmp_path: Path) -> None:
-    running = _up(tmp_path)
-    try:
-        old = running.listener.phone.secret or ""
-        _settings(running, {"action": "replaceSecret"})
-        new = running.listener.phone.secret or ""
-        status, body = _logs(running)
-    finally:
-        stop(running)
-
-    assert status == 200
+    guide, entries, old = _guide_logs(tmp_path, _link(PUBLIC), {"action": "replaceSecret"})
+    new = guide.phone.secret or ""  # type: ignore[attr-defined]
+    body = json.dumps(entries, ensure_ascii=False)
     assert "Segredo novo gerado." in body
     assert old != new
     assert old not in body
@@ -132,20 +131,16 @@ def test_logs_omit_phone_secret(tmp_path: Path) -> None:
 
 
 def test_logs_omit_tunnel_url(tmp_path: Path) -> None:
-    running = _up(tmp_path, open_tunnel=_link(PUBLIC))
-    try:
-        _settings(running, {"action": "tunnelOn"})
-        status, body = _logs(running)
-    finally:
-        stop(running)
-
-    assert status == 200
+    _guide, entries, _old = _guide_logs(tmp_path, _link(PUBLIC), {"action": "tunnelOn"})
+    body = json.dumps(entries, ensure_ascii=False)
     assert "Túnel ligado." in body
     assert PUBLIC not in body
 
 
 def test_logs_run_failure_omits_prompt(tmp_path: Path) -> None:
-    running = _up(tmp_path)
+    from conftest import phone_gateway
+
+    running = phone_gateway(_up(tmp_path))
     try:
         assert running.home is not None
         secret = running.listener.phone.secret or ""
@@ -194,22 +189,20 @@ def test_logs_include_run_return_and_response(tmp_path: Path) -> None:
 
     folder = tmp_path / "repo"
     folder.mkdir()
-    (tmp_path / "folders.json").write_text(
-        json.dumps({"folders": [{"name": "Repo", "path": str(folder)}]}),
-        encoding="utf-8",
-    )
     write_key(tmp_path / "platform-key.json", "chave-de-teste-123456", "Ana", None)
     running = start(
         launch=_launch,
         which=lambda _name: None,
         profile_dir=tmp_path / "profile",
-        folders_path=tmp_path / "folders.json",
+        **space_args(tmp_path, path=folder, name="Repo"),
         pick=lambda: None,
         key_path=tmp_path / "platform-key.json",
         phone_path=tmp_path / "phone-secret.json",
-        home=("127.0.0.1", 0),
         run_port=_Port(),
     )
+    from conftest import phone_gateway
+
+    phone_gateway(running)
     try:
         assert running.home is not None
         secret = running.listener.phone.secret or ""

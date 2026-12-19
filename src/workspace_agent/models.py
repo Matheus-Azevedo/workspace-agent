@@ -111,6 +111,77 @@ def forget_choice(path: Path) -> None:
         path.unlink()
 
 
+MODEL_LIST = "modelos.json"
+
+
+def write_model_list(path: Path, models: list[ModelOption]) -> None:
+    """A lista que o runtime leu da conta, sem a chave: o guia une as listas dos espaços."""
+    payload = {"models": models_document(models, ModelChoice(None, ()), False)["models"]}
+    raw = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(descriptor, raw)
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+    os.chmod(temporary, 0o600)
+    os.replace(temporary, path)
+
+
+def read_model_list(path: Path) -> list[ModelOption] | None:
+    """`None` quando o espaço ainda não guardou lista."""
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("models"), list):
+        return None
+    return options_from_document(data["models"])
+
+
+def options_from_document(raw: list[object]) -> list[ModelOption]:
+    """O inverso de `models_document`: id, nome e pontos de cada modelo."""
+    options: list[ModelOption] = []
+    for item in raw:
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not item["id"].strip():
+            continue
+        params: list[ModelParam] = []
+        defaults: dict[str, str] = {}
+        for param in item.get("parameters") or []:
+            if not isinstance(param, dict) or not isinstance(param.get("id"), str):
+                continue
+            values = tuple(
+                ModelValue(value["value"], str(value.get("displayName") or value["value"]))
+                for value in param.get("values") or []
+                if isinstance(value, dict) and isinstance(value.get("value"), str)
+            )
+            if not values:
+                continue
+            params.append(ModelParam(param["id"], str(param.get("displayName") or param["id"]), values))
+            default = param.get("defaultValue")
+            defaults[param["id"]] = default if isinstance(default, str) else values[0].value
+        model_id = item["id"].strip()
+        options.append(ModelOption(model_id, str(item.get("displayName") or model_id), tuple(params), defaults))
+    return options
+
+
+def unite_models(lists: list[list[ModelOption]]) -> list[ModelOption]:
+    """A união das listas dos espaços, sem repetir id, na ordem em que aparecem."""
+    seen: set[str] = set()
+    united: list[ModelOption] = []
+    for listed in lists:
+        for model in listed:
+            if model.id in seen:
+                continue
+            seen.add(model.id)
+            united.append(model)
+    return united
+
+
 def models_document(models: list[ModelOption], choice: ModelChoice, failed: bool) -> dict[str, object]:
     return {
         "failed": failed,

@@ -1,4 +1,4 @@
-"""Worktree do Cursor na pasta escolhida. Sem SDK, sem rede e sem segredo."""
+"""Worktree do Cursor nos diretórios do espaço. Sem SDK, sem rede e sem segredo."""
 
 from __future__ import annotations
 
@@ -7,7 +7,10 @@ import json
 import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
+
+Roots = str | Sequence[str]
 
 _KEYS = ("setup-worktree", "setup-worktree-unix", "setup-worktree-windows")
 _UNIX = "setup-worktree-unix"
@@ -31,6 +34,17 @@ _MAX_DEPTH = 8
 AMBIGUOUS = "Há vários repositórios nesta pasta. Use /worktree nome-do-repositório."
 
 
+def _roots(folder: Roots) -> list[Path]:
+    """Uma pasta ou as raízes do espaço; a primeira é a raiz principal."""
+    raw = [folder] if isinstance(folder, str) else list(folder)
+    return [Path(item) for item in dict.fromkeys(raw) if isinstance(item, str) and item.strip()]
+
+
+def _main_root(folder: Roots) -> Path | None:
+    roots = _roots(folder)
+    return roots[0] if roots else None
+
+
 def interpret(text: str) -> tuple[str, str] | None:
     stripped = text.strip()
     for name in ("/apply-worktree", "/delete-worktree", "/best-of-n", "/worktree"):
@@ -39,21 +53,27 @@ def interpret(text: str) -> tuple[str, str] | None:
     return None
 
 
+def digest_of(main: Path) -> str:
+    """O nome da pasta das worktrees de um diretório. A migração usa a mesma conta para achar as antigas."""
+    return hashlib.sha256(str(main.resolve()).encode("utf-8")).hexdigest()[:12]
+
+
 class Worktrees:
     def __init__(self, home: Path) -> None:
         self.home = home
         self.last_keys: tuple[str, ...] = ()
         self.last_ran: tuple[str, ...] = ()
 
-    def discover(self, folder: str) -> list[Path]:
-        """Cada raiz git na pasta escolhida e nas subpastas."""
-        if not folder.strip():
-            return []
-        root = Path(folder)
-        if not root.is_dir():
-            return []
+    def discover(self, folder: Roots) -> list[Path]:
+        """Cada repositório git nas raízes do espaço e nas subpastas delas."""
         found: list[Path] = []
         seen: set[Path] = set()
+        for root in _roots(folder):
+            if root.is_dir():
+                self._walk(root, found, seen)
+        return sorted(found, key=lambda item: str(item).lower())
+
+    def _walk(self, root: Path, found: list[Path], seen: set[Path]) -> None:
         root_resolved = root.resolve()
 
         def walk(current: Path, depth: int) -> None:
@@ -78,35 +98,29 @@ class Worktrees:
                 walk(child, depth + 1)
 
         walk(root, 0)
-        return sorted(found, key=lambda item: str(item).lower())
 
-    def repos(self, folder: str) -> list[dict[str, str]]:
-        root = Path(folder) if folder.strip() else None
+    def repos(self, folder: Roots) -> list[dict[str, str]]:
         rows: list[dict[str, str]] = []
         for main in self.discover(folder):
-            relative = main.name
-            if root is not None:
-                try:
-                    relative = str(main.resolve().relative_to(root.resolve()))
-                except ValueError:
-                    relative = main.name
-                if relative in {".", ""}:
-                    relative = main.name
+            relative = self._relative(folder, main)
+            if relative in {".", ""}:
+                relative = main.name
             rows.append({"name": main.name, "path": str(main), "relative": relative})
         return rows
 
-    def rows(self, folder: str) -> list[dict[str, str]]:
+    def rows(self, folder: Roots) -> list[dict[str, str]]:
         built: list[dict[str, str]] = []
         for main in self.discover(folder):
             for item in self._listed(main):
                 built.append({"name": item.name, "path": str(item), "folder": str(main)})
         return built
 
-    def ensure(self, folder: str) -> list[dict[str, str]]:
+    def ensure(self, folder: Roots) -> list[dict[str, str]]:
         mains = self.discover(folder)
-        if not mains:
+        main_root = _main_root(folder)
+        if not mains or main_root is None:
             return []
-        root = Path(folder).resolve()
+        root = main_root.resolve()
         target = next((item for item in mains if item.resolve() == root), None)
         if target is None and len(mains) == 1:
             target = mains[0]
@@ -114,24 +128,25 @@ class Worktrees:
             self._create(target)
         return self.rows(folder)
 
-    def open_for_chat(self, folder: str, hint: str = "") -> str:
+    def open_for_chat(self, folder: Roots, hint: str = "") -> str:
         main = self._pick(folder, hint)
         if main is None:
             return ""
         checkout = self._create(main)
         return str(checkout) if checkout is not None else ""
 
-    def pick_repo(self, folder: str, hint: str = "") -> Path | None:
+    def pick_repo(self, folder: Roots, hint: str = "") -> Path | None:
         return self._pick(folder, hint)
 
-    def ambiguous(self, folder: str, hint: str = "") -> bool:
+    def ambiguous(self, folder: Roots, hint: str = "") -> bool:
+        """Sem nome, vale o repositório da raiz principal; senão, o único que houver."""
         mains = self.discover(folder)
-        if hint.strip() or len(mains) <= 1:
+        main_root = _main_root(folder)
+        if hint.strip() or len(mains) <= 1 or main_root is None:
             return False
-        root = Path(folder).resolve()
-        return root not in {item.resolve() for item in mains}
+        return main_root.resolve() not in {item.resolve() for item in mains}
 
-    def apply_to_main(self, folder: str, checkout: str) -> bool:
+    def apply_to_main(self, folder: Roots, checkout: str) -> bool:
         main = self._repo_of_checkout(folder, checkout)
         target = self._owned(main, checkout) if main is not None else None
         if main is None or target is None:
@@ -152,7 +167,7 @@ class Worktrees:
             shutil.copy2(source, destination)
         return True
 
-    def delete(self, folder: str, checkout: str) -> bool:
+    def delete(self, folder: Roots, checkout: str) -> bool:
         main = self._repo_of_checkout(folder, checkout)
         target = self._owned(main, checkout) if main is not None else None
         if main is None or target is None:
@@ -161,7 +176,7 @@ class Worktrees:
         shutil.rmtree(target, ignore_errors=True)
         return not target.exists()
 
-    def best_of_n(self, folder: str, models: list[str], hint: str = "") -> list[dict[str, str]]:
+    def best_of_n(self, folder: Roots, models: list[str], hint: str = "") -> list[dict[str, str]]:
         main = self._pick(folder, hint)
         if main is None:
             return []
@@ -176,7 +191,7 @@ class Worktrees:
             made.append({"name": checkout.name, "path": str(checkout), "model": cleaned, "folder": str(main)})
         return made
 
-    def _pick(self, folder: str, hint: str = "") -> Path | None:
+    def _pick(self, folder: Roots, hint: str = "") -> Path | None:
         mains = self.discover(folder)
         if not mains:
             return None
@@ -190,7 +205,8 @@ class Worktrees:
                 if relative.endswith("/" + needle) or relative == needle:
                     return main
             return None
-        root = Path(folder).resolve()
+        main_root = _main_root(folder)
+        root = main_root.resolve() if main_root is not None else None
         for main in mains:
             if main.resolve() == root:
                 return main
@@ -198,7 +214,7 @@ class Worktrees:
             return mains[0]
         return None
 
-    def _repo_of_checkout(self, folder: str, checkout: str) -> Path | None:
+    def _repo_of_checkout(self, folder: Roots, checkout: str) -> Path | None:
         if not checkout.strip():
             return None
         path = Path(checkout)
@@ -207,12 +223,15 @@ class Worktrees:
                 return main
         return None
 
-    def _relative(self, folder: str, main: Path) -> str:
-        root = Path(folder)
-        try:
-            return str(main.resolve().relative_to(root.resolve()))
-        except ValueError:
-            return main.name
+    def _relative(self, folder: Roots, main: Path) -> str:
+        """Caminho do repositório dentro da raiz que o contém."""
+        resolved = main.resolve()
+        for root in _roots(folder):
+            try:
+                return str(resolved.relative_to(root.resolve()))
+            except ValueError:
+                continue
+        return main.name
 
     def _toplevel(self, path: Path) -> Path | None:
         raw = self._git(["rev-parse", "--show-toplevel"], path)
@@ -315,8 +334,7 @@ class Worktrees:
         return data if isinstance(data, dict) else {}
 
     def _slug_root(self, main: Path) -> Path:
-        digest = hashlib.sha256(str(main.resolve()).encode("utf-8")).hexdigest()[:12]
-        return self.home / "worktrees" / digest
+        return self.home / "worktrees" / digest_of(main)
 
     def _git(self, args: list[str], cwd: Path, stdin: str = "") -> str:
         completed = self._run_git(args, cwd, stdin)

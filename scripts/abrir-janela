@@ -1,7 +1,11 @@
 #!/bin/sh
-# Abre o aplicativo desta cópia: a janela Code-OSS e o runtime Python sobem juntos.
-# A saída do runtime e da janela vai para abrir-janela.log, com chave, segredo,
-# token e endereço do túnel trocados por ***. Se a janela não abrir, avisa.
+# Abre o Início desta cópia (sem argumento) ou a janela de um espaço (--espaco <id>).
+# Antes da janela, garante o guia: o processo sem janela que atende o celular por todos os
+# espaços (porta 8765, segredo e túnel). Com --guia, só garante o guia e sai (Subir com a sessão).
+# Cada destino tem o seu log, com chave, segredo, token, credencial interna e endereço do
+# túnel trocados por ***. Se a janela não abrir, avisa. Um id que não existe mais abre o
+# Início com um aviso. Não derruba runtime nenhum: um espaço aberto vem para a frente
+# pelo próprio runtime dele, e os outros espaços continuam no ar.
 set -u
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
@@ -9,9 +13,56 @@ cd "$ROOT"
 export PYTHONPATH="$ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
 
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}/workspace-agent"
-mkdir -p "$DATA"
-LOG="$DATA/abrir-janela.log"
 ICON="$ROOT/docs/design/icone.jpg"
+SPACE=""
+NOTICE=""
+GUIDE_ONLY=""
+
+case "${1:-}" in
+  "") ;;
+  --espaco)
+    if [ -z "${2:-}" ]; then
+      echo "Uso: abrir-janela [--espaco <id> | --guia]" >&2
+      exit 2
+    fi
+    SPACE="$2"
+    ;;
+  --guia) GUIDE_ONLY=1 ;;
+  *)
+    echo "Uso: abrir-janela [--espaco <id> | --guia]" >&2
+    exit 2
+    ;;
+esac
+
+if [ -n "$SPACE" ]; then
+  case "$SPACE" in
+    */* | *..* | .*)
+      NOTICE="Esse espaço não existe mais. O atalho pode ser apagado."
+      SPACE=""
+      ;;
+  esac
+fi
+if [ -n "$SPACE" ] && [ ! -f "$DATA/espacos/$SPACE/espaco.json" ]; then
+  NOTICE="Esse espaço não existe mais. O atalho pode ser apagado."
+  SPACE=""
+fi
+
+SPACE_NAME=""
+if [ -n "$GUIDE_ONLY" ]; then
+  LOG_DIR="$DATA"
+  LOG="$DATA/abrir-guia.log"
+  WHAT="guia"
+elif [ -n "$SPACE" ]; then
+  SPACE_NAME="$(sed -n 's/^[[:space:]]*"name":[[:space:]]*"\(.*\)",\{0,1\}$/\1/p' "$DATA/espacos/$SPACE/espaco.json" 2>/dev/null | head -1)"
+  LOG_DIR="$DATA/espacos/$SPACE"
+  LOG="$LOG_DIR/abrir-janela.log"
+  WHAT="${SPACE_NAME:-$SPACE}"
+else
+  LOG_DIR="$DATA"
+  LOG="$DATA/abrir-inicio.log"
+  WHAT="Início"
+fi
+mkdir -p "$LOG_DIR"
 [ -f "$LOG" ] && mv -f "$LOG" "$LOG.1"
 : > "$LOG"
 chmod 600 "$LOG" 2>/dev/null || true
@@ -31,12 +82,30 @@ if [ ! -x "$PYTHON" ]; then
   fail "O ambiente do projeto não está pronto. Corra scripts/instalar no terminal."
 fi
 
-pid="$(ss -ltnp 2>/dev/null | sed -n 's/.*:8765 .*pid=\([0-9]*\).*/\1/p' | head -1)"
-if [ -n "$pid" ]; then
+# O guia atende o celular por todos os espaços. Se ele não responde, sobe; se já está no ar,
+# nada muda. Um guia que não sobe não impede a janela: fica no log, e o Início mostra.
+ensure_guide() {
+  if "$PYTHON" -m workspace_agent.guia --garantir > /dev/null 2>&1; then
+    note "Guia no ar."
+    return 0
+  fi
+  note "O guia não subiu. O celular não alcança os espaços até ele subir."
+  return 1
+}
+
+# O runtime de antes dos espaços (sem --espaco nem --inicio) ocupa a 8765 e não sabe
+# dividir a casa. Ele é encerrado uma vez só; depois disso, nenhum processo é derrubado.
+retire_old_runtime() {
+  marker="$DATA/runtime-antigo.encerrado"
+  [ -f "$marker" ] && return 0
+  : > "$marker" 2>/dev/null || true
+  pid="$(ss -ltnp 2>/dev/null | sed -n 's/.*:8765 .*pid=\([0-9]*\).*/\1/p' | head -1)"
+  [ -n "$pid" ] || return 0
   cmd="$(tr '\0' ' ' < "/proc/${pid}/cmdline" 2>/dev/null || true)"
   case "$cmd" in
+    *workspace_agent.guia* | *workspace_agent*--espaco* | *workspace_agent*--inicio*) return 0 ;;
     *workspace_agent*)
-      note "Encerra o runtime anterior desta cópia (pid $pid)."
+      note "Encerra o runtime antigo desta cópia (pid $pid), uma vez só."
       kill "$pid" 2>/dev/null || true
       i=0
       while [ "$i" -lt 25 ]; do
@@ -48,23 +117,42 @@ if [ -n "$pid" ]; then
       done
       ;;
   esac
+}
+
+retire_old_runtime
+if [ -n "$GUIDE_ONLY" ]; then
+  ensure_guide || fail "O guia do workspace-agent não subiu."
+  exit 0
+fi
+ensure_guide || true
+
+if [ -n "$SPACE" ]; then
+  set -- --espaco "$SPACE"
+elif [ -n "$NOTICE" ]; then
+  set -- --inicio --aviso "$NOTICE"
+else
+  set -- --inicio
 fi
 
-note "Abre o aplicativo: $PYTHON -m workspace_agent"
+note "Abre $WHAT: $PYTHON -m workspace_agent $*"
 STATUS="$(mktemp)"
 trap 'rm -f "$STATUS"' EXIT
 {
-  "$PYTHON" -m workspace_agent 2>&1
+  "$PYTHON" -m workspace_agent "$@" 2>&1
   echo "$?" > "$STATUS"
 } | sed -u -E \
   -e 's/crsr_[A-Za-z0-9_-]+/crsr_***/g' \
   -e 's/wsa_[A-Za-z0-9_-]+/wsa_***/g' \
+  -e 's/wsi_[A-Za-z0-9_-]+/wsi_***/g' \
   -e 's/([Bb]earer[[:space:]]+)[^[:space:]]+/\1***/g' \
   -e 's#https://[A-Za-z0-9-]+\.trycloudflare\.com[^[:space:]]*#https://***.trycloudflare.com#g' \
   -e 's/(gh[pousr]_|github_pat_|glpat-)[A-Za-z0-9_-]+/\1***/g' \
   >> "$LOG"
 code="$(cat "$STATUS" 2>/dev/null)"
 if [ "${code:-1}" != "0" ]; then
-  fail "A janela do workspace-agent não abriu ou terminou com erro (código ${code:-desconhecido})."
+  if [ -n "$SPACE" ]; then
+    fail "A janela do espaço $WHAT não abriu ou terminou com erro (código ${code:-desconhecido})."
+  fi
+  fail "A janela do Início do workspace-agent não abriu ou terminou com erro (código ${code:-desconhecido})."
 fi
 note "Janela fechada."

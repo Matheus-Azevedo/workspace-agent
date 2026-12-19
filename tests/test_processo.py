@@ -1,3 +1,4 @@
+from conftest import space_args
 import socket
 
 import pytest
@@ -5,6 +6,7 @@ import pytest
 from workspace_agent.__main__ import start, stop
 from workspace_agent.domain import Process, mark_process_up
 from workspace_agent.http import Listener
+from conftest import with_credential
 
 
 def _recorder():
@@ -49,10 +51,9 @@ def test_listen_address_is_loopback(tmp_path) -> None:
         launch=launch,
         which=_no_browser,
         profile_dir=tmp_path,
-        folders_path=tmp_path / "folders.json",
+        **space_args(tmp_path),
         key_path=tmp_path / "platform-key.json",
         phone_path=tmp_path / "phone-secret.json",
-        home=("127.0.0.1", 0),
     )
     try:
         assert running.listener.host == "127.0.0.1"
@@ -67,16 +68,15 @@ def test_root_names_process_without_product_fields(tmp_path) -> None:
         launch=launch,
         which=_no_browser,
         profile_dir=tmp_path,
-        folders_path=tmp_path / "folders.json",
+        **space_args(tmp_path),
         key_path=tmp_path / "platform-key.json",
         phone_path=tmp_path / "phone-secret.json",
-        home=("127.0.0.1", 0),
     )
     try:
         with socket.create_connection(
             (running.listener.host, running.listener.port), timeout=2
         ) as conn:
-            conn.sendall(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+            conn.sendall(with_credential(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"))
             raw = b""
             while True:
                 chunk = conn.recv(4096)
@@ -108,15 +108,110 @@ def test_stop_closes_listener(tmp_path) -> None:
         launch=launch,
         which=_no_browser,
         profile_dir=tmp_path,
-        folders_path=tmp_path / "folders.json",
+        **space_args(tmp_path),
         key_path=tmp_path / "platform-key.json",
         phone_path=tmp_path / "phone-secret.json",
-        home=("127.0.0.1", 0),
     )
     host, port = running.listener.host, running.listener.port
     stop(running)
     with pytest.raises(OSError):
         socket.create_connection((host, port), timeout=1)
+
+
+def _space_runtime(tmp_path, port: object | None = None):
+    from test_espacos import _done_port, _machine, _space
+
+    machine = _machine(tmp_path)
+    space = _space(machine, "workspace-neoron", "ana", "neoron-direct")
+    _calls, launch = _recorder()
+    running = start(
+        space=space.id,
+        data_root=machine,
+        launch=launch,
+        which=_no_browser,
+        pick=lambda: None,
+        run_port=port if port is not None else _done_port(),
+    )
+    return running, machine, space
+
+
+def test_processo_endereco_da_janela(tmp_path) -> None:
+    from workspace_agent.spaces import read_runtime, space_dir
+
+    running, machine, space = _space_runtime(tmp_path)
+    root = space_dir(machine, space.id)
+    try:
+        assert running.listener.host == "127.0.0.1"
+        stored = read_runtime(root / "runtime.json")
+        assert stored is not None
+        assert stored["port"] == running.listener.port
+        assert stored["url"] == f"http://127.0.0.1:{running.listener.port}/"
+        assert stored["pid"] > 0
+        assert stored["credential"] == running.credential
+        assert (root / "runtime.json").stat().st_mode & 0o777 == 0o600
+        notice = root / "editor" / "workspace-agent-listener.json"
+        assert notice.stat().st_mode & 0o777 == 0o600
+        assert not (machine / "runtime.json").exists()
+    finally:
+        stop(running)
+
+
+def test_processo_runtime_encerrado(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import fake_sdk
+    from test_guia import _ask, _guide
+    from workspace_agent.sdk_run import SdkPort
+    from workspace_agent.spaces import lock_is_free, space_dir
+
+    sdk = fake_sdk.install(monkeypatch)
+    port = SdkPort()
+    running, machine, space = _space_runtime(tmp_path, port)
+    root = space_dir(machine, space.id)
+    guide = _guide(machine)
+    try:
+        try:
+            status, _body = _ask(guide, "POST", "/runs", {"folder": "workspace-neoron", "prompt": "abre o cliente"})
+            assert status == 201
+            client = sdk.clients[space.main.path]
+            assert client.closed is False
+            address = (running.listener.host, running.listener.port)
+        finally:
+            stop(running)
+        with pytest.raises(OSError):
+            socket.create_connection(address, timeout=1)
+        assert client.closed is True
+        assert port._loop is None
+        assert running.process.running is False
+        assert not (root / "runtime.json").exists()
+        assert lock_is_free(root / "espaco.lock")
+        # A escuta da casa é do guia: continua aceitando o segredo depois que o runtime encerra.
+        status, body = _ask(guide, "GET", "/pastas")
+        assert status == 200
+        assert "workspace-neoron" in body
+        assert _ask(guide, "GET", "/pastas", secret="wsa_outro")[0] == 401
+    finally:
+        guide.stop()
+
+
+def test_processo_guia_encerrado(tmp_path) -> None:
+    from test_guia import TUNNEL_URL, _ask, _guide, _listening, _Opener
+    from test_espacos import _machine
+
+    machine = _machine(tmp_path)
+    opener = _Opener()
+    guide = _guide(machine, opener=opener)
+    host, home_port = guide.home.host, guide.home.port
+    control = guide.control.port
+    try:
+        assert guide.act({"action": "tunnelOn"})["tunnelAddress"] == TUNNEL_URL
+        assert opener.ports == [home_port]
+        assert _ask(guide, "GET", "/pastas")[0] == 200
+    finally:
+        guide.stop()
+    assert not _listening(host, home_port)
+    assert not _listening("127.0.0.1", control)
+    # A ligação de saída (o cloudflared) foi fechada.
+    assert opener.closed == [home_port]
+    assert guide.tunnel.view().address is None
 
 
 def test_launcher_opens_code_oss(tmp_path) -> None:
@@ -125,10 +220,9 @@ def test_launcher_opens_code_oss(tmp_path) -> None:
         launch=launch,
         which=_code_oss,
         profile_dir=tmp_path,
-        folders_path=tmp_path / "folders.json",
+        **space_args(tmp_path),
         key_path=tmp_path / "platform-key.json",
         phone_path=tmp_path / "phone-secret.json",
-        home=("127.0.0.1", 0),
     )
     try:
         assert calls
@@ -148,10 +242,9 @@ def test_missing_browser_keeps_listener(tmp_path) -> None:
         launch=launch,
         which=_no_browser,
         profile_dir=tmp_path,
-        folders_path=tmp_path / "folders.json",
+        **space_args(tmp_path),
         key_path=tmp_path / "platform-key.json",
         phone_path=tmp_path / "phone-secret.json",
-        home=("127.0.0.1", 0),
     )
     try:
         assert calls == []
@@ -159,7 +252,7 @@ def test_missing_browser_keeps_listener(tmp_path) -> None:
         with socket.create_connection(
             (running.listener.host, running.listener.port), timeout=2
         ) as conn:
-            conn.sendall(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+            conn.sendall(with_credential(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"))
             raw = conn.recv(64)
         assert _status_code(raw) == b"200"
     finally:

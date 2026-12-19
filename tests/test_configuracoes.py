@@ -1,15 +1,15 @@
 """Cenários das abas de Configurações do editor. Sem rede."""
 
+from conftest import space_args
 import json
 import os
 from pathlib import Path
 
 from workspace_agent.__main__ import start, stop
-from workspace_agent.copy_store import put_account, servers_for_run
+from workspace_agent.copy_store import existing_active_id, put_account, servers_for_run
 from workspace_agent.domain import Catalog, Folder
 from workspace_agent.editor_settings import (
     DESKTOP_COPY,
-    TABS,
     UNREAD,
     EditorSettings,
     composer_allowed,
@@ -20,6 +20,7 @@ from workspace_agent.folders import Folders
 from workspace_agent.keys import write_key
 from workspace_agent.phone import Phone
 from workspace_agent.tunnel import Tunnel
+from conftest import with_credential
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = (ROOT / "editor-extension" / "configuracoes.html").read_text(encoding="utf-8")
@@ -90,117 +91,6 @@ def test_settings_pane_keeps_the_chat() -> None:
     assert chat_mounted(chrome) is True
 
 
-def test_tabs_and_app_hide_the_platform_key(tmp_path: Path) -> None:
-    write_key(tmp_path / "accounts.json", "crsr_segredo", "Ana", "ana@example.com")
-    board, folders, phone = _settings(tmp_path)
-    payload = json.dumps(_doc(board, folders, phone), ensure_ascii=False)
-    assert list(TABS) == _doc(board, folders, phone)["tabs"]
-    assert "crsr_segredo" not in payload
-    app = _doc(board, folders, phone)["app"]
-    assert isinstance(app, dict)
-    assert app["address"] == "192.168.0.20"
-    assert app["secret"] == "wsa_segredo-da-casa"
-    assert app["tunnel"] == "off"
-    assert app["keyVisible"] is False
-    desktop = _doc(board, folders, phone)["desktop"]
-    assert isinstance(desktop, dict)
-    assert desktop["text"] == DESKTOP_COPY
-    assert desktop["button"] == "Instalar"
-
-
-def test_click_switches_the_account_without_leaving(tmp_path: Path) -> None:
-    put_account(tmp_path / "accounts.json", "pessoal", "Ana", "ana@example.com", "crsr_pessoal")
-    put_account(
-        tmp_path / "accounts.json",
-        "empresa",
-        "Ana",
-        "ana@empresa.example",
-        "crsr_empresa",
-        active=False,
-    )
-    board, folders, phone = _settings(tmp_path)
-    assert board.apply({"action": "activate", "id": "empresa"}, folders=folders, phone=phone, tunnel=_tunnel(), pick=lambda: None) is None
-    rows = _doc(board, folders, phone)["accounts"]
-    assert isinstance(rows, list)
-    active = {item["id"]: item["active"] for item in rows}
-    assert active == {"pessoal": False, "empresa": True}
-    assert "crsr_pessoal" not in json.dumps(rows)
-    assert "crsr_empresa" not in json.dumps(rows)
-
-
-def test_edit_account_renames_without_touching_the_key(tmp_path: Path) -> None:
-    put_account(tmp_path / "accounts.json", "pessoal", "Ana", "ana@example.com", "crsr_pessoal")
-    board, folders, phone = _settings(tmp_path)
-    kwargs = dict(folders=folders, phone=phone, tunnel=_tunnel(), pick=lambda: None)
-    board.apply({"action": "detail", "id": "pessoal"}, **kwargs)
-    assert (
-        board.apply(
-            {"action": "editAccount", "id": "pessoal", "name": "Casa", "email": "casa@example.com"},
-            **kwargs,
-        )
-        is None
-    )
-    detail = _doc(board, folders, phone)["detail"]
-    assert isinstance(detail, dict)
-    assert detail["name"] == "Casa"
-    assert detail["email"] == "casa@example.com"
-    assert board.key_of("pessoal") == "crsr_pessoal"
-    assert "crsr_pessoal" not in json.dumps(detail)
-    assert 'id="conta-editar-nome"' in PAGE
-    assert "editAccount" in PAGE
-    assert board.apply({"action": "editAccount", "id": "pessoal", "name": ""}, **kwargs) == "empty"
-    assert board.apply({"action": "editAccount", "id": "sumiu", "name": "X"}, **kwargs) == "missing"
-
-
-def test_details_hide_the_key_and_keep_the_link(tmp_path: Path) -> None:
-    put_account(tmp_path / "accounts.json", "pessoal", "Ana", "ana@example.com", "crsr_pessoal")
-    board, folders, phone = _settings(
-        tmp_path,
-        usage=lambda _account: {
-            "auto": 41,
-            "other": 100,
-            "onDemand": {"spent": "4", "limit": "20"},
-            "renews": "2 de fevereiro",
-            "limited": True,
-        },
-    )
-    board.apply(
-        {"action": "detail", "id": "pessoal"},
-        folders=folders,
-        phone=phone,
-        tunnel=_tunnel(),
-        pick=lambda: None,
-    )
-    detail = _doc(board, folders, phone)["detail"]
-    assert isinstance(detail, dict)
-    assert detail["keyVisible"] is False
-    assert detail["link"]["href"] == "https://cursor.com/dashboard"
-    assert detail["link"]["filled"] is False
-    assert detail["link"]["external"] is True
-    assert detail["back"] == {"text": "Contas", "arrow": True, "filled": False}
-    usage = detail["usage"]
-    assert isinstance(usage, dict)
-    assert usage["auto"] == 41
-    assert usage["other"] == 100
-    assert detail["composer"] is True
-    assert "crsr_pessoal" not in json.dumps(detail)
-    active = _doc(board, folders, phone)["accounts"]
-    assert isinstance(active, list)
-    assert active[0]["active"] is True
-    board.apply(
-        {"action": "back"},
-        folders=folders,
-        phone=phone,
-        tunnel=_tunnel(),
-        pick=lambda: None,
-    )
-    again = _doc(board, folders, phone)
-    assert again["detail"] is None
-    accounts = again["accounts"]
-    assert isinstance(accounts, list)
-    assert accounts[0]["active"] is True
-
-
 def test_unreadable_usage_keeps_the_link_and_blocks_composer(tmp_path: Path) -> None:
     put_account(tmp_path / "accounts.json", "pessoal", "Ana", "ana@example.com", "crsr_pessoal")
     board, folders, phone = _settings(tmp_path, usage=lambda _account: None)
@@ -220,202 +110,6 @@ def test_unreadable_usage_keeps_the_link_and_blocks_composer(tmp_path: Path) -> 
     assert detail["composer"] is False
     assert composer_allowed(None) is False
     assert composer_allowed({"other": 100}) is False
-
-
-def test_chosen_folder_limits_files_and_worktrees(tmp_path: Path) -> None:
-    first = tmp_path / "loja"
-    second = tmp_path / "farmacia"
-    first.mkdir()
-    second.mkdir()
-    trees = {
-        "loja-api": ("health.ts", "app.ts"),
-        "Farmácia digital": ("estoque.ts", "pedido.ts"),
-    }
-    woods = {
-        "loja-api": ("loja-api", "loja-api-health"),
-        "Farmácia digital": ("Farmácia digital", "farmacia-estoque"),
-    }
-    board, folders, phone = _settings(
-        tmp_path,
-        (Folder("loja-api", str(first)), Folder("Farmácia digital", str(second))),
-        "loja-api",
-        files=lambda path: trees["loja-api"] if path == str(first) else trees["Farmácia digital"],
-        worktrees=lambda name: woods[name],
-    )
-    current = _doc(board, folders, phone)
-    assert current["files"] == ["health.ts", "app.ts"]
-    assert current["worktrees"] == ["loja-api", "loja-api-health"]
-    assert current["title"] == "loja-api"
-    board.apply(
-        {"action": "selectFolder", "name": "Farmácia digital"},
-        folders=folders,
-        phone=phone,
-        tunnel=_tunnel(),
-        pick=lambda: None,
-    )
-    swapped = _doc(board, folders, phone)
-    assert swapped["files"] == ["estoque.ts", "pedido.ts"]
-    assert swapped["worktrees"] == ["Farmácia digital", "farmacia-estoque"]
-    assert swapped["title"] == "Farmácia digital"
-    assert json.loads((tmp_path / "folders.json").read_text(encoding="utf-8"))["chosen"] == "Farmácia digital"
-
-
-def test_repositories_keep_a_token_per_account(tmp_path: Path) -> None:
-    put_account(tmp_path / "accounts.json", "pessoal", "Ana", "ana@example.com", "crsr_pessoal")
-    put_account(
-        tmp_path / "accounts.json",
-        "empresa",
-        "Ana",
-        "ana@empresa.example",
-        "crsr_empresa",
-        active=False,
-    )
-    board, folders, phone = _settings(tmp_path)
-    kwargs = dict(folders=folders, phone=phone, tunnel=_tunnel(), pick=lambda: None)
-    board.apply({"action": "connect", "host": "github", "token": "gh-pessoal"}, **kwargs)
-    board.apply({"action": "activate", "id": "empresa"}, **kwargs)
-    board.apply({"action": "connect", "host": "github", "token": "gh-empresa"}, **kwargs)
-    board.apply({"action": "activate", "id": "pessoal"}, **kwargs)
-    view = _doc(board, folders, phone)["repositories"]
-    assert isinstance(view, list)
-    github = next(item for item in view if item["host"] == "github")
-    gitlab = next(item for item in view if item["host"] == "gitlab")
-    assert github["connected"] is True
-    assert github["action"] == "Desconectar"
-    assert gitlab["connected"] is False
-    assert gitlab["action"] == "Entrar"
-    assert github["keyVisible"] is False
-    stored = json.loads((tmp_path / "repositorios.json").read_text(encoding="utf-8"))
-    assert {item["token"] for item in stored["tokens"]} == {"gh-pessoal", "gh-empresa"}
-    assert "gh-empresa" not in json.dumps(view)
-    assert board.last_profile == tmp_path / "browser" / "empresa"
-    assert (tmp_path / "browser" / "pessoal").is_dir()
-    assert (tmp_path / "repositorios.json").stat().st_mode & 0o777 == 0o600
-
-
-def test_mcp_servers_follow_the_account_and_hide_the_secret(tmp_path: Path) -> None:
-    put_account(tmp_path / "accounts.json", "pessoal", "Ana", "ana@example.com", "crsr_pessoal")
-    put_account(
-        tmp_path / "accounts.json",
-        "empresa",
-        "Ana",
-        "ana@empresa.example",
-        "crsr_empresa",
-        active=False,
-    )
-    (tmp_path / "mcp.json").write_text(
-        json.dumps(
-            {
-                "servers": [
-                    {
-                        "account": "pessoal",
-                        "name": "Navegador",
-                        "scope": "computer",
-                        "state": "connected",
-                        "enabled": True,
-                        "tools": 8,
-                        "secret": "seg-pessoal",
-                    },
-                    {
-                        "account": "pessoal",
-                        "name": "Quadros",
-                        "scope": "plugin",
-                        "state": "enter",
-                        "enabled": False,
-                        "tools": 0,
-                        "secret": "",
-                    },
-                    {
-                        "account": "pessoal",
-                        "name": "Notas",
-                        "scope": "project",
-                        "state": "next",
-                        "enabled": False,
-                        "tools": 0,
-                        "secret": "",
-                    },
-                    {
-                        "account": "empresa",
-                        "name": "Jira",
-                        "scope": "plugin",
-                        "state": "connected",
-                        "enabled": True,
-                        "tools": 4,
-                        "secret": "seg-empresa",
-                    },
-                ],
-                "plugins": [
-                    {"name": "Quadros", "origin": "marketplace", "enabled": True},
-                    {"name": "Rascunho", "origin": "machine", "enabled": False},
-                ],
-            }
-        ),
-        encoding="utf-8",
-    )
-    board, folders, phone = _settings(tmp_path)
-    view = _doc(board, folders, phone)
-    names = [item["name"] for item in view["mcp"]]  # type: ignore[index, union-attr]
-    assert names == ["Navegador", "Quadros", "Notas"]
-    assert "seg-pessoal" not in json.dumps(view)
-    assert "seg-empresa" not in json.dumps(view)
-    plugins = view["plugins"]
-    assert isinstance(plugins, list)
-    assert plugins[0]["origin"] == "marketplace" and plugins[0]["enabled"] is True
-    assert plugins[1]["origin"] == "machine" and plugins[1]["enabled"] is False
-    kwargs = dict(folders=folders, phone=phone, tunnel=_tunnel(), pick=lambda: None)
-    board.apply({"action": "activate", "id": "empresa"}, **kwargs)
-    company = _doc(board, folders, phone)["mcp"]
-    assert isinstance(company, list)
-    assert company[0]["name"] == "Jira"
-    called = servers_for_run(json.loads((tmp_path / "mcp.json").read_text(encoding="utf-8")), "empresa")
-    assert called[0]["name"] == "Jira"
-    assert servers_for_run(json.loads((tmp_path / "mcp.json").read_text(encoding="utf-8")), "pessoal")[0]["name"] == "Navegador"
-    board.apply({"action": "enterServer", "name": "Jira"}, **kwargs)
-    assert board.last_profile == tmp_path / "browser" / "empresa"
-
-
-def test_sign_out_keeps_the_profile_and_erase_removes_it(tmp_path: Path) -> None:
-    put_account(tmp_path / "accounts.json", "pessoal", "Ana", "ana@example.com", "crsr_pessoal")
-    put_account(
-        tmp_path / "accounts.json",
-        "empresa",
-        "Ana",
-        "ana@empresa.example",
-        "crsr_empresa",
-        active=False,
-    )
-    profile = tmp_path / "browser" / "pessoal"
-    profile.mkdir(parents=True, exist_ok=True)
-    (profile / "cookie").write_text("pessoal", encoding="utf-8")
-    (tmp_path / "repositorios.json").write_text(
-        json.dumps({"tokens": [{"account": "pessoal", "host": "gitlab", "token": "gl-pessoal"}]}),
-        encoding="utf-8",
-    )
-    (tmp_path / "mcp.json").write_text(
-        json.dumps(
-            {
-                "servers": [
-                    {"account": "pessoal", "name": "Jira", "enabled": True, "secret": "a"},
-                    {"account": "empresa", "name": "Jira", "enabled": True, "secret": "b"},
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
-    board, folders, phone = _settings(tmp_path)
-    kwargs = dict(folders=folders, phone=phone, tunnel=_tunnel(), pick=lambda: None)
-    board.apply({"action": "signOut", "id": "pessoal"}, **kwargs)
-    stored = json.loads((tmp_path / "accounts.json").read_text(encoding="utf-8"))
-    assert [item["id"] for item in stored["accounts"]] == ["empresa"]
-    assert (tmp_path / "browser" / "pessoal" / "cookie").read_text(encoding="utf-8") == "pessoal"
-    assert "gl-pessoal" in (tmp_path / "repositorios.json").read_text(encoding="utf-8")
-    put_account(tmp_path / "accounts.json", "pessoal", "Ana", "ana@example.com", "crsr_pessoal", active=False)
-    board.apply({"action": "erase", "id": "pessoal"}, **kwargs)
-    assert not (tmp_path / "browser" / "pessoal").exists()
-    left = json.loads((tmp_path / "mcp.json").read_text(encoding="utf-8"))
-    assert left["servers"][0]["account"] == "empresa"
-    tokens = json.loads((tmp_path / "repositorios.json").read_text(encoding="utf-8"))
-    assert tokens["tokens"] == []
 
 
 def test_relogin_keeps_the_same_profile(tmp_path: Path) -> None:
@@ -578,47 +272,23 @@ def test_file_icon_theme_paints_until_none(tmp_path: Path) -> None:
     assert all(item["icon"] is False for item in paint_icons(names, "None"))
 
 
-def test_each_tab_writes_its_file_with_a_private_secret(tmp_path: Path) -> None:
-    put_account(tmp_path / "accounts.json", "pessoal", "Ana", "ana@example.com", "crsr_pessoal")
-    board, folders, phone = _settings(tmp_path, (Folder("loja-api", str(tmp_path)),), None)
-    kwargs = dict(folders=folders, phone=phone, tunnel=_tunnel(), pick=lambda: None)
-    board.apply({"action": "activate", "id": "pessoal"}, **kwargs)
-    board.apply({"action": "selectFolder", "name": "loja-api"}, **kwargs)
-    phone.ensure()
-    board.apply({"action": "replaceSecret"}, **kwargs)
-    board.apply({"action": "toggleSkill", "name": "sdk"}, **kwargs)
-    board.apply({"action": "theme", "id": "cdark"}, **kwargs)
-    assert (tmp_path / "accounts.json").is_file()
-    assert (tmp_path / "folders.json").is_file()
-    assert (tmp_path / "phone-secret.json").is_file()
-    assert (tmp_path / "skills.json").is_file()
-    assert (tmp_path / "editor" / "User" / "settings.json").is_file()
-    modes = board.secret_modes()
-    assert modes["accounts"] == 0o600
-    assert modes["phone"] == 0o600
-    theme = json.loads((tmp_path / "editor" / "User" / "settings.json").read_text(encoding="utf-8"))
-    assert theme["workbench.colorTheme"] == "Cursor Dark"
-    assert "Cursor Dark" not in (tmp_path / "accounts.json").read_text(encoding="utf-8")
-
-
 def test_root_is_not_the_product_screen(tmp_path: Path) -> None:
-    write_key(tmp_path / "platform-key.json", "crsr_nao-mostrar", "Ana", "ana@example.com")
+    write_key(tmp_path / "accounts.json", "crsr_nao-mostrar", "Ana", "ana@example.com")
     running = start(
         launch=lambda _args: None,
         which=lambda _name: None,
         profile_dir=tmp_path / "profile",
-        folders_path=tmp_path / "folders.json",
+        **space_args(tmp_path, account=existing_active_id(tmp_path / "accounts.json")),
         pick=lambda: None,
-        key_path=tmp_path / "platform-key.json",
+        key_path=tmp_path / "accounts.json",
         phone_path=tmp_path / "phone-secret.json",
-        home=("127.0.0.1", 0),
     )
     try:
         import socket
 
         def read(raw: bytes) -> str:
             with socket.create_connection((running.listener.host, running.listener.port), timeout=2) as conn:
-                conn.sendall(raw)
+                conn.sendall(with_credential(raw))
                 data = b""
                 while True:
                     chunk = conn.recv(4096)
@@ -637,5 +307,245 @@ def test_root_is_not_the_product_screen(tmp_path: Path) -> None:
     assert ">Configurações</a>" not in root
     assert ">Logs</a>" not in root
     assert "crsr_nao-mostrar" not in settings
-    assert json.loads(settings)["accounts"][0]["name"] == "Ana"
+    assert json.loads(settings)["detail"]["name"] == "Ana"
     assert os.environ["WORKSPACE_AGENT_LISTENER"].startswith("http://127.0.0.1:")
+
+
+# 2.13 — Configurações dentro da janela de um espaço (conta fixa, dados do espaço)
+
+
+def _two_spaces(tmp_path: Path, **kwargs: object):
+    """Dois espaços de duas contas, cada um com o seu quadro de Configurações (conta fixa)."""
+    from test_espacos import _machine, _space
+    from workspace_agent.spaces import space_dir
+
+    machine = _machine(tmp_path)
+    neoron = _space(machine, "workspace-neoron", "ana", "neoron-direct")
+    inova = _space(machine, "workspace-inova", "bia", "inova-api")
+
+    def board(space) -> EditorSettings:
+        found = EditorSettings(
+            space_dir(machine, space.id),
+            machine_root=machine,
+            account=space.account,
+            skill_roots=(None, None, None),
+            **kwargs,  # type: ignore[arg-type]
+        )
+        found.space = {"id": space.id, "name": space.name, "color": space.color}
+        return found
+
+    return machine, neoron, inova, board(neoron), board(inova)
+
+
+def _space_doc(machine: Path, board: EditorSettings) -> dict[str, object]:
+    return board.document(
+        Folders(Catalog(), machine / "folders.json"),
+        Phone(machine / "phone-secret.json", "wsa_segredo-da-casa"),
+        None,
+        _tunnel(),
+    )
+
+
+def _act(machine: Path, board: EditorSettings, action: dict[str, object]) -> str | None:
+    return board.apply(
+        action,
+        folders=Folders(Catalog(), machine / "folders.json"),
+        phone=Phone(machine / "phone-secret.json", "wsa_segredo-da-casa"),
+        tunnel=_tunnel(),
+        pick=lambda: None,
+    )
+
+
+def test_config_detalhes(tmp_path: Path) -> None:
+    from test_espacos import ANA_KEY
+
+    usage = {"auto": 41, "other": 100, "onDemand": {"spent": "4", "limit": "20"}, "renews": "2 de fevereiro", "limited": True}
+    machine, _neoron, _inova, board, _other = _two_spaces(tmp_path, usage=lambda _account: usage)
+
+    document = _space_doc(machine, board)
+
+    assert document["fixed"] is True
+    assert "accounts" not in document
+    detail = document["detail"]
+    assert isinstance(detail, dict)
+    assert detail["usage"]["auto"] == 41 and detail["usage"]["other"] == 100
+    assert detail["usage"]["renews"] == "2 de fevereiro"
+    assert detail["link"]["href"] == "https://cursor.com/dashboard"
+    assert "back" not in detail and "erase" not in detail["key"]
+    assert ANA_KEY not in json.dumps(document)
+    for hidden in ("Adicionar conta", "Sair", "Apagar"):
+        assert hidden not in json.dumps(document, ensure_ascii=False)
+    for action in ("addAccount", "signOut", "erase"):
+        assert _act(machine, board, {"action": action, "id": "ana", "name": "x", "key": "k"}) == "fixed"
+
+
+def test_config_consumo_ilegivel(tmp_path: Path) -> None:
+    machine, _neoron, _inova, board, _other = _two_spaces(tmp_path, usage=lambda _account: None)
+
+    detail = _space_doc(machine, board)["detail"]
+
+    assert isinstance(detail, dict)
+    assert detail["usage"]["text"] == UNREAD
+    assert detail["link"]["href"] == "https://cursor.com/dashboard"
+    assert detail["composer"] is False
+
+
+def test_config_github_de_cada_espaco(tmp_path: Path) -> None:
+    from workspace_agent import repos
+    from workspace_agent.spaces import space_dir
+
+    machine, neoron, inova, board_neoron, board_inova = _two_spaces(tmp_path)
+
+    _act(machine, board_neoron, {"action": "connect", "host": "github", "token": "gh-neoron"})
+    _act(machine, board_inova, {"action": "connect", "host": "github", "token": "gh-inova"})
+
+    own = repos.read_tokens(space_dir(machine, neoron.id) / "repositorios.json")
+    other = repos.read_tokens(space_dir(machine, inova.id) / "repositorios.json")
+    assert [item["token"] for item in own] == ["gh-neoron"]
+    assert [item["token"] for item in other] == ["gh-inova"]
+    view = json.dumps(_space_doc(machine, board_neoron)["repositories"])
+    assert "gh-inova" not in view and "gh-neoron" not in view
+    github = next(item for item in _space_doc(machine, board_neoron)["repositories"] if item["host"] == "github")  # type: ignore[union-attr]
+    assert github["connected"] is True
+    assert not (machine / "repositorios.json").exists()
+
+
+SERVERS = {
+    "servers": [
+        {"account": "ana", "name": "Navegador", "scope": "computer", "state": "connected", "enabled": True, "tools": 8, "secret": "seg-ana", "command": "npx mcp-comando-interno", "url": "https://mcp.interno.example/x"},
+        {"account": "ana", "name": "Quadros", "scope": "plugin", "state": "enter", "enabled": False, "tools": 0, "secret": ""},
+        {"account": "ana", "name": "Notas", "scope": "project", "state": "next", "enabled": False, "tools": 0, "secret": ""},
+    ],
+    "plugins": [
+        {"name": "Quadros", "origin": "marketplace", "enabled": True},
+        {"name": "Rascunho", "origin": "machine", "enabled": False},
+    ],
+}
+
+
+def test_config_servidores(tmp_path: Path) -> None:
+    from workspace_agent.spaces import space_dir
+
+    machine, neoron, _inova, board, _other = _two_spaces(tmp_path)
+    (space_dir(machine, neoron.id) / "mcp.json").write_text(json.dumps(SERVERS), encoding="utf-8")
+
+    view = _space_doc(machine, board)
+
+    servers = view["mcp"]
+    assert isinstance(servers, list)
+    assert [(item["name"], item["state"]) for item in servers] == [("Navegador", "connected"), ("Quadros", "enter"), ("Notas", "next")]
+    text = json.dumps(view)
+    for hidden in ("seg-ana", "mcp-comando-interno", "mcp.interno.example"):
+        assert hidden not in text
+
+
+def test_config_plugins(tmp_path: Path) -> None:
+    from workspace_agent.spaces import space_dir
+
+    machine, neoron, _inova, board, _other = _two_spaces(tmp_path)
+    (space_dir(machine, neoron.id) / "mcp.json").write_text(json.dumps(SERVERS), encoding="utf-8")
+
+    plugins = _space_doc(machine, board)["plugins"]
+
+    assert isinstance(plugins, list)
+    assert (plugins[0]["name"], plugins[0]["origin"], plugins[0]["enabled"]) == ("Quadros", "marketplace", True)
+    assert (plugins[1]["name"], plugins[1]["origin"], plugins[1]["enabled"]) == ("Rascunho", "machine", False)
+
+
+def _jira(account: str, secret: str) -> str:
+    return json.dumps(
+        {"servers": [{"account": account, "name": "Jira", "scope": "plugin", "state": "connected", "enabled": True, "tools": 4, "secret": secret, "url": "https://jira.example/mcp"}], "plugins": []}
+    )
+
+
+def test_config_jira_de_cada_espaco(tmp_path: Path) -> None:
+    from workspace_agent.spaces import space_dir
+
+    machine, neoron, inova, board_neoron, board_inova = _two_spaces(tmp_path)
+    (space_dir(machine, neoron.id) / "mcp.json").write_text(_jira("ana", "seg-neoron"), encoding="utf-8")
+    (space_dir(machine, inova.id) / "mcp.json").write_text(_jira("bia", "seg-inova"), encoding="utf-8")
+
+    for own, board, secret, foreign in ((neoron, board_neoron, "seg-neoron", "seg-inova"), (inova, board_inova, "seg-inova", "seg-neoron")):
+        view = _space_doc(machine, board)
+        assert [item["name"] for item in view["mcp"]] == ["Jira"]  # type: ignore[union-attr]
+        called = board.servers_for_run(own.account)
+        assert list(called) == ["Jira"]
+        assert secret in json.dumps(called)
+        assert foreign not in json.dumps(called) and foreign not in json.dumps(view)
+        assert secret not in json.dumps(view)
+    # O servidor da conta de Inova não passa para a run de Neoron, nem lendo o arquivo do outro.
+    assert board_neoron.servers_for_run("bia") == {}
+
+
+def test_config_dois_espacos_duas_contas(tmp_path: Path) -> None:
+    from workspace_agent.spaces import space_dir
+
+    machine, neoron, inova, board_neoron, board_inova = _two_spaces(tmp_path)
+    (space_dir(machine, neoron.id) / "mcp.json").write_text(_jira("ana", "seg-neoron"), encoding="utf-8")
+    (space_dir(machine, inova.id) / "mcp.json").write_text(_jira("bia", "seg-inova"), encoding="utf-8")
+
+    _act(machine, board_neoron, {"action": "enterServer", "name": "Jira"})
+    _act(machine, board_inova, {"action": "enterServer", "name": "Jira"})
+
+    # O perfil do navegador é o da conta do espaço, em `browser/<id da conta>/`.
+    assert board_neoron.last_profile == machine / "browser" / "ana"
+    assert board_inova.last_profile == machine / "browser" / "bia"
+    (board_neoron.last_profile / "Cookies").write_text("cookie-ana", encoding="utf-8")
+    (board_inova.last_profile / "Cookies").write_text("cookie-bia", encoding="utf-8")
+    assert (machine / "browser" / "ana" / "Cookies").read_text(encoding="utf-8") == "cookie-ana"
+    assert (machine / "browser" / "bia" / "Cookies").read_text(encoding="utf-8") == "cookie-bia"
+    assert not (space_dir(machine, neoron.id) / "browser").exists()
+
+
+def test_config_sem_aba_app(tmp_path: Path) -> None:
+    machine, _neoron, _inova, board, _other = _two_spaces(tmp_path)
+    Phone(machine / "phone-secret.json", "wsa_segredo-da-casa").ensure()
+
+    document = _space_doc(machine, board)
+
+    assert "App" not in document["tabs"]  # type: ignore[operator]
+    assert "app" not in document
+    assert "wsa_segredo-da-casa" not in json.dumps(document)
+    assert _act(machine, board, {"action": "replaceSecret"}) == "fixed"
+    assert _act(machine, board, {"action": "tunnelOn"}) == "fixed"
+
+
+def test_config_lancador_do_espaco(tmp_path: Path, monkeypatch) -> None:
+    from test_espacos import _Launchers
+    from workspace_agent.__main__ import _recreate_launcher
+
+    launchers = _Launchers(tmp_path, monkeypatch)
+    machine, neoron, _inova, board, _other = _two_spaces(tmp_path)
+    board.recreate_shortcut = lambda: _recreate_launcher(machine, neoron.id)
+    assert not launchers.entry("mesa", neoron.id).exists()
+
+    assert _act(machine, board, {"action": "recreateShortcut"}) is None
+
+    for folder in ("mesa", "menu"):
+        text = launchers.entry(folder, neoron.id).read_text(encoding="utf-8")
+        assert f"Exec={launchers.script} --espaco {neoron.id}\n" in text
+    assert not launchers.entry("mesa", "workspace-inova").exists()
+
+
+def test_config_aba_grava_o_arquivo_dela(tmp_path: Path) -> None:
+    from workspace_agent.spaces import space_dir
+
+    skill = tmp_path / "skills" / "sdk" / "SKILL.md"
+    skill.parent.mkdir(parents=True)
+    skill.write_text("texto", encoding="utf-8")
+    installed = ({"group": "editor", "name": "sdk", "summary": "Orienta o SDK.", "path": str(skill)},)
+    machine, neoron, inova, board, other = _two_spaces(tmp_path, installed=installed)
+
+    assert _act(machine, board, {"action": "toggleSkill", "name": "sdk"}) is None
+    assert _act(machine, board, {"action": "theme", "id": "cdark"}) is None
+
+    own = space_dir(machine, neoron.id)
+    assert json.loads((own / "skills.json").read_text(encoding="utf-8"))["disabled"] == ["sdk"]
+    settings = json.loads((own / "editor" / "User" / "settings.json").read_text(encoding="utf-8"))
+    assert settings["workbench.colorTheme"] == "Cursor Dark"
+    foreign = space_dir(machine, inova.id)
+    assert not (foreign / "skills.json").exists()
+    assert not (foreign / "editor" / "User" / "settings.json").exists()
+    assert not (machine / "skills.json").exists()
+    assert not (machine / "editor").exists()
+    assert other.root == foreign
