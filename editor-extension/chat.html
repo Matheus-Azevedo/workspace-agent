@@ -1181,6 +1181,14 @@
       .slash-menu[hidden] {
         display: none !important;
       }
+      .context-btn[hidden] {
+        display: none;
+      }
+      #modelos .menu-label {
+        padding: 6px 10px 2px;
+        font-size: 11px;
+        opacity: 0.7;
+      }
       .slash-menu .slash-notice {
         padding: 8px 10px;
         color: var(--muted);
@@ -1625,6 +1633,12 @@
       let slashVisivel = [];
       let slashIndice = 0;
       let modeloMarcado = null;
+      // O provedor do espaço: no Claude o seletor tem o rótulo «Claude Agent», Padrão e nada do Cursor.
+      let provedor = "";
+      let rotuloModelos = "";
+      function nomePadrao() {
+        return provedor === "claude" ? "Padrão" : "Auto";
+      }
       let painelAtual = "";
       let contextoCache = null;
       let gravacao = null;
@@ -2468,7 +2482,7 @@
         const modelValue = document.createElement("span");
         modelValue.className = "model-row-value";
         modelValue.textContent =
-          marked && marked.id !== "auto" ? marked.displayName || marked.id : "Auto";
+          marked && marked.id !== "auto" ? marked.displayName || marked.id : nomePadrao();
         const modelChev = document.createElement("span");
         modelChev.className = "chev";
         modelChev.textContent = "›";
@@ -2510,6 +2524,13 @@
         mostraPainelModelo("model");
         const box = document.getElementById("modelos");
         box.textContent = "";
+        if (rotuloModelos) {
+          const rotulo = document.createElement("div");
+          rotulo.className = "menu-label";
+          rotulo.id = "modelos-rotulo";
+          rotulo.textContent = rotuloModelos;
+          box.appendChild(rotulo);
+        }
         modelosCache.forEach(function (model) {
           const button = document.createElement("button");
           button.type = "button";
@@ -2722,7 +2743,11 @@
 
       function desenhaResto(data, soMeta) {
         chipModo.textContent = data.mode || "Agente";
-        chipModelo.textContent = data.model || "Auto";
+        provedor = data.provider || "";
+        rotuloModelos = data.modelsLabel || "";
+        chipModelo.textContent = data.model || nomePadrao();
+        // O Context Usage estima o contexto do Cursor: sem número a mostrar, o botão some.
+        document.getElementById("btn-contexto").hidden = provedor === "claude";
         document.querySelectorAll("#menu-modo [data-mode]").forEach(function (item) {
           item.classList.toggle("on", item.getAttribute("data-mode") === chipModo.textContent);
         });

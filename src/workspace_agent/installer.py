@@ -16,7 +16,7 @@ STEPS: tuple[tuple[str, bool, str], ...] = (
     ("python", False, "Python 3.11 ou mais novo"),
     ("sistema", True, "Pacotes do sistema: pkg-config libx11-dev libxkbfile-dev libsecret-1-dev libkrb5-dev"),
     ("venv", False, "Ambiente .venv desta cópia"),
-    ("pacote", False, "workspace-agent e cursor-sdk no .venv"),
+    ("pacote", False, "workspace-agent, cursor-sdk e claude-agent-sdk no .venv"),
     ("code-oss", False, "Editor em ../code-oss, ramo workspace-agent"),
     ("node", False, "Node da .nvmrc do editor"),
     ("pnpm", False, "pnpm pelo corepack"),

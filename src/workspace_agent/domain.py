@@ -93,15 +93,32 @@ class Catalog:
         return "missing_name"
 
 
+PROVIDERS = ("cursor", "claude")
+DEFAULT_PROVIDER = "cursor"
+# O id de agente do adaptador Claude começa assim; o do Cursor não (`agent-…`).
+CLAUDE_AGENT_PREFIX = "claude-"
+
+
+def agent_is_of(provider: str, agent_id: str) -> bool:
+    """O id é do adaptador do provedor? Conversa de outro provedor não vai à porta do espaço."""
+    return agent_id.startswith(CLAUDE_AGENT_PREFIX) == (provider == "claude")
+
+
+def provider_from(raw: object) -> str:
+    """O provedor gravado; ausente ou desconhecido vale `cursor`, como o arquivo de antes da `claude-na-run`."""
+    return raw if isinstance(raw, str) and raw in PROVIDERS else DEFAULT_PROVIDER
+
+
 @dataclass(frozen=True, eq=False)
 class Space:
-    """Nome, conta fixa e diretórios. `folders[0]` é a raiz principal."""
+    """Nome, conta fixa e diretórios. `folders[0]` é a raiz principal. O provedor é o da conta e não muda."""
 
     id: str
     name: str
     account: str
     folders: tuple[Folder, ...]
     color: str = ""
+    provider: str = DEFAULT_PROVIDER
 
     @property
     def main(self) -> Folder:
