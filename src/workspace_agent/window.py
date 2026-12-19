@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from workspace_agent.copy_store import data_home, ensure_editor_dir
-from workspace_agent.domain import Space
+from workspace_agent.domain import Space, is_extension
 from workspace_agent.shortcut import repo_icon
 from workspace_agent.spaces import space_dir
 
@@ -47,17 +47,40 @@ def window_environment(
     credential: str,
     space_id: str = "",
     lobby: bool = False,
+    config_dir: str = "",
 ) -> dict[str, str]:
     """O que a extensão lê do ambiente: espaço, escuta local e credencial interna.
 
     Sem espaço e com `lobby`, a janela é o Início. A credencial vai só no ambiente do Electron.
+    `config_dir` é a pasta absoluta de uma conta de extensão que não é a padrão: só pelo ambiente da janela o
+    terminal e os processos nativos a recebem (spike 1.2); a conta padrão fica sem a variável.
     """
     env = {"WORKSPACE_AGENT_LISTENER": listener_url, "WORKSPACE_AGENT_CREDENTIAL": credential}
     if space_id:
         env["WORKSPACE_AGENT_ESPACO"] = space_id
     if lobby:
         env["WORKSPACE_AGENT_INICIO"] = "1"
+    if config_dir:
+        env["CLAUDE_CONFIG_DIR"] = config_dir
     return env
+
+
+def window_unset(
+    provider: str, default_account: bool, environ: Mapping[str, str] | None = None
+) -> tuple[str, ...]:
+    """O que sai do ambiente da janela do espaço com extensão; vazio para os outros provedores.
+
+    Chave da Anthropic e tudo o que uma sessão do Claude Code de fora deixou herdado (`CLAUDECODE`, `CLAUDE_CODE_*`:
+    socket e token da sessão). `CLAUDE_CONFIG_DIR` herdado sai sempre: a conta padrão usa o `~/.claude` e as
+    outras recebem a pasta delas em `env`, que vence o que foi tirado. Assim nunca sobra a pasta de outra conta.
+    """
+    if not is_extension(provider):
+        return ()
+    source = os.environ if environ is None else environ
+    names = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE"]
+    names += sorted(name for name in source if name.startswith("CLAUDE_CODE_"))
+    names.append("CLAUDE_CONFIG_DIR")
+    return tuple(names)
 
 
 def default_extension_dir() -> Path:
@@ -87,9 +110,11 @@ def find_editor(which: Which) -> str | None:
     return None
 
 
-def _dev_env(extra: Mapping[str, str] | None = None) -> dict[str, str]:
+def _dev_env(extra: Mapping[str, str] | None = None, unset: tuple[str, ...] = ()) -> dict[str, str]:
     env = dict(os.environ)
     env.pop("ELECTRON_RUN_AS_NODE", None)
+    for name in unset:
+        env.pop(name, None)
     env.update(DEV_ENV)
     if extra:
         env.update(extra)
@@ -111,13 +136,15 @@ def open_window(
     space: Space | None = None,
     lobby: bool = False,
     env: Mapping[str, str] | None = None,
+    unset: tuple[str, ...] = (),
 ) -> tuple[bool, object | None]:
     """Lança o Electron já compilado, sem `node`; o `code-oss` do PATH fica como alternativa.
 
     Com `prepare=False` não grava nada no diretório do editor e não espera: é o relançamento que
     entrega o pedido à janela já aberta com o mesmo `--user-data-dir`, que vem para a frente.
     Com `space`, a janela leva o nome e a cor do espaço; com `lobby`, é o Início, sem faixa nem barra.
-    `env` acrescenta ao ambiente do Electron o espaço, a escuta local e a credencial.
+    `env` acrescenta ao ambiente do Electron o espaço, a escuta local e a credencial; `unset` tira nomes do que
+    seria herdado (antes de `env`, que vence), nos dois ramos.
     """
     root = code_oss if code_oss is not None else default_code_oss()
     electron = built_electron(root)
@@ -130,6 +157,7 @@ def open_window(
             space_name=space.name if space is not None else "",
             space_color=space.color if space is not None else "",
             lobby=lobby,
+            extension=space is not None and is_extension(space.provider),
         )
     extension = extension_dir if extension_dir is not None else default_extension_dir()
     tail = [
@@ -142,6 +170,10 @@ def open_window(
         tail.append(folder.strip())
     if electron is not None:
         args = [str(electron), *DEV_ARGS, *tail]
-        return True, launch(args, cwd=str(root), env=_dev_env(env))
+        return True, launch(args, cwd=str(root), env=_dev_env(env, unset))
     # O `code-oss` do PATH herda o ambiente do processo, onde o runtime já pôs a escuta e a credencial.
-    return True, launch([str(editor), *tail])
+    if not unset:
+        return True, launch([str(editor), *tail])
+    cleaned = {name: value for name, value in os.environ.items() if name not in unset}
+    cleaned.update(env or {})
+    return True, launch([str(editor), *tail], env=cleaned)
