@@ -77,3 +77,64 @@ Num venv à parte, fora do projeto, com o `claude-agent-sdk` 0.2.195 (Claude Cod
 - Existem `interrupt`, `set_permission_mode` e `set_model` no cliente, e `total_cost_usd`, `usage` e `session_id` no `ResultMessage`.
 - Entram com o pacote `anyio`, `jsonschema`, `mcp` (com `starlette`, `uvicorn` e `pydantic`) e `sniffio`.
 - O que precisa de chamada real ficou na task nova 1.5, para o começo da implementação. São 34 tasks.
+
+## 2026-12-19 — Etapa E1 (tasks 1.1, 1.3, 1.4) e reconciliação com a `espacos`
+
+- 1.1: ADR-005 passou a «aceito»; `CONVENCOES-APP.md`, `01-visao-e-escopo.md` e `03-arquitetura-e-stack.md` dizem que o runtime tem dois SDKs, com o Cursor como padrão, o Claude pela conta e o provedor fixo no espaço (ADR-006).
+- 1.3: `pyproject.toml` fixa `claude-agent-sdk==0.2.195`, a versão do spike 1.2, ao lado do `cursor-sdk==1.5.3`.
+- 1.4: `check_pacote` falha sem o `claude-agent-sdk` ou em outra versão; avisa, na nota do passo, quando falta `_bundled/claude`, só olhando se o arquivo existe. Rótulo igual em `scripts/instalar` e `installer.py`: «workspace-agent, cursor-sdk e claude-agent-sdk no .venv». Testes: `test_instalar_confere_claude_agent_sdk` e `test_instalar_atualiza_maquina_ja_instalada`.
+- Reconciliação do `code-spec.md` com a `espacos` já mesclada: `Scope` e `Space` ficam em `domain.py` (e `Space` ainda não tem `provider`); a «página do Início» é `lobby.py` mais `editor-extension/inicio.html`; `EditorSettings` recusa as ações de conta em `_SCOPE_ACTIONS` (a conta entra por `Lobby._add_account`); apagar conta é `forget_account`; `RunRequest.dirs` já existe e serve ao `add_dirs`; `modelos.json` é `MODEL_LIST` em `models.py`. Detalhes na seção «Reconciliação com a `espacos`» do `code-spec.md`.
+
+## 2026-12-19 — E2b, API de uso e custo lida na doc
+
+- A doc (`usage-cost-analytics-api`) confirma `GET /v1/organizations/analytics/cost`, cabeçalhos `anthropic-version` e `anthropic-beta: analytics-usage-cost-2026-08-24`, `amount` em centavos como texto com seis casas, `data_refreshed_at` nulo com `data` vazio. Sem `group_by`, a soma do mês vem em uma linha; o código soma as linhas que vierem.
+- A doc não traz o formato do erro «relatório indisponível para a organização». Decisão: 404 (ou 400 com «not available», «unavailable» ou «not supported» no corpo) cai para `GET /v1/organizations/cost_report` (`bucket_width=1d`, `limit=31`, soma de `results[].amount`, «Atualizado até» no último `ending_at`). Conferir com uma chave Admin real quando houver.
+- «Atualizado até» sai em UTC, com o sufixo «UTC», para não depender do fuso da máquina.
+- `confirm_admin_key` devolve o primeiro valor; `PeriodCache.seed` o guarda e a primeira abertura de Detalhes não faz segundo pedido.
+
+## 2026-12-19 — E3a, núcleo do adaptador (tasks 3.1 a 3.4)
+
+- `claude_run.py` nasceu sem o spike 1.5: cada comportamento que ele deve confirmar está num ponto só do código, com o comentário `# SPIKE-1.5:`, e a porta escolhe o caminho seguro enquanto não houver confirmação.
+- Logs: `Runs` não escreve no `Journal`; a porta ganhou `port.log(texto)`, que `__main__` liga ao `Journal` na task 5.3. Só recebe frases fixas («O Claude Agent não foi encontrado nesta máquina.», «O Claude Agent parou com erro.»), porque o texto de `ProcessError` traz o `stderr`.
+- `parse_items` aceita `multiSelect` (o campo do `AskUserQuestion`) além de `allow_multiple` e `multiple`.
+
+### Premissas não verificadas (spike 1.5)
+
+Conferir com uma chave de teste antes de confiar; cada linha aponta o ponto do código (`# SPIKE-1.5:` em `claude_run.py`).
+
+- `session_id` pedido na abertura é o id que a sessão usa (`_open`). Se não for, o `resume` do `claude-<uuid>` não acha a sessão.
+- `resume` acha a sessão com os mesmos `cwd` e `add_dirs` da abertura (`_resume`).
+- Sessão inexistente no `resume` aparece como erro com «No conversation found» no `connect()` ou no `query()` (`_session_missing`). Se vier só na leitura da resposta, a run termina em `error` em vez de 404.
+- `query()` durante `receive_response()` direciona a run em curso (`_steer`). A porta conta os turnos pedidos e relê `receive_response()` até cada turno ter o seu `ResultMessage`; se o SDK recusar, `steer` devolve falso (422).
+- `interrupt()` fecha a resposta (`_cancel`, `_read`, `DRAIN_SECONDS`): depois do Parar a leitura só esvazia a resposta, sem pôr nada no fio, e o próximo envio espera esse esvaziamento por até 5 s. Se o iterador nunca fechar, o próximo envio cancela a leitura.
+- Fim da resposta sem `ResultMessage` e sem Parar vira `error` (`_read`).
+- `total_cost_usd` e `usage` do `ResultMessage` são do turno ou da sessão (`spend_since` em `claude_run.py`): enquanto não se sabe, a porta assume acumulado e soma só a diferença; valor menor que o anterior entra inteiro. Se forem do turno, o gasto sai menor que o real (turno mais caro depois de um mais barato).
+- Cliente retomado (`resume`) recomeça o total do zero: a porta não traz o total antigo da sessão (`_Session.spent`). Se o Claude Code devolver o total desde o início da sessão, a primeira resposta depois do `resume` soma o histórico inteiro de novo.
+- `allowed_tools` com `mcp__<servidor>__*` libera as ferramentas MCP no `acceptEdits` e no Plan, e o curinga `*` vale no nome do servidor (`_options`). `AskUserQuestion` fora da lista passa por `can_use_tool`.
+- O SDK escreve o nome do servidor trocando o que não é letra, número, `_` ou `-` por `_` (`server_key`); a spec cita `.` e espaço.
+- Servidor de comando com `cwd` vira `env -C <cwd> <comando> <args>` (`claude_server_config`); o `env` do coreutils da máquina aceita `-C` (Linux, coreutils 8.28 ou mais).
+- Negar `ExitPlanMode` com `interrupt=False` no Plan termina a resposta com o plano mostrado, sem editar nada e sem o Claude tentar outra saída (`_permission`).
+- `set_permission_mode` e `set_model` entre turnos valem para o turno seguinte (`_apply`). O direcionamento (`steer`) não os aplica.
+- Dois ou mais clientes ao mesmo tempo no mesmo processo, cada um com o seu subprocesso, sem se atrapalhar (`focus`, `_refocus`, `_read`).
+- `create_sdk_mcp_server` e `tool` aceitam um JSON Schema como `input_schema` e o `workspace` aparece em `mcp_servers` como `{"type": "sdk", ...}` ao lado dos servidores externos (`_workspace_server`).
+- Ainda não verificadas e fora desta etapa: `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` respeitado e `CLAUDE.md` dos `add_dirs`.
+
+## 2026-12-19 — Etapa E3b, adaptador completo (tasks 3.5 a 3.9)
+
+- 3.5: sessão abre com o preset `claude_code` (e `append` quando há texto), `mcp_servers` com `workspace` (`read_skill`) mais os ligados do espaço, `allowed_tools` sem `AskUserQuestion`, e `env -C` no servidor de comando com `cwd`. A linha do fio mostra a ferramenta e o servidor como na aba.
+- 3.6: no Plan, `ExitPlanMode` é negado sem `interrupt`; o cartão do plano passa a mostrar o texto do `ExitPlanMode` (antes só o de `createPlan` do Cursor). Construir chama `set_permission_mode("acceptEdits")` antes de «Construa o plano.».
+- 3.7: `send(agent_id, prompt, mode, model)` só chama `set_permission_mode` e `set_model` quando mudaram. `Runs._continue` passa `model` só à porta que o declara; a do Cursor não muda.
+- 3.8: `Runs._set_focus` avisa `port.focus(agent_id)` em toda troca de foco; a porta Claude solta o cliente parado fora de foco, e o de uma run que termina fora de foco.
+- 3.9: `ResultMessage` entrega `Spend` a `on_spend(conta, sessão, gasto)`, fora do fio; some só a diferença. A gravação em `claude-spend.json` continua sendo a 5.3.
+
+## 2026-12-19 — Correções da revisão de E3 e E2 (claude-na-run)
+
+- **`setting_sources=[]`, não `["project"]` (difere do design D5, D15, D21).** Com `["project"]` o SDK carrega o `.claude/settings.json` da pasta aberta sem confiança: um repositório clonado define `env.ANTHROPIC_BASE_URL` (a chave Claude iria ao atacante) ou hooks `SessionStart` (comando na máquina). Decisão: nenhuma configuração de arquivo vale. Como se obtém «nenhuma fonte»: no SDK 0.2.195 (`types.py` e `subprocess_cli.py`), `None` vira o padrão da CLI (`user` e `project`) e a lista vazia é o modo de isolamento do SDK, que vai como `--setting-sources=` (`is not None`, então `[]` passa). A doc do tipo diz que `[]` serve «quando `cwd` pode não ser confiável: as configurações do projeto podem rodar hooks». Não foi executado o binário: a leitura vazia do lado da CLI só se confirma na task 1.5.
+- O `CLAUDE.md` (e o `.claude/CLAUDE.md`) de cada diretório do espaço, ou o `AGENTS.md` quando a pasta não tem `CLAUDE.md`, entra pelo `append` do prompt (`rules.project_memory`, chamado em `ClaudePort._options`): só os arquivos da própria pasta, sem seguir link simbólico para fora, no máximo `RULE_LIMIT` por arquivo, sem seguir `@arquivo`. Com `CLAUDE.md` na pasta, o `AGENTS.md` continua só pela ponte das regras do Cursor (D18). O `env` do subprocesso (chave, `CLAUDE_CONFIG_DIR`, tráfego não essencial) é só o da porta: nenhum arquivo da pasta o altera.
+- Consequências: `.claude/agents` e hooks da pasta não valem; comandos e skills de `.claude/` seguem pelo menu `/` e por `read_skill` (a expansão é do workspace, D21). Fica em aberto na 1.5 se a CLI com `--setting-sources=` ainda carrega o `CLAUDE.md` por outro caminho (então ele entraria duas vezes) e se `.mcp.json` da pasta vale sem as configurações.
+- Turnos (`ClaudePort`): a conta `sent` ganhou uma trava (`_Session.turns`). `_steer` soma o turno e pede ao cliente dentro dela e desfaz a soma se o `query()` falha; a leitura decide «acabou» dentro da mesma trava, então não espera um resultado que nunca vem nem fecha antes de ler o do turno aceito. Depois do Parar a leitura segue esvaziando o fluxo até o último `ResultMessage` esperado (sem pôr nada no fio); o novo envio espera isso (`DRAIN_SECONDS`) e, se não esvaziar, a sessão é solta e a mensagem seguinte usa `resume`. Premissa nova da 1.5: o CLI entrega o resultado de cada turno direcionado também depois do `interrupt()`; se ele os descarta, o Parar com direcionamento custa `DRAIN_SECONDS` e um 502.
+- `_runs` e `_inbox` soltam a run quando ela fecha e o fio foi puxado até o fim (ou, parada, quando a leitura acaba, ou quando o `query()` inicial falha). O `resume` usa o id da sessão, não o da run.
+- Lista de modelos Claude (`_claude_model_reader`): vale 24 h (da leitura ou da data de `modelos.json`) e some, com o arquivo, quando a chave da conta muda ou sai. Passado o prazo, falha de rede mantém a lista velha, com nova tentativa só depois de 60 s.
+- `PeriodCache` guarda falha (`None`) por `failure_ttl` (60 s), não pelo `ttl` inteiro (a `org_cost` usava 900 s).
+- Trazer de outro espaço no espaço Claude recusa o servidor `workspace` (nome reservado, como `_add_server`), conta como «não veio» e avisa o motivo.
+- E2a, cópia legada no topo de `accounts.json`: `write_accounts` só grava `name`, `email` e `key` no topo quando a conta ativa é do Cursor; `write_key` e `PlatformKeys.delete` atuam só em conta do Cursor (`existing_cursor_id`: a ativa se for do Cursor, senão a única do Cursor) e nunca sobrescrevem nem apagam registro Claude.

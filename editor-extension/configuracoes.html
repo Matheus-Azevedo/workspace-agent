@@ -485,6 +485,20 @@
         border-top: 1px solid var(--line);
         font-size: 12px;
       }
+      .uso-claude small {
+        display: block;
+      }
+      .link-texto {
+        background: none;
+        border: 0;
+        padding: 0;
+        color: var(--link);
+        font: inherit;
+        cursor: pointer;
+      }
+      .link-texto:hover {
+        text-decoration: underline;
+      }
       .conta-site {
         margin: 10px 0 0;
         font-size: 12px;
@@ -932,6 +946,10 @@
           open.chave = false;
           open.chavePosted = false;
         }
+        if (open.adminPosted && doc && doc.detail && doc.detail.claude) {
+          if (!(doc.detail.claude.admin || {}).notice) open.admin = false;
+          open.adminPosted = false;
+        }
         draw();
         painel.querySelectorAll("input[id]").forEach((input) => {
           if (
@@ -1006,6 +1024,11 @@
           // O formulário fica aberto até a conta aceitar: a recusa e o pedido de confirmação voltam no documento.
           open.chavePosted = true;
         });
+        bind("admin-gravar", () => {
+          post({ action: "setAdminKey", id: doc.detail.id, key: field("admin-nova") });
+          // Fica aberto até a Anthropic aceitar: a recusa volta em `claude.admin.notice`.
+          open.adminPosted = true;
+        });
         bind("conta-editar-gravar", () => {
           const name = field("conta-editar-nome");
           if (!name.trim()) return;
@@ -1068,6 +1091,10 @@
               post({ action: "searchMarket", text: open["busca-marketplace"] || "" });
             draw();
           });
+        });
+        bind("trazer-confirmar", () => {
+          const id = field("trazer-espaco");
+          if (id) post({ action: "bring", id });
         });
         bind("plugin-clonar", () => {
           post({ action: "addPlugin", origin: "repository", url: field("plugin-url") });
@@ -1235,7 +1262,87 @@
         }
         return html;
       }
+      function linhaGasto(item, sufixo) {
+        if (item.loading) return espera("Lendo o gasto da organização…");
+        if (item.empty || (item.text && !item.cost)) {
+          return (
+            '<div class="uso-linha"><span>' +
+            esc(item.label) +
+            "<small>" +
+            esc(item.text) +
+            "</small></span></div>"
+          );
+        }
+        return (
+          '<div class="uso-linha"><span>' +
+          esc(item.label) +
+          "<small>" +
+          esc(item.tokens || item.updated || "") +
+          "</small></span><b>" +
+          esc(item.cost) +
+          "</b></div>"
+        );
+      }
+      function fichaClaude(detail) {
+        const gasto = detail.claude || {};
+        const admin = gasto.admin || {};
+        const console_ = gasto.console || {};
+        const key = detail.key || {};
+        return (
+          '<div class="account"><div class="who"><span class="avatar" aria-hidden="true">' +
+          esc(detail.initial || initial(detail.name)) +
+          "</span><div><b>" +
+          esc(detail.name) +
+          "</b><small>Claude</small></div></div>" +
+          '<div class="uso-card uso-claude">' +
+          linhaGasto(gasto.runs || {}) +
+          (gasto.org ? linhaGasto(gasto.org) : "") +
+          "</div>" +
+          '<p class="hint">' +
+          esc(console_.text || "") +
+          "</p>" +
+          '<p class="conta-site"><a href="' +
+          esc(console_.href || "https://platform.claude.com/") +
+          '" target="_blank" rel="noopener noreferrer"><span>' +
+          esc(console_.linkText || "platform.claude.com") +
+          "</span>" +
+          OUT +
+          "</a></p></div>" +
+          "<h2>Chave</h2>" +
+          '<p class="hint">Chave gravada neste computador. O celular não a recebe. Trocar renova a chave desta mesma conta.</p>' +
+          (detail.keyNotice ? '<p class="cfg-notice">' + esc(detail.keyNotice) + "</p>" : "") +
+          (open.chave
+            ? '<div class="mcp-form"><label>Nova chave<input id="chave-nova" type="password" autocomplete="off" placeholder="sk-ant-" /></label>' +
+              '<button class="acao" id="chave-gravar" type="button">' +
+              (detail.keyAsk ? "Confirmar e gravar" : "Gravar") +
+              "</button></div>"
+            : "") +
+          '<div class="actions"><button class="novo" type="button" data-open="chave">' +
+          esc(key.replace || "Trocar") +
+          "</button></div>" +
+          (admin.present
+            ? "<h2>Chave Admin</h2>" +
+              '<p class="hint">Chave Admin gravada. Serve só para ler o gasto da organização.</p>'
+            : open.admin
+              ? "<h2>Chave Admin</h2>"
+              : "") +
+          (admin.notice ? '<p class="cfg-notice">' + esc(admin.notice) + "</p>" : "") +
+          (open.admin
+            ? '<p class="hint">' +
+              esc(admin.warning || "") +
+              '</p><div class="mcp-form"><label>Chave Admin<input id="admin-nova" type="password" autocomplete="off" placeholder="sk-ant-admin" /></label>' +
+              '<div class="actions"><button class="acao" id="admin-gravar" type="button">Gravar</button>' +
+              '<button class="novo" type="button" data-open="admin">Cancelar</button></div></div>'
+            : admin.present
+              ? '<div class="actions"><button class="novo" type="button" data-open="admin">Trocar</button>' +
+                '<button class="fechar" type="button"' +
+                act({ action: "removeAdminKey", id: detail.id }) +
+                ">Retirar chave Admin</button></div>"
+              : '<p class="conta-site"><button class="link-texto" type="button" data-open="admin">Adicionar chave Admin</button></p>')
+        );
+      }
       function ficha(detail) {
+        if (detail.provider === "claude") return fichaClaude(detail);
         const uso = detail.usage || {};
         const consumo = consumoDe(uso);
         const link = detail.link || {};
@@ -1625,6 +1732,9 @@
           let body = "";
           if (origin === "marketplace") {
             body =
+              '<p class="hint">' +
+              esc(market.label || "") +
+              "</p>" +
               search("busca-marketplace", "Pesquisar no marketplace") +
               '<ul class="market-list">' +
               (market.hits || [])
@@ -1670,12 +1780,33 @@
             body +
             "</div>";
         }
+        const others = doc.others || [];
+        const bring = others.length
+          ? '<div class="mcp-form"><p class="hint">Copia os servidores à mão e os plugins de outro espaço. Chegam desligados, sem segredo nem login: servidor de endereço pede Entrar.</p>' +
+            '<label>Trazer de outro espaço<select id="trazer-espaco">' +
+            others
+              .map(
+                (item) =>
+                  '<option value="' +
+                  esc(item.id) +
+                  '">' +
+                  esc(item.name) +
+                  " (" +
+                  (item.provider === "claude" ? "Claude" : "Cursor") +
+                  ")</option>",
+              )
+              .join("") +
+            '</select></label><button class="acao" id="trazer-confirmar" type="button">Trazer</button>' +
+            (doc.bringNotice ? '<p class="hint">' + esc(doc.bringNotice) + "</p>" : "") +
+            "</div>"
+          : "";
         return (
           '<section class="cfg-block"><h2>MCP</h2><p class="hint">Os servidores que o agente pode chamar. O alcance é este computador, este projeto ou um plugin. O comando, o endereço e o segredo não aparecem.</p>' +
           search("busca-mcp", "Pesquisar servidores") +
           servers +
           '<button class="acao" type="button" data-open="mcp">Novo servidor MCP</button>' +
           serverForm +
+          bring +
           '</section><section class="cfg-block"><h2>Plugins</h2><p class="hint">Um plugin pode trazer servidores MCP, regras e skills. A origem é o marketplace, um repositório ou esta máquina.</p>' +
           search("busca-plugin", "Pesquisar plugins") +
           plugins +
@@ -1717,9 +1848,29 @@
           ? '<form class="mcp-form"><label>Nome<input id="skill-nome" type="text" placeholder="Nome da skill" /></label>' +
             '<button class="acao" id="skill-adicionar" type="button">Adicionar</button></form>'
           : "";
+        const rules =
+          data.provider === "claude"
+            ? '<p class="skill-group">Regras do Cursor na run Claude</p><p class="hint">Traz as regras de .cursor/rules e o .cursorrules da pasta para a run, sem escrever nada nela. Desligue se a pasta já mantém o CLAUDE.md com o mesmo conteúdo.</p>' +
+              '<div class="skill-row"><div><b>Regras do Cursor na run Claude</b><small>' +
+              (data.cursorRules === false ? "Desligadas" : "Ligadas") +
+              '</small></div><div class="actions"><button class="' +
+              (data.cursorRules === false ? "novo" : "fechar") +
+              ' skill-toggle" id="regras-cursor" type="button"' +
+              act({ action: "toggleCursorRules" }) +
+              ">" +
+              (data.cursorRules === false ? "Ligar" : "Desligar") +
+              "</button></div></div>"
+            : "";
+        const origin =
+          data.provider === "claude"
+            ? "As do Claude vêm de ~/.claude/skills."
+            : "As do Cursor vêm com o editor.";
         return (
-          '<h2>Skills</h2><p class="hint">As skills que o agente pode usar. As do Cursor vêm com o editor. As de plugin vêm do plugin. A pasta sua começa vazia. Desligar não apaga o arquivo.</p>' +
+          '<h2>Skills</h2><p class="hint">As skills que o agente pode usar. ' +
+          origin +
+          " As de plugin vêm do plugin. A pasta sua começa vazia. Desligar não apaga o arquivo.</p>" +
           groups +
+          rules +
           '<div style="margin-top:12px"><button class="acao" id="skill-nova" type="button" data-open="skill">' +
           esc(data.add || "Adicionar skill") +
           "</button></div>" +

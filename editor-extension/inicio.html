@@ -448,12 +448,25 @@
       let menu = "";
       let pendingPick = false;
       let faltaMais = false;
+      // Adicionar conta em Contas: o provedor e o nome escolhidos (o formulário do Novo espaço guarda os seus em `form`).
+      let addProvider = "cursor";
+      let addName = "";
       const nav = document.getElementById("nav");
       const corpo = document.getElementById("corpo");
 
       function novoForm(extra) {
         return Object.assign(
-          { name: "", color: "", account: "", folders: [], addKey: false, key: "", bringOld: true },
+          {
+            name: "",
+            color: "",
+            account: "",
+            folders: [],
+            addKey: false,
+            key: "",
+            bringOld: true,
+            provider: "cursor",
+            accountName: "",
+          },
           extra || {},
         );
       }
@@ -471,7 +484,47 @@
         return ((doc && doc.spaces) || []).find((item) => item.id === id);
       }
       function accountLabel(item) {
-        return [item.name, item.email].filter(Boolean).join(" · ");
+        return [item.name, item.email, item.providerLabel].filter(Boolean).join(" · ");
+      }
+      // Os campos de Adicionar conta pedem o provedor primeiro. Claude: nome e chave da API, sem e-mail e sem entrar no navegador.
+      function addAccountFields(provider, name, key, errKey, errName) {
+        const picker =
+          '<label class="field" style="margin-top:0">Provedor<select id="provedor">' +
+          [
+            ["cursor", "Cursor"],
+            ["claude", "Claude"],
+          ]
+            .map(
+              (item) =>
+                '<option value="' +
+                item[0] +
+                '"' +
+                (provider === item[0] ? " selected" : "") +
+                ">" +
+                item[1] +
+                "</option>",
+            )
+            .join("") +
+          "</select></label>";
+        if (provider === "claude")
+          return (
+            picker +
+            '<label class="field">Nome da conta<input id="nome-conta-nova" maxlength="80" value="' +
+            esc(name) +
+            '" /></label>' +
+            errName +
+            '<label class="field">Chave da API<input id="chave" type="password" autocomplete="off" placeholder="sk-ant-" value="' +
+            esc(key) +
+            '" /></label><small>Chave da API do Console da Anthropic. Conferida na Anthropic antes de gravar. Fica neste computador e não aparece de novo.</small>' +
+            errKey
+          );
+        return (
+          picker +
+          '<label class="field">Chave da plataforma<input id="chave" type="password" autocomplete="off" placeholder="crsr_" value="' +
+          esc(key) +
+          '" /></label><small>Conferida na conta antes de gravar. Fica neste computador e não aparece de novo.</small>' +
+          errKey
+        );
       }
       function uniqueName(base, taken) {
         const names = new Set(taken.map((item) => item.name));
@@ -506,8 +559,14 @@
           form.account = doc.added;
           form.addKey = false;
           form.key = "";
+          form.provider = "cursor";
+          form.accountName = "";
         }
-        if (!doc.refused) faltaMais = false;
+        if (!doc.refused) {
+          faltaMais = false;
+          addProvider = "cursor";
+          addName = "";
+        }
         const stay = wasPick || doc.refused || (doc.notice && doc.notice.kind === "falha");
         if (doc.confirmAccount) {
           view = { kind: "confirmAccount", ...doc.confirmAccount };
@@ -819,11 +878,8 @@
             .join("") +
           '<option value="__nova">Adicionar conta</option>';
         const adicionar = form.addKey
-          ? '<div class="work"><label class="field" style="margin-top:0">Chave da plataforma' +
-            '<input id="chave" type="password" autocomplete="off" placeholder="crsr_" value="' +
-            esc(form.key) +
-            '" /></label><small>Conferida na conta antes de gravar. Fica neste computador e não aparece de novo.</small>' +
-            err("key") +
+          ? '<div class="work">' +
+            addAccountFields(form.provider, form.accountName, form.key, err("key"), err("name")) +
             '<div class="acts" style="margin-top:10px"><button class="acao" type="button" id="chave-gravar">Adicionar conta</button>' +
             '<button class="novo" type="button" id="chave-cancelar">Cancelar</button></div></div>'
           : "";
@@ -950,7 +1006,7 @@
         if (!space) return lista();
         const options =
           '<option value="">Escolha a conta</option>' +
-          (doc.accounts || [])
+          (space.choices || [])
             .map(
               (item) =>
                 '<option value="' + esc(item.id) + '">' + esc(accountLabel(item)) + "</option>",
@@ -960,7 +1016,9 @@
           "<h2>" +
           esc(space.name) +
           " — escolher conta</h2>" +
-          '<p class="hint">Este espaço está sem conta. Escolher conta é a única troca de conta que existe, e a conta não muda depois.</p>' +
+          '<p class="hint">Este espaço está sem conta. Escolher conta é a única troca de conta que existe, e a conta não muda depois. Só aparecem contas do ' +
+          esc(space.providerLabel || "mesmo provedor") +
+          ", o provedor deste espaço.</p>" +
           '<div class="field">Conta<select id="conta-escolhida">' +
           options +
           "</select></div>" +
@@ -1012,7 +1070,7 @@
               "</span><span><b>" +
               esc(item.name) +
               "</b><small>" +
-              esc([item.label, item.email].filter(Boolean).join(" · ")) +
+              esc([item.providerLabel, item.label, item.email].filter(Boolean).join(" · ")) +
               '</small></span></div><div class="acts">' +
               '<button class="novo" type="button" data-go="renameAccount" data-id="' +
               esc(item.id) +
@@ -1030,16 +1088,25 @@
           .join("");
         const err = fieldError("key");
         const form2 = faltaMais
-          ? '<div class="work"><label class="field" style="margin-top:0">Chave da plataforma<input id="chave" type="password" autocomplete="off" placeholder="crsr_" /></label>' +
-            "<small>Conferida na conta antes de gravar. Fica neste computador e não aparece de novo.</small>" +
-            (err
-              ? '<span class="erro-texto" style="color:var(--falha)">' + esc(err) + "</span>"
-              : "") +
+          ? '<div class="work">' +
+            addAccountFields(
+              addProvider,
+              addName,
+              "",
+              err
+                ? '<span class="erro-texto" style="color:var(--falha)">' + esc(err) + "</span>"
+                : "",
+              fieldError("name")
+                ? '<span class="erro-texto" style="color:var(--falha)">' +
+                    esc(fieldError("name")) +
+                    "</span>"
+                : "",
+            ) +
             '<div class="acts" style="margin-top:10px"><button class="acao" type="button" id="chave-gravar-conta">Adicionar conta</button>' +
             '<button class="novo" type="button" id="chave-cancelar-conta">Cancelar</button></div></div>'
           : "";
         return (
-          '<div class="head-row"><div><h2>Contas</h2><p class="hint">A chave fica neste computador e não aparece de novo. Não há conta «em uso».</p></div>' +
+          '<div class="head-row"><div><h2>Contas</h2><p class="hint">A chave fica neste computador e não aparece de novo. Não há conta «em uso». Cada conta é do Cursor ou do Claude, e o espaço usa o provedor da conta que você escolhe.</p></div>' +
           '<button class="acao" type="button" id="adicionar-conta">Adicionar conta</button></div>' +
           form2 +
           (rows || '<p class="hint">Nenhuma conta ainda.</p>')
@@ -1053,7 +1120,10 @@
         return (
           '<div class="dialogo"><h2>Apagar a conta ' +
           esc(account.email || account.name) +
-          '?</h2><p class="hint" style="margin-top:8px">A chave e o login do navegador desta conta saem deste computador.' +
+          '?</h2><p class="hint" style="margin-top:8px">' +
+          (account.provider === "claude"
+            ? "A chave desta conta sai deste computador."
+            : "A chave e o login do navegador desta conta saem deste computador.") +
           (used.length
             ? " Estes espaços ficam, sem conta, e não abrem run até você escolher outra conta para eles:"
             : "") +
@@ -1265,6 +1335,10 @@
           if (account && account.value !== "__nova") form.account = account.value;
           const trazer = document.getElementById("trazer");
           if (trazer) form.bringOld = trazer.checked;
+          const provider = document.getElementById("provedor");
+          if (provider) form.provider = provider.value;
+          const accountName = document.getElementById("nome-conta-nova");
+          if (accountName) form.accountName = accountName.value;
         }
         if (view.kind === "rename") {
           const name = document.getElementById("nome");
@@ -1438,7 +1512,12 @@
         on("copiar-endereco", () => copiar("endereco-tunel"));
         on("chave-gravar", () => {
           syncFormFields();
-          post({ action: "addAccount", key: form.key });
+          post({
+            action: "addAccount",
+            provider: form.provider,
+            name: form.accountName,
+            key: form.key,
+          });
         });
         on("chave-cancelar", () => {
           form.addKey = false;
@@ -1449,11 +1528,34 @@
           faltaMais = true;
           draw();
         });
-        on("chave-gravar-conta", () => post({ action: "addAccount", key: value("chave") }));
+        on("chave-gravar-conta", () => {
+          addName = value("nome-conta-nova");
+          post({
+            action: "addAccount",
+            provider: addProvider,
+            name: addName,
+            key: value("chave"),
+          });
+        });
         on("chave-cancelar-conta", () => {
           faltaMais = false;
+          addProvider = "cursor";
+          addName = "";
           draw();
         });
+        const provedor = document.getElementById("provedor");
+        if (provedor) {
+          provedor.addEventListener("change", () => {
+            if (view.kind === "new") {
+              syncFormFields();
+              form.key = "";
+            } else {
+              addName = value("nome-conta-nova");
+              addProvider = provedor.value;
+            }
+            draw();
+          });
+        }
         const select = document.getElementById("conta");
         if (select) {
           select.addEventListener("change", () => {

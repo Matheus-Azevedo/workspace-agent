@@ -25,7 +25,8 @@ from workspace_agent.gallery import (
 )
 from workspace_agent.journal import Journal
 from workspace_agent import spaces
-from workspace_agent.copy_store import secrets_in
+from workspace_agent.copy_store import account_of, secrets_in
+from workspace_agent.claude_keys import confirm_admin_key, confirm_claude_key
 from workspace_agent.keys import PlatformKeys, confirm_account, read_platform_key
 from workspace_agent.chat import merge_model_choice
 from workspace_agent.models import (
@@ -192,6 +193,8 @@ class PhoneRoutes:
         self.on_models = on_models
         # A lista do espaço para conferir a escolha do celular num chat novo.
         self.space_models = space_models
+        # A chave do provedor em `model.json` (`claude`); sem ela vale a escolha do topo, a do Cursor.
+        self.choice_key: str | None = None
         self._logged_lines: dict[str, int] = {}
         self._logged_body: dict[str, str] = {}
         self._hidden: list[str] = []
@@ -260,7 +263,7 @@ class PhoneRoutes:
     def _read_models(self) -> Outcome:
         secret = self.read_key()
         path = self.model_path
-        choice = load_choice(path) if path is not None else ModelChoice(None, ())
+        choice = load_choice(path, self.choice_key) if path is not None else ModelChoice(None, ())
         if secret is None or self.list_models is None:
             return Outcome(409, NO_KEY, "text/plain; charset=utf-8")
         try:
@@ -500,10 +503,11 @@ class Listener:
 
     def _wire_network(self) -> None:
         """A rede real das Configurações. Fora daqui, a classe não valida nem sai para a rede."""
-        from workspace_agent import mcp_servers, plugins, repos, usage
+        from workspace_agent import claude_cost, mcp_servers, plugins, repos, usage
 
         settings = self.editor_settings
         settings.usage = usage.PeriodCache(settings.key_of)
+        settings.org_cost = usage.PeriodCache(settings.admin_key_of, read=claude_cost.read_org_cost, ttl=900.0)
         settings.whoami = lambda host, token: repos.whoami(host, token)
         settings.list_repos = lambda host, token: repos.list_repos(host, token)
         settings.probe = lambda item: mcp_servers.probe(item)
@@ -513,8 +517,11 @@ class Listener:
         settings.open_url = mcp_servers.open_in_profile
         settings.redirect = self.url + "mcp/retorno"
         settings.fetch_index = plugins.fetch_index
+        settings.fetch_claude_index = plugins.fetch_claude_index
         settings.note = lambda text, part, error: self.journal.record(text, error=error, part=part)
         settings.confirm = confirm_account
+        settings.confirm_claude = confirm_claude_key
+        settings.confirm_admin = confirm_admin_key
 
     def chat_document(self) -> dict[str, object]:
         runs = self.chat_runs
@@ -683,7 +690,7 @@ class Listener:
         threading.Thread(target=work, daemon=True).start()
 
     def _load_models(self) -> None:
-        secret = read_platform_key(self.keys.path, self.keys.account)
+        secret = self._cursor_key()
         if secret is None:
             self._models = []
             return
@@ -697,6 +704,15 @@ class Listener:
                 self.on_models(listed)
             except OSError:
                 pass
+
+    def _cursor_key(self) -> str | None:
+        """A chave que vai a `api.cursor.com`: só a de conta do Cursor, nunca a de outro provedor."""
+        account = self.keys.account
+        if account is not None:
+            found = account_of(self.keys.path, account)
+            if found is None or found.provider != "cursor":
+                return None
+        return read_platform_key(self.keys.path, account)
 
     def models_now(self) -> list[ModelOption]:
         """A lista do espaço já, sem esperar a janela: confere a escolha do celular num chat novo."""

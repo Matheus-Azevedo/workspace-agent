@@ -19,7 +19,7 @@ cloud-agent (app Android)
 workspace-agent (este aplicativo)
         │
         ├── janela Code-OSS e runtime Python no mesmo tempo de vida
-        ├── cursor-sdk, runtime local, cwd da pasta
+        ├── cursor-sdk (padrão) ou claude-agent-sdk, conforme a conta do espaço; cwd da pasta
         ├── bridge em 127.0.0.1
         ├── túnel de saída, ligado na aba App
         └── dados da janela em editor/
@@ -46,7 +46,7 @@ guia (python -m workspace_agent.guia, sem janela, um por máquina)
         │  troca o segredo pela credencial interna e encaminha
         ├──────────────► runtime do espaço A (127.0.0.1:porta própria)
         │                   ├── janela Code-OSS, --user-data-dir espacos/A/editor
-        │                   ├── cursor-sdk: cwd = raiz principal, dirs = outras
+        │                   ├── cursor-sdk ou claude-agent-sdk (da conta): cwd = raiz principal, dirs = outras
         │                   └── conta fixa, MCP, plugins, repositórios de A
         └──────────────► runtime do espaço B (pode estar sem janela)
 
@@ -72,16 +72,16 @@ Peças:
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Domínio        | Espaço, pasta, agente, run, evento. Sem SDK e sem socket                                                                                                                                                                                                                        |
 | Aplicação      | Um caso de uso por ação: listar pastas, cadastrar, retirar, gravar chave, apagar chave, listar modelos, gravar a escolha, mostrar segredo, gerar segredo, ligar túnel, desligar túnel, instalar o cloudflared, instalar este computador, criar, acompanhar, continuar, cancelar |
-| Adaptador SDK  | `cursor-sdk` com `local` e `cwd`. Sobe e derruba a bridge                                                                                                                                                                                                                       |
+| Adaptador SDK  | `cursor-sdk` com `local` e `cwd` (padrão) e `claude-agent-sdk` pela conta Claude; o provedor é fixo no espaço (ADR-006). Sobe e derruba a bridge                                                                                                                                |
 | Adaptador HTTP | Atende o app. Confere o segredo. Não repassa a chave da plataforma                                                                                                                                                                                                              |
 
 ## Stack
 
-| Camada    | Escolha                                 |
-| --------- | --------------------------------------- |
-| Linguagem | Python. Pacote `workspace_agent`        |
-| SDK       | `cursor-sdk`, runtime local             |
-| Teste     | pytest, SDK falso, sem rede e sem chave |
-| Código    | `src/workspace_agent/` e `tests/`       |
+| Camada    | Escolha                                    |
+| --------- | ------------------------------------------ |
+| Linguagem | Python. Pacote `workspace_agent`           |
+| SDK       | `cursor-sdk` (padrão) e `claude-agent-sdk` |
+| Teste     | pytest, SDK falso, sem rede e sem chave    |
+| Código    | `src/workspace_agent/` e `tests/`          |
 
 `scripts/instalar` verifica e instala só o que falta (Python, pacotes do sistema com `pkexec`, `.venv`, o clone `../code-oss`, o Node da `.nvmrc` fora do `PATH` da sessão, `pnpm` pelo `corepack`, a compilação, o Electron e os atalhos, com o passo `atalho` que grava o lançador do Início); `scripts/abrir-janela` sem argumento abre o Início e `--espaco <id>` abre um espaço; o botão Instalar da aba Área de trabalho corre o mesmo script com `--app`, que só verifica o que a janela aberta está a usar. `scripts/abrir-janela` abre o aplicativo desta cópia com o Python de `.venv`, grava a saída em `~/.local/share/workspace-agent/abrir-janela.log` sem segredos e notifica quando a janela não abre. O runtime lança `../code-oss/.build/electron/code-oss` direto, com as variáveis do `code.sh`, sem `node`. A escuta sobe antes da janela. Fechar grava o diretório e encerra a janela e o runtime. Minimizar deixa os dois no ar.
