@@ -17,25 +17,27 @@ import threading
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
 from workspace_agent import migration, shortcut, spaces
+from workspace_agent.claude_keys import ClaudeConfirm, confirm_claude_key
 from workspace_agent.copy_store import (
     account_key,
     data_home,
     account_record,
     forget_account,
     key_file,
+    provider_of,
     put_account,
     read_accounts,
     read_conversations,
     rename_account,
     sign_out,
 )
-from workspace_agent.domain import Folder, Space, validate_space
+from workspace_agent.domain import PROVIDERS, Folder, Space, validate_space
 from workspace_agent.editor_settings import DESKTOP_COPY, INSTALL
 from workspace_agent.folders import Pick, default_pick
 from workspace_agent.guide import GuideLink
@@ -57,9 +59,15 @@ REASONS = {
     "duplicate_name": ("folders", "Dois diretórios têm o mesmo nome neste espaço."),
     "relative_path": ("folders", "Informe o caminho completo do diretório."),
     "missing_path": ("folders", "Esse diretório não existe neste computador."),
+    "wrong_provider": ("account", "Essa conta é de outro provedor. O provedor do espaço não muda."),
 }
 KEY_REFUSED = "A conta não aceitou essa chave. Nada foi gravado."
 KEY_OFFLINE = "Não foi possível conferir a chave na conta. Nada foi gravado."
+# O provedor aparece como «Claude», nunca como «Claude Code» (diretriz da Anthropic).
+PROVIDER_LABELS = {"cursor": "Cursor", "claude": "Claude"}
+CLAUDE_REFUSED = "A Anthropic recusou essa chave. Nada foi gravado."
+CLAUDE_FORBIDDEN = "A Anthropic não deixa essa chave listar os modelos. Nada foi gravado."
+CLAUDE_OFFLINE = "Não foi possível conferir a chave na Anthropic. Nada foi gravado."
 UNTRUSTED = (
     "O lançador foi gravado, mas o ambiente não o marcou como confiável. "
     "Clique com o botão direito nele e escolha Permitir iniciar."
@@ -141,6 +149,7 @@ class Lobby:
         *,
         pick: Pick = default_pick,
         confirm: Confirmer = confirm_account,
+        confirm_claude: ClaudeConfirm = confirm_claude_key,
         spawn: Spawn | None = None,
         launcher: Launcher | None = None,
         remove_launcher: Callable[[str], None] | None = None,
@@ -156,6 +165,7 @@ class Lobby:
         self.adopt = adopt if adopt is not None else (lambda machine, space, bring: migration.adopt(machine, space, bring=bring))
         self.pick = pick
         self.confirm = confirm
+        self.confirm_claude = confirm_claude
         self.spawn = spawn if spawn is not None else default_spawn(shortcut.repo_script())
         self.launcher = launcher if launcher is not None else shortcut.launcher_for
         self.remove_launcher = (
@@ -222,13 +232,24 @@ class Lobby:
         name = item.get("name") if isinstance(item.get("name"), str) else ""
         email = item.get("email") if isinstance(item.get("email"), str) else ""
         label = item.get("label") if isinstance(item.get("label"), str) else ""
+        provider = provider_of(item)
         return {
             "id": item.get("id"),
             "name": name,
             "email": email,
             "label": label,
             "initial": name.strip()[:1].upper() or "?",
+            "provider": provider,
+            "providerLabel": PROVIDER_LABELS[provider],
         }
+
+    def _choices(self, space: Space, accounts: list[dict[str, object]]) -> list[dict[str, object]]:
+        """Escolher conta: só as contas com chave do provedor do espaço."""
+        return [
+            self._account_row(item)
+            for item in accounts
+            if provider_of(item) == space.provider and self._has_key(str(item["id"]))
+        ]
 
     def document(self, **extra: object) -> dict[str, object]:
         accounts = self._accounts()
@@ -246,6 +267,9 @@ class Lobby:
                 {
                     "id": space.id,
                     "name": space.name,
+                    "provider": space.provider,
+                    "providerLabel": PROVIDER_LABELS[space.provider],
+                    "choices": [] if has_account else self._choices(space, accounts),
                     "color": space.color or PALETTE[-1],
                     "account": self._account_row(account) if has_account and account is not None else None,
                     "noAccount": not has_account,
@@ -402,6 +426,8 @@ class Lobby:
             account,
             self._folders_of(action),
             color=color,
+            # O provedor do espaço é o da conta escolhida e não muda depois.
+            provider=provider_of(account_record(self._accounts_path(), account)),
             is_dir=self.is_dir,
         )
         if error or space is None:
@@ -436,7 +462,7 @@ class Lobby:
             error = "missing_path"
         if error:
             return self._refused(error)
-        changed = Space(space.id, space.name, space.account, folders, space.color)
+        changed = replace(space, folders=folders)
         spaces.write_space(self.root, changed)
         if not self.is_open(space.id):
             return self.document(notice=_notice("Diretórios gravados. Valem na próxima vez que o espaço abrir."))
@@ -462,7 +488,7 @@ class Lobby:
         if error:
             return self._refused(error)
         color = str(action.get("color") or "").strip() or space.color
-        changed = Space(space.id, name, space.account, space.folders, color)
+        changed = replace(space, name=name, color=color)
         opened = self.is_open(space.id)
         # Com a janela aberta o `.code-workspace` dela não muda de nome: o novo vale quando abrir de novo.
         spaces.write_space(self.root, changed, workspace=not opened)
@@ -503,7 +529,12 @@ class Lobby:
         return self.document(opened=space.id, closing=True)
 
     def _add_account(self, action: dict[str, object]) -> dict[str, object]:
-        """Adicionar confere a chave na conta antes de gravar e nunca a devolve."""
+        """Adicionar confere a chave no provedor antes de gravar e nunca a devolve."""
+        provider = str(action.get("provider") or "cursor")
+        if provider not in PROVIDERS:
+            return self.document(notice=_notice("Escolha o provedor da conta.", "falha", "provider"), refused="provider")
+        if provider == "claude":
+            return self._add_claude_account(action)
         key = str(action.get("key") or "").strip()
         if not key:
             return self.document(notice=_notice("Informe a chave da plataforma.", "falha", "key"))
@@ -515,6 +546,25 @@ class Lobby:
         account_id = self._id_for(outcome.account.name, outcome.account.email)
         put_account(self._accounts_path(), account_id, outcome.account.name, outcome.account.email, key, active=False)
         return self.document(notice=_notice(f"Conta {outcome.account.name} adicionada."), added=account_id)
+
+    def _add_claude_account(self, action: dict[str, object]) -> dict[str, object]:
+        """A conta Claude pede nome e chave da API. A Anthropic não devolve nome nem e-mail: o nome é o que a pessoa escreveu."""
+        name = str(action.get("name") or "").strip()[:ACCOUNT_NAME_MAX].strip()
+        if not name:
+            return self.document(notice=_notice("Informe o nome da conta.", "falha", "name"), refused="name")
+        key = str(action.get("key") or "").strip()
+        if not key:
+            return self.document(notice=_notice("Informe a chave da API.", "falha", "key"), refused="key")
+        outcome = self.confirm_claude(key)
+        if outcome.kind != "accepted":
+            if outcome.kind == "rejected":
+                return self.document(notice=_notice(CLAUDE_REFUSED, "falha", "key"), refused="key")
+            if outcome.kind == "forbidden":
+                return self.document(notice=_notice(CLAUDE_FORBIDDEN, "falha", "key"), refused="key")
+            return self.document(notice=_notice(CLAUDE_OFFLINE, "falha", "key"), refused="offline")
+        account_id = self._id_for(name, None)
+        put_account(self._accounts_path(), account_id, name, None, key, active=False, provider="claude")
+        return self.document(notice=_notice(f"Conta {name} adicionada."), added=account_id)
 
     def _id_for(self, name: str, email: str | None) -> str:
         """A mesma conta que entra de novo mantém o id: o espaço dela volta a ter conta."""
@@ -543,7 +593,10 @@ class Lobby:
             return self.document(notice=_notice("Essa conta não está nesta máquina.", "falha"))
         if action.get("confirm") is not True:
             return self.document(notice=_notice("Confirme para apagar a conta.", "leve"))
+        claude = provider_of(account_record(self._accounts_path(), account_id)) == "claude"
         forget_account(self.root, account_id)
+        if claude:
+            return self.document(notice=_notice("A chave desta conta saiu deste computador. Os espaços dela ficam sem conta, com as conversas."))
         return self.document(notice=_notice("A chave e o login do navegador desta conta saíram deste computador."))
 
     def _choose_account(self, action: dict[str, object]) -> dict[str, object]:
@@ -556,6 +609,8 @@ class Lobby:
             return self.document(notice=_notice("Este espaço já tem conta. A conta de um espaço não muda.", "falha"))
         if not account_id or not self._has_key(account_id):
             return self._refused("no_account")
+        if provider_of(account_record(self._accounts_path(), account_id)) != space.provider:
+            return self._refused("wrong_provider")
         if self.is_open(space.id):
             return self.document(notice=_notice("Feche o espaço antes de escolher a conta.", "falha"))
         hidden = self._other_account_conversations(space, account_id)
@@ -569,7 +624,7 @@ class Lobby:
                 refused="confirm",
                 confirmAccount={"id": space.id, "account": account_id, "from": space.account, "count": hidden},
             )
-        spaces.write_space(self.root, Space(space.id, space.name, account_id, space.folders, space.color))
+        spaces.write_space(self.root, replace(space, account=account_id))
         return self.document(notice=_notice(f"{space.name} passou a usar essa conta."))
 
     def _other_account_conversations(self, space: Space, account_id: str) -> int:

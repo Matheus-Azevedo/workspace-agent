@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from workspace_agent.domain import Folder, Space, space_id_for, validate_space
+from workspace_agent.domain import DEFAULT_PROVIDER, Folder, Space, provider_from, space_id_for, validate_space
 
 SPACES = "espacos"
 SPACE_FILE = "espaco.json"
@@ -54,7 +54,7 @@ def _space_from(data: object, space_id: str) -> Space | None:
         return None
     account = data.get("account") if isinstance(data.get("account"), str) else ""
     color = data.get("color") if isinstance(data.get("color"), str) else ""
-    return Space(space_id, name.strip(), account, tuple(folders), color)
+    return Space(space_id, name.strip(), account, tuple(folders), color, provider_from(data.get("provider")))
 
 
 def read_space(root: Path, space_id: str) -> Space | None:
@@ -116,6 +116,7 @@ def write_space(root: Path, space: Space, created: float | None = None, *, works
         "id": space.id,
         "name": space.name,
         "account": space.account,
+        "provider": provider_from(space.provider),
         "folders": [{"name": item.name, "path": item.path} for item in space.folders],
         "color": space.color,
         "created": stamp,
@@ -149,9 +150,10 @@ def create_space(
     folders: tuple[Folder, ...],
     *,
     color: str = "",
+    provider: str = DEFAULT_PROVIDER,
     is_dir: IsDir = lambda path: Path(path).is_dir(),
 ) -> tuple[Space | None, str | None]:
-    """Valida no domínio, confere os diretórios no disco e só então grava."""
+    """Valida no domínio, confere os diretórios no disco e só então grava. O provedor é o da conta e fica fixo."""
     existing = list_spaces(root)
     error = validate_space(name, account, folders, tuple(item.name for item in existing))
     if error:
@@ -165,6 +167,7 @@ def create_space(
         account.strip(),
         tuple(Folder(item.name.strip(), item.path) for item in folders),
         color,
+        provider_from(provider),
     )
     write_space(root, space)
     return space, None

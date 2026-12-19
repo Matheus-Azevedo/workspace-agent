@@ -45,14 +45,15 @@ A chave da conta Claude do espaço SHALL entrar só no ambiente do subprocesso d
 
 ### Requirement: Configuração isolada
 
-A sessão SHALL usar `CLAUDE_CONFIG_DIR` em `espacos/<id>/claude/`, dentro do espaço, com modo `0700`, e `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`. A sessão SHALL NOT ler `~/.claude` nem usar o login do claude.ai que houver nesta máquina. `setting_sources` SHALL ser só `project`.
+A sessão SHALL usar `CLAUDE_CONFIG_DIR` em `espacos/<id>/claude/`, dentro do espaço, com modo `0700`, e `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`. A sessão SHALL NOT ler `~/.claude` nem usar o login do claude.ai que houver nesta máquina. `setting_sources` SHALL ser `[]` (nenhuma configuração de arquivo vale, nem a da pasta aberta); o `CLAUDE.md` das pastas do espaço SHALL entrar pelo `append` do prompt.
 
 #### Scenario: Diretório do espaço
 
 - **WHEN** a run Claude do espaço Pesquisa abre
 - **THEN** `env["CLAUDE_CONFIG_DIR"]` aponta para `espacos/pesquisa/claude/`
 - **THEN** esse diretório existe com modo `0700`
-- **THEN** `setting_sources` é `["project"]`
+- **THEN** `setting_sources` é `[]` e o `.claude/settings.json` da pasta (`env`, hooks) não vale
+- **THEN** o `CLAUDE.md` das pastas do espaço está no `append` do prompt
 - **THEN** `env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"]` é `1`
 
 ### Requirement: Import só no espaço Claude

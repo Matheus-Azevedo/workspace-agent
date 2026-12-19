@@ -9,8 +9,11 @@ import shutil
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 
+from workspace_agent.claude_spend import forget_spend
+from workspace_agent.domain import DEFAULT_PROVIDER, provider_from
 from workspace_agent.editor_shell import contract
 
 
@@ -103,6 +106,38 @@ def account_key(path: Path, account_id: str) -> str | None:
     return key if isinstance(key, str) and key.strip() else None
 
 
+def admin_key_of(path: Path, account_id: str) -> str:
+    """A chave Admin da conta Claude, só para ler o gasto da organização. Vazio sem chave Admin."""
+    record = account_record(path, account_id)
+    key = record.get("adminKey") if record is not None else None
+    return key if isinstance(key, str) else ""
+
+
+def provider_of(record: dict[str, object] | None) -> str:
+    """O provedor da conta; conta sem o campo é do Cursor."""
+    return provider_from(record.get("provider")) if record is not None else DEFAULT_PROVIDER
+
+
+@dataclass(frozen=True, repr=False)
+class AccountRef:
+    """Id, provedor e chave da conta de um espaço. A chave nunca sai no `repr`."""
+
+    id: str
+    provider: str
+    key: str | None
+
+    def __repr__(self) -> str:
+        return f"AccountRef(id={self.id!r}, provider={self.provider!r}, key={'***' if self.key else None})"
+
+
+def account_of(path: Path, account_id: str) -> AccountRef | None:
+    """A conta do espaço, sem olhar a conta ativa do arquivo. `None` se ela não está no arquivo."""
+    record = account_record(path, account_id)
+    if record is None:
+        return None
+    return AccountRef(account_id, provider_of(record), account_key(path, account_id))
+
+
 def existing_active_id(path: Path) -> str | None:
     doc = read_accounts(path)
     accounts = doc.get("accounts")
@@ -117,6 +152,27 @@ def existing_active_id(path: Path) -> str | None:
     return None
 
 
+def existing_cursor_id(path: Path) -> str | None:
+    """A conta do Cursor que os gravadores legados (`write_key`, `PlatformKeys.delete`) podem tocar.
+
+    A ativa, se for do Cursor; senão a única conta do Cursor do arquivo. Conta Claude nunca é devolvida, e com mais de
+    uma do Cursor e nenhuma ativa o legado não adivinha: devolve `None`.
+    """
+    doc = read_accounts(path)
+    accounts = doc.get("accounts")
+    if not isinstance(accounts, list):
+        return None
+    cursor = [
+        item["id"]
+        for item in accounts
+        if isinstance(item, dict) and isinstance(item.get("id"), str) and provider_of(item) == DEFAULT_PROVIDER
+    ]
+    active = existing_active_id(path)
+    if active in cursor:
+        return active
+    return cursor[0] if len(cursor) == 1 else None
+
+
 def secrets_in(path: Path) -> tuple[str, ...]:
     doc = read_accounts(path)
     accounts = doc.get("accounts")
@@ -126,9 +182,10 @@ def secrets_in(path: Path) -> tuple[str, ...]:
     for item in accounts:
         if not isinstance(item, dict):
             continue
-        key = item.get("key")
-        if isinstance(key, str) and key:
-            found.append(key)
+        for field in ("key", "adminKey"):
+            secret = item.get(field)
+            if isinstance(secret, str) and secret:
+                found.append(secret)
     return tuple(found)
 
 
@@ -172,13 +229,16 @@ def remove_profile(root: Path, account_id: str) -> None:
 
 def write_accounts(path: Path, accounts: list[dict[str, object]], active: str | None) -> None:
     current = next((item for item in accounts if item.get("id") == active), None)
+    # A cópia no topo (nome, e-mail e chave) é só para um leitor antigo do Cursor: nada de outro provedor vai para lá.
+    # Nome sem chave no topo faria `load_gate(path, None)` achar que há chave.
+    top = current if current is not None and provider_of(current) == DEFAULT_PROVIDER else None
     payload: dict[str, object] = {
-        "name": current.get("name") if current else "",
-        "email": current.get("email") if current else None,
+        "name": top.get("name") if top else "",
+        "email": top.get("email") if top else None,
         "active": active,
         "accounts": accounts,
     }
-    key = current.get("key") if current else None
+    key = top.get("key") if top else None
     if isinstance(key, str) and key:
         payload["key"] = key
     private = any(isinstance(item.get("key"), str) and item.get("key") for item in accounts)
@@ -198,12 +258,13 @@ def put_account(
     key: str,
     *,
     active: bool = True,
+    provider: str = DEFAULT_PROVIDER,
 ) -> None:
     with accounts_lock(path):
         doc = read_accounts(path)
         accounts = doc.get("accounts")
         kept = [item for item in accounts if isinstance(item, dict) and item.get("id") != account_id] if isinstance(accounts, list) else []
-        kept.append({"id": account_id, "name": name, "email": email, "key": key})
+        kept.append({"id": account_id, "name": name, "email": email, "key": key, "provider": provider_from(provider)})
         next_active: str | None = account_id if active else None
         if not active:
             current = doc.get("active")
@@ -257,6 +318,8 @@ def forget_account(root: Path, account_id: str) -> None:
     """Apagar a conta de um espaço: chave e `browser/<id>/` saem da raiz da máquina; os dados do espaço ficam."""
     sign_out(root, account_id)
     remove_profile(root, account_id)
+    # A conta sai de `claude-spend.json`; a `adminKey` já saiu com a conta em `sign_out` (D24, D25).
+    forget_spend(root, account_id)
 
 
 def relogin(root: Path, account_id: str) -> None:

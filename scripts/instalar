@@ -38,13 +38,14 @@ if [ -f "$CODE_OSS/package.json" ]; then
   [ -n "$found" ] && PNPM_VERSION="$found"
 fi
 SDK_VERSION="$(sed -n 's/.*cursor-sdk==\([0-9.]*\).*/\1/p' "$ROOT/pyproject.toml" | head -1)"
+CLAUDE_SDK_VERSION="$(sed -n 's/.*claude-agent-sdk==\([0-9.]*\).*/\1/p' "$ROOT/pyproject.toml" | head -1)"
 
 label() {
   case "$1" in
     python) echo "Python 3.11 ou mais novo" ;;
     sistema) echo "Pacotes do sistema: ${PACKAGES[*]}" ;;
     venv) echo "Ambiente .venv desta cópia" ;;
-    pacote) echo "workspace-agent e cursor-sdk no .venv" ;;
+    pacote) echo "workspace-agent, cursor-sdk e claude-agent-sdk no .venv" ;;
     code-oss) echo "Editor em ../code-oss, ramo workspace-agent" ;;
     node) echo "Node da .nvmrc do editor" ;;
     pnpm) echo "pnpm pelo corepack" ;;
@@ -212,14 +213,23 @@ check_pacote() {
   (cd / && env -u PYTHONPATH "$VENV_PY" -I -c '
 import importlib.metadata as m, pathlib, sys
 try:
-    if m.version("cursor-sdk") != sys.argv[1]:
+    if m.version("cursor-sdk") != sys.argv[1] or m.version("claude-agent-sdk") != sys.argv[3]:
         sys.exit(1)
     import workspace_agent
 except Exception:
     sys.exit(1)
 sys.exit(pathlib.Path(workspace_agent.__file__).resolve().parents[1] != pathlib.Path(sys.argv[2]).resolve())
-' "$SDK_VERSION" "$ROOT/src") || return 1
-  NOTE="cursor-sdk $SDK_VERSION e esta cópia em modo editável."
+' "$SDK_VERSION" "$ROOT/src" "$CLAUDE_SDK_VERSION") || return 1
+  NOTE="cursor-sdk $SDK_VERSION, claude-agent-sdk $CLAUDE_SDK_VERSION e esta cópia em modo editável."
+  # Só olha se o arquivo existe; nunca executa o binário do Claude Code.
+  if ! (cd / && env -u PYTHONPATH "$VENV_PY" -I -c '
+import importlib.util, pathlib, sys
+spec = importlib.util.find_spec("claude_agent_sdk")
+root = pathlib.Path(spec.origin).parent if spec and spec.origin else pathlib.Path("/nonexistent")
+sys.exit(0 if (root / "_bundled" / "claude").is_file() else 1)
+'); then
+    NOTE="$NOTE Aviso: o pacote claude-agent-sdk não trouxe o binário do Claude Code; a run Claude não abre nesta máquina até o Claude Code nativo estar no PATH."
+  fi
 }
 fix_pacote() {
   [ -x "$VENV_PY" ] || { FAIL="Falta o .venv."; return 1; }

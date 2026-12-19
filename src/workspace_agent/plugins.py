@@ -15,6 +15,15 @@ from workspace_agent import mcp_servers
 
 MARKETPLACE_REPO = "https://github.com/cursor/plugins"
 MARKETPLACE_INDEX = "https://raw.githubusercontent.com/cursor/plugins/main/.cursor-plugin/marketplace.json"
+CLAUDE_MARKETPLACE_REPO = "https://github.com/anthropics/claude-plugins-official"
+CLAUDE_MARKETPLACE_INDEX = (
+    "https://raw.githubusercontent.com/anthropics/claude-plugins-official/main/.claude-plugin/marketplace.json"
+)
+CLAUDE_MARKETPLACE_LABEL = "Marketplace Claude (anthropics/claude-plugins-official)"
+CURSOR_MARKETPLACE_LABEL = "Marketplace Cursor (cursor/plugins)"
+REFUSED_SOURCES = ("npm", "archive", "command")
+_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
+_REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 MARKETPLACE_API = "https://cursor.com/api/dashboard/list-marketplace-plugins"
 MANIFESTS = (".cursor-plugin/plugin.json", ".claude-plugin/plugin.json", "plugin.json")
 _SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -54,6 +63,12 @@ def fetch_index() -> object:
     if isinstance(data, dict) and isinstance(data.get("plugins"), list) and data["plugins"]:
         return data
     return fetch_github_index()
+
+
+def fetch_claude_index() -> object:
+    request = urllib.request.Request(CLAUDE_MARKETPLACE_INDEX, headers={"User-Agent": "workspace-agent"})
+    with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310
+        return json.loads(response.read().decode("utf-8"))
 
 
 def _safe_relpath(text: str) -> bool:
@@ -136,6 +151,86 @@ def _row_from_item(item: dict[str, object]) -> dict[str, str] | None:
         "mcp": "1" if _has_entries(item.get("mcpServers")) else "",
         "skills": "1" if _has_entries(item.get("skills")) else "",
     }
+
+
+def claude_catalog(data: object) -> list[dict[str, str]]:
+    """Lista do `marketplace.json` da Anthropic. Campo desconhecido é ignorado; item torto é pulado.
+
+    Cada linha traz `kind` (`relative`, `github`, `url`, `git-subdir`) ou `refused` com o nome da fonte não aceita.
+    """
+    raw = data.get("plugins") if isinstance(data, dict) else None
+    rows: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for item in raw if isinstance(raw, list) else []:
+        row = _claude_row(item) if isinstance(item, dict) else None
+        if row is None or row["slug"] in seen:
+            continue
+        seen.add(row["slug"])
+        rows.append(row)
+    return rows
+
+
+def _text(value: object) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _claude_row(item: dict[str, object]) -> dict[str, str] | None:
+    name = _text(item.get("name"))
+    if not name or not _SAFE.match(name):
+        return None
+    row = {
+        "name": name,
+        "slug": name,
+        "source": name,
+        "description": _text(item.get("description")),
+        "provider": "claude",
+        "kind": "",
+        "refused": "",
+        "gitUrl": "",
+        "gitPath": "",
+        "ref": "",
+        "mcp": "1" if _has_entries(item.get("mcpServers")) else "",
+        "skills": "1" if _has_entries(item.get("skills")) else "",
+    }
+    source = item.get("source")
+    if isinstance(source, str):
+        relative = source.strip().removeprefix("./")
+        if not _safe_relpath(relative):
+            return None
+        row.update(kind="relative", gitUrl=CLAUDE_MARKETPLACE_REPO, gitPath=relative)
+        return row
+    if not isinstance(source, dict):
+        return None
+    kind = _text(source.get("source"))
+    ref = _text(source.get("ref"))
+    if ref and not _REF.match(ref):
+        return None
+    row["ref"] = ref
+    if kind == "github":
+        repo = _text(source.get("repo"))
+        if not _REPO.match(repo):
+            return None
+        row.update(kind="github", gitUrl=f"https://github.com/{repo}")
+    elif kind == "url":
+        url = _text(source.get("url"))
+        if not url.startswith("https://"):
+            return None
+        row.update(kind="url", gitUrl=url)
+    elif kind == "git-subdir":
+        url = _text(source.get("url"))
+        path = _text(source.get("path")).removeprefix("./")
+        if not _safe_relpath(path):
+            return None
+        if _REPO.match(url):
+            url = f"https://github.com/{url}"
+        if not url.startswith("https://"):
+            return None
+        row.update(kind="git-subdir", gitUrl=url, gitPath=path)
+    elif kind in REFUSED_SOURCES:
+        row["refused"] = kind
+    else:
+        return None
+    return row
 
 
 def search(rows: list[dict[str, str]], text: str, limit: int = 30) -> list[dict[str, str]]:
@@ -288,11 +383,37 @@ def install_marketplace(
     return dest
 
 
-def _sparse_copy(url: str, path: str, dest: Path, run: Run) -> None:
+def install_claude(root: Path, row: dict[str, str], run: Run = subprocess.run) -> Path:
+    """Instala do catálogo Claude em `plugins/claude/<nome>/`, só com `git` e sem executar nada do plugin."""
+    name = row.get("slug", "")
+    if row.get("refused") or row.get("kind") not in {"relative", "github", "url", "git-subdir"}:
+        raise ValueError("source")
+    if not _SAFE.match(name):
+        raise ValueError("name")
+    url = row.get("gitUrl", "")
+    path = row.get("gitPath", "")
+    ref = row.get("ref", "")
+    if not url.startswith("https://") or (ref and not _REF.match(ref)):
+        raise ValueError("source")
+    if row["kind"] in {"relative", "git-subdir"} and not _safe_relpath(path):
+        raise ValueError("path")
+    dest = root / "plugins" / "claude" / name
+    if dest.exists():
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if path:
+        _sparse_copy(url, path, dest, run, ref)
+    else:
+        _clone_repo(url, dest, run, ref)
+    return dest
+
+
+def _sparse_copy(url: str, path: str, dest: Path, run: Run, ref: str = "") -> None:
     with tempfile.TemporaryDirectory(dir=dest.parent) as scratch:
         work = Path(scratch) / "repo"
+        branch = ["--branch", ref] if ref else []
         run(
-            ["git", "clone", "--depth", "1", "--filter=blob:none", "--sparse", url, str(work)],
+            ["git", "clone", "--depth", "1", "--filter=blob:none", "--sparse", *branch, url, str(work)],
             check=True,
             capture_output=True,
             timeout=180,
@@ -304,13 +425,15 @@ def _sparse_copy(url: str, path: str, dest: Path, run: Run) -> None:
             timeout=180,
         )
         source_dir = work / path
-        if not source_dir.is_dir():
+        resolved = source_dir.resolve()
+        if not resolved.is_relative_to(work.resolve()) or resolved == work.resolve() or not source_dir.is_dir():
             raise FileNotFoundError(path)
         shutil.move(str(source_dir), str(dest))
 
 
-def _clone_repo(url: str, dest: Path, run: Run) -> None:
-    run(["git", "clone", "--depth", "1", url, str(dest)], check=True, capture_output=True, timeout=180)
+def _clone_repo(url: str, dest: Path, run: Run, ref: str = "") -> None:
+    branch = ["--branch", ref] if ref else []
+    run(["git", "clone", "--depth", "1", *branch, url, str(dest)], check=True, capture_output=True, timeout=180)
 
 
 def repository_url(text: str) -> str | None:

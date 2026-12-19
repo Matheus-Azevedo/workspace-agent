@@ -68,7 +68,7 @@ def parse_items(args: object) -> tuple[str, list[dict[str, object]]]:
             {
                 "prompt": str(prompt),
                 "options": options,
-                "multiple": entry.get("allow_multiple") is True or entry.get("multiple") is True,
+                "multiple": any(entry.get(key) is True for key in ("allow_multiple", "multiple", "multiSelect")),
             }
         )
     return str(title), items

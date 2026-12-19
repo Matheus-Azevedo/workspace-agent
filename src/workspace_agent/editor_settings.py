@@ -3,16 +3,22 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import threading
+from datetime import datetime, timezone
 from collections.abc import Callable
 from pathlib import Path
 
-from workspace_agent import mcp_servers, plugins, repos
+from workspace_agent import mcp_servers, plugins, repos, rules
+from workspace_agent import claude_spend
+from workspace_agent.claude_keys import AdminConfirm, ClaudeConfirm
 from workspace_agent.copy_store import (
+    admin_key_of,
     accounts_lock,
     ensure_profile,
     key_file,
+    provider_of,
     read_accounts,
     relogin,
     write_accounts,
@@ -22,6 +28,7 @@ from workspace_agent.editor_shell import files_of
 from workspace_agent.folders import Folders
 from workspace_agent.gallery import icon_theme_paints
 from workspace_agent.phone import Phone
+from workspace_agent.spaces import list_spaces, space_dir
 from workspace_agent.tunnel import Tunnel
 from workspace_agent.worktrees import Worktrees
 
@@ -74,6 +81,10 @@ DUPLICATE = "Já existe um servidor com esse nome nesta conta."
 PLUGIN_FAILED = "O plugin não foi instalado."
 NO_MANIFEST = "Essa pasta não tem .cursor-plugin/plugin.json."
 MARKET_UNREAD = "Não leu o marketplace."
+RESERVED_NAME = "O nome workspace é reservado ao servidor interno. Escolha outro nome."
+REFUSED_SOURCE = "Essa fonte de plugin não é aceita aqui."
+BRING_MISSING = "Não foi possível ler o outro espaço."
+RESERVED_SERVER = "workspace"
 SKILL_LIMIT = 60000
 # Na janela de um espaço, a conta e os diretórios não mudam: estas ações ficam no Início e no guia.
 _SCOPE_ACTIONS = frozenset(
@@ -99,6 +110,24 @@ SPACE_DESKTOP_COPY = "Grava de novo o lançador que abre este espaço."
 RECREATE = "Recriar atalho deste espaço"
 OTHER_ACCOUNT = "Essa chave é de outra conta. Para usar outra conta, crie outro espaço."
 ASK_OTHER_NAME = "O nome dessa chave é diferente do da chave gravada. Confirme se é da mesma conta."
+ASK_ORGANIZATION = (
+    "A Anthropic não diz de qual organização é a chave. Use uma chave da mesma organização: "
+    "os outros espaços desta conta passam a usá-la."
+)
+CLAUDE_REFUSED = "A Anthropic recusou essa chave. A chave anterior continua."
+CLAUDE_OFFLINE = "Não foi possível conferir a chave na Anthropic. Nada foi gravado."
+CONSOLE = "https://platform.claude.com/"
+CONSOLE_NOTE = "O resto do consumo (créditos, teto mensal e limites) fica no Console da Anthropic."
+NO_RUN_MONTH = "Nenhuma run Claude neste mês."
+ADMIN_NOT_ADMIN = "Essa chave não é de administrador da organização."
+ADMIN_OFFLINE = "Não foi possível conferir a chave Admin na Anthropic. Nada foi gravado."
+ORG_NO_DATA = "Ainda sem dados do mês na Anthropic."
+ORG_UNREAD = "Não foi possível ler o gasto da organização."
+ADMIN_WARNING = "A chave Admin vê e muda a organização inteira na Anthropic. O workspace só a usa para ler o gasto do mês."
+_MONTH_NAMES = (
+    "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+    "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+)  # fmt: skip
 ADD_REFUSED = "A conta não aceitou essa chave. Nada foi gravado."
 KEY_OFFLINE = "Não foi possível conferir a chave na conta. Nada foi gravado."
 KEY_REFUSED = "A conta não aceitou essa chave. A chave anterior continua."
@@ -122,6 +151,11 @@ def machine_skill_roots() -> tuple[Path, Path, Path]:
         home / ".cursor" / "plugins" / "cache",
         home / ".agents" / "skills",
     )
+
+
+def claude_skills_root() -> Path:
+    """`~/.claude/skills`, lido pelo workspace; o `CLAUDE_CONFIG_DIR` da run segue isolado (D15)."""
+    return Path.home() / ".claude" / "skills"
 
 
 def _skill_summary(text: str) -> str:
@@ -242,7 +276,10 @@ class EditorSettings:
         installed: tuple[dict[str, str], ...] = (),
         skill_roots: tuple[Path | None, Path | None, Path | None] | None = None,
         trees: Worktrees | None = None,
+        claude_skills: Path | None = None,
     ) -> None:
+        # `~/.claude/skills`; sem isto vale o `HOME` na hora da leitura.
+        self.claude_skills = claude_skills
         # Raiz do espaço: MCP, plugins, repositórios, skills ligadas, worktrees e editor/.
         self.root = root
         # Raiz da máquina: contas, browser/ e pessoal/.
@@ -268,6 +305,8 @@ class EditorSettings:
         self.open_url: Callable[[Path, str, str], bool] | None = None
         self.redirect = ""
         self.fetch_index: Callable[[], object] | None = None
+        self.fetch_claude_index: Callable[[], object] | None = None
+        self.bring_notice = ""
         self.git_run: Callable[..., object] = subprocess.run
         self.background: Callable[[Callable[[], None]], None] = lambda work: threading.Thread(
             target=work, daemon=True
@@ -289,8 +328,14 @@ class EditorSettings:
         self.recreate_shortcut: Callable[[], str | None] | None = None
         # Confere a chave na conta (`GET /v1/me`). Sem ele, Trocar grava sem conferir: só fora do runtime.
         self.confirm: Callable[[str], object] | None = None
+        # O mesmo para a chave da API da Anthropic (`GET /v1/models`); só a conta Claude usa.
+        self.confirm_claude: ClaudeConfirm | None = None
         self.key_notice = ""
         self.key_ask = False
+        # Chave Admin (D25): confere em `analytics/cost`; o gasto da organização lê por um `PeriodCache` de 15 min.
+        self.confirm_admin: AdminConfirm | None = None
+        self.org_cost: Callable[[str], dict[str, object] | None] | None = None
+        self.admin_notice = ""
 
     def document(
         self,
@@ -337,7 +382,9 @@ class EditorSettings:
             "mcpNotice": self.mcp_notice,
             "plugins": self._plugins_public(),
             "pluginNotice": self.plugin_notice,
-            "market": {"query": self.market_query, "hits": list(self.market_hits)},
+            "market": {"query": self.market_query, "hits": list(self.market_hits), "label": self._market_label()},
+            "others": self._other_spaces(),
+            "bringNotice": self.bring_notice,
             "pending": self._pending(),
             "toast": toast,
             "skills": self._skills_public(),
@@ -390,6 +437,8 @@ class EditorSettings:
             return self._remove_server(str(action.get("name") or ""))
         if kind == "enterServer":
             return self._enter(str(action.get("name") or ""))
+        if kind == "bring":
+            return self._bring(str(action.get("id") or ""))
         if kind == "searchMarket":
             return self._search_market(str(action.get("text") or ""))
         if kind == "addPlugin":
@@ -400,6 +449,8 @@ class EditorSettings:
             return self._remove_plugin(str(action.get("name") or ""))
         if kind == "toggleSkill":
             return self._toggle_skill(str(action.get("name") or ""))
+        if kind == "toggleCursorRules":
+            return self._toggle_cursor_rules()
         if kind == "addSkill":
             return self._add_skill(str(action.get("name") or ""))
         if kind == "replaceKey":
@@ -408,6 +459,10 @@ class EditorSettings:
                 str(action.get("key") or ""),
                 action.get("confirmed") is True,
             )
+        if kind == "setAdminKey":
+            return self._set_admin_key(str(action.get("id") or ""), str(action.get("key") or ""))
+        if kind == "removeAdminKey":
+            return self._remove_admin_key(str(action.get("id") or ""))
         if kind == "theme":
             return self._set_theme(str(action.get("id") or ""))
         if kind == "fileIcon":
@@ -434,6 +489,8 @@ class EditorSettings:
         cleaned = key.strip()
         if not cleaned:
             return "empty"
+        if self._provider_of(account_id) == "claude":
+            return self._replace_claude_key(account_id, cleaned, confirmed)
         if self.confirm is None:
             return self._set_key(account_id, cleaned)
         outcome = self.confirm(cleaned)
@@ -472,6 +529,139 @@ class EditorSettings:
             email=(getattr(found, "email", None) or "").strip() or None,
         )
 
+    def _replace_claude_key(self, account_id: str, key: str, confirmed: bool) -> str | None:
+        """Trocar na conta Claude: confere a nova em `GET /v1/models` e pede a confirmação da organização.
+
+        A Anthropic não devolve organização nem e-mail para chave comum: só a pessoa sabe se é a mesma.
+        """
+        if self.confirm_claude is None:
+            self.key_notice = CLAUDE_OFFLINE
+            return "offline"
+        outcome = self.confirm_claude(key)
+        kind = getattr(outcome, "kind", "")
+        if kind in {"rejected", "forbidden"}:
+            self.key_notice = CLAUDE_REFUSED
+            self._announce(CLAUDE_REFUSED, "Detalhes", True)
+            return "rejected"
+        if kind != "accepted":
+            self.key_notice = CLAUDE_OFFLINE
+            self._announce(CLAUDE_OFFLINE, "Detalhes", True)
+            return "offline"
+        if not confirmed:
+            self.key_notice = ASK_ORGANIZATION
+            self.key_ask = True
+            return "confirm"
+        return self._set_key(account_id, key)
+
+    def _set_admin_key(self, account_id: str, key: str) -> str | None:
+        """Adicionar ou Trocar a chave Admin: confere antes e só grava se a Anthropic aceitar."""
+        self.admin_notice = ""
+        cleaned = key.strip()
+        if not cleaned:
+            return "empty"
+        if self._provider_of(account_id) != "claude":
+            return "unavailable"
+        if self.confirm_admin is None:
+            self.admin_notice = ADMIN_OFFLINE
+            return "offline"
+        outcome = self.confirm_admin(cleaned)
+        kind = getattr(outcome, "kind", "")
+        if kind == "rejected":
+            self.admin_notice = ADMIN_NOT_ADMIN
+            self._announce(ADMIN_NOT_ADMIN, "Detalhes", True)
+            return "rejected"
+        if kind != "accepted":
+            self.admin_notice = ADMIN_OFFLINE
+            self._announce(ADMIN_OFFLINE, "Detalhes", True)
+            return "offline"
+        if not self._store_admin_key(account_id, cleaned):
+            return "missing"
+        forget = getattr(self.org_cost, "forget", None)
+        if callable(forget):
+            forget(account_id)
+        first = getattr(outcome, "cost", None)
+        seed = getattr(self.org_cost, "seed", None)
+        if callable(seed) and isinstance(first, dict):
+            seed(account_id, first)
+        return None
+
+    def _remove_admin_key(self, account_id: str) -> str | None:
+        """Retirar apaga só a chave Admin; a chave da run fica."""
+        self.admin_notice = ""
+        if self._provider_of(account_id) != "claude":
+            return "unavailable"
+        if not self._store_admin_key(account_id, None):
+            return "missing"
+        forget = getattr(self.org_cost, "forget", None)
+        if callable(forget):
+            forget(account_id)
+        return None
+
+    def _store_admin_key(self, account_id: str, key: str | None) -> bool:
+        path = self._accounts_path()
+        with accounts_lock(path):
+            doc = read_accounts(path)
+            raw = doc.get("accounts")
+            accounts = [item for item in raw if isinstance(item, dict)] if isinstance(raw, list) else []
+            target = next((item for item in accounts if item.get("id") == account_id), None)
+            if target is None:
+                return False
+            if key:
+                target["adminKey"] = key
+            else:
+                target.pop("adminKey", None)
+            active = doc.get("active") if isinstance(doc.get("active"), str) else None
+            write_accounts(path, accounts, active)
+        return True
+
+    def admin_key_of(self, account_id: str) -> str:
+        """Só para a leitura do gasto da organização; nunca vai à tela, ao env da run nem a Logs."""
+        return admin_key_of(self._accounts_path(), account_id)
+
+    def _claude_detail(self, account_id: str) -> dict[str, object]:
+        """As linhas de gasto da D10: runs da conta, organização (com chave Admin) e o Console."""
+        now = datetime.now(timezone.utc)
+        month = _MONTH_NAMES[now.month - 1]
+        spent = claude_spend.month_of(self.machine_root, account_id, now)
+        if spent is None:
+            runs: dict[str, object] = {"label": f"Gasto das runs desta conta em {month}", "empty": True, "text": NO_RUN_MONTH}
+        else:
+            runs = {
+                "label": f"Gasto das runs desta conta em {month}",
+                "empty": False,
+                "text": "",
+                "cost": f"{_usd(spent.get('costUsd'))} (estimativa)",
+                "tokens": _tokens_text(spent),
+            }
+        present = bool(self.admin_key_of(account_id))
+        org: dict[str, object] | None = None
+        if present:
+            org = {"label": f"Gasto da organização em {month}", "loading": False, "text": "", "cost": "", "updated": ""}
+            value = self.org_cost(account_id) if self.org_cost is not None else None
+            if isinstance(value, dict) and value.get("loading") is True:
+                org["loading"] = True
+            elif not isinstance(value, dict):
+                org["text"] = ORG_UNREAD
+            elif value.get("empty") is True:
+                org["text"] = ORG_NO_DATA
+            else:
+                org["cost"] = f"{_usd(value.get('usd'))} (antes dos créditos)"
+                org["updated"] = _updated(value.get("refreshed"))
+        return {
+            "runs": runs,
+            "org": org,
+            "admin": {"present": present, "warning": ADMIN_WARNING, "notice": self.admin_notice},
+            "console": {"text": CONSOLE_NOTE, "linkText": "platform.claude.com", "href": CONSOLE, "external": True, "filled": False},
+        }
+
+    def _provider_of(self, account_id: str) -> str:
+        raw = read_accounts(self._accounts_path()).get("accounts")
+        record = next(
+            (item for item in raw if isinstance(item, dict) and item.get("id") == account_id),
+            None,
+        ) if isinstance(raw, list) else None
+        return provider_of(record)
+
     def _announce(self, text: str, part: str, error: bool) -> None:
         self.toast = {"text": text, "error": error}
         self.note(text, part, error)
@@ -496,6 +686,7 @@ class EditorSettings:
                     "email": email,
                     "label": label,
                     "initial": _initial(name),
+                    "provider": provider_of(item),
                     "active": item["id"] == active,
                     "plan": item.get("plan") if isinstance(item.get("plan"), str) else "",
                 }
@@ -509,11 +700,14 @@ class EditorSettings:
         account = next((item for item in accounts if item["id"] == target), None)
         if account is None:
             return None
-        period = self.usage(str(account["id"])) if self.usage is not None else None
+        # Conta Claude não tem consumo do Cursor: `usage` lê `api.cursor.com` e não roda para ela.
+        claude = account["provider"] == "claude"
+        period = self.usage(str(account["id"])) if self.usage is not None and not claude else None
         loading = isinstance(period, dict) and period.get("loading") is True
         if loading:
             period = None
-        unread = not loading and not isinstance(period, dict)
+        # O consumo da conta Claude é outra linha (task 2.4): aqui não há «consumo que não leu».
+        unread = not loading and not isinstance(period, dict) and not claude
         usage: dict[str, object] = {"unread": unread, "loading": loading, "text": UNREAD if unread else ""}
         if isinstance(period, dict):
             usage = {
@@ -529,12 +723,15 @@ class EditorSettings:
                 "renews": period.get("renews") if isinstance(period.get("renews"), str) else "",
                 "resets": period.get("resets") if isinstance(period.get("resets"), str) else "",
             }
+        extra = {"claude": self._claude_detail(str(account["id"]))} if claude else {}
         return {
+            **extra,
             "id": account["id"],
             "initial": account["initial"],
             "name": account["name"],
             "email": account["email"],
             "plan": account["plan"],
+            "provider": account["provider"],
             "usage": usage,
             "link": {
                 "text": "Abrir a conta no Cursor",
@@ -776,9 +973,10 @@ class EditorSettings:
             return True
         if self.entering_repo or (self.repo_logins is not None and self.repo_logins.waiting()):
             return True
-        reading = getattr(self.usage, "loading", None)
-        if self.detail_id is not None and callable(reading) and reading():
-            return True
+        for reader in (self.usage, self.org_cost):
+            reading = getattr(reader, "loading", None)
+            if self.detail_id is not None and callable(reading) and reading():
+                return True
         active = self._account()
         if any(item.get("account") == active and item.get("state") == "checking" for item in self._servers()):
             return True
@@ -831,6 +1029,10 @@ class EditorSettings:
         active = self._account()
         if not active:
             return "missing"
+        if name == RESERVED_SERVER and self.provider == "claude":
+            self.mcp_notice = RESERVED_NAME
+            self._announce(RESERVED_NAME, "MCP", True)
+            return "reserved"
         record: dict[str, object] = {
             "account": active,
             "name": name,
@@ -956,12 +1158,14 @@ class EditorSettings:
 
     def _search_market(self, text: str) -> str | None:
         self.market_query = text
+        claude = self.provider == "claude"
         if self._catalog is None:
-            if self.fetch_index is None:
+            fetch = self.fetch_claude_index if claude else self.fetch_index
+            if fetch is None:
                 self._catalog = []
             else:
                 try:
-                    self._catalog = plugins.catalog(self.fetch_index())
+                    self._catalog = plugins.claude_catalog(fetch()) if claude else plugins.catalog(fetch())
                 except Exception:
                     self.plugin_notice = MARKET_UNREAD
                     self._announce(MARKET_UNREAD, "Plugins", True)
@@ -998,6 +1202,8 @@ class EditorSettings:
                     "gitPath": str(action.get("gitPath") or "").strip(),
                     "name": source,
                 }
+            if self.provider == "claude":
+                return self._install_claude(row, source, active)
             label = str(row.get("slug") or row.get("source") or source).strip() or source
             git_url = str(row.get("gitUrl") or "").strip()
             git_path = str(row.get("gitPath") or "").strip()
@@ -1028,6 +1234,18 @@ class EditorSettings:
             self._store_mcp(self._servers(), items)
         return None
 
+    def _install_claude(self, row: dict[str, str], source: str, active: str | None) -> str | None:
+        if row.get("provider") != "claude":
+            self.plugin_notice = PLUGIN_FAILED
+            self._announce(PLUGIN_FAILED, "Plugins", True)
+            return "source"
+        label = row.get("slug") or source
+        if row.get("refused"):
+            self.plugin_notice = REFUSED_SOURCE
+            self._announce(f"O plugin {label}: {REFUSED_SOURCE}", "Plugins", True)
+            return "source"
+        return self._install_later(label, "marketplace", active, lambda: plugins.install_claude(self.root, row, self.git_run))
+
     def _install_later(self, label: str, origin: str, active: str | None, install: Callable[[], Path]) -> str | None:
         with self._mcp_lock:
             items = [item for item in self._plugins() if not (self._mine(item) and item.get("name") == label)]
@@ -1053,7 +1271,16 @@ class EditorSettings:
         self.background(work)
         return None
 
-    def _register_plugin(self, name: str, origin: str, folder: Path, active: str | None, source: str) -> str | None:
+    def _register_plugin(
+        self,
+        name: str,
+        origin: str,
+        folder: Path,
+        active: str | None,
+        source: str,
+        *,
+        enabled: bool = True,
+    ) -> str | None:
         servers_found = plugins.plugin_servers(folder)
         with self._mcp_lock:
             items = [item for item in self._plugins() if not (self._mine(item) and item.get("name") == name)]
@@ -1062,7 +1289,7 @@ class EditorSettings:
                     "account": active,
                     "name": name,
                     "origin": origin,
-                    "enabled": True,
+                    "enabled": enabled,
                     "state": "ready",
                     "path": str(folder),
                     "source": source,
@@ -1088,10 +1315,93 @@ class EditorSettings:
             self._store_mcp(servers, items)
         self.plugin_notice = ""
         self._announce(f"Plugin {name} adicionado.", "Plugins", False)
-        if active:
+        if active and enabled:
             for server_name in servers_found:
                 self._check(server_name, active)
         return None
+
+    @property
+    def provider(self) -> str:
+        found = (self.space or {}).get("provider")
+        return found if isinstance(found, str) and found else "cursor"
+
+    def _market_label(self) -> str:
+        return plugins.CLAUDE_MARKETPLACE_LABEL if self.provider == "claude" else plugins.CURSOR_MARKETPLACE_LABEL
+
+    def _other_spaces(self) -> list[dict[str, str]]:
+        own = (self.space or {}).get("id")
+        return [
+            {"id": item.id, "name": item.name, "provider": item.provider}
+            for item in list_spaces(self.machine_root)
+            if item.id != own
+        ]
+
+    def _bring(self, space_id: str) -> str | None:
+        """Copia os servidores à mão e os plugins de outro espaço. Lê a origem sem escrever nela."""
+        active = self._account()
+        known = {item["id"] for item in self._other_spaces()}
+        if not active or space_id not in known:
+            self.bring_notice = BRING_MISSING
+            self._announce(BRING_MISSING, "MCP", True)
+            return "missing"
+        origin = space_dir(self.machine_root, space_id)
+        document = _read_json(origin / "mcp.json")
+        raw_servers = document.get("servers")
+        raw_plugins = document.get("plugins")
+        came = existed = refused = 0
+        with self._mcp_lock:
+            servers = self._servers()
+            for item in raw_servers if isinstance(raw_servers, list) else []:
+                record = _portable_server(item, active)
+                if record is None:
+                    continue
+                if record["name"] == RESERVED_SERVER and self.provider == "claude":
+                    # O mesmo nome reservado de `_add_server`: no espaço Claude `workspace` é o servidor interno.
+                    refused += 1
+                    continue
+                if any(own.get("account") == active and own.get("name") == record["name"] for own in servers):
+                    existed += 1
+                    continue
+                servers.append(record)
+                came += 1
+            self._store_mcp(servers, self._plugins())
+        for item in raw_plugins if isinstance(raw_plugins, list) else []:
+            if not isinstance(item, dict) or not isinstance(item.get("name"), str) or not item["name"]:
+                continue
+            if any(self._mine(own) and own.get("name") == item["name"] for own in self._plugins()):
+                existed += 1
+                continue
+            if self._bring_plugin(item, origin, active):
+                came += 1
+        self.bring_notice = f"Vieram {came} e já existiam {existed}."
+        announced = f"Trazido de outro espaço: {came} novos, {existed} já existiam."
+        if refused:
+            self.bring_notice += f" {refused} não veio: o nome {RESERVED_SERVER} é reservado ao servidor interno."
+            announced += f" {refused} não veio (nome {RESERVED_SERVER} reservado)."
+        self._announce(announced, "MCP", bool(refused))
+        return None
+
+    def _bring_plugin(self, item: dict[str, object], origin: Path, active: str) -> bool:
+        name = str(item["name"])
+        kind = str(item.get("origin") or "")
+        path = str(item.get("path") or "")
+        if not path:
+            return False
+        folder = Path(path)
+        if kind == "machine":
+            self._register_plugin(name, kind, folder, active, "", enabled=False)
+            return True
+        base = (origin / "plugins").resolve()
+        resolved = folder.resolve()
+        if not resolved.is_relative_to(base) or resolved == base or not resolved.is_dir():
+            return False
+        target = self.root / "plugins" / resolved.relative_to(base)
+        if target.exists():
+            return False
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(resolved, target, symlinks=True)
+        self._register_plugin(name, kind, target, active, str(item.get("source") or ""), enabled=False)
+        return True
 
     def _toggle_plugin(self, name: str) -> str | None:
         active = self._account()
@@ -1158,7 +1468,10 @@ class EditorSettings:
         return rows
 
     def _write_skills(self, disabled: set[str]) -> None:
-        _write(self.root / "skills.json", {"disabled": sorted(disabled)}, False)
+        document: dict[str, object] = {"disabled": sorted(disabled)}
+        if not self.cursor_rules_on():
+            document["cursorRules"] = False
+        _write(self.root / "skills.json", document, False)
 
     def _skills_public(self) -> dict[str, object]:
         disabled = self._disabled()
@@ -1168,7 +1481,7 @@ class EditorSettings:
             "personal": [],
         }
         plugins: dict[str, list[dict[str, object]]] = {}
-        for item in self.installed:
+        for item in self._machine_skills():
             group = item.get("group") or "editor"
             name = item.get("name") or ""
             row: dict[str, object] = {
@@ -1208,9 +1521,16 @@ class EditorSettings:
             }
             for source, rows in plugins.items()
         ] or [{"id": "plugin", "label": "Plugin", "items": []}]
+        first = (
+            {"id": "claude", "label": "Claude", "items": buckets["editor"]}
+            if self.provider == "claude"
+            else {"id": "editor", "label": "Cursor", "items": buckets["editor"]}
+        )
         return {
+            "cursorRules": self.cursor_rules_on(),
+            "provider": self.provider,
             "groups": [
-                {"id": "editor", "label": "Cursor", "items": buckets["editor"]},
+                first,
                 *plugin_groups,
                 {"id": "agent", "label": "Agente", "items": buckets["agent"]},
                 {"id": "personal", "label": "Suas", "items": buckets["personal"]},
@@ -1219,6 +1539,18 @@ class EditorSettings:
             "emptyText": EMPTY_SKILLS,
             "add": "Adicionar skill",
         }
+
+    def _machine_skills(self, provider: str | None = None) -> list[dict[str, str]]:
+        """Os grupos da máquina pelo provedor: Cursor (`editor`) ou Claude (`~/.claude/skills`), mais Agente."""
+        rows = [item for item in self.installed if (item.get("group") or "editor") != "editor"]
+        if (provider or self.provider) == "claude":
+            folder = self.claude_skills if self.claude_skills is not None else claude_skills_root()
+            return [*_skills_under(folder, "editor"), *rows]
+        return list(self.installed)
+
+    def cursor_rules_on(self) -> bool:
+        """O interruptor «Regras do Cursor na run Claude» (D18): ligado salvo `"cursorRules": false`."""
+        return self._skills_doc().get("cursorRules") is not False
 
     def _plugin_skills(self) -> list[dict[str, str]]:
         rows: list[dict[str, str]] = []
@@ -1229,13 +1561,16 @@ class EditorSettings:
                 rows.append(row)
         return rows
 
-    def run_skills(self) -> list[dict[str, str]]:
-        """As skills ligadas que a run pode ler: editor, plugins, agente e a pasta da pessoa."""
+    def run_skills(self, provider: str | None = None) -> list[dict[str, str]]:
+        """As skills ligadas que a run pode ler: editor ou Claude (pelo provedor), plugins, agente e a pasta da pessoa."""
         disabled = self._disabled()
         rows: list[dict[str, str]] = []
         seen: set[str] = set()
         candidates = [
-            *[{"name": str(i.get("name") or ""), "summary": str(i.get("summary") or ""), "path": str(i.get("path") or "")} for i in self.installed],
+            *[
+                {"name": str(i.get("name") or ""), "summary": str(i.get("summary") or ""), "path": str(i.get("path") or "")}
+                for i in self._machine_skills(provider)
+            ],
             *self._plugin_skills(),
             *self._personal(),
         ]
@@ -1254,6 +1589,31 @@ class EditorSettings:
                     return Path(item["path"]).read_text(encoding="utf-8")[:SKILL_LIMIT]
                 except (OSError, UnicodeError):
                     return None
+        return None
+
+    def _rules_on(self) -> bool:
+        return self.provider == "claude" and self.cursor_rules_on()
+
+    def rules_append(self, roots: list[str]) -> str:
+        """Ponto de ligação do `append` do prompt Claude (D18); vazio com o interruptor desligado ou no espaço Cursor."""
+        return rules.append_text(roots) if self._rules_on() else ""
+
+    def rules_for(self, roots: list[str]) -> list[dict[str, str]]:
+        return rules.listed_rules(roots) if self._rules_on() else []
+
+    def read_rule(self, roots: list[str], name: str) -> str | None:
+        return rules.read_rule(roots, name) if self._rules_on() else None
+
+    def _toggle_cursor_rules(self) -> str | None:
+        """Liga ou desliga as regras do Cursor na run Claude; só vale no espaço Claude."""
+        if self.provider != "claude":
+            return "unknown"
+        document = dict(self._skills_doc())
+        if self.cursor_rules_on():
+            document["cursorRules"] = False
+        else:
+            document.pop("cursorRules", None)
+        _write(self.root / "skills.json", document, False)
         return None
 
     def _toggle_skill(self, name: str) -> str | None:
@@ -1280,10 +1640,9 @@ class EditorSettings:
         return None
 
     def _key_present(self, account_id: str) -> bool:
-        return bool(self.key_of(account_id).strip())
+        return bool(self._stored_key(account_id).strip())
 
-    def key_of(self, account_id: str) -> str:
-        """Só para a leitura do consumo. A chave não entra no documento da aba."""
+    def _stored_key(self, account_id: str) -> str:
         doc = read_accounts(self._accounts_path())
         raw = doc.get("accounts")
         if not isinstance(raw, list):
@@ -1293,6 +1652,12 @@ class EditorSettings:
                 key = item.get("key")
                 return key if isinstance(key, str) else ""
         return ""
+
+    def key_of(self, account_id: str) -> str:
+        """Só para a leitura do consumo, em `api.cursor.com`: conta de outro provedor devolve vazio."""
+        if self._provider_of(account_id) != "cursor":
+            return ""
+        return self._stored_key(account_id)
 
     def _set_key(
         self,
@@ -1403,6 +1768,36 @@ class EditorSettings:
         }
 
 
+def _portable_server(item: object, account: str) -> dict[str, object] | None:
+    """O servidor à mão sem `secret`, `oauth` nem `Authorization`; chega desligado e, se tem endereço, pede Entrar."""
+    if not isinstance(item, dict) or item.get("scope") not in {"computer", "address"}:
+        return None
+    name = item.get("name")
+    if not isinstance(name, str) or not name:
+        return None
+    record: dict[str, object] = {
+        "account": account,
+        "name": name,
+        "scope": item["scope"],
+        "enabled": False,
+        "tools": 0,
+        "secret": "",
+    }
+    for field in ("command", "cwd", "url", "transport"):
+        if isinstance(item.get(field), str) and item[field]:
+            record[field] = item[field]
+    if isinstance(item.get("args"), list):
+        record["args"] = [str(arg) for arg in item["args"]]
+    if isinstance(item.get("env"), dict):
+        record["env"] = {str(k): str(v) for k, v in item["env"].items()}
+    if isinstance(item.get("headers"), dict):
+        record["headers"] = {
+            str(k): str(v) for k, v in item["headers"].items() if str(k).strip().lower() != "authorization"
+        }
+    record["state"] = "login" if record.get("url") else "next"
+    return record
+
+
 def _list_dir(path: str) -> tuple[str, ...]:
     folder = Path(path)
     if not folder.is_dir():
@@ -1412,3 +1807,44 @@ def _list_dir(path: str) -> tuple[str, ...]:
     except OSError:
         return ()
     return tuple(sorted(names))
+
+
+def _usd(raw: object) -> str:
+    """`12.34` vira «US$ 12,34»."""
+    try:
+        value = float(raw)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        value = 0.0
+    return "US$ " + f"{value:.2f}".replace(".", ",")
+
+
+def _count(raw: object) -> str:
+    try:
+        value = int(raw)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        value = 0
+    if value >= 1_000_000:
+        return f"{value / 1_000_000:.1f}".replace(".", ",").removesuffix(",0") + " mi"
+    if value >= 1000:
+        return f"{round(value / 1000)} mil"
+    return str(value)
+
+
+def _tokens_text(spent: dict[str, object]) -> str:
+    cache = _int(spent.get("cacheRead")) + _int(spent.get("cacheWrite"))
+    return f"{_count(spent.get('input'))} tokens de entrada · {_count(spent.get('output'))} de saída · {_count(cache)} de cache"
+
+
+def _int(raw: object) -> int:
+    return int(raw) if isinstance(raw, (int, float)) and not isinstance(raw, bool) else 0
+
+
+def _updated(raw: object) -> str:
+    """`2026-12-16T06:00:00Z` vira «Atualizado até 16 de dezembro, 06:00 UTC»."""
+    if not isinstance(raw, str) or not raw:
+        return ""
+    try:
+        moment = datetime.fromisoformat(raw.replace("Z", "+00:00")).astimezone(timezone.utc)
+    except ValueError:
+        return ""
+    return f"Atualizado até {moment.day} de {_MONTH_NAMES[moment.month - 1]}, {moment:%H:%M} UTC"
