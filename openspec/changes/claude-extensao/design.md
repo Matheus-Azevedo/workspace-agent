@@ -169,7 +169,7 @@ Nada a migrar: os espaços e contas de hoje continuam. Reverter é apagar os esp
 
 ## Open Questions
 
-Respondidas pela pessoa em 2026-12-19: várias contas de extensão, cada uma numa pasta de configuração (D2, que substituiu «uma conta por máquina»); `409` com texto «somente leitura» no celular (D6); seguir sempre a última versão estável, com atualização normal (D3); a conta padrão (`~/.claude`) é **sempre oferecida** em Adicionar conta, enquanto não houver conta padrão, sem o app abrir arquivo de credencial para saber se há login (o painel da extensão pede o login ao abrir, se faltar).
+Respondidas pela pessoa em 2026-12-19: várias contas de extensão, cada uma numa pasta de configuração (D2, que substituiu «uma conta por máquina»); `409` com texto «somente leitura» no celular (D6); seguir sempre a última versão estável, com atualização normal (D3); a conta padrão (`~/.claude`) é **sempre oferecida** em Adicionar conta, enquanto não houver conta padrão, sem o app abrir arquivo de credencial para saber se há login (o painel da extensão pede o login ao abrir, se faltar). Em 2026-12-19 a pessoa também definiu que o método **extensão é o padrão** na criação de conta e de espaço, e o espaço por chave de API é a exceção (quase não será usado); a opção «Confio nesta pasta» para carregar hooks e `.claude/agents` no espaço por chave fica fora desta change.
 
 - Dá para obter o layout de dois grupos 50/50 com o Visualizador encolhendo a zero só com `vscode.setEditorLayout` e comandos públicos, ou o fork precisa de API própria? (spike 1.2)
 - `claude-vscode.newConversation` e a lista de Sessions abrem a aba no grupo Claude travado ou criam um grupo novo? (spike 1.2)
