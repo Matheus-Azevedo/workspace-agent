@@ -1,10 +1,14 @@
-"""Diretório desta cópia. Contas, perfil do navegador e a gravação ao fechar."""
+"""Diretório desta cópia. Contas e perfil do navegador na raiz da máquina; o resto na raiz do espaço."""
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import shutil
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from workspace_agent.editor_shell import contract
@@ -48,6 +52,57 @@ def read_accounts(path: Path) -> dict[str, object]:
     return data
 
 
+ACCOUNTS_LOCK = "accounts.lock"
+_held = threading.local()
+
+
+@contextmanager
+def accounts_lock(path: Path) -> Iterator[None]:
+    """`fcntl.flock` em `accounts.lock` em volta do ler-alterar-gravar de `accounts.json`.
+
+    O Início e o Trocar de cada espaço gravam o mesmo arquivo. Na mesma thread, o lock é reentrante.
+    """
+    lock_path = path.with_name(ACCOUNTS_LOCK)
+    depth: dict[str, int] = getattr(_held, "depth", None) or {}
+    _held.depth = depth
+    key = str(lock_path)
+    if depth.get(key):
+        depth[key] += 1
+        try:
+            yield
+        finally:
+            depth[key] -= 1
+        return
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        depth[key] = 1
+        try:
+            yield
+        finally:
+            depth[key] = 0
+            fcntl.flock(descriptor, fcntl.LOCK_UN)
+    finally:
+        os.close(descriptor)
+
+
+def account_record(path: Path, account_id: str) -> dict[str, object] | None:
+    if not account_id:
+        return None
+    accounts = read_accounts(path).get("accounts")
+    if not isinstance(accounts, list):
+        return None
+    return next((item for item in accounts if isinstance(item, dict) and item.get("id") == account_id), None)
+
+
+def account_key(path: Path, account_id: str) -> str | None:
+    """A chave da conta do espaço, sem olhar a conta ativa do arquivo."""
+    record = account_record(path, account_id)
+    key = record.get("key") if record is not None else None
+    return key if isinstance(key, str) and key.strip() else None
+
+
 def existing_active_id(path: Path) -> str | None:
     doc = read_accounts(path)
     accounts = doc.get("accounts")
@@ -81,18 +136,19 @@ def _write(path: Path, payload: dict[str, object], private: bool) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     raw = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     temporary = path.with_suffix(".json.tmp")
+    mode = 0o600 if private else 0o644
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    try:
+        os.write(descriptor, raw)
+        # A troca só acontece com o conteúdo no disco: uma queda deixa o arquivo antigo ou o novo.
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
     if private:
-        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        try:
-            os.write(descriptor, raw)
-        finally:
-            os.close(descriptor)
         os.chmod(temporary, 0o600)
-        temporary.replace(path)
+    os.replace(temporary, path)
+    if private:
         os.chmod(path, 0o600)
-        return
-    temporary.write_bytes(raw)
-    temporary.replace(path)
 
 
 def _safe_id(account_id: str) -> str:
@@ -126,7 +182,8 @@ def write_accounts(path: Path, accounts: list[dict[str, object]], active: str | 
     if isinstance(key, str) and key:
         payload["key"] = key
     private = any(isinstance(item.get("key"), str) and item.get("key") for item in accounts)
-    _write(path, payload, private)
+    with accounts_lock(path):
+        _write(path, payload, private)
     for item in accounts:
         account_id = item.get("id")
         if isinstance(account_id, str) and account_id:
@@ -142,19 +199,20 @@ def put_account(
     *,
     active: bool = True,
 ) -> None:
-    doc = read_accounts(path)
-    accounts = doc.get("accounts")
-    kept = [item for item in accounts if isinstance(item, dict) and item.get("id") != account_id] if isinstance(accounts, list) else []
-    kept.append({"id": account_id, "name": name, "email": email, "key": key})
-    next_active: str | None = account_id if active else None
-    if not active:
-        current = doc.get("active")
-        next_active = current if isinstance(current, str) else None
-    ids = {item.get("id") for item in kept}
-    if next_active not in ids:
-        first = kept[0].get("id") if kept else None
-        next_active = first if isinstance(first, str) else None
-    write_accounts(path, kept, next_active)
+    with accounts_lock(path):
+        doc = read_accounts(path)
+        accounts = doc.get("accounts")
+        kept = [item for item in accounts if isinstance(item, dict) and item.get("id") != account_id] if isinstance(accounts, list) else []
+        kept.append({"id": account_id, "name": name, "email": email, "key": key})
+        next_active: str | None = account_id if active else None
+        if not active:
+            current = doc.get("active")
+            next_active = current if isinstance(current, str) else None
+        ids = {item.get("id") for item in kept}
+        if next_active not in ids:
+            first = kept[0].get("id") if kept else None
+            next_active = first if isinstance(first, str) else None
+        write_accounts(path, kept, next_active)
 
 
 def key_file(root: Path) -> Path:
@@ -167,40 +225,38 @@ def key_file(root: Path) -> Path:
 
 def sign_out(root: Path, account_id: str) -> None:
     path = key_file(root)
-    doc = read_accounts(path)
-    accounts = doc.get("accounts")
-    kept = [item for item in accounts if isinstance(item, dict) and item.get("id") != account_id] if isinstance(accounts, list) else []
-    active = doc.get("active")
-    if not isinstance(active, str) or active == account_id or active not in {item.get("id") for item in kept}:
-        first = kept[0].get("id") if kept else None
-        active = first if isinstance(first, str) else None
-    write_accounts(path, kept, active)
+    with accounts_lock(path):
+        doc = read_accounts(path)
+        accounts = doc.get("accounts")
+        kept = [item for item in accounts if isinstance(item, dict) and item.get("id") != account_id] if isinstance(accounts, list) else []
+        active = doc.get("active")
+        if not isinstance(active, str) or active == account_id or active not in {item.get("id") for item in kept}:
+            first = kept[0].get("id") if kept else None
+            active = first if isinstance(first, str) else None
+        write_accounts(path, kept, active)
 
 
-def _filter_file(path: Path, field: str, account_id: str, private: bool) -> None:
-    if not path.is_file():
-        return
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError):
-        return
-    if not isinstance(data, dict):
-        return
-    raw = data.get(field)
-    if not isinstance(raw, list):
-        return
-    data[field] = [item for item in raw if not (isinstance(item, dict) and item.get("account") == account_id)]
-    if field == "servers":
-        private = _mcp_private(data)
-    _write(path, data, private)
+def rename_account(path: Path, account_id: str, name: str) -> str:
+    """Troca só o nome de exibição: `renamed`, `same` (nada gravado) ou `missing`. E-mail, id e chave ficam."""
+    with accounts_lock(path):
+        doc = read_accounts(path)
+        accounts = doc.get("accounts")
+        items = [item for item in accounts if isinstance(item, dict)] if isinstance(accounts, list) else []
+        target = next((item for item in items if item.get("id") == account_id), None)
+        if target is None:
+            return "missing"
+        if target.get("name") == name:
+            return "same"
+        target["name"] = name
+        active = doc.get("active")
+        write_accounts(path, items, active if isinstance(active, str) else None)
+        return "renamed"
 
 
-def erase(root: Path, account_id: str) -> None:
+def forget_account(root: Path, account_id: str) -> None:
+    """Apagar a conta de um espaço: chave e `browser/<id>/` saem da raiz da máquina; os dados do espaço ficam."""
     sign_out(root, account_id)
     remove_profile(root, account_id)
-    _filter_file(root / "conversations.json", "conversations", account_id, False)
-    _filter_file(root / "mcp.json", "servers", account_id, False)
-    _filter_file(root / "repositorios.json", "tokens", account_id, True)
 
 
 def relogin(root: Path, account_id: str) -> None:
@@ -233,16 +289,19 @@ def adopted_key_path(root: Path | None = None) -> Path:
     legacy = base / "platform-key.json"
     if modern.is_file() or not legacy.is_file():
         return modern
-    doc = read_accounts(legacy)
-    accounts = doc.get("accounts")
-    if not isinstance(accounts, list) or not accounts:
-        return modern
-    active = doc.get("active")
-    if not isinstance(active, str):
-        first = accounts[0].get("id") if isinstance(accounts[0], dict) else None
-        active = first if isinstance(first, str) else None
-    write_accounts(modern, [item for item in accounts if isinstance(item, dict)], active)
-    legacy.unlink()
+    with accounts_lock(modern):
+        if modern.is_file() or not legacy.is_file():
+            return modern
+        doc = read_accounts(legacy)
+        accounts = doc.get("accounts")
+        if not isinstance(accounts, list) or not accounts:
+            return modern
+        active = doc.get("active")
+        if not isinstance(active, str):
+            first = accounts[0].get("id") if isinstance(accounts[0], dict) else None
+            active = first if isinstance(first, str) else None
+        write_accounts(modern, [item for item in accounts if isinstance(item, dict)], active)
+        legacy.unlink()
     return modern
 
 
@@ -288,20 +347,54 @@ def dark_plus_colors() -> dict[str, object]:
     }
 
 
-def _scoped_colors(current: object) -> dict[str, object]:
-    """As cores do desenho valem só no Dark+; Cursor Dark e Cursor Light usam as do próprio tema."""
+TITLE_BAR = "titleBar.activeBackground"
+# Os temas que a aba Temas oferece: a cor do espaço entra dentro do escopo de cada um.
+THEME_SCOPES = (DARK_PLUS, "Cursor Dark", "Cursor Light")
+# O Início é uma janela só com a página dele: sem faixa de ícones, sem barra de estado, sem busca.
+LOBBY_SETTINGS: dict[str, object] = {
+    "workbench.activityBar.location": "hidden",
+    "workbench.statusBar.visible": False,
+    "window.commandCenter": False,
+    "workbench.editor.showTabs": "none",
+    "workbench.secondarySideBar.defaultVisibility": "hidden",
+    "window.title": "Início — workspace-agent",
+}
+
+
+def _scoped_colors(current: object, title_color: str = "") -> dict[str, object]:
+    """As cores do desenho valem só no Dark+; Cursor Dark e Cursor Light usam as do próprio tema.
+
+    A cor do espaço (`title_color`) entra em `titleBar.activeBackground` dentro do escopo de cada tema.
+    Sem ela, o que já estava dentro do escopo é preservado.
+    """
     raw = current if isinstance(current, dict) else {}
     plain = dark_plus_colors()
     kept = {key: value for key, value in raw.items() if key.startswith("[") or key not in plain}
     scope = kept.get(f"[{DARK_PLUS}]")
     kept[f"[{DARK_PLUS}]"] = {**plain, **(scope if isinstance(scope, dict) else {})}
+    if title_color:
+        for name in THEME_SCOPES:
+            inner = kept.get(f"[{name}]")
+            kept[f"[{name}]"] = {**(inner if isinstance(inner, dict) else {}), TITLE_BAR: title_color}
     return kept
 
 
-def ensure_editor_dir(editor: Path) -> None:
+def ensure_editor_dir(
+    editor: Path,
+    *,
+    space_name: str = "",
+    space_color: str = "",
+    lobby: bool = False,
+) -> None:
+    """Prepara o `--user-data-dir`. Com o espaço: `window.title` com o nome e a cor na barra de título."""
     user = editor / "User"
     user.mkdir(parents=True, exist_ok=True)
     (editor / "extensions").mkdir(parents=True, exist_ok=True)
+    window: dict[str, object] = {**WINDOW_SETTINGS}
+    if lobby:
+        window.update(LOBBY_SETTINGS)
+    if space_name.strip():
+        window["window.title"] = space_name.strip()
     settings = user / "settings.json"
     if settings.is_file():
         try:
@@ -309,19 +402,19 @@ def ensure_editor_dir(editor: Path) -> None:
         except (OSError, UnicodeError, json.JSONDecodeError):
             current = None
         if isinstance(current, dict):
-            merged = {**current, **WINDOW_SETTINGS}
+            merged = {**current, **window}
             if merged.get("workbench.colorTheme") == "Default Dark+":
                 merged["workbench.colorTheme"] = DARK_PLUS
             merged["workbench.colorCustomizations"] = _scoped_colors(
-                current.get("workbench.colorCustomizations")
+                current.get("workbench.colorCustomizations"), space_color.strip()
             )
             if merged != current:
                 _write(settings, merged, False)
             return
     payload = {
-        **WINDOW_SETTINGS,
+        **window,
         "workbench.colorTheme": DARK_PLUS,
-        "workbench.colorCustomizations": _scoped_colors(None),
+        "workbench.colorCustomizations": _scoped_colors(None, space_color.strip()),
     }
     _write(settings, payload, False)
 
@@ -393,6 +486,7 @@ def _line_record(line: object, redactions: tuple[str, ...]) -> dict[str, object]
 
 def _conversation_record(item: object, board: object, account_id: str | None, redactions: tuple[str, ...]) -> dict[str, object]:
     lines = board.thread(item.agent_id) if board is not None else item.lines
+    params = [{"id": key, "value": value} for key, value in getattr(item, "model_params", ()) or ()]
     return {
         "agentId": item.agent_id,
         "runId": item.run_id,
@@ -402,7 +496,10 @@ def _conversation_record(item: object, board: object, account_id: str | None, re
         "open": item.tab_open,
         "mode": item.mode,
         "model": item.model_id,
+        **({"modelParams": params} if params else {}),
         "status": item.status,
+        "cwd": getattr(item, "cwd", "") or "",
+        "dirs": list(getattr(item, "dirs", ()) or ()),
         "thread": [_line_record(line, redactions) for line in lines],
     }
 
@@ -433,12 +530,24 @@ def _write_conversations(root: Path, runs: object | None, account_id: str | None
     _write(path, {"conversations": [by_id[agent] for agent in order]}, False)
 
 
+def write_conversations(
+    root: Path,
+    runs: object | None,
+    account_id: str | None,
+    redactions: tuple[str, ...],
+) -> None:
+    """`conversations.json` do espaço: `tmp`, `fsync` e `os.replace`, sem chave nem credencial."""
+    _write_conversations(root, runs, account_id, redactions)
+
+
 def persist_copy(
     root: Path,
     runs: object | None = None,
     redactions: tuple[str, ...] = (),
     account_id: str | None = None,
+    machine_root: Path | None = None,
 ) -> None:
+    """`root` é a raiz do espaço; `machine_root`, a das contas e dos perfis."""
     root.mkdir(parents=True, exist_ok=True)
     ensure_editor_dir(root / "editor")
     _ensure(root / "repositorios.json", {"tokens": []}, True)
@@ -446,11 +555,89 @@ def persist_copy(
     _ensure(root / "skills.json", {"disabled": []}, False)
     _ensure(root / "model.json", {"id": "auto"}, False)
     _write_conversations(root, runs, account_id, redactions)
-    source = key_file(root)
+    machine = machine_root if machine_root is not None else root
+    source = key_file(machine)
     if source.is_file():
         doc = read_accounts(source)
         accounts = doc.get("accounts")
         if isinstance(accounts, list):
             for item in accounts:
                 if isinstance(item, dict) and isinstance(item.get("id"), str):
-                    ensure_profile(root, item["id"])
+                    ensure_profile(machine, item["id"])
+
+
+class ConversationWriter:
+    """Grava `conversations.json` a cada mudança do fio: no máximo uma vez por segundo, no fim de cada run e ao fechar.
+
+    O runtime é o único escritor do arquivo do seu espaço (lock do espaço). A troca é atômica, com `fsync`.
+    """
+
+    def __init__(
+        self,
+        write: Callable[[], None],
+        changes: object,
+        *,
+        interval: float = 1.0,
+        clock: Callable[[], float] | None = None,
+    ) -> None:
+        import time
+
+        self._write = write
+        self._changes = changes
+        self.interval = interval
+        self._clock = clock if clock is not None else time.monotonic
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._marked = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._last = float("-inf")
+        self.writes = 0
+
+    def flush(self) -> None:
+        with self._lock:
+            for _attempt in range(3):
+                try:
+                    self._write()
+                    break
+                except RuntimeError:
+                    # O fio mudou enquanto era copiado; a próxima volta pega o estado novo.
+                    continue
+            self._last = self._clock()
+            self.writes += 1
+
+    def mark(self) -> None:
+        """O fio mudou sem passar por `changes` (linhas puxadas da porta): grava na próxima volta."""
+        self._marked.set()
+
+    def start(self) -> None:
+        if self._thread is not None:
+            return
+        self._thread = threading.Thread(target=self._loop, name="workspace-agent-conversas", daemon=True)
+        self._thread.start()
+
+    def _loop(self) -> None:
+        seen = int(getattr(self._changes, "count", 0))
+        dirty = False
+        while not self._stop.is_set():
+            count = self._changes.wait(seen, 0.25)  # type: ignore[attr-defined]
+            if count != seen:
+                seen = count
+                dirty = True
+            if self._marked.is_set():
+                self._marked.clear()
+                dirty = True
+            if not dirty:
+                continue
+            wait = self._last + self.interval - self._clock()
+            if wait > 0:
+                self._stop.wait(min(wait, 0.25))
+                continue
+            dirty = False
+            self.flush()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=5)
+            self._thread = None
+        self.flush()

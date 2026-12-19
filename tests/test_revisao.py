@@ -4,8 +4,8 @@ import json
 import subprocess
 from pathlib import Path
 
-from workspace_agent.__main__ import _chosen_directory
 from workspace_agent.chat import thread_view
+from conftest import space_scope
 from workspace_agent.domain import Catalog, Folder, KeyGate, RunLine
 from workspace_agent.editor_settings import EditorSettings
 from workspace_agent.folders import Folders
@@ -181,7 +181,7 @@ def test_chat_commands_move_the_conversation_into_the_checkout(tmp_path: Path) -
     _git(repo)
     trees = Worktrees(tmp_path / "casa")
     runs = Runs(
-        Catalog((Folder("app", str(repo)),), "app"),
+        space_scope(Folder("app", str(repo))),
         KeyGate(),
         lambda: None,
         lambda _path: True,
@@ -224,8 +224,9 @@ def test_extension_icon_is_the_open_vsx_image(tmp_path: Path) -> None:
 def test_title_search_and_folder_path(tmp_path: Path) -> None:
     folder = tmp_path / "app"
     folder.mkdir()
-    folders = Folders(Catalog((Folder("app", str(folder)),), "app"), tmp_path / "folders.json")
-    assert _chosen_directory(folders) == str(folder)
+    from workspace_agent.domain import Space, scope_of
+
+    assert scope_of(Space("app", "App", "ana", (Folder("app", str(folder)),))).main.path == str(folder)
     assert "Pesquisar arquivos por nome" in SEARCH_JS
     assert "Search files by name" not in SEARCH_JS
     decorations = TITLE_JS[TITLE_JS.find("getTitleDecorations") : TITLE_JS.find("updateProperties")]
@@ -360,7 +361,7 @@ def test_account_detail_has_the_key_block_without_the_key(tmp_path: Path) -> Non
     assert isinstance(detail, dict)
     assert detail["key"]["visible"] is False
     assert detail["key"]["replace"] == "Trocar"
-    assert detail["key"]["erase"] == "Apagar"
+    assert "erase" not in detail["key"]
     assert secret not in json.dumps(detail)
     assert "Trocar" in SETTINGS
     assert "Apagar" in SETTINGS

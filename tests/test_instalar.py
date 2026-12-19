@@ -1,7 +1,6 @@
 """Tarefa 15: Instalar, arranque sem node, aba App completa e fim da página antiga."""
 
 import json
-import os
 import re
 import shutil
 import socket
@@ -14,12 +13,10 @@ import pytest
 
 from workspace_agent import shortcut, window
 from workspace_agent.__main__ import start, stop
-from workspace_agent.domain import Catalog
-from workspace_agent.editor_settings import DESKTOP_COPY, EditorSettings
-from workspace_agent.folders import Folders
+from workspace_agent.editor_settings import DESKTOP_COPY
 from workspace_agent.installer import DONE, STEPS, Installer
-from workspace_agent.phone import Phone
-from workspace_agent.tunnel import Link, Tunnel, install_cloudflared
+from workspace_agent.tunnel import Link
+from conftest import with_credential
 
 ROOT = Path(__file__).resolve().parents[1]
 INSTALAR = ROOT / "scripts" / "instalar"
@@ -74,22 +71,6 @@ class _Fake:
         return Link(self.address, close, lambda: self.address is not None)
 
 
-def _board(tmp_path: Path, installer: Installer | None = None) -> tuple[EditorSettings, Folders, Phone, _Later]:
-    board = EditorSettings(tmp_path)
-    later = _Later()
-    board.background = later
-    board.installer = installer
-    return board, Folders(Catalog(), tmp_path / "folders.json"), Phone(tmp_path / "phone.json"), later
-
-
-def _apply(board: EditorSettings, folders: Folders, phone: Phone, tunnel: Tunnel, action: dict) -> str | None:
-    return board.apply(action, folders=folders, phone=phone, tunnel=tunnel, pick=lambda: None, home_port=8765)
-
-
-def _doc(board: EditorSettings, folders: Folders, phone: Phone, tunnel: Tunnel) -> dict:
-    return board.document(folders, phone, "10.0.0.2:8765", tunnel)
-
-
 def _installer(tmp_path: Path, lines, hidden=()) -> tuple[Installer, _Spawn, _Later]:
     spawn = _Spawn(lines)
     later = _Later()
@@ -106,7 +87,7 @@ def _bind(name: str) -> str:
 
 def _exchange(host: str, port: int, raw: bytes) -> tuple[int, str]:
     with socket.create_connection((host, port), timeout=3) as conn:
-        conn.sendall(raw)
+        conn.sendall(with_credential(raw))
         data = b""
         while True:
             chunk = conn.recv(4096)
@@ -123,31 +104,6 @@ def _request(host: str, port: int, method: str, path: str, body: bytes = b"", he
         f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n"
     ).encode() + body
     return _exchange(host, port, raw)
-
-
-def _settings(running, action: dict | None = None) -> dict:
-    host, port = running.listener.host, running.listener.port
-    if action is None:
-        status, body = _request(host, port, "GET", "/editor/configuracoes")
-    else:
-        status, body = _request(host, port, "POST", "/editor/configuracoes", json.dumps(action).encode(), "Content-Type: application/json\r\n")
-    assert status == 200
-    return json.loads(body)
-
-
-def _up(tmp_path: Path, **kwargs: object):
-    return start(
-        launch=lambda _args: None,
-        which=lambda _name: None,
-        profile_dir=tmp_path / "profile",
-        folders_path=tmp_path / "folders.json",
-        pick=lambda: None,
-        key_path=tmp_path / "platform-key.json",
-        phone_path=tmp_path / "phone-secret.json",
-        home=("127.0.0.1", 0),
-        lan=lambda: "10.1.2.3",
-        **kwargs,
-    )
 
 
 def _exe(path: Path, text: str) -> Path:
@@ -210,10 +166,11 @@ def _marks(output: str) -> dict[str, tuple[str, str]]:
 
 
 def test_15_1_desktop_tab_explains_and_offers_install(tmp_path: Path) -> None:
-    installer, _spawn, _later = _installer(tmp_path, [])
-    board, folders, phone, _ = _board(tmp_path, installer)
+    # A explicação e o botão Instalar são do Início: a janela de um espaço não tem mais a aba.
+    from test_espacos import _lobby, _machine
 
-    desktop = _doc(board, folders, phone, Tunnel(_Fake(None).open))["desktop"]
+    installer, _spawn, _later = _installer(tmp_path, [])
+    desktop = _lobby(_machine(tmp_path), installer=installer).apply({"action": "load"})["desktop"]
 
     assert desktop["text"] == DESKTOP_COPY
     assert "verifica e instala" in desktop["text"].lower()
@@ -222,8 +179,6 @@ def test_15_1_desktop_tab_explains_and_offers_install(tmp_path: Path) -> None:
     assert [step["id"] for step in desktop["steps"]] == [key for key, _admin, _label in STEPS]
     assert [step["id"] for step in desktop["steps"] if step["admin"]] == ["sistema"]
     assert desktop["install"]["state"] == "idle"
-    page = PAGE.read_text(encoding="utf-8")
-    assert 'esc(data.button || "Instalar")' in page
 
 
 def test_15_1_no_criar_atalho_in_code_or_readme() -> None:
@@ -236,21 +191,18 @@ def test_15_1_no_criar_atalho_in_code_or_readme() -> None:
 
 
 def test_15_1_install_modal_lists_steps_before_anything_runs(tmp_path: Path) -> None:
+    from test_espacos import _lobby, _machine
+
     installer, spawn, later = _installer(tmp_path, ["::fim ok"])
-    board, folders, phone, _ = _board(tmp_path, installer)
-    tunnel = Tunnel(_Fake(None).open)
+    lobby = _lobby(_machine(tmp_path), installer=installer)
 
     for _ in range(3):
-        desktop = _doc(board, folders, phone, tunnel)["desktop"]
+        desktop = lobby.apply({"action": "load"})["desktop"]
 
     assert spawn.calls == []
     assert later.jobs == []
     assert desktop["ask"] == "Instalar o que falta neste computador?"
     assert "senha de administrador" in desktop["admin"]
-    page = PAGE.read_text(encoding="utf-8")
-    assert 'id="instalar-nao"' in page and 'id="instalar-sim"' in page
-    assert '(step.admin ? \'<small class="admin">\' + esc(data.admin)' in page
-    assert 'role="dialog" aria-modal="true"' in page
 
 
 def test_15_1_no_closes_modal_without_posting() -> None:
@@ -268,6 +220,8 @@ def test_15_1_no_closes_modal_without_posting() -> None:
 
 
 def test_15_2_install_runs_in_background_and_reports_each_step(tmp_path: Path) -> None:
+    from test_espacos import _lobby, _machine
+
     seen: list[dict] = []
     holder: dict[str, Installer] = {}
 
@@ -282,36 +236,33 @@ def test_15_2_install_runs_in_background_and_reports_each_step(tmp_path: Path) -
 
     installer, spawn, later = _installer(tmp_path, lines)
     holder["installer"] = installer
-    board, folders, phone, _ = _board(tmp_path, installer)
-    tunnel = Tunnel(_Fake(None).open)
+    lobby = _lobby(_machine(tmp_path), installer=installer)
 
-    assert _apply(board, folders, phone, tunnel, {"action": "install"}) is None
-    running = _doc(board, folders, phone, tunnel)
-    assert running["pending"] is True
+    running = lobby.apply({"action": "installComputer"})
     assert running["desktop"]["install"]["state"] == "running"
     later.run()
-    done = _doc(board, folders, phone, tunnel)
+    done = lobby.apply({"action": "load"})["desktop"]["install"]
 
     assert spawn.calls == [[str(INSTALAR), "--app"]]
     assert seen[0]["steps"][0]["state"] == "running"
-    steps = {step["id"]: step for step in done["desktop"]["install"]["steps"]}
+    steps = {step["id"]: step for step in done["steps"]}
     assert steps["python"]["state"] == "skipped"
     assert steps["python"]["detail"] == "Python 3.12.3 em /usr/bin/python3"
     assert steps["pacote"]["state"] == "done"
     assert steps["atalho"]["state"] == "todo"
-    assert done["desktop"]["install"]["output"] == ["Collecting cursor-sdk==1.5.3"]
-    assert done["desktop"]["install"]["state"] == "done"
-    assert done["desktop"]["install"]["result"] == DONE
-    assert done["pending"] is False
+    assert done["output"] == ["Collecting cursor-sdk==1.5.3"]
+    assert done["state"] == "done"
+    assert done["result"] == DONE
 
 
 def test_15_2_second_yes_does_not_start_another(tmp_path: Path) -> None:
-    installer, spawn, later = _installer(tmp_path, ["::fim ok"])
-    board, folders, phone, _ = _board(tmp_path, installer)
-    tunnel = Tunnel(_Fake(None).open)
+    from test_espacos import _lobby, _machine
 
-    _apply(board, folders, phone, tunnel, {"action": "install"})
-    _apply(board, folders, phone, tunnel, {"action": "install"})
+    installer, spawn, later = _installer(tmp_path, ["::fim ok"])
+    lobby = _lobby(_machine(tmp_path), installer=installer)
+
+    lobby.apply({"action": "installComputer"})
+    lobby.apply({"action": "installComputer"})
     later.run()
 
     assert len(spawn.calls) == 1
@@ -501,7 +452,7 @@ def test_15_4_main_exits_with_error_without_window(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(application, "close_application", closed.append)
 
     with pytest.raises(SystemExit) as ended:
-        entry.main()
+        entry.main(["--espaco", "workspace-neoron"])
 
     assert ended.value.code == 1
     assert closed == [app]
@@ -538,23 +489,23 @@ def _launcher_copy(tmp_path: Path, python: str | None) -> tuple[Path, dict[str, 
 def test_15_4_launcher_logs_without_secrets_and_notifies(tmp_path: Path) -> None:
     leaking = (
         "#!/bin/sh\n"
-        "echo 'chave crsr_abcdef123456 segredo wsa_Zm9vYmFy'\n"
+        "echo 'chave crsr_abcdef123456 segredo wsa_Zm9vYmFy credencial wsi_abcdef123456'\n"
         f"echo 'Authorization: Bearer tok-123456 {PUBLIC}/x'\n"
         "echo 'erro: node: command not found' >&2\n"
         "exit 1\n"
     )
     repo, env, notes = _launcher_copy(tmp_path, leaking)
-    log = tmp_path / "data" / "workspace-agent" / "abrir-janela.log"
+    log = tmp_path / "data" / "workspace-agent" / "abrir-inicio.log"
 
     failed = subprocess.run([str(repo / "scripts" / "abrir-janela")], env=env, capture_output=True, text=True, timeout=30)
 
     text = log.read_text(encoding="utf-8")
     assert failed.returncode == 1
-    for secret in ("crsr_abcdef123456", "wsa_Zm9vYmFy", "tok-123456", "casa.trycloudflare.com"):
+    for secret in ("crsr_abcdef123456", "wsa_Zm9vYmFy", "wsi_abcdef123456", "tok-123456", "casa.trycloudflare.com"):
         assert secret not in text
     assert "crsr_***" in text and "Bearer ***" in text
     assert "node: command not found" in text
-    assert "A janela do workspace-agent não abriu" in text
+    assert "A janela do Início do workspace-agent não abriu" in text
     assert str(log) in notes.read_text(encoding="utf-8")
     assert stat.S_IMODE(log.stat().st_mode) == 0o600
 
@@ -607,119 +558,54 @@ def test_15_5_shortcut_writes_desktop_and_menu_trusted(tmp_path: Path, monkeypat
 # --- 15.6 -----------------------------------------------------------------
 
 
-def test_15_6_app_tab_shows_the_outside_address(tmp_path: Path) -> None:
-    board, folders, phone, _ = _board(tmp_path)
-    fake = _Fake(PUBLIC)
-    tunnel = Tunnel(fake.open)
-
-    _apply(board, folders, phone, tunnel, {"action": "tunnelOn"})
-    on = _doc(board, folders, phone, tunnel)["app"]
-    assert fake.on_drop is not None
-    fake.on_drop()
-    down = _doc(board, folders, phone, tunnel)["app"]
-
-    assert on["tunnel"] == "on" and on["tunnelAddress"] == PUBLIC and on["tunnelDown"] is False
-    assert down["tunnel"] == "off" and down["tunnelAddress"] == "" and down["tunnelDown"] is True
-    page = PAGE.read_text(encoding="utf-8")
-    assert "Endereço de fora<input readonly" in page
-    assert "Copiar endereço" in page
-    assert "O endereço de fora deixou de valer." in page
-
-
 def test_15_6_app_tab_turns_tunnel_off_and_keeps_home(tmp_path: Path) -> None:
+    from test_guia import _guide
+    from workspace_agent.guide import GuideLink
+
+    # O túnel e a escuta da casa são do guia: o Início pede, pela porta de controle dele.
     fake = _Fake(PUBLIC)
-    running = _up(tmp_path, open_tunnel=fake.open)
+    guide = _guide(tmp_path, opener=fake.open, lan=lambda: "10.1.2.3")
+    link = GuideLink(guide.root)
     try:
-        assert running.home is not None
-        on = _settings(running, {"action": "tunnelOn"})["app"]
-        off = _settings(running, {"action": "tunnelOff"})
-        again = _settings(running, {"action": "tunnelOff"})
-        secret = running.listener.phone.secret or ""
-        home_status, _ = _request(running.home.host, running.home.port, "GET", "/casa", headers=f"Authorization: Bearer {secret}\r\n")
+        on = link.act({"action": "tunnelOn"})
+        off = link.act({"action": "tunnelOff"})
+        again = link.act({"action": "tunnelOff"})
+        secret = guide.phone.secret or ""
+        home_status, _ = _request(guide.home.host, guide.home.port, "GET", "/casa", headers=f"Authorization: Bearer {secret}\r\n")
     finally:
-        stop(running)
+        guide.stop()
 
     assert on["tunnel"] == "on"
-    assert off["app"]["tunnel"] == "off"
-    assert off["app"]["tunnelDown"] is False
+    assert off["tunnel"] == "off"
+    assert off["tunnelDown"] is False
     assert off["toast"] == {"text": "Túnel desligado. A escuta da casa continua.", "error": False}
     assert again["toast"] is None
     assert fake.closed == 1
     assert home_status == 204
-    page = PAGE.read_text(encoding="utf-8")
-    assert 'act({ action: "tunnelOff" }) +\n              ">Desligar túnel</button>"' in page
 
 
 # --- 15.7 -----------------------------------------------------------------
 
 
-def test_15_7_app_tab_installs_cloudflared_in_background_after_confirm(tmp_path: Path) -> None:
-    board, folders, phone, later = _board(tmp_path)
-    placed: list[str] = []
-    tunnel = Tunnel(
-        _Fake(None).open,
-        locate=lambda: placed[0] if placed else None,
-        install=lambda: placed.append("/home/ana/.local/bin/cloudflared") or placed[0],
-    )
-
-    _apply(board, folders, phone, tunnel, {"action": "tunnelCheck"})
-    missing = _doc(board, folders, phone, tunnel)
-    _apply(board, folders, phone, tunnel, {"action": "tunnelInstall"})
-    installing = _doc(board, folders, phone, tunnel)
-    _apply(board, folders, phone, tunnel, {"action": "tunnelInstall"})
-    later.run()
-    present = _doc(board, folders, phone, tunnel)
-
-    assert missing["app"]["cloudflared"] == "missing"
-    assert installing["app"]["cloudflared"] == "installing"
-    assert installing["pending"] is True
-    assert placed == ["/home/ana/.local/bin/cloudflared"]
-    assert present["app"]["cloudflared"] == "present"
-    assert present["pending"] is False
-    assert present["toast"]["error"] is False
-    assert "/home/ana" not in json.dumps(present)
-    assert "post(" not in _bind("cloudflared-nao")
-    assert "post(" not in _bind("cloudflared-abrir")
-    assert 'post({ action: "tunnelInstall" })' in _bind("cloudflared-sim")
-
-
-def test_15_7_cloudflared_install_failure_leaves_nothing(tmp_path: Path) -> None:
-    board, folders, phone, later = _board(tmp_path)
-    dest = tmp_path / "local" / "bin" / "cloudflared"
-
-    def urlopen(_url: str, timeout: int = 0) -> object:
-        raise OSError("sem rede")
-
-    tunnel = Tunnel(
-        _Fake(None).open,
-        locate=lambda: None,
-        install=lambda: install_cloudflared(dest, machine="x86_64", urlopen=urlopen),
-    )
-    _apply(board, folders, phone, tunnel, {"action": "tunnelCheck"})
-    _apply(board, folders, phone, tunnel, {"action": "tunnelInstall"})
-    later.run()
-    failed = _doc(board, folders, phone, tunnel)
-
-    assert failed["app"]["cloudflared"] == "failed"
-    assert failed["toast"] == {"text": "Não foi possível instalar o cloudflared. Nada ficou no destino.", "error": True}
-    assert not dest.exists()
-    assert not dest.with_name("cloudflared.tmp").exists()
-
-
 def test_15_7_install_without_check_downloads_nothing(tmp_path: Path) -> None:
-    board, folders, phone, later = _board(tmp_path)
-    calls: list[str] = []
-    tunnel = Tunnel(_Fake(None).open, locate=lambda: "/opt/cloudflared", install=lambda: calls.append("baixou"))
+    from test_guia import _guide
+    from workspace_agent.guide import GuideLink
 
-    _apply(board, folders, phone, tunnel, {"action": "tunnelInstall"})
-    unknown = _doc(board, folders, phone, tunnel)["app"]["cloudflared"]
-    _apply(board, folders, phone, tunnel, {"action": "tunnelCheck"})
-    _apply(board, folders, phone, tunnel, {"action": "tunnelInstall"})
-    later.run()
+    calls: list[str] = []
+    guide = _guide(tmp_path, opener=_Fake(None).open, lan=lambda: "10.1.2.3", locate=lambda: "/opt/cloudflared", install=lambda: calls.append("baixou"))
+    link = GuideLink(guide.root)
+    try:
+        link.act({"action": "tunnelInstall"})
+        unknown = link.document()["cloudflared"]
+        link.act({"action": "tunnelCheck"})
+        link.act({"action": "tunnelInstall"})
+        present = link.document()["cloudflared"]
+    finally:
+        guide.stop()
 
     assert unknown == "unknown"
     assert calls == []
-    assert _doc(board, folders, phone, tunnel)["app"]["cloudflared"] == "present"
+    assert present == "present"
 
 
 # --- 15.8 -----------------------------------------------------------------
@@ -742,9 +628,23 @@ OLD_POST = (
 )
 
 
+def _up(tmp_path: Path):
+    from conftest import space_args
+
+    return start(
+        launch=lambda _args: None,
+        which=lambda _name: None,
+        profile_dir=tmp_path / "profile",
+        pick=lambda: None,
+        key_path=tmp_path / "platform-key.json",
+        phone_path=tmp_path / "phone-secret.json",
+        **space_args(tmp_path),
+    )
+
+
 def test_15_8_old_page_routes_answer_404(tmp_path: Path) -> None:
     fake = _Fake(PUBLIC)
-    running = _up(tmp_path, open_tunnel=fake.open)
+    running = _up(tmp_path)
     try:
         host, port = running.listener.host, running.listener.port
         got = {path: _request(host, port, "GET", path)[0] for path in OLD_GET}
@@ -790,23 +690,3 @@ def test_15_8_window_routes_still_answer(tmp_path: Path) -> None:
 # --- 15.9 -----------------------------------------------------------------
 
 
-def test_15_9_new_secret_switches_home_listener(tmp_path: Path) -> None:
-    folders = tmp_path / "folders.json"
-    folders.write_text('{"folders": []}\n', encoding="utf-8")
-    before = folders.read_bytes()
-    running = _up(tmp_path)
-    try:
-        assert running.home is not None
-        old = _settings(running)["app"]["secret"]
-        new = _settings(running, {"action": "replaceSecret"})["app"]["secret"]
-        old_status, old_body = _request(running.home.host, running.home.port, "GET", "/", headers=f"Authorization: Bearer {old}\r\n")
-        new_status, _ = _request(running.home.host, running.home.port, "GET", "/", headers=f"Authorization: Bearer {new}\r\n")
-    finally:
-        stop(running)
-
-    assert new != old and new.startswith("wsa_")
-    assert old_status == 401
-    assert old not in old_body
-    assert new_status == 204
-    assert folders.read_bytes() == before
-    assert os.stat(tmp_path / "phone-secret.json").st_mode & 0o777 == 0o600

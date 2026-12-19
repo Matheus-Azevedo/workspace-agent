@@ -1,3 +1,4 @@
+from conftest import space_args
 import json
 import os
 import socket
@@ -17,6 +18,7 @@ from workspace_agent.keys import (
     default_key_path,
     write_key,
 )
+from conftest import with_credential
 
 
 def _recorder():
@@ -38,7 +40,7 @@ def _enviada(prefix: str) -> str:
 
 def _request(host: str, port: int, raw: bytes) -> str:
     with socket.create_connection((host, port), timeout=2) as conn:
-        conn.sendall(raw)
+        conn.sendall(with_credential(raw))
         data = b""
         while True:
             chunk = conn.recv(4096)
@@ -60,11 +62,10 @@ def _up(tmp_path: Path):
         launch=launch,
         which=_no_browser,
         profile_dir=tmp_path / "profile",
-        folders_path=tmp_path / "folders.json",
+        **space_args(tmp_path),
         pick=lambda: None,
         key_path=tmp_path / "platform-key.json",
         phone_path=tmp_path / "phone-secret.json",
-        home=("127.0.0.1", 0),
         list_models=lambda _secret: [],
     )
 
@@ -254,7 +255,255 @@ def test_environment_variable_is_ignored(
         stop(running)
 
     assert enviada not in body
-    assert json.loads(body)["accounts"] == []
+    assert json.loads(body)["detail"] is None
     assert allowed is False
     assert not (tmp_path / "platform-key.json").exists()
     assert os.environ["CURSOR_API_KEY"] == enviada
+
+
+def test_chave_duas_gravacoes_juntas(tmp_path: Path, monkeypatch) -> None:
+    """O Início adiciona contas enquanto um espaço troca a chave de outra: `accounts.json` tem as duas."""
+    import threading
+    import time
+
+    from workspace_agent import copy_store, editor_settings
+    from workspace_agent.copy_store import put_account, read_accounts
+    from workspace_agent.editor_settings import EditorSettings
+
+    accounts = tmp_path / "accounts.json"
+    put_account(accounts, "ana", "Ana", "ana@neoron.example", "crsr_ana_inicial")
+    original = copy_store.read_accounts
+
+    def slow(path: Path) -> dict[str, object]:
+        found = original(path)
+        time.sleep(0.002)
+        return found
+
+    monkeypatch.setattr(copy_store, "read_accounts", slow)
+    monkeypatch.setattr(editor_settings, "read_accounts", slow)
+    space = tmp_path / "espacos" / "workspace-neoron"
+    board = EditorSettings(space, machine_root=tmp_path, account="ana")
+    start = threading.Barrier(2)
+
+    def inicio() -> None:
+        start.wait()
+        for number in range(15):
+            put_account(accounts, f"conta-{number}", f"Conta {number}", None, f"crsr_conta_{number}", active=False)
+
+    def espaco() -> None:
+        start.wait()
+        for number in range(15):
+            assert board._set_key("ana", f"crsr_ana_{number}") is None
+
+    threads = [threading.Thread(target=inicio), threading.Thread(target=espaco)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+    doc = read_accounts(accounts)
+    by_id = {item["id"]: item for item in doc["accounts"]}
+    assert {f"conta-{number}" for number in range(15)} <= set(by_id)
+    assert by_id["ana"]["key"] == "crsr_ana_14"
+    assert (tmp_path / "accounts.lock").is_file()
+    assert oct(accounts.stat().st_mode & 0o777) == oct(0o600)
+
+
+# `espacos`: a conta é fixa na janela, Trocar confere a chave e as contas ficam no Início (2.11).
+
+
+def _fixed_board(machine: Path, space, confirm):
+    from workspace_agent.editor_settings import EditorSettings
+    from workspace_agent.spaces import space_dir
+
+    board = EditorSettings(
+        space_dir(machine, space.id),
+        machine_root=machine,
+        account=space.account,
+        skill_roots=(None, None, None),
+    )
+    board.confirm = confirm
+    board.space = {"id": space.id, "name": space.name, "color": space.color}
+    return board
+
+
+def _on(board, action: dict[str, object]) -> str | None:
+    from test_espacos import _apply
+
+    return _apply(board, action)
+
+
+def _ana(machine: Path):
+    from workspace_agent.copy_store import put_account
+
+    put_account(machine / "accounts.json", "ana", "Chave antiga", "ana@neoron.example", "crsr_ana_antiga_123456")
+
+
+def test_chave_nova_aceita(tmp_path: Path) -> None:
+    from workspace_agent.copy_store import account_key
+    from test_espacos import _dirs, _space
+
+    machine = tmp_path / "maquina"
+    machine.mkdir()
+    _ana(machine)
+    neoron = _space(machine, "workspace-neoron", "ana", "neoron-direct")
+    loja = _space(machine, "workspace-loja", "ana", "loja-api")
+    accepting = lambda _key: Confirmation("accepted", Account("Chave nova", "ANA@neoron.example"))  # noqa: E731
+    board = _fixed_board(machine, neoron, accepting)
+    other = _fixed_board(machine, loja, accepting)
+    assert _on(board, {"action": "replaceKey", "id": "ana", "key": "crsr_ana_nova_654321"}) is None
+    assert account_key(machine / "accounts.json", "ana") == "crsr_ana_nova_654321"
+    assert other.key_of("ana") == "crsr_ana_nova_654321"
+    assert (machine / "accounts.json").stat().st_mode & 0o777 == 0o600
+    shown = board._detail(board._public_accounts())
+    assert shown is not None and shown["name"] == "Chave nova" and shown["keyNotice"] == ""
+    assert "crsr_ana_nova_654321" not in json.dumps(board._space_document(board._public_accounts(), {"fileIcon": "None"}, (), None))  # type: ignore[arg-type]
+
+
+def test_chave_nova_recusada(tmp_path: Path) -> None:
+    from workspace_agent.copy_store import account_key
+    from workspace_agent.editor_settings import KEY_OFFLINE, KEY_REFUSED
+    from test_espacos import _space
+
+    machine = tmp_path / "maquina"
+    machine.mkdir()
+    _ana(machine)
+    neoron = _space(machine, "workspace-neoron", "ana", "neoron-direct")
+    for kind, text in (("rejected", KEY_REFUSED), ("forbidden", KEY_REFUSED), ("offline", KEY_OFFLINE)):
+        board = _fixed_board(machine, neoron, lambda _key, kind=kind: Confirmation(kind))
+        assert _on(board, {"action": "replaceKey", "id": "ana", "key": "crsr_ana_nova_654321"}) in {"rejected", "offline"}
+        assert account_key(machine / "accounts.json", "ana") == "crsr_ana_antiga_123456"
+        assert board.key_notice == text
+        assert board._detail(board._public_accounts())["keyNotice"] == text  # type: ignore[index]
+
+
+def test_chave_chave_de_outra_conta(tmp_path: Path) -> None:
+    from workspace_agent.copy_store import account_key, put_account
+    from workspace_agent.editor_settings import ASK_OTHER_NAME, OTHER_ACCOUNT
+    from test_espacos import _space
+
+    machine = tmp_path / "maquina"
+    machine.mkdir()
+    _ana(machine)
+    neoron = _space(machine, "workspace-neoron", "ana", "neoron-direct")
+    before = (machine / "accounts.json").read_text(encoding="utf-8")
+    board = _fixed_board(machine, neoron, lambda _key: Confirmation("accepted", Account("Chave nova", "bia@inova.example")))
+    assert _on(board, {"action": "replaceKey", "id": "ana", "key": "crsr_bia_999999"}) == "other_account"
+    assert (machine / "accounts.json").read_text(encoding="utf-8") == before
+    assert board.key_notice == OTHER_ACCOUNT == "Essa chave é de outra conta. Para usar outra conta, crie outro espaço."
+    # Sem e-mail dos dois lados, o nome da chave decide; se diferir, a pessoa confirma.
+    put_account(machine / "accounts.json", "sem-mail", "Chave A", None, "crsr_sem_mail_123456", active=False)
+    semail = _space(machine, "workspace-solto", "sem-mail", "solto")
+    asking = _fixed_board(machine, semail, lambda _key: Confirmation("accepted", Account("Chave B", None)))
+    assert _on(asking, {"action": "replaceKey", "id": "sem-mail", "key": "crsr_sem_mail_654321"}) == "confirm"
+    assert asking.key_notice == ASK_OTHER_NAME and asking.key_ask is True
+    assert account_key(machine / "accounts.json", "sem-mail") == "crsr_sem_mail_123456"
+    assert _on(asking, {"action": "replaceKey", "id": "sem-mail", "key": "crsr_sem_mail_654321", "confirmed": True}) is None
+    assert account_key(machine / "accounts.json", "sem-mail") == "crsr_sem_mail_654321"
+
+
+def test_chave_apagar(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from workspace_agent.copy_store import account_key
+    from test_espacos import _Launchers, _close, _create, _dirs, _done_port, _lobby, _local, _open_space, _phone
+    from workspace_agent.spaces import read_space, space_dir
+
+    _Launchers(tmp_path, monkeypatch)
+    machine = tmp_path / "maquina"
+    machine.mkdir()
+    _ana(machine)
+    lobby = _lobby(machine)
+    _create(lobby, "workspace-neoron", "ana", _dirs(machine, "neoron-direct"))
+    _create(lobby, "workspace-loja", "ana", _dirs(machine, "loja-api"))
+    (space_dir(machine, "workspace-neoron") / "conversations.json").write_text('{"conversations": []}', encoding="utf-8")
+    (machine / "browser" / "ana").mkdir(parents=True, exist_ok=True)
+    document = lobby.document()
+    assert document["accounts"][0]["usedBy"] == ["workspace-neoron", "workspace-loja"]  # type: ignore[index]
+    unconfirmed = lobby.apply({"action": "eraseAccount", "id": "ana"})
+    assert account_key(machine / "accounts.json", "ana") is not None
+    assert unconfirmed["notice"]["kind"] == "leve"  # type: ignore[index]
+    after = lobby.apply({"action": "eraseAccount", "id": "ana", "confirm": True})
+    assert account_key(machine / "accounts.json", "ana") is None
+    assert not (machine / "browser" / "ana").exists()
+    assert [(item["name"], item["noAccount"]) for item in after["spaces"]] == [  # type: ignore[index]
+        ("workspace-neoron", True),
+        ("workspace-loja", True),
+    ]
+    assert (space_dir(machine, "workspace-neoron") / "conversations.json").is_file()
+    assert read_space(machine, "workspace-neoron") is not None
+    # Uma run local nesse espaço não começa por falta de chave.
+    port = _done_port()
+    app = _open_space(machine, read_space(machine, "workspace-neoron"), port)  # type: ignore[arg-type]
+    try:
+        status, _body = _phone(app, "POST", "/runs", {"folder": "workspace-neoron", "prompt": "oi"})
+        assert status == 409
+        assert port.opened == []
+        assert _local(app, "GET", "/editor/chat")[0] == 200
+    finally:
+        _close(app)
+
+
+def test_chave_conta_nova_pelo_formulario(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from workspace_agent.copy_store import account_key
+    from test_espacos import _Launchers, _accepting, _create, _dirs, _lobby
+
+    _Launchers(tmp_path, monkeypatch)
+    machine = tmp_path / "maquina"
+    machine.mkdir()
+    secret = "crsr_nova_chave_secreta_123456"
+    lobby = _lobby(machine, confirm=_accepting("Bia", "bia@inova.example"))
+    refused = _lobby(machine, confirm=lambda _key: Confirmation("rejected"))
+    nothing = refused.apply({"action": "addAccount", "key": secret})
+    assert nothing["refused"] == "key" and nothing["accounts"] == []
+    assert not (machine / "accounts.json").exists()
+    offline = _lobby(machine, confirm=lambda _key: Confirmation("offline")).apply({"action": "addAccount", "key": secret})
+    assert offline["refused"] == "offline" and not (machine / "accounts.json").exists()
+    document = lobby.apply({"action": "addAccount", "key": secret})
+    added = str(document["added"])
+    assert [item["id"] for item in document["accounts"]] == [added]  # type: ignore[index]
+    assert document["accounts"][0]["email"] == "bia@inova.example"  # type: ignore[index]
+    assert secret not in json.dumps(document)
+    assert account_key(machine / "accounts.json", added) == secret
+    created = _create(lobby, "workspace-inova", added, _dirs(machine, "inova-api"))
+    assert created["created"] == "workspace-inova"
+    again = lobby.apply({"action": "addAccount", "key": secret + "2"})
+    assert again["added"] == added
+
+
+def test_chave_sem_troca_na_janela(tmp_path: Path) -> None:
+    from workspace_agent.copy_store import put_account
+    from test_espacos import _space
+
+    machine = tmp_path / "maquina"
+    machine.mkdir()
+    _ana(machine)
+    put_account(machine / "accounts.json", "bia", "Bia", "bia@inova.example", "crsr_bia_123456", active=False)
+    neoron = _space(machine, "workspace-neoron", "ana", "neoron-direct")
+    board = _fixed_board(machine, neoron, lambda _key: Confirmation("offline"))
+    document = board.document(
+        *_arguments(machine),
+    )
+    assert document["fixed"] is True
+    assert document["tabs"][0] == "Detalhes"
+    assert "accounts" not in document
+    detail = document["detail"]
+    assert detail["id"] == "ana" and detail["email"] == "ana@neoron.example"  # type: ignore[index]
+    assert "back" not in detail and "erase" not in detail["key"]  # type: ignore[operator, index]
+    assert "crsr_ana_antiga_123456" not in json.dumps(document)
+    for action in ("activate", "addAccount", "editAccount", "signOut", "erase", "clearKey"):
+        before = (machine / "accounts.json").read_text(encoding="utf-8")
+        assert _on(board, {"action": action, "id": "bia", "name": "x", "key": "k"}) == "fixed"
+        assert (machine / "accounts.json").read_text(encoding="utf-8") == before
+    assert board._account() == "ana"
+
+
+def _arguments(machine: Path):
+    from workspace_agent.domain import Catalog
+    from workspace_agent.folders import Folders
+    from workspace_agent.phone import Phone
+    from workspace_agent.tunnel import Tunnel
+
+    return (
+        Folders(Catalog(), machine / "folders.json"),
+        Phone(machine / "phone-secret.json", "wsa_segredo"),
+        None,
+        Tunnel(lambda _port, _drop: None),  # type: ignore[arg-type, return-value]
+    )

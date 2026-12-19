@@ -10,6 +10,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 from workspace_agent.copy_store import (
+    account_key,
+    account_record,
+    accounts_lock,
     data_home,
     existing_active_id,
     read_accounts,
@@ -40,7 +43,17 @@ def default_key_path() -> Path:
     return data_home() / "accounts.json"
 
 
-def load_gate(path: Path) -> KeyGate:
+def load_gate(path: Path, account: str | None = None) -> KeyGate:
+    """Presença da chave. Com `account`, a da conta do espaço; sem ela, a do topo do arquivo."""
+    if account is not None:
+        record = account_record(path, account)
+        if record is None or account_key(path, account) is None:
+            return KeyGate()
+        name = record.get("name")
+        email = record.get("email")
+        shown = name.strip() if isinstance(name, str) and name.strip() else account
+        mail = email.strip() if isinstance(email, str) and email.strip() else None
+        return KeyGate(KeyRecord(shown, mail))
     if not path.is_file():
         return KeyGate()
     try:
@@ -60,7 +73,9 @@ def load_gate(path: Path) -> KeyGate:
     return KeyGate(KeyRecord(name.strip(), email))
 
 
-def read_platform_key(path: Path) -> str | None:
+def read_platform_key(path: Path, account: str | None = None) -> str | None:
+    if account is not None:
+        return account_key(path, account)
     if not path.is_file():
         return None
     try:
@@ -76,16 +91,17 @@ def read_platform_key(path: Path) -> str | None:
 
 
 def write_key(path: Path, secret: str, name: str, email: str | None) -> None:
-    doc = read_accounts(path)
-    account_id = existing_active_id(path) or secrets.token_hex(8)
-    raw_accounts = doc.get("accounts")
-    accounts = [
-        item
-        for item in raw_accounts
-        if isinstance(item, dict) and item.get("id") != account_id
-    ] if isinstance(raw_accounts, list) else []
-    accounts.append({"id": account_id, "name": name, "email": email, "key": secret})
-    write_accounts(path, accounts, account_id)
+    with accounts_lock(path):
+        doc = read_accounts(path)
+        account_id = existing_active_id(path) or secrets.token_hex(8)
+        raw_accounts = doc.get("accounts")
+        accounts = [
+            item
+            for item in raw_accounts
+            if isinstance(item, dict) and item.get("id") != account_id
+        ] if isinstance(raw_accounts, list) else []
+        accounts.append({"id": account_id, "name": name, "email": email, "key": secret})
+        write_accounts(path, accounts, account_id)
 
 
 def confirm_account(secret: str, open_url: OpenUrl | None = None) -> Confirmation:
@@ -130,9 +146,11 @@ def confirm_account(secret: str, open_url: OpenUrl | None = None) -> Confirmatio
 
 
 class PlatformKeys:
-    def __init__(self, gate: KeyGate, path: Path) -> None:
+    def __init__(self, gate: KeyGate, path: Path, account: str | None = None) -> None:
         self.gate = gate
         self.path = path
+        # A conta fixa do espaço; None fora de um runtime de espaço.
+        self.account = account
         self.notice: str | None = None
         self.reason: str | None = None
         self.dialog: str | None = None
@@ -169,11 +187,12 @@ class PlatformKeys:
         return self.reason
 
     def delete(self) -> None:
-        account_id = existing_active_id(self.path)
         root = self.path.parent
         self.gate.forget()
-        if self.path.is_file():
-            self.path.unlink()
+        with accounts_lock(self.path):
+            account_id = existing_active_id(self.path)
+            if self.path.is_file():
+                self.path.unlink()
         if account_id:
             remove_profile(root, account_id)
         self.notice = None

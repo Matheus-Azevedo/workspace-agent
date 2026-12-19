@@ -23,11 +23,11 @@ STEPS: tuple[tuple[str, bool, str], ...] = (
     ("dependencias", False, "Dependências do editor (pnpm install)"),
     ("compilar", False, "Compilação do editor (pnpm run compile)"),
     ("electron", False, "Electron do editor (pnpm run electron)"),
-    ("atalho", False, "Atalho na área de trabalho e no menu de aplicações"),
+    ("atalho", False, "Atalho do Início na área de trabalho e no menu de aplicações"),
 )
 ASK = "Instalar o que falta neste computador?"
 ADMIN = "pede a senha de administrador, se faltar algum pacote"
-DONE = "Pronto. Este computador tem tudo para abrir o workspace-agent, e o atalho está na área de trabalho e no menu de aplicações."
+DONE = "Pronto. Abra o Início pelo atalho workspace-agent ou com scripts/abrir-janela."
 TAIL = 8
 _STATE = {"inicio": "running", "ok": "skipped", "feito": "done", "falta": "todo", "falhou": "failed"}
 _MARK = re.compile(r"^::passo (\S+) (\S+) ?(.*)$")

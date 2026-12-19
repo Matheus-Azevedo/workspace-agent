@@ -17,26 +17,18 @@ A IDE SHALL seguir `docs/design/editor.html` à risca. Ordem, cópia, cores e o 
 
 ### Requirement: Repositórios
 
-A aba Repositórios SHALL oferecer a conexão com GitHub e com GitLab da conta em uso. GitHub SHALL aparecer conectada, com Desconectar. GitLab SHALL aparecer sem conexão, com Conectar. A chave da plataforma SHALL NOT aparecer nessa aba. Cada token em `repositorios.json` SHALL guardar a conta. Conectar SHALL abrir o navegador no perfil `browser/<id>/` dessa conta. O token de uma conta SHALL NOT servir à outra. A lista SHALL mostrar só as conexões da conta em uso. Relogar SHALL renovar o token no mesmo perfil e SHALL NOT apagar os outros tokens dessa conta. Sair SHALL tirar a conta da lista e SHALL deixar os tokens no disco. Apagar SHALL remover os tokens dessa conta.
+A aba Repositórios SHALL oferecer a conexão com GitHub e com GitLab do espaço. Cada token em `espacos/<id>/repositorios.json` SHALL guardar a conta do espaço. Conectar SHALL abrir o navegador no perfil `browser/<id da conta>/`. O token de um espaço SHALL NOT servir a outro espaço. A lista SHALL mostrar só as conexões do espaço. A chave da plataforma SHALL NOT aparecer nessa aba.
 
-#### Scenario: As duas conexões
+#### Scenario: GitHub de cada espaço
 
-- **WHEN** a pessoa abre Repositórios
-- **THEN** vê GitHub conectada e GitLab sem conexão
-- **THEN** a chave da plataforma não está nessa aba
-
-#### Scenario: GitHub de cada conta
-
-- **WHEN** a conta pessoal conecta um GitHub e a conta da empresa conecta outro
-- **THEN** cada token fica com a sua conta
-- **THEN** o navegador da conta pessoal não leva o cookie da empresa
-- **WHEN** a conta em uso é a pessoal
-- **THEN** a aba mostra a conexão pessoal
-- **THEN** o token da empresa não é usado
+- **WHEN** o espaço Neoron conecta um GitHub e o espaço Inova conecta outro
+- **THEN** cada token fica no seu espaço
+- **THEN** a aba de Neoron não mostra a conexão de Inova
+- **THEN** a run de Neoron não usa o token de Inova
 
 ### Requirement: MCP e plugins
 
-A aba MCP e plugins SHALL listar os servidores MCP e os plugins da conta em uso. Um servidor SHALL mostrar o nome, o alcance e o estado. O alcance SHALL ser este computador, este projeto ou um plugin, dentro dessa conta. Conectado SHALL mostrar a quantidade de ferramentas. Novo servidor MCP SHALL pedir o nome e a forma, neste computador ou por um endereço, e SHALL ficar preso à conta em uso. Entrar SHALL abrir o navegador no perfil `browser/<id>/` dessa conta. Cada registro em `mcp.json` SHALL guardar a conta que entrou, o nome, o alcance, o estado e o segredo. O segredo de uma conta SHALL NOT servir à outra. Na mesma conta o nome SHALL ser único. Outra conta SHALL poder ter um servidor com o mesmo nome e o próprio segredo. A lista SHALL mostrar só os servidores da conta em uso. Os da outra conta SHALL continuar no arquivo, SHALL NOT aparecer e a run SHALL NOT chamá-los. A run SHALL chamar só os servidores ligados da conta em uso. A config stdio da run e o probe SHALL receber o ambiente da sessão gráfica do processo quando existir; o `env` gravado no servidor SHALL sobrescrever só as chaves que define; essas variáveis de sessão SHALL NOT ser gravadas em `mcp.json`. Comando `npx`/`node` e placeholders `${PLUGIN_DATA}` / `${PLUGIN_ROOT}` / `${CLAUDE_PLUGIN_ROOT}` SHALL resolver para o Node do nvm ou da cópia do instalar, sem depender do PATH da sessão gráfica. O comando, o endereço, o env e o segredo SHALL NOT aparecer. Relogar SHALL renovar a sessão no mesmo perfil e SHALL NOT apagar servidores, tokens, conversas nem cookies. Sair SHALL tirar a conta da lista e SHALL deixar servidores, tokens, conversas e o perfil no disco, no mesmo id. Apagar SHALL remover os servidores, os tokens, as conversas e o perfil dessa conta. Os da outra conta SHALL continuar. Um plugin SHALL mostrar a origem, marketplace, repositório ou esta máquina, e SHALL poder ligar e desligar. Adicionar plugin SHALL oferecer essas três origens. O plugin instalado SHALL continuar nesta cópia. A entrada que ele pede SHALL ser a da conta que entrou.
+A aba MCP e plugins SHALL listar os servidores MCP e os plugins do espaço. Um servidor SHALL mostrar o nome, o alcance e o estado. Conectado SHALL mostrar a quantidade de ferramentas. Novo servidor MCP SHALL pedir o nome e a forma, neste computador ou por um endereço, e SHALL ficar no espaço, com a conta do espaço. Entrar SHALL abrir o navegador no perfil `browser/<id da conta>/`. Cada registro em `espacos/<id>/mcp.json` SHALL guardar a conta, o nome, o alcance, o estado e o segredo. No mesmo espaço o nome SHALL ser único. Outro espaço SHALL poder ter um servidor com o mesmo nome e o próprio segredo. A run SHALL chamar só os servidores ligados do espaço. A config stdio da run e o probe SHALL receber o ambiente da sessão gráfica do processo quando existir; o `env` gravado no servidor SHALL sobrescrever só as chaves que define; essas variáveis de sessão SHALL NOT ser gravadas em `mcp.json`. Comando `npx`/`node` e placeholders `${PLUGIN_DATA}` / `${PLUGIN_ROOT}` / `${CLAUDE_PLUGIN_ROOT}` SHALL resolver para o Node do nvm ou da cópia do instalar, sem depender do PATH da sessão gráfica. O comando, o endereço, o env e o segredo SHALL NOT aparecer. Um plugin SHALL mostrar a origem, marketplace, repositório ou esta máquina, e SHALL poder ligar e desligar. Adicionar plugin SHALL oferecer essas três origens. O plugin instalado SHALL ficar em `espacos/<id>/plugins/`, e as skills dele SHALL existir só nesse espaço.
 
 #### Scenario: Servidores
 
@@ -49,49 +41,22 @@ A aba MCP e plugins SHALL listar os servidores MCP e os plugins da conta em uso.
 - **WHEN** a pessoa abre MCP e plugins
 - **THEN** vê um plugin ligado, vindo do marketplace, e um desligado, vindo desta máquina
 
-#### Scenario: Jira de cada conta
+#### Scenario: Jira de cada espaço
 
-- **WHEN** a conta pessoal entra num Jira e a conta da empresa entra noutro Jira
-- **THEN** `mcp.json` guarda os dois, cada um com a sua conta e o seu segredo
-- **WHEN** a conta em uso é a pessoal
-- **THEN** a lista e a run veem o Jira pessoal
-- **THEN** o Jira da empresa não aparece e não é chamado
-- **WHEN** a conta em uso passa a ser a da empresa
-- **THEN** a lista e a run veem o Jira da empresa
-- **THEN** o segredo pessoal não é usado
-
-#### Scenario: Relogar mantém o que está salvo
-
-- **WHEN** a sessão do GitLab da conta pessoal vence e a pessoa entra de novo
-- **THEN** o perfil `browser/<id>/` é o mesmo
-- **THEN** o outro GitLab dessa conta, os servidores, os tokens e as conversas continuam
-
-#### Scenario: Sair deixa salvo
-
-- **WHEN** a pessoa sai da conta pessoal
-- **THEN** a conta sai da lista
-- **THEN** o perfil, os servidores, os tokens e as conversas dela continuam no disco, no mesmo id
-- **THEN** o Jira da empresa continua
-- **WHEN** a mesma conta entra de novo
-- **THEN** o perfil e os logins que ainda valem estão lá
-
-#### Scenario: Apagar remove o perfil
-
-- **WHEN** a pessoa apaga a conta pessoal
-- **THEN** o perfil, os servidores, os tokens e as conversas dessa conta saem
-- **THEN** os da empresa continuam
+- **WHEN** o espaço Neoron entra num Jira e o espaço Inova entra noutro Jira
+- **THEN** cada `mcp.json` guarda o seu, com o seu segredo
+- **THEN** a lista e a run de Neoron veem só o Jira de Neoron
+- **THEN** o segredo de Inova não é usado em Neoron
 
 ### Requirement: Perfil do navegador
 
-O login que fica no navegador SHALL usar o perfil `browser/<id>/` da conta em uso, definido em `janela-do-editor`. Esse perfil SHALL guardar o cookie de Entrar, de Conectar, do site que a run abre e da página `https://cursor.com/dashboard`. O link Abrir a conta no Cursor SHALL abrir nesse perfil. A run SHALL abrir site nesse perfil. O perfil SHALL NOT ser o do navegador do sistema e SHALL NOT ficar em `editor/`. Trocar de conta SHALL trocar o perfil e SHALL deixar o outro no disco. Relogar SHALL renovar a sessão nesse perfil e SHALL NOT apagá-lo. Sair SHALL deixar o perfil no disco. Apagar SHALL remover o perfil dessa conta.
+O login que fica no navegador SHALL usar o perfil `browser/<id>/` da conta do espaço, definido em `janela-do-editor`. Esse perfil SHALL guardar o cookie de Entrar, de Conectar, do site que a run abre e da página `https://cursor.com/dashboard`. O link Abrir a conta no Cursor SHALL abrir nesse perfil. A run SHALL abrir site nesse perfil. O perfil SHALL NOT ser o do navegador do sistema e SHALL NOT ficar em `editor/`. Dois espaços da mesma conta SHALL usar o mesmo perfil. Apagar a conta, no Início, SHALL remover o perfil.
 
-#### Scenario: Dois logins no navegador
+#### Scenario: Dois espaços, duas contas
 
-- **WHEN** a conta pessoal entra no Jira e a conta da empresa entra no Jira dela
+- **WHEN** o espaço Neoron entra no Jira e o espaço Inova, de outra conta, entra no Jira dela
 - **THEN** cada cookie fica no `browser/<id>/` da sua conta
-- **WHEN** a conta em uso muda
-- **THEN** o navegador que abre é o da conta que passou a estar em uso
-- **THEN** o cookie da outra conta não entra nesse navegador
+- **THEN** o navegador de Neoron não leva o cookie de Inova
 
 ### Requirement: Skills
 
@@ -108,32 +73,15 @@ A aba Skills SHALL listar as skills instaladas em grupos: as do editor, as de ca
 - **THEN** o botão passa a Ligar
 - **THEN** o arquivo da skill continua
 
-### Requirement: Pasta escolhida
-
-Configurações SHALL cadastrar pastas na aba Pastas, com nome, caminho, Retirar e Escolher pasta. A pasta escolhida SHALL ser a única cujos arquivos e worktrees do Cursor aparecem. A barra de título SHALL mostrar o nome dela. Arquivos SHALL NOT percorrer o disco fora das pastas cadastradas.
-
-#### Scenario: Troca de pasta
-
-- **WHEN** a pessoa escolhe outra pasta cadastrada
-- **THEN** Arquivos passa a listar só os arquivos dessa pasta
-- **THEN** Arquivos e a Source Control passam a mostrar só essa pasta
-
 ### Requirement: Conta e chave
 
-A aba Conta SHALL guardar mais de uma conta do Cursor ao mesmo tempo. O clique numa conta SHALL trocar a conta em uso e SHALL NOT sair da outra. Cada conta SHALL ter Detalhes. Detalhes SHALL abrir a página dessa conta. A volta SHALL ser o texto Contas com a seta, sem botão cheio. A página SHALL ter inicial, nome, e-mail, plano, o consumo do período dessa conta, a renovação, o link Abrir a conta no Cursor e Sair, e a chave dessa conta, com Trocar e Apagar. O consumo SHALL ser o período da conta: Auto e Composer, outros modelos e, quando houver, o gasto sob demanda. O gasto de um agente SHALL NOT ocupar o lugar desse período. O editor SHALL NOT inventar esse número. Sem o sinal de limite desse período, a troca para o Composer SHALL NOT acontecer. Se a leitura falhar, a página SHALL dizer que não leu o consumo e o link SHALL permanecer. O link SHALL abrir `https://cursor.com/dashboard`, SHALL trazer o ícone de abrir fora e SHALL NOT ser um botão cheio. Sair SHALL tirar a conta da lista e SHALL deixar perfil, conversas, servidores e tokens no disco, no mesmo id. Relogar SHALL renovar a sessão sem apagar esses dados. Apagar SHALL remover a chave, o perfil, as conversas, os servidores e os tokens dessa conta. A chave SHALL NOT aparecer. Adicionar conta SHALL incluir outra sem sair das que já estão.
-
-#### Scenario: Troca sem sair
-
-- **WHEN** a pessoa clica numa conta que não está em uso
-- **THEN** essa conta passa a estar em uso
-- **THEN** a outra continua na lista
+A aba de conta da janela de um espaço SHALL ser Detalhes da conta do espaço. Ela SHALL ter inicial, nome, e-mail, plano, o consumo do período dessa conta, a renovação, o link Abrir a conta no Cursor e a chave dessa conta, com Trocar. Trocar SHALL renovar a chave da mesma conta, como em `chave`. A aba SHALL NOT listar outras contas, SHALL NOT trocar de conta e SHALL NOT oferecer Adicionar, Sair nem Apagar conta, que ficam em Contas, no Início. O consumo SHALL ser o período da conta: Auto e Composer, outros modelos e, quando houver, o gasto sob demanda. O gasto de um agente SHALL NOT ocupar o lugar desse período. O editor SHALL NOT inventar esse número. Sem o sinal de limite desse período, a troca para o Composer SHALL NOT acontecer. Se a leitura falhar, a página SHALL dizer que não leu o consumo e o link SHALL permanecer. O link SHALL abrir `https://cursor.com/dashboard`, SHALL trazer o ícone de abrir fora e SHALL NOT ser um botão cheio. A chave SHALL NOT aparecer.
 
 #### Scenario: Detalhes
 
-- **WHEN** a pessoa clica em Detalhes
-- **THEN** vê plano, o consumo de Auto e Composer, o consumo dos outros modelos, a renovação, o link Abrir a conta no Cursor e Sair
-- **THEN** o link abre https://cursor.com/dashboard, não é um botão cheio e traz o ícone de abrir fora, a seta saindo do quadrado, na cor do link
-- **THEN** a volta é o texto Contas com a seta, sem fundo e sem borda
+- **WHEN** a pessoa abre a aba de conta na janela de um espaço
+- **THEN** vê plano, o consumo de Auto e Composer, o consumo dos outros modelos, a renovação, o link Abrir a conta no Cursor e Trocar
+- **THEN** não vê lista de contas, Adicionar, Sair nem Apagar
 - **THEN** o valor da chave não está na tela
 
 #### Scenario: Consumo ilegível
@@ -142,30 +90,24 @@ A aba Conta SHALL guardar mais de uma conta do Cursor ao mesmo tempo. O clique n
 - **THEN** a página diz que não leu o consumo
 - **THEN** o link Abrir a conta no Cursor continua
 
-#### Scenario: Volta para a lista
-
-- **WHEN** a pessoa aciona Contas na página da conta
-- **THEN** a lista de contas volta
-- **THEN** a conta que estava em uso continua em uso
-
 ### Requirement: Conexão do app
 
-A aba App SHALL mostrar Cabo e Wi-Fi e Túnel. Cabo e Wi-Fi SHALL mostrar o endereço da casa e o segredo gerado neste computador, com Copiar segredo e Gerar outro, e SHALL dizer que o segredo não é a chave. Túnel SHALL começar desligado, com Ligar túnel e Verificar cloudflared. O segredo do túnel SHALL ser o mesmo.
+A janela de um espaço SHALL NOT ter a aba App. Cabo e Wi-Fi, o segredo, Gerar outro, o túnel e Verificar cloudflared SHALL ficar na seção Celular do Início, como em `celular` e `tunel`.
 
-#### Scenario: Aba App
+#### Scenario: Sem aba App
 
-- **WHEN** a pessoa abre App
-- **THEN** vê o endereço da casa, o segredo e o túnel desligado
-- **THEN** a chave da plataforma não está nessa aba
+- **WHEN** a pessoa abre Configurações na janela de um espaço
+- **THEN** não há aba App
+- **THEN** o segredo do celular não aparece na janela
 
 ### Requirement: Área de trabalho
 
-A aba Área de trabalho SHALL mostrar o texto «Grava um lançador que abre esta cópia. Uma alteração no código vale no próximo clique.» e o botão Criar atalho. O clique SHALL gravar o lançador desta cópia na área de trabalho. Esta aba SHALL NOT ser um instalador.
+A aba Área de trabalho da janela de um espaço SHALL mostrar o texto «Grava de novo o lançador que abre este espaço.» e o botão Recriar atalho deste espaço. O clique SHALL gravar o lançador do espaço como em `atalho`. Esta aba SHALL NOT ser um instalador. Instalar este computador SHALL ficar no Início.
 
-#### Scenario: Lançador
+#### Scenario: Lançador do espaço
 
-- **WHEN** a pessoa abre Área de trabalho
-- **THEN** vê o texto do lançador e o botão Criar atalho
+- **WHEN** a pessoa aciona Recriar atalho deste espaço
+- **THEN** a área de trabalho e o menu recebem o lançador do espaço
 
 ### Requirement: Temas e ícones
 
@@ -187,11 +129,11 @@ A aba Temas SHALL oferecer os três temas desta máquina: Dark+, Cursor Dark e C
 
 ### Requirement: Arquivos que cada aba grava
 
-Cada aba SHALL gravar no diretório desta cópia definido em `janela-do-editor`. Conta SHALL gravar `accounts.json`. Pastas SHALL gravar `folders.json`. O modelo escolhido SHALL gravar `model.json`. App SHALL gravar `phone-secret.json`. Repositórios SHALL gravar `repositorios.json`, com a conta em cada token. O login de navegador SHALL ficar em `browser/<id>/`. MCP e plugins SHALL gravar `mcp.json`, com a conta em cada servidor. Skills SHALL gravar `skills.json`, só o interruptor, sem o texto da skill. Temas, zoom e layout SHALL ficar em `editor/` e SHALL NOT ir para esses JSON. A chave, o segredo e o token SHALL ter modo `0600` e SHALL NOT aparecer na tela nem no log.
+Cada aba da janela de um espaço SHALL gravar em `espacos/<id>/`, definido em `janela-do-editor`. O modelo escolhido SHALL gravar `model.json`. Repositórios SHALL gravar `repositorios.json`, com a conta em cada token. MCP e plugins SHALL gravar `mcp.json`, com a conta em cada servidor. Skills SHALL gravar `skills.json`, só o interruptor, sem o texto da skill. Trocar, em Detalhes, SHALL gravar `accounts.json` na raiz, sob `accounts.lock`. O login de navegador SHALL ficar em `browser/<id>/`. Temas, zoom e layout SHALL ficar em `espacos/<id>/editor/` e SHALL NOT ir para esses JSON. A chave, o segredo e o token SHALL ter modo `0600` e SHALL NOT aparecer na tela nem no log.
 
 #### Scenario: Aba grava o arquivo dela
 
-- **WHEN** a pessoa troca a conta em uso, cadastra uma pasta, gera outro segredo ou desliga uma skill
-- **THEN** `accounts.json`, `folders.json`, `phone-secret.json` e `skills.json` ficam na raiz do diretório desta cópia
-- **THEN** a chave e o segredo estão em modo `0600`
-- **THEN** o tema escolhido fica em `editor/`
+- **WHEN** a pessoa desliga uma skill e escolhe outro tema no espaço Neoron
+- **THEN** `skills.json` muda só em `espacos/<id de neoron>/`
+- **THEN** o tema escolhido fica em `espacos/<id de neoron>/editor/`
+- **THEN** o espaço Inova não muda

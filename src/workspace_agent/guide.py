@@ -1,0 +1,994 @@
+"""O guia: um processo por máquina, sem janela, dono da escuta da casa, do segredo do celular e do túnel.
+
+`python -m workspace_agent.guia` sobe o guia; com `--garantir`, só confere se ele está no ar e o sobe
+se não estiver. O guia responde `GET /pastas`, `GET /conversas` e `/modelos` sem subir runtime. As
+outras rotas do celular vão ao runtime do espaço, em `127.0.0.1`, com a credencial interna dele no
+lugar do segredo do celular. O espaço fechado sobe sem janela. O guia não lê `accounts.json`.
+"""
+
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Callable
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlencode, urlparse
+
+from workspace_agent import migration, spaces
+from workspace_agent.copy_store import adopted_key_path, data_home, read_conversations
+from workspace_agent.domain import Space
+from workspace_agent.editor_settings import CLOUDFLARED_ASK, CLOUDFLARED_COPY
+from workspace_agent.http import (
+    _AGENT,
+    _RUN,
+    _RUN_CANCEL,
+    HOME_PORT,
+    NO_KEY,
+    PHONE_MODEL_FIELD,
+    REFUSED_BODY,
+    SPACE_FIELD,
+    HomeListener,
+    _hide,
+    credential_accepted,
+    lan_ipv4,
+)
+from workspace_agent.journal import Journal
+from workspace_agent.models import (
+    MODEL_LIST,
+    ModelChoice,
+    ModelOption,
+    choice_from_body,
+    describe,
+    models_document,
+    options_from_document,
+    read_model_list,
+    unite_models,
+)
+from workspace_agent.phone import Phone, load_phone
+from workspace_agent.spaces import SpaceLock
+from workspace_agent.tunnel import Opener, Tunnel, open_cloudflared
+
+GUIDE_LOCK = "guia.lock"
+GUIDE_FILE = "guia.json"
+GUIDE_CREDENTIAL = "guia-credencial.json"
+PHONE_FILE = "phone-secret.json"
+# Lido na hora de subir: os testes trocam por `127.0.0.1` e porta 0.
+HOME_BIND: tuple[str, int] = ("0.0.0.0", HOME_PORT)
+HOME_BUSY = "A porta 8765 está ocupada por outro programa."
+NO_HOME = "O endereço da casa não está disponível."
+SECRET_HINT = "O segredo vale para todos os espaços. Ele não é a chave da plataforma."
+START_LIMIT = 10.0
+FORWARD_TIMEOUT = 30.0
+NOT_LISTED = "Essa pasta não está na lista."
+NO_RUN = "Essa run não existe."
+RUN_FAILED = "A run não começou."
+SPACE_FAILED = "O espaço não respondeu."
+NO_MODELS = "A lista de modelos não veio."
+NOT_IN_LIST = "Esse modelo não está na lista."
+AUTOSTART_FILE = "workspace-agent-guia.desktop"
+TEXT = "text/plain; charset=utf-8"
+JSON = "application/json"
+
+Reply = tuple[int, str, str]
+Spawn = Callable[[str], object]
+
+
+class GuideBusy(Exception):
+    """Outro guia já segura `guia.lock`."""
+
+
+def _text(status: int, body: str) -> Reply:
+    return status, body, TEXT
+
+
+def _json(status: int, payload: dict[str, object]) -> Reply:
+    return status, json.dumps(payload, ensure_ascii=False), JSON
+
+
+def _source_root() -> str:
+    return str(Path(__file__).resolve().parents[1])
+
+
+def _child_env() -> dict[str, str]:
+    env = dict(os.environ)
+    source = _source_root()
+    current = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = source if not current else f"{source}{os.pathsep}{current}"
+    for name in ("WORKSPACE_AGENT_LISTENER", "WORKSPACE_AGENT_CREDENTIAL", "WORKSPACE_AGENT_ESPACO", "WORKSPACE_AGENT_JOINED"):
+        env.pop(name, None)
+    return env
+
+
+def spawn_runtime(space_id: str) -> object:
+    """O runtime do espaço sem janela, desligado do guia: `--espaco <id> --sem-janela`."""
+    return subprocess.Popen(
+        [sys.executable, "-m", "workspace_agent", "--espaco", space_id, "--sem-janela"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+        env=_child_env(),
+    )
+
+
+def spawn_guide() -> object:
+    """O guia num processo próprio, desligado de quem o subiu."""
+    return subprocess.Popen(
+        [sys.executable, "-m", "workspace_agent.guia"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+        env=_child_env(),
+    )
+
+
+# --- arquivos do guia ------------------------------------------------------------------------------
+
+
+def _read_json(path: Path) -> dict[str, object]:
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write_json(path: Path, payload: dict[str, object]) -> None:
+    spaces._atomic(path, (json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8"), 0o600)
+
+
+def read_phone_choice(root: Path) -> ModelChoice | None:
+    """A escolha de modelo do celular, gravada em `guia.json`. `None` se o celular nunca escolheu."""
+    raw = _read_json(root / GUIDE_FILE).get("modelo")
+    if not isinstance(raw, dict) or not isinstance(raw.get("id"), str):
+        return None
+    if raw["id"].strip() in {"", "auto"}:
+        return ModelChoice(None, ())
+    params = tuple(
+        (item["id"], item["value"])
+        for item in raw.get("params") or []
+        if isinstance(item, dict) and isinstance(item.get("id"), str) and isinstance(item.get("value"), str)
+    )
+    return ModelChoice(raw["id"].strip(), params)
+
+
+def guide_info(root: Path | None = None, timeout: float = 1.0) -> dict[str, object] | None:
+    """O guia no ar: a porta de controle e a credencial, se ele responde. `None` sem guia."""
+    machine = root if root is not None else data_home()
+    stored = _read_json(machine / GUIDE_FILE)
+    credential = _read_json(machine / GUIDE_CREDENTIAL).get("credential")
+    port = stored.get("port")
+    if not isinstance(port, int) or not isinstance(credential, str) or not credential:
+        return None
+    try:
+        status, _body = _request(port, "GET", "/guia", credential, b"", timeout)
+    except (OSError, http.client.HTTPException):
+        return None
+    if status != 200:
+        return None
+    return {**stored, "credential": credential}
+
+
+def ensure_guide(
+    root: Path | None = None,
+    *,
+    spawn: Callable[[], object] | None = None,
+    wait: float = 5.0,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> dict[str, object] | None:
+    """Sobe o guia se ele não responde e espera ele responder. Dois guias não sobem: o lock decide."""
+    machine = root if root is not None else data_home()
+    found = guide_info(machine)
+    if found is not None:
+        return found
+    starter = spawn if spawn is not None else spawn_guide
+    try:
+        starter()
+    except Exception:
+        return None
+    deadline = clock() + wait
+    while True:
+        found = guide_info(machine)
+        if found is not None:
+            return found
+        if clock() >= deadline:
+            return None
+        sleep(0.1)
+
+
+def _request(port: int, method: str, target: str, credential: str, body: bytes, timeout: float) -> tuple[int, bytes]:
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+    try:
+        headers = {"Authorization": f"Bearer {credential}", "Connection": "close"}
+        if method == "POST":
+            headers["Content-Type"] = "application/json"
+            headers["Content-Length"] = str(len(body))
+        connection.request(method, target, body=body if method == "POST" else None, headers=headers)
+        response = connection.getresponse()
+        return response.status, response.read()
+    finally:
+        connection.close()
+
+
+class GuideLink:
+    """O Início fala com o guia pela porta de controle, com a credencial do guia."""
+
+    def __init__(self, root: Path | None = None, timeout: float = 10.0) -> None:
+        self.root = root if root is not None else data_home()
+        self.timeout = timeout
+
+    def _call(self, method: str, path: str, payload: dict[str, object] | None = None) -> dict[str, object] | None:
+        found = guide_info(self.root)
+        if found is None:
+            return None
+        body = json.dumps(payload or {}, ensure_ascii=False).encode("utf-8") if method == "POST" else b""
+        try:
+            status, raw = _request(int(found["port"]), method, path, str(found["credential"]), body, self.timeout)  # type: ignore[arg-type]
+            data = json.loads(raw.decode("utf-8")) if status == 200 else None
+        except (OSError, http.client.HTTPException, UnicodeError, json.JSONDecodeError, ValueError):
+            return None
+        return data if isinstance(data, dict) else None
+
+    def document(self) -> dict[str, object] | None:
+        return self._call("GET", "/guia/celular")
+
+    def act(self, action: dict[str, object]) -> dict[str, object] | None:
+        return self._call("POST", "/guia/celular", action)
+
+    def logs(self) -> dict[str, object] | None:
+        return self._call("GET", "/guia/logs")
+
+
+# --- autostart (Subir com a sessão) ----------------------------------------------------------------
+
+
+def autostart_path() -> Path:
+    base = os.environ.get("XDG_CONFIG_HOME")
+    return (Path(base) if base else Path.home() / ".config") / "autostart" / AUTOSTART_FILE
+
+
+def _autostart_entry(script: Path) -> str:
+    command = f'"{script}" --guia' if any(char.isspace() for char in str(script)) else f"{script} --guia"
+    return (
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=workspace-agent (guia)\n"
+        "Comment=Sobe o guia do workspace-agent com a sessão, para o celular alcançar os espaços\n"
+        f"Exec={command}\n"
+        "Terminal=false\n"
+        "NoDisplay=true\n"
+        "X-GNOME-Autostart-enabled=true\n"
+    )
+
+
+# --- os runtimes dos espaços vistos pelo guia ------------------------------------------------------
+
+
+class Runtimes:
+    """`runtime.json` de cada espaço, o encaminhamento em `127.0.0.1` e a subida sem janela."""
+
+    def __init__(
+        self,
+        root: Path,
+        spawn: Spawn,
+        *,
+        start_limit: float = START_LIMIT,
+        sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
+        timeout: float = FORWARD_TIMEOUT,
+    ) -> None:
+        self.root = root
+        self.spawn = spawn
+        self.start_limit = start_limit
+        self.sleep = sleep
+        self.clock = clock
+        self.timeout = timeout
+        self._starting: dict[str, threading.Lock] = {}
+        self._guard = threading.Lock()
+
+    def info(self, space_id: str) -> dict[str, object] | None:
+        try:
+            stored = spaces.read_runtime(spaces.space_dir(self.root, space_id) / spaces.RUNTIME_FILE)
+        except ValueError:
+            return None
+        if stored is None or not isinstance(stored.get("port"), int) or not isinstance(stored.get("credential"), str):
+            return None
+        return stored
+
+    def _answers(self, stored: dict[str, object]) -> bool:
+        try:
+            status, _body = _request(int(stored["port"]), "GET", "/espaco", str(stored["credential"]), b"", 1.0)  # type: ignore[arg-type]
+        except (OSError, http.client.HTTPException):
+            return False
+        return status == 200
+
+    def _lock_for(self, space_id: str) -> threading.Lock:
+        with self._guard:
+            return self._starting.setdefault(space_id, threading.Lock())
+
+    def ensure(self, space_id: str) -> dict[str, object] | None:
+        """O runtime no ar; se não está, sobe sem janela e espera até `start_limit`. `None` se não subiu."""
+        stored = self.info(space_id)
+        if stored is not None and self._answers(stored):
+            return stored
+        with self._lock_for(space_id):
+            stored = self.info(space_id)
+            if stored is not None and self._answers(stored):
+                return stored
+            deadline = self.clock() + self.start_limit
+            child: object | None = None
+            spawned = 0
+            while True:
+                stored = self.info(space_id)
+                if stored is not None and self._answers(stored):
+                    return stored
+                poll = getattr(child, "poll", None)
+                # Um segundo processo só se o primeiro já saiu (o runtime velho ainda encerrava).
+                if spawned == 0 or (spawned < 2 and callable(poll) and poll() is not None):
+                    spawned += 1
+                    try:
+                        child = self.spawn(space_id)
+                    except Exception:
+                        child = None
+                if self.clock() >= deadline:
+                    return None
+                self.sleep(0.05)
+
+    def forward(
+        self,
+        space_id: str,
+        method: str,
+        path: str,
+        query: str = "",
+        body: bytes = b"",
+        *,
+        ensure: bool = True,
+    ) -> Reply | None:
+        """O pedido do celular em `/celular/<rota>` do runtime, com a credencial dele. `None` se não alcançou."""
+        stored = self.ensure(space_id) if ensure else self.info(space_id)
+        if stored is None:
+            return None
+        target = "/celular" + path + (f"?{query}" if query else "")
+        connection = http.client.HTTPConnection("127.0.0.1", int(stored["port"]), timeout=self.timeout)  # type: ignore[arg-type]
+        try:
+            headers = {"Authorization": f"Bearer {stored['credential']}", "Connection": "close"}
+            if method == "POST":
+                headers["Content-Type"] = "application/json"
+                headers["Content-Length"] = str(len(body))
+            connection.request(method, target, body=body if method == "POST" else None, headers=headers)
+            response = connection.getresponse()
+            raw = response.read()
+            return response.status, raw.decode("utf-8", "replace"), response.getheader("Content-Type") or TEXT
+        except (OSError, http.client.HTTPException):
+            return None
+        finally:
+            connection.close()
+
+
+# --- as rotas do celular no guia -------------------------------------------------------------------
+
+
+class GuideRoutes:
+    """O contrato do celular de hoje, com os espaços no lugar das pastas."""
+
+    def __init__(self, root: Path, runtimes: Runtimes, journal: Journal, state: "GuideState") -> None:
+        self.root = root
+        self.runtimes = runtimes
+        self.journal = journal
+        self.state = state
+        self._agents: dict[str, str] = {}
+        self._lock = threading.Lock()
+
+    def route(self, method: str, path: str, raw: bytes, query: str = "") -> Reply | None:
+        if method == "GET" and path == "/pastas":
+            return self._folders()
+        if method == "GET" and path == "/conversas":
+            return self._conversations()
+        if method == "GET" and path == "/modelos":
+            return self._models()
+        if method == "POST" and path == "/modelos":
+            return self._choose(raw)
+        if method == "GET" and path == "/comandos":
+            return self._commands(query)
+        if method == "POST" and path == "/runs":
+            return self._create(raw)
+        if method == "GET" and (match := _RUN.fullmatch(path)):
+            return self._agent(match.group(1), method, path, query, raw, SPACE_FAILED)
+        if method == "POST" and (match := _RUN_CANCEL.fullmatch(path)):
+            return self._agent(match.group(1), method, path, query, raw, SPACE_FAILED)
+        if method == "POST" and (match := _AGENT.fullmatch(path)):
+            return self._agent(match.group(1), method, path, query, raw, RUN_FAILED)
+        return None
+
+    def _spaces(self) -> list[Space]:
+        return spaces.list_spaces(self.root)
+
+    def _named(self, name: str) -> Space | None:
+        cleaned = name.strip()
+        if not cleaned:
+            return None
+        return next((item for item in self._spaces() if item.name == cleaned), None)
+
+    def _folders(self) -> Reply:
+        return _json(200, {"folders": [{"name": item.name, "path": item.main.path} for item in self._spaces()]})
+
+    def _space_conversations(self, space: Space) -> list[dict[str, object]]:
+        """O runtime no ar responde pelo quadro dele; o espaço fechado, pelo `conversations.json`."""
+        if self.runtimes.info(space.id) is not None:
+            reply = self.runtimes.forward(space.id, "GET", "/conversas", ensure=False)
+            if reply is not None and reply[0] == 200:
+                try:
+                    listed = json.loads(reply[1]).get("conversations")
+                except (json.JSONDecodeError, AttributeError):
+                    listed = None
+                if isinstance(listed, list):
+                    return [item for item in listed if isinstance(item, dict)]
+        found: list[dict[str, object]] = []
+        for item in read_conversations(spaces.space_dir(self.root, space.id) / "conversations.json"):
+            agent = item.get("agentId")
+            if not isinstance(agent, str) or not agent or agent.startswith("draft-"):
+                continue
+            run = item.get("runId") if isinstance(item.get("runId"), str) and item.get("runId") else agent
+            status = item.get("status") if isinstance(item.get("status"), str) else "finished"
+            # Sem runtime no ar, nada está em curso: como `Runs.restore` faz ao subir.
+            found.append({"agentId": agent, "runId": run, "status": "finished" if status == "running" else status})
+        return found
+
+    def _collect(self) -> list[tuple[Space, list[dict[str, object]]]]:
+        collected = [(space, self._space_conversations(space)) for space in self._spaces()]
+        with self._lock:
+            for space, listed in collected:
+                for item in listed:
+                    agent = item.get("agentId")
+                    if isinstance(agent, str) and agent:
+                        self._agents[agent] = space.id
+        return collected
+
+    def _conversations(self) -> Reply:
+        rows: list[dict[str, object]] = []
+        for space, listed in self._collect():
+            for item in listed:
+                rows.append(
+                    {
+                        "agentId": item.get("agentId"),
+                        "runId": item.get("runId"),
+                        "folder": space.name,
+                        "status": item.get("status"),
+                    }
+                )
+        return _json(200, {"conversations": rows})
+
+    def _commands(self, query: str) -> Reply:
+        name = parse_qs(query).get("pasta", [""])[0]
+        space = self._named(name)
+        if space is None:
+            return _text(404, NOT_LISTED)
+        forwarded = urlencode({"pasta": name, "espaco": space.id})
+        reply = self.runtimes.forward(space.id, "GET", "/comandos", forwarded)
+        return reply if reply is not None else _text(502, SPACE_FAILED)
+
+    def _create(self, raw: bytes) -> Reply:
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeError, json.JSONDecodeError):
+            payload = {}
+        if not isinstance(payload, dict):
+            payload = {}
+        folder = payload.get("folder") if isinstance(payload.get("folder"), str) else ""
+        space = self._named(folder)  # type: ignore[arg-type]
+        if space is None:
+            return _text(404, NOT_LISTED)
+        payload[SPACE_FIELD] = space.id
+        payload.pop(PHONE_MODEL_FIELD, None)
+        choice = self.state.phone_choice()
+        if choice is not None:
+            payload[PHONE_MODEL_FIELD] = choice.for_run()
+        reply = self.runtimes.forward(space.id, "POST", "/runs", body=json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+        if reply is None:
+            return _text(502, RUN_FAILED)
+        if reply[0] == 201:
+            try:
+                agent = json.loads(reply[1]).get("agentId")
+            except (json.JSONDecodeError, AttributeError):
+                agent = None
+            if isinstance(agent, str) and agent:
+                with self._lock:
+                    self._agents[agent] = space.id
+        return reply
+
+    def _owner(self, agent: str) -> str | None:
+        with self._lock:
+            found = self._agents.get(agent)
+        if found is not None and spaces.read_space(self.root, found) is not None:
+            return found
+        # O índice pode estar velho: relê as conversas antes do 404.
+        self._collect()
+        with self._lock:
+            found = self._agents.get(agent)
+        return found if found is not None and spaces.read_space(self.root, found) is not None else None
+
+    def _agent(self, agent: str, method: str, path: str, query: str, raw: bytes, failure: str) -> Reply:
+        owner = self._owner(agent)
+        if owner is None:
+            return _text(404, NO_RUN)
+        reply = self.runtimes.forward(owner, method, path, query, raw)
+        return reply if reply is not None else _text(502, failure)
+
+    # Modelos (D11): a lista unida dos espaços e a escolha do celular, sem mexer no `model.json` deles.
+
+    def _stored_lists(self) -> list[list[ModelOption]]:
+        found: list[list[ModelOption]] = []
+        for space in self._spaces():
+            listed = read_model_list(spaces.space_dir(self.root, space.id) / MODEL_LIST)
+            if listed is not None:
+                found.append(listed)
+        return found
+
+    def _united(self) -> tuple[list[ModelOption] | None, bool, Reply | None]:
+        """A lista unida e se ela falhou. Sem lista guardada, pede ao primeiro espaço com conta, sem janela."""
+        stored = self._stored_lists()
+        if stored:
+            return unite_models(stored), False, None
+        failure: Reply | None = None
+        for space in self._spaces():
+            if not space.account:
+                continue
+            reply = self.runtimes.forward(space.id, "GET", "/modelos")
+            if reply is None:
+                failure = failure or _text(502, NO_MODELS)
+                continue
+            if reply[0] == 409:
+                continue
+            if reply[0] != 200:
+                failure = failure or _text(502, NO_MODELS)
+                continue
+            try:
+                document = json.loads(reply[1])
+            except json.JSONDecodeError:
+                failure = failure or _text(502, NO_MODELS)
+                continue
+            if not isinstance(document, dict):
+                continue
+            if document.get("failed") is True:
+                # A conta não devolveu a lista: a resposta de hoje, com `failed`.
+                return [], True, None
+            return options_from_document(document.get("models") or []), False, None
+        return None, False, failure or _text(409, NO_KEY)
+
+    def _models(self) -> Reply:
+        listed, failed, failure = self._united()
+        if listed is None:
+            return failure or _text(409, NO_KEY)
+        choice = self.state.phone_choice() or ModelChoice(None, ())
+        document = models_document(listed, choice, failed)
+        return 200, json.dumps(document, ensure_ascii=False), "application/json; charset=utf-8"
+
+    def _choose(self, raw: bytes) -> Reply:
+        listed, failed, failure = self._united()
+        if listed is None:
+            return failure or _text(409, NO_KEY)
+        if failed:
+            return _text(502, NO_MODELS)
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeError, json.JSONDecodeError):
+            data = None
+        picked = choice_from_body(data, listed)
+        if picked is None:
+            self.journal.record(f"Modelo do celular recusado. Retorno 400: {NOT_IN_LIST}", error=True, part="Celular")
+            return _text(400, NOT_IN_LIST)
+        # A escolha do celular fica no guia: o `model.json` dos espaços é do editor.
+        self.state.save_phone_choice(picked)
+        self.journal.record(f"Modelo do celular definido: {describe(picked, listed)}.", part="Celular")
+        return 200, json.dumps({"id": picked.model_id or "auto"}, ensure_ascii=False), "application/json; charset=utf-8"
+
+
+class GuideState:
+    """`guia.json`: pid, porta de controle, porta da casa e a escolha de modelo do celular."""
+
+    def __init__(self, root: Path) -> None:
+        self.path = root / GUIDE_FILE
+        self._lock = threading.Lock()
+
+    def update(self, **fields: object) -> None:
+        with self._lock:
+            current = _read_json(self.path)
+            for key, value in fields.items():
+                if value is None:
+                    current.pop(key, None)
+                else:
+                    current[key] = value
+            _write_json(self.path, current)
+
+    def phone_choice(self) -> ModelChoice | None:
+        return read_phone_choice(self.path.parent)
+
+    def save_phone_choice(self, choice: ModelChoice) -> None:
+        self.update(modelo={"id": choice.model_id or "auto", "params": [{"id": key, "value": value} for key, value in choice.params]})
+
+
+# --- o guia ----------------------------------------------------------------------------------------
+
+
+class Guide:
+    """Lock, arquivos de descoberta, escuta da casa, escuta de controle e túnel."""
+
+    def __init__(
+        self,
+        root: Path | None = None,
+        *,
+        home_bind: tuple[str, int] | None = None,
+        lan: Callable[[], str | None] | None = None,
+        opener: Opener | None = None,
+        locate: Callable[[], str | None] | None = None,
+        install: Callable[[], str | None] | None = None,
+        spawn: Spawn | None = None,
+        start_limit: float = START_LIMIT,
+        sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
+        script: Path | None = None,
+    ) -> None:
+        self.root = root if root is not None else data_home()
+        self.home_bind = home_bind
+        self.lan = lan if lan is not None else lan_ipv4
+        self.journal = Journal()
+        self.tunnel = Tunnel(opener if opener is not None else open_cloudflared, locate, install)
+        self.tunnel.on_note = lambda text, error=False: self.journal.record(text, error=error, part="Túnel")
+        self.state = GuideState(self.root)
+        self.runtimes = Runtimes(
+            self.root,
+            spawn if spawn is not None else spawn_runtime,
+            start_limit=start_limit,
+            sleep=sleep,
+            clock=clock,
+        )
+        self.routes = GuideRoutes(self.root, self.runtimes, self.journal, self.state)
+        self.script = script
+        self.phone: Phone = load_phone(self.root / PHONE_FILE)
+        self.lock = SpaceLock(self.root / GUIDE_LOCK)
+        self.credential = ""
+        self.home: HomeListener | None = None
+        self.home_busy = False
+        self.control: _Control | None = None
+        self.stopped = threading.Event()
+        self.cloudflared = ""
+        self.toast: dict[str, object] | None = None
+        self._stop_lock = threading.Lock()
+        self._down = False
+
+    # subida e descida
+
+    def start(self) -> "Guide":
+        if not self.lock.acquire():
+            raise GuideBusy(str(self.root))
+        try:
+            self.root.mkdir(parents=True, exist_ok=True)
+            self._migrate()
+            self.credential = spaces.new_credential()
+            self.phone.ensure()
+            bind = self.home_bind if self.home_bind is not None else HOME_BIND
+            try:
+                self.home = HomeListener(self.phone, bind, self.routes.route, self.journal)
+            except OSError:
+                # A porta está com outro programa: o guia avisa e continua para o Início.
+                self.home = None
+                self.home_busy = True
+                self.journal.record(HOME_BUSY, error=True, part="Casa")
+            else:
+                self.home.serve()
+            self.control = _Control(self)
+            self.control.serve()
+            _write_json(self.root / GUIDE_CREDENTIAL, {"credential": self.credential})
+            self.state.update(
+                pid=os.getpid(),
+                port=self.control.port,
+                url=f"http://127.0.0.1:{self.control.port}/",
+                homePort=self.home.port if self.home is not None else None,
+                homeBusy=self.home_busy,
+            )
+            if self.home is not None:
+                self.journal.record("Guia no ar. A escuta da casa atende o celular por todos os espaços.", part="Guia")
+        except BaseException:
+            self._close_sockets()
+            (self.root / GUIDE_CREDENTIAL).unlink(missing_ok=True)
+            self.lock.release()
+            raise
+        return self
+
+    def _migrate(self) -> None:
+        """Primeira subida sem `espacos/`: os dados antigos vão para `migracao-<data>/` (D14).
+
+        Uma falha não derruba o guia: o estado em disco é retomável e a próxima subida continua.
+        """
+        try:
+            adopted_key_path(self.root)  # `platform-key.json` vira `accounts.json` antes de qualquer mudança
+            migration.migrate(self.root)
+        except Exception as exc:  # noqa: BLE001
+            self.journal.record(f"A migração dos dados antigos não terminou ({exc}). Ela continua na próxima subida.", error=True, part="Guia")
+
+    def _close_sockets(self) -> None:
+        if self.home is not None:
+            self.home.close()
+        if self.control is not None:
+            self.control.close()
+
+    def stop(self) -> None:
+        """Encerrar o guia: a escuta da casa e o túnel fecham. Os runtimes dos espaços continuam."""
+        with self._stop_lock:
+            if self._down:
+                return
+            self._down = True
+        try:
+            self.tunnel.disconnect()
+            self._close_sockets()
+            self.state.update(pid=None, port=None, url=None, homePort=None, homeBusy=None)
+            (self.root / GUIDE_CREDENTIAL).unlink(missing_ok=True)
+        finally:
+            self.lock.release()
+            self.stopped.set()
+
+    # seção Celular do Início
+
+    def address(self) -> str:
+        if self.home is None:
+            return ""
+        try:
+            host = self.lan()
+        except OSError:
+            host = None
+        return f"{host}:{self.home.port}" if host else ""
+
+    def _cloudflared_state(self) -> str:
+        if self.cloudflared in {"installing", "failed"}:
+            return self.cloudflared
+        installed = self.tunnel.view().installed
+        if installed is None:
+            return "unknown"
+        return "present" if installed else "missing"
+
+    def celular_document(self) -> dict[str, object]:
+        view = self.tunnel.view()
+        address = self.address()
+        toast = self.toast
+        self.toast = None
+        return {
+            "guide": True,
+            "address": address,
+            "homePort": self.home.port if self.home is not None else None,
+            "homeBusy": self.home_busy,
+            "homeText": HOME_BUSY if self.home_busy else ("" if address else NO_HOME),
+            "secret": self.phone.ensure(),
+            "secretHint": SECRET_HINT,
+            "tunnel": "on" if view.address else "off",
+            "tunnelAddress": view.address or "",
+            "tunnelDown": view.down,
+            "cloudflared": self._cloudflared_state(),
+            "cloudflaredAsk": CLOUDFLARED_ASK,
+            "cloudflaredText": CLOUDFLARED_COPY,
+            "autostart": autostart_path().is_file(),
+            "toast": toast,
+        }
+
+    def _announce(self, text: str, part: str, error: bool = False) -> None:
+        self.toast = {"text": text, "error": error}
+        self.journal.record(text, error=error, part=part)
+
+    def act(self, action: dict[str, object]) -> dict[str, object]:
+        kind = action.get("action")
+        if kind == "replaceSecret":
+            self.phone.replace()
+            self._announce("Segredo novo gerado. O anterior deixou de valer. O valor não entra neste log.", "Cabo e Wi-Fi")
+        elif kind == "tunnelOn":
+            self.tunnel.connect(self.home.port if self.home is not None else None)
+            if self.tunnel.view().address:
+                self._announce("Túnel ligado. O endereço público não entra neste log.", "Túnel")
+            else:
+                self._announce("O túnel não ligou. O endereço de fora deixou de valer.", "Túnel", True)
+        elif kind == "tunnelOff":
+            if self.tunnel.view().address is not None:
+                self.tunnel.disconnect()
+                self._announce("Túnel desligado. A escuta da casa continua.", "Túnel")
+        elif kind == "tunnelCheck":
+            self.cloudflared = ""
+            self.tunnel.check()
+            found = self.tunnel.view().installed
+            self.journal.record(
+                "O cloudflared está instalado." if found else "O cloudflared não está instalado. Nada foi baixado.",
+                error=not found,
+                part="Túnel",
+            )
+        elif kind == "tunnelInstall":
+            self._install_cloudflared()
+        elif kind == "autostart":
+            self._autostart(action.get("on") is True)
+        elif kind == "stopGuide":
+            if action.get("confirm") is not True:
+                self.toast = {"text": "Confirme para encerrar o guia.", "error": False}
+            else:
+                document = self.celular_document()
+                document["stopping"] = True
+                return document
+        return self.celular_document()
+
+    def _install_cloudflared(self) -> None:
+        """Só depois de Verificar dizer que falta. Corre fora da resposta."""
+        if self.cloudflared == "installing" or self.tunnel.view().installed is not False:
+            return
+        self.cloudflared = "installing"
+
+        def work() -> None:
+            try:
+                placed = self.tunnel.install()
+            except Exception:
+                placed = None
+            if placed:
+                self.tunnel.check()
+                self.cloudflared = ""
+                self._announce("O cloudflared foi gravado em ~/.local/bin e não correu nesta instalação.", "Túnel")
+                return
+            self.cloudflared = "failed"
+            self._announce("O cloudflared não foi instalado. Nada ficou pela metade.", "Túnel", True)
+
+        threading.Thread(target=work, name="workspace-agent-cloudflared", daemon=True).start()
+
+    def _autostart(self, on: bool) -> None:
+        path = autostart_path()
+        if not on:
+            path.unlink(missing_ok=True)
+            self._announce("O guia deixa de subir com a sessão.", "Guia")
+            return
+        from workspace_agent.shortcut import repo_script
+
+        script = self.script if self.script is not None else repo_script()
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(_autostart_entry(script), encoding="utf-8")
+        except OSError:
+            self._announce("Não foi possível gravar o início com a sessão.", "Guia", True)
+            return
+        self._announce("O guia passa a subir com a sessão.", "Guia")
+
+    def hidden(self) -> list[str]:
+        hidden = [self.credential]
+        if self.phone.secret:
+            hidden.append(self.phone.secret)
+        address = self.tunnel.view().address
+        if address:
+            hidden.append(address)
+        return [item for item in hidden if item]
+
+    def logs_document(self) -> dict[str, object]:
+        hidden = self.hidden()
+        entries = []
+        for note in self.journal.entries():
+            text = _hide(note.text, hidden)
+            if text:
+                entries.append({"when": note.when, "part": note.part, "text": text, "error": note.error})
+        return {"title": "Logs do guia", "entries": entries}
+
+
+class _Control:
+    """A escuta de controle em `127.0.0.1`, porta 0, com a credencial do guia. Serve o Início."""
+
+    def __init__(self, guide: Guide) -> None:
+        self.guide = guide
+        self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
+        self._thread: threading.Thread | None = None
+
+    @property
+    def port(self) -> int:
+        return int(self._httpd.server_address[1])
+
+    def _handler(self) -> type[BaseHTTPRequestHandler]:
+        control = self
+
+        class _Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def _body(self) -> bytes:
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                return self.rfile.read(length) if length > 0 else b""
+
+            def _allowed(self, path: str) -> bool:
+                if credential_accepted(control.guide.credential, self.headers.get("Authorization", ""), path, ""):
+                    return True
+                self._body()
+                self._send(REFUSED_BODY, TEXT, 401)
+                return False
+
+            def do_GET(self) -> None:
+                path = urlparse(self.path).path
+                if not self._allowed(path):
+                    return
+                guide = control.guide
+                if path == "/guia":
+                    self._json({"pid": os.getpid(), "homePort": guide.home.port if guide.home else None, "homeBusy": guide.home_busy})
+                elif path == "/guia/celular":
+                    self._json(guide.celular_document())
+                elif path == "/guia/logs":
+                    self._json(guide.logs_document())
+                else:
+                    self._send(b"", TEXT, 404)
+
+            def do_POST(self) -> None:
+                path = urlparse(self.path).path
+                if not self._allowed(path):
+                    return
+                raw = self._body()
+                if path != "/guia/celular":
+                    self._send(b"", TEXT, 404)
+                    return
+                try:
+                    action = json.loads(raw.decode("utf-8"))
+                except (UnicodeError, json.JSONDecodeError):
+                    action = {}
+                document = control.guide.act(action if isinstance(action, dict) else {})
+                self._json(document)
+                if document.get("stopping"):
+                    # Encerrar o guia: a resposta já saiu.
+                    threading.Thread(target=control.guide.stop, name="workspace-agent-guia-fim", daemon=True).start()
+
+            def _json(self, payload: dict[str, object]) -> None:
+                self._send(json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+
+            def _send(self, body: bytes, content_type: str, status: int = 200) -> None:
+                self.send_response(status)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                if body:
+                    self.wfile.write(body)
+
+            def log_message(self, format: str, *args: object) -> None:
+                return
+
+        return _Handler
+
+    def serve(self) -> None:
+        self._thread = threading.Thread(
+            target=self._httpd.serve_forever, kwargs={"poll_interval": 0.1}, name="workspace-agent-guia", daemon=True
+        )
+        self._thread.start()
+
+    def close(self) -> None:
+        self._httpd.shutdown()
+        self._httpd.server_close()
+        if self._thread is not None and self._thread is not threading.current_thread():
+            self._thread.join(timeout=5)
+        self._thread = None
+
+
+def start_guide(root: Path | None = None, **parts: object) -> Guide:
+    """Sobe o guia. Um só por máquina: o segundo encontra o lock e levanta `GuideBusy`."""
+    return Guide(root, **parts).start()  # type: ignore[arg-type]
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if "--garantir" in args:
+        return 0 if ensure_guide() is not None else 1
+    try:
+        guide = start_guide()
+    except GuideBusy:
+        # Já há um guia: este sai sem abrir porta.
+        return 0
+    signal.signal(signal.SIGTERM, lambda *_args: threading.Thread(target=guide.stop, daemon=True).start())
+    try:
+        while not guide.stopped.wait(0.5):
+            pass
+    except KeyboardInterrupt:
+        pass
+    finally:
+        guide.stop()
+    return 0

@@ -32,7 +32,7 @@ from workspace_agent.chat import (
 )
 from workspace_agent.commands import expand_command, listed_commands
 from workspace_agent.copy_store import read_conversations
-from workspace_agent.domain import AgentGone, Catalog, KeyGate, LocalRun, RunBoard, RunLine
+from workspace_agent.domain import AgentGone, Folder, KeyGate, LocalRun, RunBoard, RunLine, Scope
 from workspace_agent.questions import Questions
 from workspace_agent.worktrees import AMBIGUOUS, interpret
 
@@ -58,9 +58,11 @@ def _worktree_hint(rest: str) -> tuple[str, str]:
 
 
 class RunRequest:
-    def __init__(self, api_key: str, cwd: str, prompt: str) -> None:
+    def __init__(self, api_key: str, cwd: str, prompt: str, dirs: tuple[str, ...] = ()) -> None:
         self.api_key = api_key
         self.cwd = cwd
+        # As outras raízes do espaço, na ordem dele.
+        self.dirs: tuple[str, ...] = tuple(dirs)
         self.prompt = prompt
         self.model: object = "auto"
         self.cloud = None
@@ -232,20 +234,20 @@ def render_line(line: RunLine) -> str:
 class Runs:
     def __init__(
         self,
-        catalog: Catalog,
+        scope: Scope,
         gate: KeyGate,
         read_key: ReadKey,
         is_dir: IsDir,
         port: object,
         read_model: ReadModel | None = None,
     ) -> None:
-        self.catalog = catalog
+        # Espaço, conta e raízes deste runtime. Lido uma vez na subida; não muda.
+        self._scope = scope
         self.gate = gate
         self.read_key = read_key
         self.is_dir = is_dir
         self.port = port
         self.read_model = read_model if read_model is not None else (lambda: "auto")
-        self.read_account = lambda: ""
         self.read_period = lambda: None
         self.read_models = lambda: []
         self.context_bits = lambda: {"skills": 0, "mcpTools": 0, "rulesText": ""}
@@ -262,10 +264,16 @@ class Runs:
         self.composer_fallback = "composer-2"
         self.board = RunBoard()
         self.worktrees = None
+        # Caminho do repositório → checkout aberto por /worktree. Substitui só a raiz desse repositório.
         self._checkout: dict[str, str] = {}
+        # Avisado quando uma run termina, para gravar o fio na hora.
+        self.on_settled: Callable[[], None] = lambda: None
+        # Avisado quando linhas novas entram no quadro. O aviso da porta chega antes delas.
+        self.on_lines: Callable[[], None] = lambda: None
         self._pulls = threading.Lock()
         self.questions = Questions()
         self.image_base = ""
+        self.image_query = ""
         self._images: list[str] = []
         self.changes = Changes()
         self.snapshots = ThreadSnapshots()
@@ -278,63 +286,63 @@ class Runs:
             closer()
 
     def list_folders(self) -> Outcome:
-        payload = {
-            "folders": [
-                {"name": item.name, "path": item.path} for item in self.catalog.list()
-            ]
-        }
-        return _json(200, payload)
+        """O espaço aparece ao celular como uma pasta: nome do espaço e raiz principal."""
+        main = self._scope.main
+        folders = [] if main is None or not self._scope.space_name else [
+            {"name": self._scope.space_name, "path": main.path}
+        ]
+        return _json(200, {"folders": folders})
 
     def list_commands(self, folder_name: str) -> Outcome:
-        folder = self._folder(folder_name)
-        if folder is None:
+        main = self._space_main(folder_name)
+        if main is None:
             return _text(404, "Essa pasta não está na lista.")
-        if not self.is_dir(folder.path):
+        if not self.is_dir(main.path):
             return _text(404, "Essa pasta não existe.")
         payload = {
             "commands": [
                 {"name": item.name, "description": item.label}
-                for item in listed_commands(folder.path)
+                for item in listed_commands(self._root_paths())
             ]
         }
         return _json(200, payload)
 
-    def create(self, folder_name: str, prompt: str) -> Outcome:
+    def create(self, folder_name: str, prompt: str, phone_choice: object | None = None) -> Outcome:
+        """Chat novo. `phone_choice` é a escolha do celular, já conferida na lista do espaço; sem ela, a do espaço."""
         if not self.gate.allows_local_run():
             return _text(409, "Sem chave gravada, uma run local não começa.")
         if prompt.strip() == "":
             return _text(400, "Informe o prompt.")
-        folder = next(
-            (item for item in self.catalog.list() if item.name == folder_name.strip()),
-            None,
-        )
-        if folder is None:
+        main = self._space_main(folder_name)
+        if main is None:
             return _text(404, "Essa pasta não está na lista.")
-        if not self.is_dir(folder.path):
+        if not self.is_dir(main.path):
             return _text(404, "Essa pasta não existe.")
         key = self.read_key()
         if key is None:
             return _text(409, "Sem chave gravada, uma run local não começa.")
-        prepared, blocked = self._prepare_model()
+        prepared, blocked = self._prepare_model(phone_choice)
         if blocked:
             return _text(403, NOTICE_EMPTY)
-        cwd = self._checkout.get(folder.name) or folder.path
-        if not self.is_dir(cwd):
-            cwd = folder.path
-        request = RunRequest(key, cwd, self._for_agent(cwd, prompt))
+        cwd, dirs = self._effective_roots()
+        request = RunRequest(key, cwd, self._for_agent(prompt), dirs)
         request.model = prepared
-        request.account = self.read_account() or ""
+        request.account = self._scope.account
         request.mode = self._sdk_mode(self._next_mode())
         try:
             opened = self.port.open(request)  # type: ignore[attr-defined]
         except Exception:
             return _text(502, "A run não começou.")
-        item = self.board.record(opened.agent_id, opened.run_id, "running", folder_name.strip())
+        item = self.board.record(opened.agent_id, opened.run_id, "running", self._scope.space_name)
         item.account = request.account
+        item.cwd = request.cwd
+        item.dirs = tuple(request.dirs)
         item.mode = self._next_mode()
+        # A conversa grava o modelo com que nasceu: a continuação usa esse.
+        item.model_id, item.model_params = _model_record(prepared)
         item.title = prompt.strip()[:48]
         item.lines.append(RunLine("user", text=prompt.strip()))
-        self._focus[self.scope()] = item.agent_id
+        self._focus[self._key()] = item.agent_id
         self.changes.bump()
         return _json(
             201,
@@ -377,11 +385,27 @@ class Runs:
                         item.status = line.state
                     continue
                 absorb(item.lines, line)
+            if fresh:
+                self.on_lines()
             if item.status != "running":
                 self.board.release(agent_id, run_id)
                 self.questions.skip(agent_id)
                 self._flush_followups(item)
+                self.on_settled()
             return True
+
+    def settle(self) -> bool:
+        """Puxa as runs em curso, sem janela nem celular. Verdadeiro enquanto alguma continua.
+
+        Uma run que a porta não consegue mais puxar (a ponte caiu) não segura o runtime no ar.
+        """
+        followed = False
+        for item in list(self.board.listed()):
+            active = self.board.active(item.agent_id)
+            if active is not None and active.status == "running":
+                if self._take(active.agent_id, active.run_id) and active.status == "running":
+                    followed = True
+        return followed and self.board.any_running()
 
     def follow(self, agent_id: str, run_id: str) -> Outcome:
         item = self.board.get(agent_id, run_id)
@@ -398,7 +422,8 @@ class Runs:
             body += "\n"
         return _text(200, body)
 
-    def send(self, agent_id: str, prompt: str, delivery: str = "steer") -> Outcome:
+    def send(self, agent_id: str, prompt: str, delivery: str = "steer", own_model: bool = False) -> Outcome:
+        """Continua a conversa. Com `own_model` (pedido do celular), a run usa o modelo gravado nela."""
         if not self.board.knows(agent_id):
             return _text(404, "Essa run não existe.")
         if prompt.strip() == "":
@@ -417,11 +442,11 @@ class Runs:
                     return _text(404, "Essa run não existe.")
                 return self.create(folder, prompt)
             return self._steer(agent_id, active, prompt)
-        prepared, blocked = self._prepare_model()
-        if blocked:
-            return _text(403, NOTICE_EMPTY)
         folder = next((item.folder for item in self.board.listed() if item.agent_id == agent_id), "")
         owned = next((item for item in self.board.listed() if item.agent_id == agent_id), None)
+        prepared, blocked = self._prepare_model(_conversation_model(owned) if own_model else None)
+        if blocked:
+            return _text(403, NOTICE_EMPTY)
         try:
             run_id = self._continue(agent_id, prompt, prepared, owned)
         except AgentGone:
@@ -430,10 +455,7 @@ class Runs:
             return _text(502, "A run não começou.")
         item = self.board.record(agent_id, run_id, "running", folder)
         if owned is not None:
-            item.account = owned.account
-            item.mode = owned.mode
-            item.title = owned.title
-            item.tab_open = owned.tab_open
+            _carry(owned, item)
         item.lines.append(RunLine("user", text=prompt.strip()))
         self.changes.bump()
         return _json(
@@ -456,9 +478,12 @@ class Runs:
         self.board.release(agent_id, run_id)
         item.lines.append(RunLine("status", state="cancelled"))
         self.changes.bump()
+        self.on_settled()
         return _json(200, {"status": "cancelled"})
 
-    def restore(self, path: Path) -> None:
+    def restore(self, path: Path, legacy: tuple[Folder, ...] = ()) -> None:
+        """Lê o fio gravado. `legacy` dá o caminho das conversas antigas, gravadas sem `cwd`."""
+        paths = {item.name: item.path for item in legacy}
         for raw in read_conversations(path):
             agent_id = raw.get("agentId")
             if not isinstance(agent_id, str) or not agent_id:
@@ -479,6 +504,17 @@ class Runs:
             item.mode = mode if isinstance(mode, str) and mode else "Agente"
             model_id = raw.get("model")
             item.model_id = model_id if isinstance(model_id, str) else ""
+            params = raw.get("modelParams")
+            if isinstance(params, list):
+                item.model_params = tuple(
+                    (entry["id"], entry["value"])
+                    for entry in params
+                    if isinstance(entry, dict) and isinstance(entry.get("id"), str) and isinstance(entry.get("value"), str)
+                )
+            cwd = raw.get("cwd")
+            item.cwd = cwd if isinstance(cwd, str) and cwd else paths.get(folder, "")
+            dirs = raw.get("dirs")
+            item.dirs = tuple(entry for entry in dirs if isinstance(entry, str) and entry) if isinstance(dirs, list) else ()
             thread = raw.get("thread")
             if isinstance(thread, list):
                 for line in thread:
@@ -491,18 +527,53 @@ class Runs:
         self.board.drop_account(account_id)
         self._focus = {key: value for key, value in self._focus.items() if key[1] != account_id}
 
-    def scope(self) -> tuple[str, str]:
-        folder = ""
-        chosen = self.catalog.chosen
-        if isinstance(chosen, str):
-            for item in self.catalog.list():
-                if item.name == chosen or item.path == chosen:
-                    folder = item.name
-                    break
-        return folder, self.read_account() or ""
+    def rescope(self, scope: Scope) -> bool:
+        """Os diretórios do espaço mudaram no Início: vale na hora se não há run em curso.
+
+        A conta e o nome do espaço não mudam. Com run em curso, nada muda e vale na próxima subida.
+        """
+        if self.board.any_running():
+            return False
+        if scope.account != self._scope.account or scope.space_name != self._scope.space_name:
+            return False
+        self._scope = scope
+        self.changes.bump()
+        return True
+
+    def scope(self) -> Scope:
+        """O escopo recebido na subida. Não lê `folders.json` nem a conta ativa de `accounts.json`."""
+        return self._scope
+
+    def _key(self) -> tuple[str, str]:
+        return self._scope.space_name, self._scope.account
+
+    def _space_main(self, name: str) -> Folder | None:
+        if not name.strip() or name.strip() != self._scope.space_name:
+            return None
+        return self._scope.main
+
+    def _root_paths(self) -> list[str]:
+        """As raízes do espaço que existem, a principal primeiro."""
+        main = self._scope.main
+        return [item.path for item in self._scope.roots if item is main or self.is_dir(item.path)]
+
+    def _checkout_for(self, root: str) -> str:
+        base = Path(root)
+        for repo, checkout in self._checkout.items():
+            owner = Path(repo)
+            if (owner == base or base in owner.parents) and self.is_dir(checkout):
+                return checkout
+        return ""
+
+    def _effective_roots(self) -> tuple[str, tuple[str, ...]]:
+        """`cwd` na raiz principal e `dirs` nas outras; o checkout substitui só a raiz do repositório dele."""
+        paths = [self._checkout_for(path) or path for path in self._root_paths()]
+        if not paths:
+            return "", ()
+        return paths[0], tuple(dict.fromkeys(item for item in paths[1:] if item != paths[0]))
 
     def _ensure_tab(self) -> None:
-        folder, account = self.scope()
+        folder, account = self._key()
         items = [
             item
             for item in self.board.listed()
@@ -519,7 +590,7 @@ class Runs:
 
     def editor_document(self) -> dict[str, object]:
         self._ensure_tab()
-        folder, account = self.scope()
+        folder, account = self._key()
         items = [
             item
             for item in self.board.listed()
@@ -654,7 +725,8 @@ class Runs:
         if path not in self._images:
             self._images.append(path)
         base = self.image_base if self.image_base.endswith("/") else self.image_base + "/"
-        return f"{base}editor/imagem/{self._images.index(path)}"
+        tail = f"?{self.image_query}" if self.image_query else ""
+        return f"{base}editor/imagem/{self._images.index(path)}{tail}"
 
     def _queue(self, agent_id: str, active: LocalRun, prompt: str) -> Outcome:
         text = prompt.strip()
@@ -672,7 +744,7 @@ class Runs:
             return _text(422, REFUSED)
         text = prompt.strip()
         try:
-            accepted = steer(agent_id, active.run_id, self._for_agent(self._path_of(agent_id), prompt))
+            accepted = steer(agent_id, active.run_id, self._for_agent(prompt))
         except Exception:
             return _text(502, "A run não começou.")
         if accepted is False:
@@ -718,22 +790,19 @@ class Runs:
             self._error = "A run não começou."
             return
         item = self.board.record(finished.agent_id, run_id, "running", finished.folder)
-        item.account = finished.account
-        item.mode = finished.mode
-        item.title = finished.title
-        item.tab_open = finished.tab_open
+        _carry(finished, item)
         item.pending_followups = rest
         # A linha do usuário já entrou no fio no momento do steer.
         self.changes.bump()
 
     def _continue(self, agent_id: str, prompt: str, model: object, owned: LocalRun | None) -> str:
-        folder_path = self._path_of(agent_id)
-        expanded = self._for_agent(folder_path, prompt)
+        expanded = self._for_agent(prompt)
         if self._should_resume(agent_id):
             key = self.read_key() or ""
-            request = RunRequest(key, folder_path, expanded)
+            cwd, dirs = self._resume_roots(owned)
+            request = RunRequest(key, cwd, expanded, dirs)
             request.model = model
-            request.account = owned.account if owned is not None else self.read_account() or ""
+            request.account = (owned.account if owned is not None else "") or self._scope.account
             request.agent_id = agent_id
             request.mode = self._sdk_mode(owned.mode if owned is not None else "Agente")
             return self.port.resume(request)  # type: ignore[attr-defined]
@@ -747,6 +816,13 @@ class Runs:
             return sender(agent_id, expanded, mode=mode)
         return sender(agent_id, expanded)
 
+    def _resume_roots(self, owned: LocalRun | None) -> tuple[str, tuple[str, ...]]:
+        """A conversa volta no `cwd` em que nasceu: o armazém do agente é escopado por ele."""
+        if owned is not None and owned.cwd:
+            dirs = tuple(item for item in owned.dirs if item != owned.cwd and self.is_dir(item))
+            return owned.cwd, dirs
+        return self._effective_roots()
+
     def _should_resume(self, agent_id: str) -> bool:
         if getattr(self.port, "resume", None) is None:
             return False
@@ -755,8 +831,12 @@ class Runs:
             return False
         return not live(agent_id)
 
-    def _prepare_model(self) -> tuple[object, bool]:
-        choice = self._model_override if self._model_override is not None else self.read_model()
+    def _prepare_model(self, wanted: object | None = None) -> tuple[object, bool]:
+        """`wanted` vem do celular (chat novo) ou da conversa; sem ele, a escolha do espaço."""
+        if wanted is not None:
+            choice = wanted
+        else:
+            choice = self._model_override if self._model_override is not None else self.read_model()
         model, notice, blocked = decide_model(choice, self.read_period(), self._composer_id())
         if notice == NOTICE_LIMIT and not self.notice_hidden:
             self.notice = notice
@@ -784,7 +864,7 @@ class Runs:
         return None
 
     def _focused(self, items: list[LocalRun] | None = None) -> LocalRun | None:
-        folder, account = self.scope()
+        folder, account = self._key()
         if items is None:
             items = [
                 item
@@ -802,7 +882,7 @@ class Runs:
         return opened[-1]
 
     def _new_tab(self) -> None:
-        folder, account = self.scope()
+        folder, account = self._key()
         self._drafts += 1
         agent_id = f"draft-{self._drafts}"
         item = LocalRun(agent_id, agent_id, "idle", folder, account)
@@ -816,19 +896,19 @@ class Runs:
         for item in self.board.listed():
             if item.agent_id == agent_id:
                 item.tab_open = False
-        folder, account = self.scope()
+        folder, account = self._key()
         if self._focus.get((folder, account)) == agent_id:
             self._focus.pop((folder, account), None)
 
     def _reopen(self, agent_id: str) -> None:
-        folder, account = self.scope()
+        folder, account = self._key()
         for item in self.board.listed():
             if item.agent_id == agent_id and item.folder == folder and item.account == account:
                 item.tab_open = True
                 self._focus[(folder, account)] = agent_id
 
     def _select_tab(self, agent_id: str) -> None:
-        folder, account = self.scope()
+        folder, account = self._key()
         if any(item.agent_id == agent_id and item.tab_open for item in self.board.listed()):
             self._focus[(folder, account)] = agent_id
 
@@ -860,8 +940,7 @@ class Runs:
             save(choice)
         item = self._focused()
         if item is not None:
-            ident = model_identity(choice)
-            item.model_id = ident or "auto"
+            item.model_id, item.model_params = _model_record(choice)
 
     def _set_param(self, param_id: str, value: str) -> None:
         if not param_id or not value:
@@ -879,7 +958,7 @@ class Runs:
         if parsed is not None:
             self._worktree_command(parsed[0], parsed[1])
             return
-        folder, account = self.scope()
+        folder, account = self._key()
         focus = self._focused()
         mode = (delivery or "steer").strip().lower()
         if focus is None or focus.agent_id.startswith("draft-"):
@@ -1013,57 +1092,53 @@ class Runs:
             return "plan"
         return ""
 
-    def _folder(self, folder_name: str):
-        return next((item for item in self.catalog.list() if item.name == folder_name.strip()), None)
-
     def _worktree_command(self, command: str, rest: str) -> None:
-        folder_name, _account = self.scope()
-        folder = self._folder(folder_name)
+        roots = self._root_paths()
         trees = self.worktrees
-        if folder is None or trees is None:
+        if not roots or trees is None:
             self._note_worktree("A pasta escolhida não tem checkout.")
             return
         hint, follow = _worktree_hint(rest)
         if command == "/worktree":
-            if trees.ambiguous(folder.path, hint):
+            if trees.ambiguous(roots, hint):
                 self._note_worktree(AMBIGUOUS)
                 return
-            if not trees.discover(folder.path):
+            if not trees.discover(roots):
                 self._note_worktree("Nenhum repositório git nesta pasta nem nas subpastas.")
                 return
-            if hint and trees.pick_repo(folder.path, hint) is None:
+            repo = trees.pick_repo(roots, hint)
+            if hint and repo is None:
                 self._note_worktree("Não achou esse repositório nesta pasta.")
                 return
-            checkout = trees.open_for_chat(folder.path, hint)
+            checkout = trees.open_for_chat(roots, hint)
             if not checkout:
                 self._note_worktree("Não criou o checkout.")
                 return
-            self._checkout[folder.name] = checkout
+            self._checkout[str(repo) if repo is not None else roots[0]] = checkout
             self._note_worktree("A conversa continua no checkout. A pasta principal permanece intocada.")
             if follow:
                 self._editor_send(follow)
             return
         if command == "/apply-worktree":
-            checkout = hint or self._checkout.get(folder.name, "")
-            if not checkout and trees.rows(folder.path):
-                checkout = trees.rows(folder.path)[-1]["path"]
-            if not trees.apply_to_main(folder.path, checkout):
+            checkout = hint or self._last_checkout()
+            if not checkout and trees.rows(roots):
+                checkout = trees.rows(roots)[-1]["path"]
+            if not trees.apply_to_main(roots, checkout):
                 self._note_worktree("Não há checkout para trazer.")
                 return
             self._note_worktree("As alterações entraram na pasta principal.")
             return
         if command == "/delete-worktree":
-            checkout = hint or self._checkout.get(folder.name, "")
-            if not checkout and trees.rows(folder.path):
-                checkout = trees.rows(folder.path)[-1]["path"]
-            if not trees.delete(folder.path, checkout):
+            checkout = hint or self._last_checkout()
+            if not checkout and trees.rows(roots):
+                checkout = trees.rows(roots)[-1]["path"]
+            if not trees.delete(roots, checkout):
                 self._note_worktree("Não há checkout para remover.")
                 return
-            if self._checkout.get(folder.name) == checkout:
-                self._checkout.pop(folder.name, None)
+            self._checkout = {repo: path for repo, path in self._checkout.items() if path != checkout}
             self._note_worktree("O checkout foi removido.")
             return
-        if trees.ambiguous(folder.path, hint):
+        if trees.ambiguous(roots, hint):
             self._note_worktree(AMBIGUOUS)
             return
         models = []
@@ -1071,8 +1146,11 @@ class Runs:
             ident = getattr(model, "id", "")
             if isinstance(ident, str):
                 models.append(ident)
-        made = trees.best_of_n(folder.path, models, hint)
+        made = trees.best_of_n(roots, models, hint)
         self._note_worktree(f"Cada modelo ficou com um checkout. {len(made)} no total.")
+
+    def _last_checkout(self) -> str:
+        return next(reversed(self._checkout.values()), "") if self._checkout else ""
 
     def _note_worktree(self, text: str) -> None:
         focus = self._focused()
@@ -1084,17 +1162,11 @@ class Runs:
         focus.lines.append(RunLine("assistant", text=text))
 
     def _path_of(self, agent_id: str) -> str:
-        name = next((item.folder for item in self.board.listed() if item.agent_id == agent_id), "")
-        folder = self._folder(name)
-        if folder is None:
-            folder_name, _account = self.scope()
-            folder = self._folder(folder_name)
-        if folder is None:
-            return ""
-        checkout = self._checkout.get(folder.name, "")
-        if checkout:
-            return checkout
-        return folder.path
+        """O `cwd` da conversa; sem ele, a raiz principal efetiva do espaço."""
+        owned = next((item for item in self.board.listed() if item.agent_id == agent_id), None)
+        if owned is not None and owned.cwd:
+            return owned.cwd
+        return self._effective_roots()[0]
 
     def _slash_items(self, folder_name: str) -> list[dict[str, str]]:
         items: list[dict[str, str]] = []
@@ -1102,9 +1174,9 @@ class Runs:
         for name, description in BUILTIN_SLASH:
             items.append({"name": name, "description": description, "kind": "builtin"})
             seen.add(name)
-        folder = self._folder(folder_name)
-        if folder is not None and self.is_dir(folder.path):
-            for command in listed_commands(folder.path):
+        main = self._space_main(folder_name)
+        if main is not None and self.is_dir(main.path):
+            for command in listed_commands(self._root_paths()):
                 if command.name in seen:
                     continue
                 items.append(
@@ -1133,11 +1205,12 @@ class Runs:
             seen.add(token)
         return items
 
-    def _for_agent(self, folder_path: str, prompt: str) -> str:
+    def _for_agent(self, prompt: str) -> str:
         stripped = prompt.strip()
-        if folder_path == "":
+        roots = self._root_paths()
+        if not roots:
             return stripped
-        expanded = expand_command(folder_path, prompt)
+        expanded = expand_command(roots, prompt)
         if expanded != stripped:
             return expanded
         if not stripped.startswith("/"):
@@ -1150,3 +1223,35 @@ class Runs:
         if extra.strip() == "":
             return body
         return f"{body}\n\n{extra.strip()}"
+
+
+def _model_record(choice: object) -> tuple[str, tuple[tuple[str, str], ...]]:
+    """O modelo que a conversa grava: id (ou `auto`) e os pontos."""
+    ident = model_identity(choice)
+    if ident is None:
+        return "auto", ()
+    return ident, tuple(choice_param_map(choice).items())
+
+
+def _conversation_model(owned: LocalRun | None) -> object | None:
+    """O modelo gravado na conversa; `None` quando ela não gravou, e vale a escolha do espaço."""
+    if owned is None or not owned.model_id:
+        return None
+    if owned.model_id == "auto":
+        return "auto"
+    choice: dict[str, object] = {"id": owned.model_id}
+    if owned.model_params:
+        choice["params"] = [{"id": key, "value": value} for key, value in owned.model_params]
+    return choice
+
+
+def _carry(owned: LocalRun, item: LocalRun) -> None:
+    """A run seguinte do mesmo agente herda a conversa: conta, modo, título, aba, modelo e raízes."""
+    item.account = owned.account
+    item.mode = owned.mode
+    item.title = owned.title
+    item.tab_open = owned.tab_open
+    item.model_id = owned.model_id
+    item.model_params = owned.model_params
+    item.cwd = owned.cwd
+    item.dirs = owned.dirs

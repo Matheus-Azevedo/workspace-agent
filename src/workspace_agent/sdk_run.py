@@ -26,6 +26,12 @@ def slot_for(account: str, cwd: str) -> tuple[str, str]:
     return (account, cwd)
 
 
+def _local_options(factory: Callable[..., object], request: RunRequest, tools: dict[str, object]) -> object:
+    """`cwd` é a raiz principal (escopa o armazém do agente); `dirs`, as outras raízes, sem repetir."""
+    dirs = [item for item in dict.fromkeys(request.dirs) if item and item != request.cwd]
+    return factory(cwd=request.cwd, dirs=dirs or None, custom_tools=tools)
+
+
 def lines_from_message(message: object) -> list[RunLine]:
     kind = getattr(message, "type", None)
     if kind == "assistant":
@@ -192,8 +198,8 @@ class SdkPort:
     def __init__(self) -> None:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
+        # Uma ponte por (conta, cwd). Cada chamada leva o slot dela: não há conta corrente compartilhada.
         self._lanes: dict[tuple[str, str], dict[str, object]] = {}
-        self._current: tuple[str, str] | None = None
         self._agents: dict[str, object] = {}
         self._slots: dict[str, tuple[str, str]] = {}
         self._runs: dict[str, object] = {}
@@ -298,22 +304,23 @@ class SdkPort:
         if loop is None:
             return
         if self._lanes:
+            # O laço para só depois de `_leave` devolver: parar dentro da corrotina deixava o future sem resultado.
             future = asyncio.run_coroutine_threadsafe(self._leave(), loop)
-            future.result(timeout=10)
-        else:
-            loop.call_soon_threadsafe(loop.stop)
+            try:
+                future.result(timeout=10)
+            except Exception:
+                pass
+        loop.call_soon_threadsafe(loop.stop)
         if self._thread is not None:
             self._thread.join(timeout=5)
         self._loop = None
         self._thread = None
         self._lanes = {}
         self._slots = {}
-        self._current = None
 
     def _ensure_slot(self, slot: tuple[str, str]) -> None:
         self._ensure_loop()
         if slot in self._lanes:
-            self._current = slot
             return
         self._call(self._launch(slot[0], slot[1]))
 
@@ -348,11 +355,8 @@ class SdkPort:
         except Exception as exc:
             raise RunStartError from exc
 
-    def _client(self, slot: tuple[str, str] | None = None) -> object | None:
-        target = slot if slot is not None else self._current
-        if target is None:
-            return None
-        lane = self._lanes.get(target)
+    def _client(self, slot: tuple[str, str]) -> object | None:
+        lane = self._lanes.get(slot)
         if lane is None:
             return None
         return lane.get("client")
@@ -362,7 +366,6 @@ class SdkPort:
 
         slot = (account, workspace)
         if slot in self._lanes:
-            self._current = slot
             return
         try:
             bridge = await AsyncClient.launch_bridge(workspace=workspace)
@@ -370,7 +373,6 @@ class SdkPort:
         except Exception as exc:
             raise RunStartError from exc
         self._lanes[slot] = {"bridge": bridge, "client": client}
-        self._current = slot
 
     def _delta_pair(self) -> tuple[Callable[[object], None], Callable[[str], None]]:
         """on_delta pode disparar antes do send devolver o run_id; guarda os pedaços até ligar."""
@@ -417,7 +419,7 @@ class SdkPort:
         options = AgentOptions(
             model=request.model,  # type: ignore[arg-type]
             api_key=request.api_key,
-            local=LocalAgentOptions(cwd=request.cwd, custom_tools=self._tools(holder)),  # type: ignore[arg-type]
+            local=_local_options(LocalAgentOptions, request, self._tools(holder)),
             mcp_servers=servers or None,
             mode="plan" if request.mode == "plan" else None,
         )
@@ -445,9 +447,6 @@ class SdkPort:
         agent = self._agents.get(agent_id)
         if agent is None:
             raise RunStartError
-        slot = self._slots.get(agent_id)
-        if slot is not None:
-            self._current = slot
         on_delta, bind = self._delta_pair()
         options = SendOptions(
             mcp_servers=self._servers(agent_id),
@@ -472,7 +471,7 @@ class SdkPort:
         options = AgentOptions(
             model=request.model,
             api_key=request.api_key or None,
-            local=LocalAgentOptions(cwd=request.cwd, custom_tools=self._tools(holder)),  # type: ignore[arg-type]
+            local=_local_options(LocalAgentOptions, request, self._tools(holder)),
             mcp_servers=servers or None,
             mode="plan" if request.mode == "plan" else None,
         )
@@ -583,11 +582,13 @@ class SdkPort:
             await run.cancel()  # type: ignore[attr-defined]
 
     async def _leave(self) -> None:
+        """Fecha a ponte de cada (conta, cwd). Uma ponte que falha ao sair não segura as outras."""
         for lane in list(self._lanes.values()):
             bridge = lane.get("bridge")
-            if bridge is not None:
+            if bridge is None:
+                continue
+            try:
                 await bridge.__aexit__(None, None, None)  # type: ignore[attr-defined]
+            except Exception:
+                continue
         self._lanes.clear()
-        loop = self._loop
-        if loop is not None:
-            loop.stop()

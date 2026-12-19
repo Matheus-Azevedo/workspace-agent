@@ -1,3 +1,4 @@
+from conftest import space_args
 import json
 import socket
 import sys
@@ -7,11 +8,13 @@ from pathlib import Path
 import pytest
 
 from workspace_agent.__main__ import start, stop
-from workspace_agent.domain import Catalog, Folder, KeyGate, KeyRecord
+from conftest import space_scope
+from workspace_agent.domain import Folder, KeyGate, KeyRecord
 from workspace_agent.keys import write_key
 from workspace_agent.runs import Opened, RunRequest, Runs
 from workspace_agent.sdk_run import lines_from_message
 from workspace_agent.domain import RunLine
+from conftest import with_credential
 
 
 def _token(prefix: str) -> str:
@@ -62,7 +65,7 @@ def _recorder():
 
 def _exchange(host: str, port: int, raw: bytes) -> tuple[int, str]:
     with socket.create_connection((host, port), timeout=2) as conn:
-        conn.sendall(raw)
+        conn.sendall(with_credential(raw))
         data = b""
         while True:
             chunk = conn.recv(4096)
@@ -93,25 +96,27 @@ def _up(
     key: str | None = None,
     missing_dir: bool = False,
 ):
-    folder = tmp_path / ("ausente" if missing_dir else "repo")
-    if listed and not missing_dir:
-        folder.mkdir()
-    if listed or missing_dir:
-        payload = {"folders": [{"name": "repo", "path": str(folder)}]}
-        (tmp_path / "folders.json").write_text(json.dumps(payload), encoding="utf-8")
+    folder = tmp_path / "repo"
+    folder.mkdir(exist_ok=True)
     if key is not None:
         write_key(tmp_path / "platform-key.json", key, "Ana", None)
-    return start(
-        launch=_recorder(),
-        which=lambda _name: None,
-        profile_dir=tmp_path / "profile",
-        folders_path=tmp_path / "folders.json",
-        pick=lambda: None,
-        key_path=tmp_path / "platform-key.json",
-        phone_path=tmp_path / "phone-secret.json",
-        home=("127.0.0.1", 0),
-        lan=lambda: "10.1.2.3",
-        run_port=port,
+    args = space_args(tmp_path, path=folder, name="repo")
+    if missing_dir:
+        # O diretório do espaço sumiu do disco depois de criado.
+        folder.rmdir()
+    from conftest import phone_gateway
+
+    return phone_gateway(
+        start(
+            launch=_recorder(),
+            which=lambda _name: None,
+            profile_dir=tmp_path / "profile",
+            **args,
+            pick=lambda: None,
+            key_path=tmp_path / "platform-key.json",
+            phone_path=tmp_path / "phone-secret.json",
+            run_port=port,
+        )
     )
 
 
@@ -123,7 +128,7 @@ def test_domain_records_run_without_sdk(monkeypatch: pytest.MonkeyPatch) -> None
     key = _token("lida-")
     port = _Port()
     runs = Runs(
-        Catalog((Folder("repo", "/tmp/repo"),)),
+        space_scope(Folder("repo", "/tmp/repo")),
         KeyGate(KeyRecord("Ana", None)),
         lambda: key,
         lambda _path: True,
@@ -152,7 +157,7 @@ def test_follow_joins_assistant_pieces() -> None:
         RunLine("status", state="finished"),
     ]
     runs = Runs(
-        Catalog((Folder("repo", "/tmp/repo"),)),
+        space_scope(Folder("repo", "/tmp/repo")),
         KeyGate(KeyRecord("Ana", None)),
         lambda: key,
         lambda _path: True,
@@ -190,7 +195,7 @@ def test_overlapping_follow_reads_the_run_once() -> None:
 
     port = _Slow()
     runs = Runs(
-        Catalog((Folder("repo", "/tmp/repo"),)),
+        space_scope(Folder("repo", "/tmp/repo")),
         KeyGate(KeyRecord("Ana", None)),
         lambda: key,
         lambda _path: True,
@@ -961,3 +966,156 @@ def test_tool_line_omits_arguments() -> None:
     assert assistant[0].text == "texto-visto"
     assert tool[0].kind == "tool"
     assert "nao-entra" not in rendered
+
+
+# 3.10 — o celular pelo guia: cada espaço é uma pasta, nas mesmas rotas e no mesmo corpo de hoje
+
+
+def _guided(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *folders: str):
+    """Um espaço Neoron e o guia. O runtime do espaço sobe sem janela, neste processo, no primeiro pedido."""
+    from test_espacos import _machine, _space
+    from test_guia import _guide, _Spawns
+
+    monkeypatch.setattr("workspace_agent.commands.user_commands_dir", lambda: tmp_path / "sem-comandos")
+    machine = _machine(tmp_path)
+    space = _space(machine, "workspace-neoron", "ana", *(folders or ("neoron-direct",)))
+    port = _Port()
+    port.events = [RunLine("status", state="finished")]
+    spawns = _Spawns(machine, {space.id: port})
+    return machine, space, port, spawns, _guide(machine, spawns)
+
+
+def _command(folder: str, name: str, description: str, body: str) -> None:
+    commands = Path(folder) / ".cursor" / "commands"
+    commands.mkdir(parents=True, exist_ok=True)
+    (commands / f"{name}.md").write_text(f"---\nname: /{name}\ndescription: {description}\n---\n{body}\n", encoding="utf-8")
+
+
+def test_run_lista_autenticada(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from test_espacos import _space
+    from test_guia import _ask
+
+    machine, space, _port, spawns, guide = _guided(tmp_path, monkeypatch, "neoron-direct", "neoron-core")
+    inova = _space(machine, "workspace-inova", "bia", "inova-api")
+    try:
+        status, body = _ask(guide, "GET", "/pastas")
+    finally:
+        guide.stop()
+
+    assert status == 200
+    assert json.loads(body) == {
+        "folders": [
+            {"name": "workspace-neoron", "path": space.main.path},
+            {"name": "workspace-inova", "path": inova.main.path},
+        ]
+    }
+    assert (guide.phone.secret or "") not in body
+    assert spawns.calls == []
+
+
+def test_run_nome_ausente(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from test_guia import _ask
+
+    _machine_root, _space_found, port, spawns, guide = _guided(tmp_path, monkeypatch)
+    try:
+        answer = _ask(guide, "POST", "/runs", {"folder": "repo", "prompt": "um prompt"})
+    finally:
+        guide.stop()
+
+    assert answer == (404, "Essa pasta não está na lista.")
+    assert port.opened == []
+    assert spawns.calls == []
+
+
+def test_run_diretorio_ausente(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import shutil
+
+    from test_guia import _ask
+
+    _machine_root, space, port, spawns, guide = _guided(tmp_path, monkeypatch)
+    shutil.rmtree(space.main.path)
+    try:
+        answer = _ask(guide, "POST", "/runs", {"folder": "workspace-neoron", "prompt": "um prompt"})
+    finally:
+        spawns.close()
+        guide.stop()
+
+    assert answer == (404, "Essa pasta não existe.")
+    assert port.opened == []
+
+
+def test_run_run_criada(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from test_espacos import ANA_KEY
+    from test_guia import _ask
+
+    _machine_root, space, port, spawns, guide = _guided(tmp_path, monkeypatch, "neoron-direct", "neoron-core")
+    main, other = space.folders
+    try:
+        status, body = _ask(guide, "POST", "/runs", {"folder": "workspace-neoron", "prompt": "um prompt"})
+    finally:
+        spawns.close()
+        guide.stop()
+
+    assert status == 201
+    assert json.loads(body) == {"agentId": "agent-local", "runId": "run-1", "status": "running"}
+    request = port.opened[0]
+    assert (request.cwd, request.dirs, request.prompt, request.account) == (main.path, (other.path,), "um prompt", "ana")
+    assert request.api_key == ANA_KEY
+    assert request.cloud is None
+    assert ANA_KEY not in body
+    assert (guide.phone.secret or "") not in body
+
+
+def test_run_lista_sem_o_corpo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from test_guia import _ask
+
+    _machine_root, space, _port, spawns, guide = _guided(tmp_path, monkeypatch)
+    _command(space.main.path, "opsx-fluxo", "Fluxo da change", "Corpo unico do comando.")
+    try:
+        status, body = _ask(guide, "GET", "/comandos?pasta=workspace-neoron")
+    finally:
+        spawns.close()
+        guide.stop()
+
+    assert status == 200
+    listed = json.loads(body)["commands"]
+    assert [item["name"] for item in listed] == ["/opsx-fluxo"]
+    assert "Fluxo da change" in listed[0]["description"]
+    assert "Corpo unico do comando." not in body
+
+
+def test_run_comandos_de_dois_diretorios(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from test_guia import _ask
+
+    _machine_root, space, _port, spawns, guide = _guided(tmp_path, monkeypatch, "neoron-direct", "neoron-core")
+    main, other = space.folders
+    _command(main.path, "deploy", "Publica", "Corpo do deploy.")
+    _command(other.path, "teste", "Testa", "Corpo do teste.")
+    try:
+        status, body = _ask(guide, "GET", "/comandos?pasta=workspace-neoron")
+    finally:
+        spawns.close()
+        guide.stop()
+
+    assert status == 200
+    assert {item["name"] for item in json.loads(body)["commands"]} >= {"/deploy", "/teste"}
+
+
+def test_run_a_run_recebe_o_corpo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from test_guia import _ask
+
+    _machine_root, space, port, spawns, guide = _guided(tmp_path, monkeypatch)
+    _command(space.main.path, "opsx-fluxo", "Fluxo da change", "Corpo unico do comando.")
+    try:
+        created, _body = _ask(guide, "POST", "/runs", {"folder": "workspace-neoron", "prompt": "/opsx-fluxo"})
+        _status, thread = _ask(guide, "GET", "/runs/agent-local/run-1")
+        logged = list(guide.home.log)
+    finally:
+        spawns.close()
+        guide.stop()
+
+    assert created == 201
+    assert port.opened[0].prompt == "Corpo unico do comando."
+    user = [json.loads(line) for line in thread.strip().split("\n") if '"user"' in line]
+    assert user[0]["text"] == "/opsx-fluxo"
+    assert all("Corpo unico do comando." not in line for line in logged)
