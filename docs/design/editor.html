@@ -28,6 +28,25 @@
         color: #fff;
         border-color: var(--fg);
       }
+      /* Espaço com extensão: a metade direita é o grupo Claude do editor, não o chat do espaço. */
+      .chat .ext-direita {
+        display: none;
+      }
+      .chat.extensao > * {
+        display: none;
+      }
+      .chat.extensao > .ext-direita {
+        display: block;
+      }
+      .ext-direita .ext-aba {
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--line);
+        font-size: 13px;
+      }
+      .ext-direita .ext-corpo {
+        padding: 16px 14px;
+        font-size: 13px;
+      }
       .uso-claude .uso-linha {
         display: flex;
         justify-content: space-between;
@@ -2949,12 +2968,17 @@
         túnel ficam no Início. A metade direita é o chat do espaço, com abas, + e o histórico. Ctrl
         e P pesquisa os arquivos dos diretórios do espaço. Ctrl, Shift e P abre os comandos. Os
         dados são fictícios. Clique nos botões. Os botões abaixo trocam a conta do espaço entre
-        Cursor e Claude, só para ver as duas formas de Detalhes.
+        Cursor, Claude e Extensão do Claude, só para ver as três formas de Detalhes. No espaço com a
+        extensão, a metade direita é a aba do painel do Claude, travada no grupo da direita; as abas
+        MCP e plugins e Skills mostram só um aviso.
       </p>
       <div class="provedor" role="group" aria-label="Conta do espaço">
         <span>Conta do espaço:</span>
         <button class="on" type="button" data-provedor="cursor" aria-pressed="true">Cursor</button>
         <button type="button" data-provedor="claude" aria-pressed="false">Claude</button>
+        <button type="button" data-provedor="extensao" aria-pressed="false">
+          Extensão do Claude
+        </button>
       </div>
 
       <div
@@ -3242,6 +3266,16 @@
           </section>
 
           <section class="chat" aria-label="Chat">
+            <div class="ext-direita" id="ext-direita">
+              <div class="ext-aba"><b>Claude</b> · aba do painel da extensão do Claude</div>
+              <div class="ext-corpo">
+                <p>
+                  A conversa roda na extensão do Claude, neste computador. O login e as conversas
+                  ficam na pasta da conta. Account &amp; Usage mostra plano, uso da sessão (5 h) e
+                  semanal (7 dias).
+                </p>
+              </div>
+            </div>
             <div class="chat-tabs" role="tablist" aria-label="Chats abertos">
               <div id="chat-abas"></div>
               <div class="chat-tools">
@@ -4654,13 +4688,28 @@
               : '<p class="conta-site"><button class="link-texto" type="button" data-open="admin">Adicionar chave Admin</button></p>')
         );
       }
+      var EXT_FRASE =
+        "Gasto, plano, uso da sessão (5 h) e semanal (7 dias) e o e-mail da conta ficam no painel da extensão, em Account & Usage → View details. O workspace não guarda chave nem credencial desta conta.";
+      var EXT_AVISO =
+        "Neste espaço, a extensão do Claude usa a configuração da pasta da conta (~/.claude ou a pasta própria). MCP, plugins e skills do workspace não se aplicam.";
+      function fichaExtensao() {
+        return (
+          '<div class="account"><div class="who"><span class="avatar" aria-hidden="true">P</span><div><b>Plano</b><small>Extensão do Claude</small></div></div>' +
+          '<p class="hint">' +
+          esc(EXT_FRASE) +
+          "</p>" +
+          '<div class="actions"><button class="acao" type="button" id="ext-abrir">Abrir o painel do Claude</button></div></div>'
+        );
+      }
       function conta() {
         var item = doc.accounts[0];
         return (
           '<h2>Detalhes</h2><p class="hint">A conta deste espaço. As contas ficam em Contas, no Início.</p>' +
-          (provedor === "claude"
-            ? fichaClaude()
-            : fichaCursor({ name: item.name, email: item.email, usage: USOS[item.id] }))
+          (provedor === "extensao"
+            ? fichaExtensao()
+            : provedor === "claude"
+              ? fichaClaude()
+              : fichaCursor({ name: item.name, email: item.email, usage: USOS[item.id] }))
         );
       }
       function search(id, placeholder) {
@@ -4779,6 +4828,8 @@
         );
       }
       function mcp() {
+        if (provedor === "extensao")
+          return '<h2>MCP e plugins</h2><p class="hint">' + esc(EXT_AVISO) + "</p>";
         var servers = doc.mcp
           .filter(function (item) {
             return matches("busca-mcp", item.name);
@@ -4924,6 +4975,8 @@
         );
       }
       function skills() {
+        if (provedor === "extensao")
+          return '<h2>Skills</h2><p class="hint">' + esc(EXT_AVISO) + "</p>";
         var data = doc.skills;
         var groups = data.groups
           .map(function (group) {
@@ -5138,6 +5191,7 @@
             item.classList.toggle("on", on);
             item.setAttribute("aria-pressed", String(on));
           });
+          document.querySelector(".chat").classList.toggle("extensao", provedor === "extensao");
           cfgTab = "conta";
           tabsCfg.querySelectorAll("[role='tab']").forEach(function (item) {
             var on = item.getAttribute("data-cfg") === "conta";

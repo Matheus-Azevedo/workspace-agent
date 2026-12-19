@@ -531,6 +531,7 @@ def test_15_4_main_exits_with_error_without_window(monkeypatch: pytest.MonkeyPat
 
     class _Running:
         window_open = False
+        window_refusal = ""
         editor = None
 
         def __init__(self) -> None:

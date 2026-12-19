@@ -24,6 +24,7 @@ from workspace_agent.copy_store import (
     write_accounts,
     _write,
 )
+from workspace_agent.domain import is_extension
 from workspace_agent.editor_shell import files_of
 from workspace_agent.folders import Folders
 from workspace_agent.gallery import icon_theme_paints
@@ -132,6 +133,34 @@ ADD_REFUSED = "A conta não aceitou essa chave. Nada foi gravado."
 KEY_OFFLINE = "Não foi possível conferir a chave na conta. Nada foi gravado."
 KEY_REFUSED = "A conta não aceitou essa chave. A chave anterior continua."
 NO_ACCOUNT = "Este espaço está sem conta. Escolha uma no Início."
+# A frase de «Account & Usage» (D9): o que o app não tem, a extensão mostra. Detalhes e Contas usam a mesma.
+EXTENSION_NOTE = (
+    "Gasto, plano, uso da sessão (5 h) e semanal (7 dias) e o e-mail da conta ficam no painel da extensão, "
+    "em Account & Usage → View details. O workspace não guarda chave nem credencial desta conta."
+)
+EXTENSION_OPEN_LABEL = "Abrir o painel do Claude"
+# O aviso das abas MCP e plugins e Skills do espaço com extensão (D10).
+EXTENSION_TABS_NOTICE = (
+    "Neste espaço, a extensão do Claude usa a configuração da pasta da conta (~/.claude ou a pasta própria). "
+    "MCP, plugins e skills do workspace não se aplicam."
+)
+# As ações que gravariam `mcp.json`, `plugins/` ou `skills.json`: o espaço com extensão as recusa.
+_EXTENSION_REFUSED = frozenset(
+    {
+        "addServer",
+        "toggleServer",
+        "removeServer",
+        "enterServer",
+        "bring",
+        "searchMarket",
+        "addPlugin",
+        "togglePlugin",
+        "removePlugin",
+        "toggleSkill",
+        "toggleCursorRules",
+        "addSkill",
+    }
+)
 Usage = Callable[[str], dict[str, object] | None]
 Lister = Callable[[str], tuple[str, ...]]
 Trees = Callable[[str], tuple[str, ...]]
@@ -295,6 +324,8 @@ class EditorSettings:
         self.installed = installed
         self.extensions_dir = self.root / "editor" / "extensions"
         self.detail_id: str | None = None
+        # Espaço com extensão: a frase do aviso de pasta errada, ou vazio (task 3.6, D5).
+        self.extension_warning: Callable[[], str] | None = None
         self.last_profile: Path | None = None
         self.whoami: Callable[[str, str], str] | None = None
         self.list_repos: Callable[[str, str], list[dict[str, object]]] | None = None
@@ -367,7 +398,10 @@ class EditorSettings:
         mine = [item for item in accounts if item["id"] == own]
         self.detail_id = own if mine else None
         detail = self._detail(mine) if mine else None
+        extension = is_extension(self.provider)
         return {
+            "extension": extension,
+            "extensionNotice": EXTENSION_TABS_NOTICE if extension else "",
             "tabs": list(SPACE_TABS),
             "fixed": True,
             "space": dict(self.space) if self.space is not None else None,
@@ -378,16 +412,16 @@ class EditorSettings:
             "title": self.space["name"] if self.space is not None else "",
             "repositories": self._repositories(),
             "repoNotice": self.repo_notice,
-            "mcp": self._mcp_public(),
-            "mcpNotice": self.mcp_notice,
-            "plugins": self._plugins_public(),
+            "mcp": [] if extension else self._mcp_public(),
+            "mcpNotice": "" if extension else self.mcp_notice,
+            "plugins": [] if extension else self._plugins_public(),
             "pluginNotice": self.plugin_notice,
             "market": {"query": self.market_query, "hits": list(self.market_hits), "label": self._market_label()},
             "others": self._other_spaces(),
             "bringNotice": self.bring_notice,
             "pending": self._pending(),
             "toast": toast,
-            "skills": self._skills_public(),
+            "skills": self._no_skills() if extension else self._skills_public(),
             "themes": theme,
             "icons": list(paint_icons(preview, str(theme["fileIcon"]))),
             "desktop": {"text": SPACE_DESKTOP_COPY, "button": RECREATE},
@@ -407,6 +441,8 @@ class EditorSettings:
         kind = action.get("action")
         if kind in _SCOPE_ACTIONS:
             return "fixed"
+        if kind in _EXTENSION_REFUSED and is_extension(self.provider):
+            return "extension"
         if kind == "recreateShortcut":
             return self._recreate_shortcut()
         if kind == "detail":
@@ -700,6 +736,23 @@ class EditorSettings:
         account = next((item for item in accounts if item["id"] == target), None)
         if account is None:
             return None
+        if is_extension(str(account["provider"])):
+            # D9: sem chave, Trocar, Admin, gasto nem consumo. O que a conta tem fica no painel da extensão.
+            warning = self.extension_warning() if self.extension_warning is not None else ""
+            return {
+                "id": account["id"],
+                "initial": account["initial"],
+                "name": account["name"],
+                "provider": account["provider"],
+                "fixed": True,
+                "extension": {
+                    "label": "Extensão do Claude",
+                    "text": EXTENSION_NOTE,
+                    "openLabel": EXTENSION_OPEN_LABEL,
+                    "openAction": "openClaudePanel",
+                    "warning": warning,
+                },
+            }
         # Conta Claude não tem consumo do Cursor: `usage` lê `api.cursor.com` e não roda para ela.
         claude = account["provider"] == "claude"
         period = self.usage(str(account["id"])) if self.usage is not None and not claude else None
@@ -1538,6 +1591,17 @@ class EditorSettings:
             "personalEmpty": not personal,
             "emptyText": EMPTY_SKILLS,
             "add": "Adicionar skill",
+        }
+
+    def _no_skills(self) -> dict[str, object]:
+        """Espaço com extensão: a aba Skills só mostra o aviso; nada é lido nem gravado."""
+        return {
+            "cursorRules": False,
+            "provider": self.provider,
+            "groups": [],
+            "personalEmpty": True,
+            "emptyText": "",
+            "add": "",
         }
 
     def _machine_skills(self, provider: str | None = None) -> list[dict[str, str]]:

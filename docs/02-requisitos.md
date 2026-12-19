@@ -84,6 +84,8 @@ A bridge do SDK escuta em `127.0.0.1`. Em casa, o cliente alcança o guia pelo e
 
 Este processo não lê nem retoma a conversa já aberta no Grok Build. Não implementa Remote Control.
 
+**Emenda ([ADR-007](adr/ADR-007-extensao-claude.md)):** só no espaço `claude-extension`, o runtime lê, sem escrever, os `*.jsonl` de sessão da extensão do Claude em `<pasta da conta>/projects/`, do diretório do espaço, para o celular listar e ler a conversa (só leitura, `409` ao criar, mandar ou cancelar). Não lê credencial.
+
 ### RNF-004 — Log
 
 A escuta da casa do guia registra método, caminho e status. A aba Logs registra a ação e a falha. Nenhum dos dois traz chave, segredo, token da bridge, URL pública do túnel nem o texto do prompt.

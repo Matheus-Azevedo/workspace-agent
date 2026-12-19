@@ -23,6 +23,8 @@ from workspace_agent.gallery import (
     icon_theme_paints,
     icon_theme_source,
 )
+from workspace_agent.domain import EXTENSION_AGENT_PREFIX
+from workspace_agent.extension_runs import ExtensionReadOnly
 from workspace_agent.journal import Journal
 from workspace_agent import spaces
 from workspace_agent.copy_store import account_of, secrets_in
@@ -172,7 +174,7 @@ class PhoneRoutes:
 
     def __init__(
         self,
-        runs: Runs | None,
+        runs: Runs | ExtensionReadOnly | None,
         journal: Journal | None = None,
         list_models: object | None = None,
         model_path: Path | None = None,
@@ -294,7 +296,10 @@ class PhoneRoutes:
         if journal is None or status == 401:
             return
         hidden = [*self._hidden, *[item for item in self.hidden() if item]]
-        if method == "GET" and _RUN.fullmatch(path) and status == 200:
+        if method == "GET" and (followed := _RUN.fullmatch(path)) and status == 200:
+            if followed.group(1).startswith(EXTENSION_AGENT_PREFIX):
+                # O fio de uma conversa da extensão é texto do assistente lido do disco: não entra em Logs.
+                return
             lines = text.splitlines()
             start = self._logged_lines.get(path, 0)
             for raw in lines[start:]:
@@ -496,6 +501,9 @@ class Listener:
         self.on_phone: Callable[[], None] | None = None
         # `/controle/janela`: o runtime sem janela abre a dele; com janela, nada muda.
         self.on_window: Callable[[], dict[str, object]] | None = None
+        # Espaço com extensão: o estado da instalação e o Tentar de novo da janela (`/extensao`).
+        self.on_extension: Callable[[], dict[str, object]] | None = None
+        self.read_extension: Callable[[], dict[str, object]] | None = None
         # A lista de modelos lida da conta vai para `modelos.json` do espaço.
         self.on_models: Callable[[list[ModelOption]], None] | None = None
         self.chat_runs = None
@@ -776,6 +784,11 @@ class Listener:
                     body = json.dumps(document, ensure_ascii=False).encode("utf-8")
                     self._send(body, "application/json; charset=utf-8")
                     return
+                if parsed.path == "/extensao":
+                    reader = listener.read_extension
+                    answer = reader() if reader is not None else {"state": "missing", "version": ""}
+                    self._send(json.dumps(answer).encode("utf-8"), "application/json; charset=utf-8")
+                    return
                 if parsed.path == "/editor/extensoes":
                     with listener._lock:
                         body = json.dumps(listener.gallery_document(), ensure_ascii=False).encode("utf-8")
@@ -836,6 +849,19 @@ class Listener:
                     window = listener.on_window
                     answer = window() if window is not None else {"opened": False, "window": False}
                     self._send(json.dumps(answer).encode("utf-8"), "application/json; charset=utf-8")
+                    return
+                if parsed.path == "/extensao":
+                    length = int(self.headers.get("Content-Length", "0") or "0")
+                    raw = self.rfile.read(length) if length > 0 else b""
+                    try:
+                        action = json.loads(raw.decode("utf-8"))
+                    except (UnicodeError, json.JSONDecodeError):
+                        action = {}
+                    retry = listener.on_extension
+                    if not isinstance(action, dict) or action.get("action") != "retry" or retry is None:
+                        self._send(json.dumps({"state": "missing", "version": ""}).encode("utf-8"), "application/json; charset=utf-8", 400)
+                        return
+                    self._send(json.dumps(retry()).encode("utf-8"), "application/json; charset=utf-8")
                     return
                 if parsed.path == "/aplicativo/fechar":
                     self._send(b"", "text/plain; charset=utf-8", 204)

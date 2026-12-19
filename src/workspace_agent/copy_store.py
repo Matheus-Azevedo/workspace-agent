@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from workspace_agent.claude_spend import forget_spend
-from workspace_agent.domain import DEFAULT_PROVIDER, provider_from
+from workspace_agent.domain import DEFAULT_PROVIDER, EXTENSION_PROVIDER, is_extension, provider_from
 from workspace_agent.editor_shell import contract
 
 
@@ -118,6 +118,21 @@ def provider_of(record: dict[str, object] | None) -> str:
     return provider_from(record.get("provider")) if record is not None else DEFAULT_PROVIDER
 
 
+def account_ready(record: dict[str, object] | None) -> bool:
+    """A conta está pronta para o espaço? A de extensão nunca guarda chave e está sempre pronta; as outras, com chave."""
+    if record is None:
+        return False
+    if provider_of(record) == EXTENSION_PROVIDER:
+        return True
+    key = record.get("key")
+    return isinstance(key, str) and key.strip() != ""
+
+
+def _wants_profile(item: dict[str, object]) -> bool:
+    """`browser/<id>/` é o login do navegador do Cursor: a conta de extensão não tem um e não ganha a pasta."""
+    return provider_of(item) != EXTENSION_PROVIDER
+
+
 @dataclass(frozen=True, repr=False)
 class AccountRef:
     """Id, provedor e chave da conta de um espaço. A chave nunca sai no `repr`."""
@@ -125,6 +140,7 @@ class AccountRef:
     id: str
     provider: str
     key: str | None
+    config_dir: str = ""
 
     def __repr__(self) -> str:
         return f"AccountRef(id={self.id!r}, provider={self.provider!r}, key={'***' if self.key else None})"
@@ -135,7 +151,13 @@ def account_of(path: Path, account_id: str) -> AccountRef | None:
     record = account_record(path, account_id)
     if record is None:
         return None
-    return AccountRef(account_id, provider_of(record), account_key(path, account_id))
+    config_dir = record.get("configDir")
+    return AccountRef(
+        account_id,
+        provider_of(record),
+        account_key(path, account_id),
+        config_dir if isinstance(config_dir, str) else "",
+    )
 
 
 def existing_active_id(path: Path) -> str | None:
@@ -246,7 +268,7 @@ def write_accounts(path: Path, accounts: list[dict[str, object]], active: str | 
         _write(path, payload, private)
     for item in accounts:
         account_id = item.get("id")
-        if isinstance(account_id, str) and account_id:
+        if isinstance(account_id, str) and account_id and _wants_profile(item):
             ensure_profile(path.parent, account_id)
 
 
@@ -269,6 +291,22 @@ def put_account(
         if not active:
             current = doc.get("active")
             next_active = current if isinstance(current, str) else None
+        ids = {item.get("id") for item in kept}
+        if next_active not in ids:
+            first = kept[0].get("id") if kept else None
+            next_active = first if isinstance(first, str) else None
+        write_accounts(path, kept, next_active)
+
+
+def put_extension_account(path: Path, account_id: str, name: str, config_dir: str, *, active: bool = False) -> None:
+    """Grava a conta de extensão: `{id, name, provider, configDir}`. Nunca `key`, `email`, `adminKey` nem `label`."""
+    with accounts_lock(path):
+        doc = read_accounts(path)
+        accounts = doc.get("accounts")
+        kept = [item for item in accounts if isinstance(item, dict) and item.get("id") != account_id] if isinstance(accounts, list) else []
+        kept.append({"id": account_id, "name": name, "provider": EXTENSION_PROVIDER, "configDir": config_dir})
+        current = doc.get("active")
+        next_active: str | None = account_id if active else (current if isinstance(current, str) else None)
         ids = {item.get("id") for item in kept}
         if next_active not in ids:
             first = kept[0].get("id") if kept else None
@@ -381,6 +419,16 @@ WINDOW_SETTINGS: dict[str, object] = {
 }
 
 
+# O espaço com extensão (D4): a conversa é aba do editor num grupo travado na metade direita.
+# `claudeCode.environmentVariables` fica de fora até o spike 1.2 pedir.
+EXTENSION_SETTINGS: dict[str, object] = {
+    "claudeCode.preferredLocation": "panel",
+    "claudeCode.lockEditorGroups": True,
+    "claudeCode.openSessionsInActiveGroup": False,
+    "workbench.editor.dragToOpenWindow": False,
+    "workspaceAgent.rightHalf": "claudeEditor",
+}
+
 DARK_PLUS = "Dark+"
 
 
@@ -448,14 +496,20 @@ def ensure_editor_dir(
     space_name: str = "",
     space_color: str = "",
     lobby: bool = False,
+    extension: bool = False,
 ) -> None:
-    """Prepara o `--user-data-dir`. Com o espaço: `window.title` com o nome e a cor na barra de título."""
+    """Prepara o `--user-data-dir`. Com o espaço: `window.title` com o nome e a cor na barra de título.
+
+    Com `extension` (espaço do método «Extensão do Claude») soma as chaves da extensão; o resto do arquivo fica.
+    """
     user = editor / "User"
     user.mkdir(parents=True, exist_ok=True)
     (editor / "extensions").mkdir(parents=True, exist_ok=True)
     window: dict[str, object] = {**WINDOW_SETTINGS}
     if lobby:
         window.update(LOBBY_SETTINGS)
+    if extension:
+        window.update(EXTENSION_SETTINGS)
     if space_name.strip():
         window["window.title"] = space_name.strip()
     settings = user / "settings.json"
@@ -609,15 +663,22 @@ def persist_copy(
     redactions: tuple[str, ...] = (),
     account_id: str | None = None,
     machine_root: Path | None = None,
+    provider: str = DEFAULT_PROVIDER,
 ) -> None:
-    """`root` é a raiz do espaço; `machine_root`, a das contas e dos perfis."""
+    """`root` é a raiz do espaço; `machine_root`, a das contas e dos perfis.
+
+    O espaço com extensão não tem `mcp.json`, `skills.json`, `model.json` nem `conversations.json`: as conversas
+    são da extensão e as abas MCP e Skills não se aplicam a ele (D6, D10).
+    """
+    extension = is_extension(provider)
     root.mkdir(parents=True, exist_ok=True)
-    ensure_editor_dir(root / "editor")
+    ensure_editor_dir(root / "editor", extension=extension)
     _ensure(root / "repositorios.json", {"tokens": []}, True)
-    _ensure(root / "mcp.json", {"servers": []}, False)
-    _ensure(root / "skills.json", {"disabled": []}, False)
-    _ensure(root / "model.json", {"id": "auto"}, False)
-    _write_conversations(root, runs, account_id, redactions)
+    if not extension:
+        _ensure(root / "mcp.json", {"servers": []}, False)
+        _ensure(root / "skills.json", {"disabled": []}, False)
+        _ensure(root / "model.json", {"id": "auto"}, False)
+        _write_conversations(root, runs, account_id, redactions)
     machine = machine_root if machine_root is not None else root
     source = key_file(machine)
     if source.is_file():
@@ -625,7 +686,7 @@ def persist_copy(
         accounts = doc.get("accounts")
         if isinstance(accounts, list):
             for item in accounts:
-                if isinstance(item, dict) and isinstance(item.get("id"), str):
+                if isinstance(item, dict) and isinstance(item.get("id"), str) and _wants_profile(item):
                     ensure_profile(machine, item["id"])
 
 
