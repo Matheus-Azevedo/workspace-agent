@@ -24,17 +24,17 @@ O script verifica cada passo e só instala o que falta. Correr de novo não estr
 - O editor em `../code-oss`: o ramo `workspace-agent` de [`Matheus-Azevedo/vscode`](https://github.com/Matheus-Azevedo/vscode/tree/workspace-agent).
 - O Node da `.nvmrc` desse clone (24.22.3), achado no nvm (`$NVM_DIR`) sem depender do `PATH`; sem nvm, o tarball oficial vai para `~/.local/share/workspace-agent/node/`.
 - O `pnpm` 12.26.0 pelo `corepack` desse Node, `pnpm install --frozen-lockfile`, `pnpm run compile` e `pnpm run electron`.
-- O atalho `workspace-agent.desktop` na área de trabalho e em `~/.local/share/applications/`, os dois marcados como confiáveis. O ícone é `docs/design/icone.jpg`.
+- O atalho `workspace-agent.desktop` (passo `atalho`, o lançador do Início) na área de trabalho e em `~/.local/share/applications/`, os dois marcados como confiáveis. O ícone é `docs/design/icone.jpg`.
 
-Depois, abra pelo atalho ou com:
+Depois, abra o Início pelo atalho ou com `scripts/abrir-janela`; `scripts/abrir-janela --espaco <id>` abre um espaço direto:
 
 ```sh
 scripts/abrir-janela
 ```
 
-O script abre o aplicativo desta cópia. O runtime lança o Electron já compilado em `../code-oss/.build/electron/code-oss`, sem precisar de `node` no `PATH`; um `code-oss` no `PATH` fica só como alternativa. A escuta sobe antes da janela. Se já houver um processo deste repositório na porta `8765`, ele encerra esse processo e abre de novo, com o código atual. A saída fica em `~/.local/share/workspace-agent/abrir-janela.log`, sem chave, segredo, token nem endereço do túnel; se a janela não abrir, aparece uma notificação com esse caminho. Fechar a janela grava o diretório e encerra a janela e o runtime. Minimizar, ou deixar a janela atrás de outra, mantém os dois no ar. O computador precisa continuar ligado enquanto o celular for falar com esta máquina.
+Sem argumento o script abre o Início; sem `--espaco` e sem `--inicio` o processo sai com erro de uso (código 2). O runtime lança o Electron já compilado em `../code-oss/.build/electron/code-oss`, sem precisar de `node` no `PATH`; um `code-oss` no `PATH` fica só como alternativa. A escuta sobe antes da janela. Se já houver um processo deste repositório na porta `8765`, ele encerra esse processo e abre de novo, com o código atual. A saída fica em `~/.local/share/workspace-agent/abrir-janela.log`, sem chave, segredo, token nem endereço do túnel; se a janela não abrir, aparece uma notificação com esse caminho. Fechar a janela grava o diretório e encerra a janela e o runtime. Minimizar, ou deixar a janela atrás de outra, mantém os dois no ar. O computador precisa continuar ligado enquanto o celular for falar com esta máquina.
 
-Na aba Área de trabalho das Configurações, o botão Instalar usa o mesmo script. Pergunta antes de mexer, mostra cada passo e o resultado, e pode ser repetido. Com o aplicativo aberto, as dependências, a compilação e o Electron do editor só são verificados: se faltarem, feche o aplicativo e corra `scripts/instalar` no terminal.
+No Início, o botão Instalar usa o mesmo script. Pergunta antes de mexer, mostra cada passo e o resultado, e pode ser repetido. Com o aplicativo aberto, as dependências, a compilação e o Electron do editor só são verificados: se faltarem, feche o aplicativo e corra `scripts/instalar` no terminal.
 
 Os testes usam o mesmo ambiente, sem rede e sem baixar o `cloudflared`:
 
@@ -44,6 +44,12 @@ Os testes usam o mesmo ambiente, sem rede e sem baixar o `cloudflared`:
 ```
 
 ## Recursos
+
+## Espaços
+
+Um espaço é uma unidade isolada: nome, conta, diretórios (o primeiro é a raiz principal) e dados próprios (MCP, plugins, repositórios, skills, worktrees, conversas e `editor/`) em `espacos/<id>/`. Contas, `browser/` e `pessoal/` ficam na raiz da máquina. Cada espaço tem um runtime e uma janela Code-OSS. O **Início** é a janela que lista e cria espaços, contas, lançadores, a seção Celular e os «Dados da versão anterior» (a migração move os arquivos antigos para `migracao-<data>/`; nenhum espaço nasce sozinho). O **guia** (`python -m workspace_agent.guia`) é um por máquina, dono da porta 8765, do segredo do celular e do túnel: encaminha as rotas do celular ao espaço certo e sobe o runtime sem janela quando o espaço está fechado. Decisões no [ADR-006](docs/adr/ADR-006-espacos.md); desenho em [Arquitetura](docs/03-arquitetura-e-stack.md).
+
+## Recursos (janela de um espaço)
 
 A janela aberta é o Code-OSS, no mesmo tempo de vida do runtime. A faixa mostra Arquivos, Visualizador, Source Control, Terminal, Logs, Extensões e Configurações. A metade da esquerda mostra um painel inteiro por vez. Arquivos e Source Control não dividem a metade com o editor: abrir um arquivo leva ao Visualizador, que mostra só as abas abertas, ou a marca vazia do editor quando não há arquivo. Source Control é a nativa do Code-OSS, com branch, commit, alterações e o menu do Git. A worktree do Cursor fica no chat: `/worktree`, `/apply-worktree`, `/delete-worktree` e `/best-of-n`, com a pasta principal intocada até a pessoa trazer o resultado. Com vários repositórios na pasta, `/worktree` pede o nome. A metade do chat fica ao lado, na mesma largura. Configurações é o último ícone, com as abas Conta, Pastas, Repositórios, MCP e plugins, Skills, Temas, App e Área de trabalho. Até o primeiro dado chegar, a aba mostra um indicador de carregamento. O tema escolhido em Temas é o que a janela abre de novo; Dark+ é o de partida. Detalhes da conta lê o consumo do período na conta do Cursor: plano, preço, renovação, a percentagem do primeiro balde de modelos e dos outros, e o uso sob demanda quando há limite. `GET /` não é mais essa tela. O texto do chat das conversas deste processo já está na metade do editor, com markdown, imagem, pergunta, plano e ferramentas. A metade Extensões consulta o Open VSX e grava a cópia em `editor/extensions`, sem o marketplace da Microsoft. A run recebe as skills ligadas e os servidores MCP ligados da conta em uso. A escuta da pergunta no celular e os comandos do editor continuam em `skills-na-run` e `comandos-do-editor`.
 
