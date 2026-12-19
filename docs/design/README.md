@@ -4,14 +4,14 @@ A janela que o processo abre é o Code-OSS. Fechar essa janela grava o diretóri
 
 Os HTML desta pasta são o desenho. Para ver a maquete, abra [`index.html`](index.html) no navegador. Os dados são fictícios. As páginas da época em que a janela era o navegador (Configurações, Logs, Pastas, Chave, Celular e Túnel) saíram em 2026-12-16; o que elas mostravam está hoje nas abas de Configurações do `editor.html` e no `inicio.html`.
 
-| Página | Arquivo                    | O que mostra                                                                                                                                           |
-| ------ | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Editor | [editor.html](editor.html) | Janela de um espaço: barra com o nome e a cor do espaço, Detalhes da conta (Cursor ou Claude), sem Pastas e sem App. O chat fica. A outra metade troca |
-| Início | [inicio.html](inicio.html) | Espaços (ADR-006, change `espacos`): o que o atalho geral abre. Lista, Novo espaço, que grava o lançador, contas, celular e migração                   |
+| Página | Arquivo                    | O que mostra                                                                                                                                                      |
+| ------ | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Editor | [editor.html](editor.html) | Janela de um espaço: barra com o nome e a cor do espaço, Detalhes da conta (Cursor ou Claude), sem Pastas e sem App. O chat fica. A outra metade troca            |
+| Início | [inicio.html](inicio.html) | Espaços (ADR-006, change `espacos`, já no código): o que o atalho geral abre, em tela cheia. Lista, Novo espaço, que grava o lançador, contas, celular e migração |
 
 ## Início
 
-`inicio.html` manda sobre o Início, decidido no ADR-006 e a implementar na change `espacos`. O atalho geral `workspace-agent` deixa de abrir o editor e abre este modal. A pessoa escolhe um espaço ou cria um: nome, cor, uma conta e um ou mais diretórios, o primeiro como principal. Criar espaço grava o espaço e, na mesma ação, o lançador dele na área de trabalho e no menu; esse lançador abre o editor direto no espaço. Contas e Celular, que eram as abas Conta e App da janela, ficam aqui. `editor.html` já mostra a janela de um espaço: sem as abas Pastas e App, sem troca de conta, e a aba de conta é Detalhes.
+`inicio.html` manda sobre o Início, decidido no ADR-006 e implementado pela change `espacos` (`--inicio`, `lobby.py`, `editor-extension/inicio.html`). A fork do editor mostra a página em tela cheia, sem as duas metades nem a faixa. O atalho geral `workspace-agent` deixa de abrir o editor e abre este modal. A pessoa escolhe um espaço ou cria um: nome, cor, uma conta e um ou mais diretórios, o primeiro como principal. Criar espaço grava o espaço e, na mesma ação, o lançador dele na área de trabalho e no menu; esse lançador abre o editor direto no espaço. Contas e Celular, que eram as abas Conta e App da janela, ficam aqui. `editor.html` já mostra a janela de um espaço: sem as abas Pastas e App, sem troca de conta, e a aba de conta é Detalhes.
 
 ## Editor
 

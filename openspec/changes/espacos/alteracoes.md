@@ -23,3 +23,8 @@ A change foi proposta em 2026-12-16, sem código.
 
 - `docs/design/editor.html` virou a janela de um espaço (task 0.4): sem as abas Pastas e App, sem troca de conta, Detalhes com Trocar, barra de título com o nome e a cor do espaço, barra azul com o nome, Área de trabalho com Recriar atalho deste espaço. O mock mostra também a variante Claude de Detalhes, da `claude-na-run`. Antes, o mock foi refeito a partir do editor real de hoje, aberto isolado e fotografado: faixa de ícones no topo da metade esquerda (com Pesquisar e Executar e Depurar), Source Control nativa com Graph, Terminal com sessões, compositor do chat com Agente, modelo, contexto, anexo, microfone e enviar. As mudanças da `espacos` e da `claude-na-run` foram aplicadas em cima desse retrato; Source Control mostra um repositório por diretório do espaço. O `docs/design/README.md` acompanha.
 - `skills-na-run` revista (task 5.2): ficou só a pergunta no celular, com duas rotas novas encaminhadas pelo guia; as nove rotas de hoje não mudam.
+
+## 2026-12-18 — Escolher conta avisa; Início renomeia a conta
+
+- «Escolher conta» num espaço sem chave aceita a troca e avisa: o servidor conta as conversas do espaço que guardam outra conta e, se houver, só aplica com `confirm: true`. Motivo: as conversas guardam a conta original e somem da lista do espaço, sem serem apagadas; a pessoa precisa saber antes.
+- A edição de nome e e-mail saiu da janela do espaço; o Início só renomeia o nome de exibição (`renameAccount`). Motivo: o nome é só rótulo, enquanto e-mail e chave identificam a conta e não devem ser editados à mão.

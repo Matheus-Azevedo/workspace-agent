@@ -904,7 +904,8 @@
                   <span><b>Ana</b><small>Neoron · ana@neoron.example</small></span>
                 </div>
                 <div class="acts">
-                  <button class="novo" type="button">Sair</button
+                  <button class="novo" type="button">Renomear</button
+                  ><button class="novo" type="button">Sair</button
                   ><button class="fechar" type="button">Apagar</button>
                 </div>
                 <small class="sub">Usada por workspace-neoron</small>
@@ -915,10 +916,21 @@
                   <span><b>Ana</b><small>Pessoal · ana@example.com</small></span>
                 </div>
                 <div class="acts">
-                  <button class="novo" type="button">Sair</button
+                  <button class="novo" type="button">Renomear</button
+                  ><button class="novo" type="button">Sair</button
                   ><button class="fechar" type="button">Apagar</button>
                 </div>
                 <small class="sub">Usada por workspace-inova e pessoal</small>
+              </div>
+              <div class="work conta">
+                <!-- Renomear: só o nome de exibição; e-mail e chave não mudam -->
+                <label class="field" style="margin-top: 0"
+                  >Nome da conta<input value="Ana"
+                /></label>
+                <div class="acts">
+                  <button class="acao" type="button">Salvar</button
+                  ><button class="novo" type="button">Cancelar</button>
+                </div>
               </div>
             </div>
           </div>
@@ -983,6 +995,17 @@
                 <div class="acts">
                   <button class="acao" type="button">Escolher conta</button>
                   <button class="novo mais" type="button" aria-label="Mais">⋯</button>
+                </div>
+              </div>
+              <div class="dialogo">
+                <h2>Escolher esta conta?</h2>
+                <p class="hint" style="margin-top: 8px">
+                  3 conversas da conta Ana · ana@neoron.example deixam de aparecer neste espaço.
+                  Elas voltam se você escolher a conta original de novo. Nada é apagado.
+                </p>
+                <div class="acts">
+                  <button class="novo" type="button">Cancelar</button
+                  ><button class="acao" type="button">Escolher conta</button>
                 </div>
               </div>
             </div>
@@ -1100,48 +1123,76 @@
             <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
           </div>
           <div class="inicio-body">
-            <h2>Nenhum espaço ainda</h2>
+            <h2>Nenhum espaço ainda.</h2>
             <p class="hint">
-              Crie um espaço com uma conta e um diretório. As conversas que você já tinha com eles
-              entram no espaço.
+              Um espaço junta uma conta e os diretórios de um trabalho, por exemplo os repositórios
+              de um cliente. Cada um abre a sua janela.
             </p>
-            <h2>Dados da versão anterior</h2>
-            <table class="mig">
-              <tr>
-                <th>Conta</th>
-                <th>Pasta</th>
-                <th>Conversas</th>
-                <th></th>
-              </tr>
-              <tr>
-                <td>ana@neoron.example</td>
-                <td class="mono">neoron-direct</td>
-                <td>5</td>
-                <td><button class="acao" type="button">Criar espaço</button></td>
-              </tr>
-              <tr>
-                <td>ana@neoron.example</td>
-                <td class="mono">loja-api</td>
-                <td>3</td>
-                <td><button class="acao" type="button">Criar espaço</button></td>
-              </tr>
-              <tr>
-                <td>ana@example.com</td>
-                <td class="mono">farmacia_digital_do_brasil</td>
-                <td>4</td>
-                <td><button class="acao" type="button">Criar espaço</button></td>
-              </tr>
-            </table>
-            <p class="hint">
-              Em Novo espaço, «Trazer servidores, plugins e tokens antigos desta conta» vem ligado.
-              A janela antiga (layout, tema e extensões) vai para o primeiro espaço criado.
-            </p>
-            <div class="foot">
-              <p class="hint">O que nenhum espaço trouxer continua guardado.</p>
+            <button class="acao" type="button">Novo espaço</button>
+            <section id="dados-antigos" style="margin-top: 28px">
+              <h2>Dados da versão anterior</h2>
+              <p class="hint">
+                As conversas de cada par de conta e pasta entram no espaço que você criar com eles.
+                O que nenhum espaço trouxer continua guardado.
+              </p>
+              <table class="mig">
+                <tr>
+                  <th>Conta</th>
+                  <th>Pasta</th>
+                  <th>Conversas</th>
+                  <th></th>
+                </tr>
+                <tr>
+                  <td>ana@neoron.example</td>
+                  <td class="mono">neoron-direct</td>
+                  <td>5</td>
+                  <td><button class="acao" type="button">Criar espaço</button></td>
+                </tr>
+                <tr>
+                  <td>ana@neoron.example</td>
+                  <td class="mono">loja-api</td>
+                  <td>3</td>
+                  <td><button class="acao" type="button">Criar espaço</button></td>
+                </tr>
+                <tr>
+                  <td>ana@example.com</td>
+                  <td class="mono">farmacia_digital_do_brasil</td>
+                  <td>4</td>
+                  <td><button class="acao" type="button">Criar espaço</button></td>
+                </tr>
+              </table>
+              <p class="hint">
+                Criar espaço abre Novo espaço com a conta e o diretório do par já escolhidos. Em
+                Novo espaço, a caixa «Trazer servidores, plugins e tokens antigos desta conta» vem
+                ligada quando há o que trazer (2 servidores, 1 plugin, 1 token); desligada, grava
+                sem copiar. A janela antiga (layout, tema e extensões) vai para o primeiro espaço
+                criado. A seção some depois de descartar.
+              </p>
               <div class="acts">
                 <button class="fechar" type="button">Descartar dados antigos</button>
               </div>
-            </div>
+              <div class="dialogo" style="margin-top: 14px">
+                <h2>Descartar os dados antigos?</h2>
+                <p class="hint" style="margin-top: 8px">Saem deste computador, sem volta:</p>
+                <ul>
+                  <li>5 conversas de ana@neoron.example em neoron-direct</li>
+                  <li>
+                    Servidores, plugins e tokens de ana@neoron.example (2 servidores, 1 plugins, 1
+                    tokens)
+                  </li>
+                  <li>A janela antiga (layout, tema e extensões)</li>
+                  <li>Worktrees de neoron-direct</li>
+                </ul>
+                <p class="hint">
+                  Com uma adoção pela metade, o descarte é recusado: «Há uma adoção pela metade. Ela
+                  termina na próxima subida do guia; descarte depois.»
+                </p>
+                <div class="acts">
+                  <button class="novo" type="button">Cancelar</button>
+                  <button class="fechar" type="button">Descartar dados antigos</button>
+                </div>
+              </div>
+            </section>
           </div>
         </div>
       </section>
