@@ -110,6 +110,11 @@ class SettingsPage {
       if (timer) clearTimeout(timer);
     });
     webviewView.webview.onDidReceiveMessage(async (message) => {
+      if (message && message.action === "openClaudePanel") {
+        // É da janela, não do runtime: só no espaço com extensão.
+        if (extensionSpace) await openClaudePanel();
+        return;
+      }
       const base = listenerUrl();
       if (!base) return;
       const url = base + "editor/configuracoes";
@@ -350,8 +355,221 @@ function applyTheme(message, data) {
   }
 }
 
+// Espaço com a extensão do Claude: o chat é o grupo Claude do editor, não a vista `workspaceAgent.chat`.
+// Todo o resto depende do Code-OSS real ou da extensão do Claude; cada item diz se o spike 1.2 mediu.
+const CLAUDE = {
+  // Medido na 1.2: o `viewType` real é `mainThreadWebview-claudeVSCodePanel`.
+  viewType: "claudeVSCodePanel",
+  // Medido na 1.2: todos abrem a aba no grupo da própria extensão (que ela cria e trava sozinha).
+  openLast: "claude-vscode.editor.openLast",
+  newConversation: "claude-vscode.newConversation",
+  // Medido na 1.2: com o grupo Claude sozinho, dá `[Visualizador vazio | Claude travado]`, 50/50.
+  newGroupLeft: "workbench.action.newGroupLeft",
+  // A confirmar na 1.2: foco e mover aba entre os dois grupos (a lista de Sessions também segue sem medir).
+  focusGroup: "workbench.action.focusSecondEditorGroup",
+  moveToLastGroup: "workbench.action.moveEditorToLastGroup",
+  moveToFirstGroup: "workbench.action.moveEditorToFirstGroup",
+  // Os dois comandos de mover agem no editor ativo do grupo em foco: antes de mover, o foco vai ao grupo da aba.
+  focusNth: [
+    "workbench.action.focusFirstEditorGroup",
+    "workbench.action.focusSecondEditorGroup",
+    "workbench.action.focusThirdEditorGroup",
+    "workbench.action.focusFourthEditorGroup",
+    "workbench.action.focusFifthEditorGroup",
+    "workbench.action.focusSixthEditorGroup",
+    "workbench.action.focusSeventhEditorGroup",
+    "workbench.action.focusEighthEditorGroup",
+  ],
+  // A confirmar na 1.2: o Code-OSS só mostra a extensão instalada depois de recarregar.
+  reload: "workbench.action.reloadWindow",
+  // Freio contra laço: no máximo `limit` correções em `windowMs`, e `passes` por disparo.
+  limit: 6,
+  windowMs: 5000,
+  passes: 4,
+};
+
+const MISSING_TAB = "workspaceAgent.extensaoAusente";
+let extensionSpace = false;
+
+function readSetting(section, key) {
+  try {
+    const config = vscode.workspace.getConfiguration(section);
+    return config && typeof config.get === "function" ? config.get(key) : undefined;
+  } catch (_error) {
+    return undefined;
+  }
+}
+
+function isClaudeTab(tab) {
+  const type = tab && tab.input && typeof tab.input.viewType === "string" ? tab.input.viewType : "";
+  return type === CLAUDE.viewType || type.endsWith("-" + CLAUDE.viewType);
+}
+
+function editorGroups() {
+  const all = vscode.window.tabGroups ? Array.from(vscode.window.tabGroups.all) : [];
+  return all.sort((a, b) => (a.viewColumn || 0) - (b.viewColumn || 0));
+}
+
+function run(command, ...args) {
+  return Promise.resolve()
+    .then(() => vscode.commands.executeCommand(command, ...args))
+    .catch(() => undefined);
+}
+
+// Move a aba ativa de `group`: foca o grupo dela (por coluna) e só então roda o comando de mover.
+async function moveActiveOf(group, command) {
+  const focus = CLAUDE.focusNth[(group.viewColumn || 0) - 1];
+  if (!focus) return false;
+  await run(focus);
+  await run(command);
+  return true;
+}
+
+// Guardião das abas: o grupo Claude (o último) só tem abas do Claude, e o Claude nunca fica sem aba.
+// Uma correção por passada, estado relido a cada uma; o freio impede laço entre o guardião e o workbench.
+function createGuardian() {
+  let running = false;
+  let pending = false;
+  let stopped = false;
+  const stamps = [];
+  const allowed = () => {
+    const now = Date.now();
+    while (stamps.length && now - stamps[0] > CLAUDE.windowMs) stamps.shift();
+    if (stamps.length >= CLAUDE.limit) return false;
+    stamps.push(now);
+    return true;
+  };
+  // O guardião não cria nem trava grupo: a extensão cria e trava o dela; ele só garante o Visualizador à esquerda.
+  const pass = async () => {
+    const groups = editorGroups();
+    const weight = (group) => group.tabs.filter(isClaudeTab).length;
+    const holders = groups.filter((group) => weight(group) > 0);
+    if (!holders.length) {
+      if (!allowed()) return false;
+      await run(CLAUDE.openLast);
+      return true;
+    }
+    // O grupo Claude é o que tem mais abas do Claude (empate: o mais à direita).
+    const claudeGroup = holders.reduce((best, group) =>
+      weight(group) >= weight(best) ? group : best,
+    );
+    const claudeIsLast = groups.indexOf(claudeGroup) === groups.length - 1;
+    for (const group of groups) {
+      if (group !== claudeGroup && group.tabs.some((tab) => isClaudeTab(tab) && tab.isActive)) {
+        if (!CLAUDE.focusNth[(group.viewColumn || 0) - 1]) continue;
+        if (!allowed()) return false;
+        return moveActiveOf(group, claudeIsLast ? CLAUDE.moveToLastGroup : CLAUDE.moveToFirstGroup);
+      }
+    }
+    if (groups.length < 2) {
+      if (!allowed()) return false;
+      await run(CLAUDE.newGroupLeft);
+      return true;
+    }
+    if (claudeGroup.tabs.some((tab) => !isClaudeTab(tab) && tab.isActive)) {
+      if (!CLAUDE.focusNth[(claudeGroup.viewColumn || 0) - 1] || !allowed()) return false;
+      return moveActiveOf(
+        claudeGroup,
+        claudeIsLast ? CLAUDE.moveToFirstGroup : CLAUDE.moveToLastGroup,
+      );
+    }
+    return false;
+  };
+  const check = async () => {
+    if (stopped) return;
+    if (running) {
+      pending = true;
+      return;
+    }
+    running = true;
+    try {
+      for (let count = 0; count < CLAUDE.passes && !stopped; count += 1) {
+        pending = false;
+        if (!(await pass())) break;
+      }
+    } finally {
+      running = false;
+    }
+    if (pending && !stopped) check();
+  };
+  return { check, stop: () => (stopped = true) };
+}
+
+function startGuardian(context) {
+  const guardian = createGuardian();
+  const tabs = vscode.window.tabGroups;
+  if (tabs) {
+    context.subscriptions.push(
+      tabs.onDidChangeTabs(() => guardian.check()),
+      tabs.onDidChangeTabGroups(() => guardian.check()),
+    );
+  }
+  context.subscriptions.push({ dispose: guardian.stop });
+  guardian.check();
+  // O primeiro `openLast` pode vir antes de a extensão do Claude ativar: uma segunda olhada resolve.
+  const retry = setTimeout(guardian.check, 2000);
+  if (retry.unref) retry.unref();
+  context.subscriptions.push({ dispose: () => clearTimeout(retry) });
+  return guardian;
+}
+
+// «Abrir o painel do Claude» (Detalhes): foca o grupo Claude e, com o grupo sem conversa, reabre a última.
+async function openClaudePanel() {
+  await run(CLAUDE.focusGroup);
+  const groups = editorGroups();
+  const last = groups[groups.length - 1];
+  if (!last || !last.tabs.some(isClaudeTab)) await run(CLAUDE.openLast);
+}
+
 function keepChat() {
+  if (extensionSpace) return run(CLAUDE.focusGroup);
   return vscode.commands.executeCommand("workspaceAgent.chat.focus");
+}
+
+// «A extensão do Claude não foi instalada.» com Tentar de novo: uma aba da janela, sem o guardião.
+function openMissingTab(state) {
+  const panel = vscode.window.createWebviewPanel(
+    MISSING_TAB,
+    "Extensão do Claude",
+    vscode.ViewColumn.One,
+    { enableScripts: true },
+  );
+  panel.webview.html = fs.readFileSync(path.join(__dirname, "extensao.html"), "utf8");
+  const paint = (data) => panel.webview.postMessage(data || state);
+  panel.webview.onDidReceiveMessage(async (message) => {
+    const base = listenerUrl();
+    if (!base) return;
+    const retry = message && message.action === "retry";
+    const data = await requestJson(base + "extensao", retry ? { action: "retry" } : null);
+    if (data) paint(data);
+    // A extensão instalada só aparece no Code-OSS depois de recarregar a janela.
+    if (retry && data && data.state === "installed") await run(CLAUDE.reload);
+  });
+  paint(state);
+  return panel;
+}
+
+// `GET /espaco` confirma o provedor; o `GET /extensao` decide entre guardar as abas e mostrar o aviso.
+async function startExtensionSpace(context) {
+  const base = listenerUrl();
+  if (base) {
+    const found = await requestJson(base + "espaco");
+    if (found && found.provider && found.provider !== "claude-extension") {
+      extensionSpace = false;
+      await vscode.commands.executeCommand("setContext", "workspaceAgent.extensionSpace", false);
+      return;
+    }
+  }
+  const state = base ? await requestJson(base + "extensao") : null;
+  // `installing`: a instalação ainda corre no runtime depois da espera dele; Tentar de novo espera por ela.
+  if (
+    state &&
+    (state.state === "missing" || state.state === "installing" || state.state === "unsupported")
+  ) {
+    openMissingTab(state);
+    return;
+  }
+  startGuardian(context);
 }
 
 function show(command) {
@@ -563,9 +781,13 @@ function activate(context) {
   startRuntime();
   paintChrome();
   if (spaceOfWindow()) showSpaceName(context);
+  extensionSpace = readSetting("workspaceAgent", "rightHalf") === "claudeEditor";
+  vscode.commands.executeCommand("setContext", "workspaceAgent.extensionSpace", extensionSpace);
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider("workspaceAgent.extensoes", new ExtensionsPage()),
-    vscode.window.registerWebviewViewProvider("workspaceAgent.chat", new ChatPage()),
+    ...(extensionSpace
+      ? []
+      : [vscode.window.registerWebviewViewProvider("workspaceAgent.chat", new ChatPage())]),
     vscode.window.registerWebviewViewProvider("workspaceAgent.logs", new LogsPage()),
     vscode.window.registerWebviewViewProvider("workspaceAgent.visualizador", {
       resolveWebviewView(webviewView) {
@@ -601,7 +823,13 @@ function activate(context) {
     vscode.commands.registerCommand("workspaceAgent.linha", () =>
       show("workbench.action.gotoLine"),
     ),
+    vscode.commands.registerCommand(MISSING_TAB, async () => {
+      const base = listenerUrl();
+      const state = base ? await requestJson(base + "extensao") : null;
+      openMissingTab(state || { state: "missing", version: "" });
+    }),
   );
+  if (extensionSpace) startExtensionSpace(context);
 }
 
 function deactivate() {

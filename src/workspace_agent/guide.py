@@ -23,7 +23,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 from workspace_agent import migration, spaces
 from workspace_agent.copy_store import adopted_key_path, data_home, read_conversations
-from workspace_agent.domain import Space
+from workspace_agent.domain import Space, is_extension
 from workspace_agent.editor_settings import CLOUDFLARED_ASK, CLOUDFLARED_COPY
 from workspace_agent.http import (
     _AGENT,
@@ -424,9 +424,14 @@ class GuideRoutes:
         return _json(200, {"folders": [{"name": item.name, "path": item.main.path} for item in self._spaces()]})
 
     def _space_conversations(self, space: Space) -> list[dict[str, object]]:
-        """O runtime no ar responde pelo quadro dele; o espaço fechado, pelo `conversations.json`."""
-        if self.runtimes.info(space.id) is not None:
-            reply = self.runtimes.forward(space.id, "GET", "/conversas", ensure=False)
+        """O runtime no ar responde pelo quadro dele; o espaço fechado, pelo `conversations.json`.
+
+        O espaço com extensão não tem `conversations.json`: as sessões estão no disco da conta, e só o runtime as lê.
+        Com o espaço fechado o guia sobe o runtime sem janela, como já faz em `POST /runs`.
+        """
+        extension = is_extension(space.provider)
+        if extension or self.runtimes.info(space.id) is not None:
+            reply = self.runtimes.forward(space.id, "GET", "/conversas", ensure=extension)
             if reply is not None and reply[0] == 200:
                 try:
                     listed = json.loads(reply[1]).get("conversations")
@@ -542,7 +547,8 @@ class GuideRoutes:
             return unite_models(stored), False, None
         failure: Reply | None = None
         for space in self._spaces():
-            if not space.account:
+            # O espaço com extensão não tem modelos: não vale subir o runtime dele só para ouvir o 409.
+            if not space.account or is_extension(space.provider):
                 continue
             reply = self.runtimes.forward(space.id, "GET", "/modelos")
             if reply is None:

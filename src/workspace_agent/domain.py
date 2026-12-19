@@ -93,10 +93,19 @@ class Catalog:
         return "missing_name"
 
 
-PROVIDERS = ("cursor", "claude")
+# `claude-extension` vem aqui antes de qualquer leitor: sem ele `provider_from` leria a conta como `cursor`.
+EXTENSION_PROVIDER = "claude-extension"
+PROVIDERS = ("cursor", "claude", EXTENSION_PROVIDER)
 DEFAULT_PROVIDER = "cursor"
 # O id de agente do adaptador Claude começa assim; o do Cursor não (`agent-…`).
 CLAUDE_AGENT_PREFIX = "claude-"
+# O id de agente de uma sessão da extensão do Claude, lida do disco, começa assim.
+EXTENSION_AGENT_PREFIX = "ext-"
+
+
+def is_extension(provider: str) -> bool:
+    """O espaço (ou a conta) é do método «Extensão do Claude»: sem chave, sem porta de run."""
+    return provider == EXTENSION_PROVIDER
 
 
 def agent_is_of(provider: str, agent_id: str) -> bool:

@@ -11,6 +11,7 @@ from pathlib import Path
 
 from workspace_agent.copy_store import (
     account_key,
+    account_ready,
     account_record,
     accounts_lock,
     data_home,
@@ -47,7 +48,8 @@ def load_gate(path: Path, account: str | None = None) -> KeyGate:
     """Presença da chave. Com `account`, a da conta do espaço; sem ela, a do topo do arquivo."""
     if account is not None:
         record = account_record(path, account)
-        if record is None or account_key(path, account) is None:
+        # «Pronta» (conta de extensão, sem chave, também conta); a chave em si só existe nas outras contas.
+        if record is None or not account_ready(record):
             return KeyGate()
         name = record.get("name")
         email = record.get("email")

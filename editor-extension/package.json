@@ -60,8 +60,26 @@
       {
         "command": "workspaceAgent.linha",
         "title": "Ir para a linha"
+      },
+      {
+        "command": "workspaceAgent.extensaoAusente",
+        "title": "Extensão do Claude: instalar"
       }
     ],
+    "configuration": {
+      "title": "workspace-agent",
+      "properties": {
+        "workspaceAgent.rightHalf": {
+          "type": "string",
+          "enum": [
+            "chat",
+            "claudeEditor"
+          ],
+          "default": "chat",
+          "description": "O que ocupa a metade direita da janela: o chat do workspace ou o grupo de editor da extensão do Claude."
+        }
+      }
+    },
     "viewsContainers": {
       "activitybar": [
         {
@@ -126,7 +144,8 @@
         {
           "type": "webview",
           "id": "workspaceAgent.chat",
-          "name": "Chat"
+          "name": "Chat",
+          "when": "!workspaceAgent.extensionSpace"
         }
       ]
     }

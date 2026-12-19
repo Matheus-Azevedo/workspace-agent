@@ -36,6 +36,17 @@ def _no_real_guide(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path_factory.mktemp("config")))
 
 
+@pytest.fixture(autouse=True)
+def _no_real_open_vsx(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nenhum teste fala com o Open VSX de verdade: o cliente real recusa. Quem precisa de galeria injeta a sua."""
+    from workspace_agent.gallery import UNREACHABLE, ExtensionRefused, OpenVsxClient
+
+    def refused(self: OpenVsxClient, url: str) -> bytes:
+        raise ExtensionRefused(UNREACHABLE)
+
+    monkeypatch.setattr(OpenVsxClient, "get_bytes", refused)
+
+
 def space_scope(*folders: Folder, name: str | None = None, account: str = "", space_id: str = "") -> Scope:
     """O escopo de um espaço nos testes de `Runs`: o nome é o da raiz principal se não vier outro."""
     shown = name if name is not None else (folders[0].name if folders else "")

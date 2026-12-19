@@ -1341,7 +1341,40 @@
               : '<p class="conta-site"><button class="link-texto" type="button" data-open="admin">Adicionar chave Admin</button></p>')
         );
       }
+      // Espaço com extensão (D9): rótulo, a frase de «Account & Usage» e o botão. Sem chave, Trocar, Admin nem gasto.
+      function fichaExtensao(detail) {
+        const info = detail.extension || {};
+        return (
+          '<div class="account"><div class="who"><span class="avatar" aria-hidden="true">' +
+          esc(detail.initial || initial(detail.name)) +
+          "</span><div><b>" +
+          esc(detail.name) +
+          "</b><small>" +
+          esc(info.label || "Extensão do Claude") +
+          "</small></div></div>" +
+          '<p class="hint" id="extensao-frase">' +
+          esc(info.text || "") +
+          "</p>" +
+          (info.warning ? '<p class="cfg-notice">' + esc(info.warning) + "</p>" : "") +
+          '<div class="actions"><button class="acao" id="extensao-abrir" type="button"' +
+          act({ action: info.openAction || "openClaudePanel" }) +
+          ">" +
+          esc(info.openLabel || "Abrir o painel do Claude") +
+          "</button></div></div>"
+        );
+      }
+      // O aviso das abas MCP e plugins e Skills do espaço com extensão (D10): só ele, sem lista nem formulário.
+      function avisoExtensao(titulo) {
+        return (
+          "<h2>" +
+          esc(titulo) +
+          '</h2><p class="hint" id="extensao-aviso">' +
+          esc(doc.extensionNotice || "") +
+          "</p>"
+        );
+      }
       function ficha(detail) {
+        if (detail.extension) return fichaExtensao(detail);
         if (detail.provider === "claude") return fichaClaude(detail);
         const uso = detail.usage || {};
         const consumo = consumoDe(uso);
@@ -1632,6 +1665,7 @@
         );
       }
       function mcp() {
+        if (doc.extension) return avisoExtensao("MCP e plugins");
         const servers = (doc.mcp || [])
           .filter((item) => matches("busca-mcp", item.name))
           .map((item) => {
@@ -1816,6 +1850,7 @@
         );
       }
       function skills() {
+        if (doc.extension) return avisoExtensao("Skills");
         const data = doc.skills || { groups: [] };
         const groups = (data.groups || [])
           .map((group) => {

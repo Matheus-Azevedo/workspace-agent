@@ -15,6 +15,7 @@ Ordem de leitura:
 9. [ADR-004 — um aplicativo](adr/ADR-004-aplicativo-unico.md)
 10. [ADR-005 — Claude pelo Claude Agent SDK](adr/ADR-005-claude-agent-sdk.md)
 11. [ADR-006 — espaços e o guia](adr/ADR-006-espacos.md)
-12. [Janela](design/README.md)
+12. [ADR-007 — extensão do Claude num espaço próprio](adr/ADR-007-extensao-claude.md)
+13. [Janela](design/README.md)
 
 O app irmão está em [`../../cloud-agent`](../../cloud-agent/README.md).

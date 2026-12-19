@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import base64
 import json
+import platform
 import re
 import shutil
+import stat
 import zipfile
+from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 from urllib.error import URLError
@@ -22,6 +25,12 @@ BROKEN = "O pacote não abre."
 UNREACHABLE = "A busca não veio."
 ABSENT = "Esta extensão não está instalada."
 GONE = "Não deu para remover a extensão."
+UNSUPPORTED = "Esta máquina não tem pacote da extensão do Claude."
+PRERELEASE = "O Open VSX só tem versão de pré-lançamento da extensão."
+WRONG_PACKAGE = "O pacote não é o da extensão do Claude para esta máquina."
+PLATFORMS = {"x86_64": "linux-x64", "amd64": "linux-x64", "aarch64": "linux-arm64", "arm64": "linux-arm64"}
+# Quantas versões de `allVersions` se olham até achar uma estável.
+STABLE_SCAN = 10
 
 _BUILTIN_ICONS = frozenset({"Minimal (Cursor)", "Seti (Cursor)"})
 _PACKAGED_ICONS = {
@@ -94,6 +103,15 @@ def recommended_url() -> str:
 
 def detail_url(namespace: str, name: str) -> str:
     return f"{GALLERY}/api/{quote(namespace)}/{quote(name)}"
+
+
+def claude_platform(machine: str | None = None) -> str | None:
+    """A plataforma do pacote pela arquitetura da máquina. `None` se não há pacote para ela."""
+    return PLATFORMS.get((machine if machine is not None else platform.machine()).lower())
+
+
+def latest_url(namespace: str, name: str, target: str) -> str:
+    return f"{detail_url(namespace, name)}/{quote(target)}/latest"
 
 
 def foreign_dirs(home: Path) -> tuple[Path, Path]:
@@ -169,6 +187,123 @@ def fetch_vsix(namespace: str, name: str, client: GalleryClient) -> bytes | str:
         return client.get_bytes(download)
     except ExtensionRefused as exc:
         return exc.reason
+
+
+@dataclass(frozen=True)
+class StableVersion:
+    version: str
+    download: str
+
+
+def fetch_stable(namespace: str, name: str, target: str, client: GalleryClient) -> StableVersion | str:
+    """A última versão estável do pacote da plataforma, ou a frase de recusa. Nada é baixado aqui."""
+    if not _safe(namespace) or not _safe(name) or not _safe(target):
+        return BROKEN
+    try:
+        payload = client.get_json(latest_url(namespace, name, target))
+    except ExtensionRefused as exc:
+        return exc.reason
+    checked = _stable_of(payload, namespace, name, target)
+    if checked is not None:
+        return checked
+    if not isinstance(payload, dict):
+        return MISSING
+    if payload.get("preRelease") is not True:
+        return WRONG_PACKAGE
+    listed = payload.get("allVersions")
+    if isinstance(listed, dict):
+        seen = 0
+        for key, url in listed.items():
+            if key == "latest" or not isinstance(key, str) or not isinstance(url, str) or not _safe(key):
+                continue
+            if seen >= STABLE_SCAN:
+                break
+            seen += 1
+            try:
+                assert_open_vsx(url)
+                other = client.get_json(url)
+            except ExtensionRefused:
+                continue
+            checked = _stable_of(other, namespace, name, target)
+            if checked is not None:
+                return checked
+    return PRERELEASE
+
+
+def _stable_of(payload: object, namespace: str, name: str, target: str) -> StableVersion | None:
+    if not isinstance(payload, dict):
+        return None
+    if payload.get("verified") is not True or payload.get("preRelease") is not False:
+        return None
+    if payload.get("namespace") != namespace or payload.get("name") != name or payload.get("targetPlatform") != target:
+        return None
+    version = payload.get("version")
+    files = payload.get("files")
+    download = files.get("download") if isinstance(files, dict) else None
+    if not isinstance(version, str) or not _safe(version) or not isinstance(download, str) or not download:
+        return None
+    try:
+        assert_open_vsx(download)
+    except ExtensionRefused:
+        return None
+    return StableVersion(version, download)
+
+
+def install_stable(
+    extensions_dir: Path, namespace: str, name: str, target: str, client: GalleryClient
+) -> StableVersion | str:
+    """Baixa e extrai a última estável ao lado das que já existem. Devolve a versão extraída, ou a frase de recusa."""
+    found = fetch_stable(namespace, name, target, client)
+    if isinstance(found, str):
+        return found
+    return download_stable(extensions_dir, name, found, client)
+
+
+def download_stable(extensions_dir: Path, name: str, found: StableVersion, client: GalleryClient) -> StableVersion | str:
+    try:
+        blob = client.get_bytes(found.download)
+        manifest, created = _extract(blob, extensions_dir)
+    except ExtensionRefused as exc:
+        return exc.reason
+    if manifest.get("version") != found.version or _token(manifest.get("name"), "") != name:
+        # Só sai a pasta que esta chamada criou: a que já existia (viva, ou de outra extensão) não é nossa.
+        if created:
+            shutil.rmtree(extensions_dir / _folder_name(manifest), ignore_errors=True)
+        return WRONG_PACKAGE
+    return found
+
+
+def remove_older(extensions_dir: Path, namespace: str, name: str, keep_folder: str) -> None:
+    """Tira as pastas anteriores da extensão; chamado só depois de a nova estar extraída por inteiro."""
+    if not (extensions_dir / keep_folder).is_dir():
+        return
+    for folder in _installed_folders(extensions_dir, namespace, name):
+        if folder.name != keep_folder:
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+def folder_of(namespace: str, name: str, version: str) -> str:
+    return f"{_token(namespace, 'local')}.{_token(name, 'extension')}-{_token(version, '0.0.0')}"
+
+
+def installed_versions(extensions_dir: Path, namespace: str, name: str) -> list[str]:
+    """As versões instaladas da extensão, lidas do `package.json` de cada pasta."""
+    found: list[str] = []
+    for folder in _installed_folders(extensions_dir, namespace, name):
+        manifest = _read_manifest(folder / "package.json")
+        version = manifest.get("version") if manifest is not None else None
+        if isinstance(version, str) and version:
+            found.append(version)
+    return found
+
+
+def installed_folder(extensions_dir: Path, namespace: str, name: str, version: str) -> Path | None:
+    """A pasta real de uma versão instalada: a caixa e o sufixo de plataforma são os que estão em disco."""
+    for folder in _installed_folders(extensions_dir, namespace, name):
+        manifest = _read_manifest(folder / "package.json")
+        if manifest is not None and manifest.get("version") == version:
+            return folder
+    return None
 
 
 def icon_theme_source(name: str) -> tuple[str, str] | None:
@@ -272,6 +407,11 @@ def gallery_view(
 
 
 def extract_vsix(blob: bytes, extensions_dir: Path) -> dict[str, object]:
+    return _extract(blob, extensions_dir)[0]
+
+
+def _extract(blob: bytes, extensions_dir: Path) -> tuple[dict[str, object], bool]:
+    """Extrai ao lado das pastas existentes. O `bool` diz se esta chamada criou a pasta (falso: já existia e ficou)."""
     try:
         archive = zipfile.ZipFile(BytesIO(blob))
     except zipfile.BadZipFile as exc:
@@ -290,7 +430,7 @@ def extract_vsix(blob: bytes, extensions_dir: Path) -> dict[str, object]:
         extensions_dir.mkdir(parents=True, exist_ok=True)
         dest = extensions_dir / _folder_name(manifest)
         if dest.exists():
-            return manifest
+            return manifest, False
         stage = extensions_dir / f".{_folder_name(manifest)}.part"
         if stage.exists():
             shutil.rmtree(stage)
@@ -301,7 +441,7 @@ def extract_vsix(blob: bytes, extensions_dir: Path) -> dict[str, object]:
         except Exception:
             shutil.rmtree(stage, ignore_errors=True)
             raise
-    return manifest
+    return manifest, True
 
 
 def _document(extensions_dir: Path, query: str, client: GalleryClient) -> dict[str, object]:
@@ -540,6 +680,41 @@ def _unpack(archive: zipfile.ZipFile, dest: Path) -> None:
         inner = Path(name[len(prefix) :])
         if not inner.parts or ".." in inner.parts:
             continue
+        raw_mode = info.external_attr >> 16
+        if stat.S_ISLNK(raw_mode):
+            continue
         target = dest / inner
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(archive.read(info))
+        target.chmod(_file_mode(raw_mode))
+
+
+def _file_mode(raw_mode: int) -> int:
+    """O modo do arquivo no zip: só os bits de permissão (nunca setuid, setgid nem sticky). Com `x`, ao menos 0o755."""
+    perm = raw_mode & 0o777
+    if perm == 0:
+        return 0o644
+    if perm & 0o111:
+        return perm | 0o755
+    return perm | 0o600
+
+
+def restore_executables(folder: Path) -> bool:
+    """Devolve o `x` aos arquivos de `resources/native-binary/` da pasta instalada, sem baixar nada.
+
+    Falso se não deu (o chamador reinstala a mesma versão). Só mexe sob `folder`.
+    """
+    binaries = folder / "resources" / "native-binary"
+    if folder.is_symlink() or not binaries.is_dir() or binaries.is_symlink():
+        return True
+    base = folder.resolve()
+    try:
+        for item in binaries.rglob("*"):
+            if item.is_symlink() or not item.is_file() or not _inside(item.resolve(), base):
+                continue
+            mode = item.stat().st_mode & 0o777
+            if not mode & 0o100:
+                item.chmod(mode | 0o755)
+    except OSError:
+        return False
+    return True
