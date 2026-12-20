@@ -344,7 +344,7 @@ class Runs:
         self.read_model = read_model if read_model is not None else (lambda: "auto")
         self.read_period = lambda: None
         self.read_models = lambda: []
-        self.context_bits = lambda: {"skills": 0, "mcpTools": 0, "rulesText": ""}
+        self.context_bits = lambda: {"skillsText": "", "rulesText": ""}
         # O provedor do espaço (`cursor` ou `claude`) decide o menu `/` e a expansão (D21); `__main__` põe o do espaço.
         self.provider = "cursor"
         # Os modelos do provedor do espaço, para `/best-of-n`; `__main__` troca no espaço Claude pela lista Claude.
@@ -900,14 +900,13 @@ class Runs:
             bits = {}
         claude = self.provider == "claude"
         # O Context Usage estima o contexto do Cursor; no espaço Claude não há número a mostrar.
-        # Sem mensagem do usuário a estimativa seria só a base fixa (system prompt, ferramentas, skills): não marca consumo.
+        # Sem mensagem do usuário não há consumo a marcar (as skills e as regras sozinhas não contam como uso).
         started = any(line.kind == "user" for line in lines)
         usage = None if claude or not started else context_usage(
             lines,
             prepared,
             models,
-            skills=int(bits.get("skills") or 0),
-            mcp_tools=int(bits.get("mcpTools") or 0),
+            skills_text=str(bits.get("skillsText") or ""),
             rules_text=str(bits.get("rulesText") or ""),
         )
         document: dict[str, object] = {
