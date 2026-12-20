@@ -1,6 +1,14 @@
 """Um `claude_agent_sdk` falso para os testes do `ClaudePort`: sem rede, sem binário, só registro.
 
 Os nomes das classes de mensagem e de bloco são os do SDK real: o mapeamento puro as reconhece pelo nome.
+
+Capacidades da `chat-completo` (todas desligadas por padrão: os testes de hoje não notam):
+
+- `FakeClaudeSdk.auto_uuids = True`: `uuid` por mensagem, `AssistantMessage.user_message_uuid`, `session_id` do cliente e uma
+  transcrição por sessão (`transcripts`). O `UserMessage` do prompt só volta no fluxo com `extra_args={"replay-user-messages": None}`.
+- `fork_session`, `resume_session_at` e `resume_drops_turn` em `connect()` (só com transcrição, isto é, com `auto_uuids`).
+- `rewind_files(uuid)`; com `FakeClaudeSdk.checkpoints = CheckpointStore()` e `enable_file_checkpointing=True` ele restaura
+  os arquivos de verdade (o plano `FileWrite(path, text)` os escreve). Sem o armazém só registra a chamada.
 """
 
 from __future__ import annotations
@@ -8,8 +16,9 @@ from __future__ import annotations
 import asyncio
 import threading
 import types
-from collections.abc import AsyncIterator
-from dataclasses import dataclass, field
+from collections.abc import AsyncIterator, Iterable
+from dataclasses import dataclass, field, replace
+from pathlib import Path
 
 import pytest
 
@@ -43,11 +52,20 @@ class ToolResultBlock:
 class AssistantMessage:
     content: list[object]
     model: str = "claude-fake"
+    uuid: str | None = None
+    user_message_uuid: str | None = None
+    user_message_uuids: list[str] | None = None
+    session_id: str | None = None
+    message_id: str | None = None
 
 
 @dataclass
 class UserMessage:
     content: object
+    uuid: str | None = None
+    parent_tool_use_id: str | None = None
+    tool_use_result: dict[str, object] | None = None
+    origin: object | None = None
 
 
 @dataclass
@@ -71,6 +89,9 @@ class ResultMessage:
     session_id: str = "s"
     total_cost_usd: float | None = 0.10
     usage: dict[str, object] | None = field(default_factory=lambda: {"input_tokens": 1000, "output_tokens": 10})
+    uuid: str | None = None
+    user_message_uuid: str | None = None
+    user_message_uuids: list[str] | None = None
 
 
 @dataclass
@@ -100,6 +121,10 @@ class ClaudeSDKError(Exception):
 
 class CLINotFoundError(ClaudeSDKError):
     pass
+
+
+class CLIConnectionError(ClaudeSDKError):
+    """Como o real: o cliente não está conectado."""
 
 
 class ProcessError(ClaudeSDKError):
@@ -140,6 +165,67 @@ class Ask:
         self.result: object = None
 
 
+class FileWrite:
+    """Item de plano: escreve o arquivo no disco real (em `tmp_path`), como a ferramenta de edição do Claude. Não vai ao fluxo."""
+
+    def __init__(self, path: str, text: str) -> None:
+        self.path = path
+        self.text = text
+
+
+@dataclass
+class Entry:
+    """Uma linha da transcrição de uma sessão: `turn` é o `uuid` do prompt do turno a que ela pertence."""
+
+    uuid: str
+    role: str
+    text: str
+    turn: str
+
+
+class CheckpointStore:
+    """O estado dos arquivos por `uuid` de mensagem do usuário: `snapshot` antes do turno, `restore` no `rewind_files`.
+
+    Só `pathlib` sobre as pastas da sessão (`cwd` e `add_dirs`): sem rede, sem subprocesso. O `uuid` do turno só existe com
+    `FakeClaudeSdk.auto_uuids`; sem ele o `query()` não tira snapshot.
+    """
+
+    def __init__(self) -> None:
+        self.snapshots: dict[str, tuple[list[Path], dict[Path, bytes]]] = {}
+        self.restored: dict[str, list[Path]] = {}
+
+    @staticmethod
+    def _files(roots: Iterable[Path]) -> dict[Path, bytes]:
+        found: dict[Path, bytes] = {}
+        for root in roots:
+            if root.is_dir():
+                for item in sorted(root.rglob("*")):
+                    if item.is_file():
+                        found[item] = item.read_bytes()
+        return found
+
+    def snapshot(self, uuid: str, roots: Iterable[Path]) -> None:
+        folders = list(roots)
+        self.snapshots[uuid] = (folders, self._files(folders))
+
+    def restore(self, uuid: str) -> list[Path]:
+        """Devolve ao conteúdo do snapshot o que mudou e apaga o que nasceu depois dele; devolve o que tocou."""
+        folders, before = self.snapshots[uuid]
+        touched: list[Path] = []
+        now = self._files(folders)
+        for item, content in before.items():
+            if now.get(item) != content:
+                item.parent.mkdir(parents=True, exist_ok=True)
+                item.write_bytes(content)
+                touched.append(item)
+        for item in now:
+            if item not in before:
+                item.unlink()
+                touched.append(item)
+        self.restored[uuid] = touched
+        return touched
+
+
 class FakeClaudeClient:
     def __init__(self, sdk: "FakeClaudeSdk", options: object) -> None:
         self.sdk = sdk
@@ -155,6 +241,13 @@ class FakeClaudeClient:
         self.querying = threading.Event()
         self.receives = 0
         self.set_error: Exception | None = None
+        # `session_id`: a de `options.session_id` (abrir) ou `options.resume` (retomar); `s` sem nenhuma.
+        self.session_id: str = getattr(options, "session_id", None) or getattr(options, "resume", None) or "s"
+        self.forked_from: str | None = None
+        self.user_uuids: list[str] = []  # o `uuid` do prompt de cada `query()` (só com `auto_uuids`)
+        self.rewound: list[str] = []
+        self._turn_uuid: str | None = None
+        self._turn_prompt = ""
 
     async def connect(self, prompt: object = None) -> None:
         resume = getattr(self.options, "resume", None)
@@ -162,8 +255,36 @@ class FakeClaudeClient:
             raise CLINotFoundError("Claude Code not found")
         if resume is not None and self.sdk.sessions is not None and resume not in self.sdk.sessions:
             raise ProcessError("Command failed", exit_code=1, stderr=f"No conversation found with session ID: {resume}")
+        if resume is not None and self.sdk.auto_uuids:
+            self._resume_transcript(str(resume))
         self.connected = True
         self.calls.append(("connect", ""))
+
+    def _resume_transcript(self, resume: str) -> None:
+        """`fork_session`, `resume_session_at` e `resume_drops_turn` sobre a transcrição da sessão retomada."""
+        sdk = self.sdk
+        entries = sdk.transcripts.setdefault(resume, [])
+        cut = getattr(self.options, "resume_session_at", None)
+        if cut is not None:
+            position = next((index for index, entry in enumerate(entries) if entry.uuid == cut), None)
+            if position is None:
+                raise ProcessError("Command failed", exit_code=1, stderr=f"No message found with message.uuid of: {cut}")
+            dropped = getattr(self.options, "resume_drops_turn", None)
+            if dropped is not None:
+                stray = [entry for entry in entries[position + 1 :] if entry.turn != dropped]
+                if stray:
+                    raise ProcessError(
+                        "Command failed",
+                        exit_code=1,
+                        stderr=f"Resume rejected by --resume-drops-turn: entry {stray[0].uuid} is not part of turn {dropped}",
+                    )
+            entries = entries[: position + 1]
+        if getattr(self.options, "fork_session", False):
+            self.session_id = sdk.next_session()
+            self.forked_from = resume
+            sdk.transcripts[self.session_id] = list(entries)  # a cópia; a original fica como estava
+        else:
+            sdk.transcripts[resume] = list(entries)  # sem fork, o corte vale para a própria sessão
 
     async def query(self, prompt: str, session_id: str = "default") -> None:
         if self.query_hold is not None:
@@ -172,7 +293,36 @@ class FakeClaudeClient:
                 await asyncio.sleep(0.005)
         if self.query_error is not None:
             raise self.query_error
+        if self.sdk.auto_uuids:
+            self._turn_uuid = self.sdk.next_uuid()
+            self._turn_prompt = prompt
+            self.user_uuids.append(self._turn_uuid)
+            self.sdk.transcripts.setdefault(self.session_id, []).append(Entry(self._turn_uuid, "user", prompt, self._turn_uuid))
+            store = self.sdk.checkpoints
+            if store is not None and getattr(self.options, "enable_file_checkpointing", False):
+                store.snapshot(self._turn_uuid, self._roots())
         self.calls.append(("query", prompt))
+
+    def _roots(self) -> list[Path]:
+        roots = [getattr(self.options, "cwd", None), *(getattr(self.options, "add_dirs", None) or [])]
+        return [Path(str(root)) for root in roots if root]
+
+    async def rewind_files(self, user_message_id: str) -> None:
+        """Como o real: exige conexão e `enable_file_checkpointing`; com o armazém ligado, restaura os arquivos."""
+        self.calls.append(("rewind_files", user_message_id))
+        if not self.connected:
+            raise CLIConnectionError("Not connected. Call connect() first.")
+        if self.sdk.rewind_error is not None:
+            raise self.sdk.rewind_error
+        if not getattr(self.options, "enable_file_checkpointing", False):
+            raise ClaudeSDKError("File checkpointing is not enabled")
+        store = self.sdk.checkpoints
+        if store is not None:
+            if user_message_id not in store.snapshots:
+                raise ClaudeSDKError(f"No file checkpoint found for message: {user_message_id}")
+            store.restore(user_message_id)
+        self.rewound.append(user_message_id)
+        self.sdk.rewinds.append(user_message_id)
 
     async def set_permission_mode(self, mode: str) -> None:
         if self.set_error is not None:
@@ -195,6 +345,8 @@ class FakeClaudeClient:
     async def receive_response(self) -> AsyncIterator[object]:
         self.receives += 1
         turn = self.turns.pop(0) if self.turns else [AssistantMessage([TextBlock("pronto")]), done()]
+        if self.sdk.auto_uuids and self._turn_uuid is not None and "replay-user-messages" in (getattr(self.options, "extra_args", None) or {}):
+            yield UserMessage(self._turn_prompt, uuid=self._turn_uuid)
         for item in turn:
             if isinstance(item, Hold):
                 while not item.event.is_set() and not self.interrupted:
@@ -210,8 +362,35 @@ class FakeClaudeClient:
                 item.result = await callback(item.tool, item.tool_input, None)
             elif isinstance(item, BaseException):
                 raise item
+            elif isinstance(item, FileWrite):
+                target = Path(item.path)
+                if not target.is_absolute():
+                    target = Path(str(getattr(self.options, "cwd", None) or ".")) / target
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(item.text, encoding="utf-8")
             else:
-                yield item
+                yield self._stamped(item)
+
+    def _stamped(self, item: object) -> object:
+        """Com `auto_uuids`, carimba o `uuid` (e o do prompt que o turno responde) no que o plano não trouxer."""
+        sdk = self.sdk
+        if not sdk.auto_uuids or not isinstance(item, (AssistantMessage, ResultMessage)):
+            return item
+        changes: dict[str, object] = {}
+        if item.uuid is None:
+            changes["uuid"] = sdk.next_uuid()
+        if item.user_message_uuid is None:
+            changes["user_message_uuid"] = self._turn_uuid
+        if isinstance(item, AssistantMessage):
+            if item.session_id is None:
+                changes["session_id"] = self.session_id
+        elif item.session_id == "s":
+            changes["session_id"] = self.session_id
+        stamped = replace(item, **changes)
+        if isinstance(stamped, AssistantMessage):
+            text = "".join(block.text for block in stamped.content if isinstance(block, TextBlock))
+            sdk.transcripts.setdefault(self.session_id, []).append(Entry(str(stamped.uuid), "assistant", text, str(self._turn_uuid)))
+        return stamped
 
 
 class FakeClaudeSdk:
@@ -223,6 +402,22 @@ class FakeClaudeSdk:
         self.missing_binary = False
         # `None`: qualquer sessão existe. Um conjunto: só essas aceitam `resume`.
         self.sessions: set[str] | None = None
+        # Desligado por padrão: com `True` o cliente carimba `uuid`, mantém a transcrição por sessão e entende o fork.
+        self.auto_uuids = False
+        self.transcripts: dict[str, list[Entry]] = {}
+        self.checkpoints: CheckpointStore | None = None
+        self.rewind_error: Exception | None = None
+        self.rewinds: list[str] = []
+        self._uuids = 0
+        self._sessions = 0
+
+    def next_uuid(self) -> str:
+        self._uuids += 1
+        return f"uuid-{self._uuids:04d}"
+
+    def next_session(self) -> str:
+        self._sessions += 1
+        return f"session-fork-{self._sessions}"
 
     def plan(self, *turns: list[object]) -> None:
         self.plans.append([list(turn) for turn in turns])
@@ -235,6 +430,15 @@ class FakeClaudeSdk:
         module = types.ModuleType("claude_agent_sdk")
 
         class ClaudeAgentOptions:
+            # Os padrões do SDK real, só na leitura (`kwargs` guarda apenas o que o produto passou); o resto dá `None`.
+            _DEFAULTS = {
+                "fork_session": lambda: False,
+                "enable_file_checkpointing": lambda: False,
+                "resume_session_at": lambda: None,
+                "resume_drops_turn": lambda: None,
+                "extra_args": dict,
+            }
+
             def __init__(self, **kwargs: object) -> None:
                 self.kwargs = kwargs
 
@@ -242,7 +446,8 @@ class FakeClaudeSdk:
                 try:
                     return self.__dict__["kwargs"][name]
                 except KeyError:
-                    return None
+                    factory = self._DEFAULTS.get(name)
+                    return factory() if factory is not None else None
 
         class ClaudeSDKClient(FakeClaudeClient):
             def __init__(self, options: object = None) -> None:
@@ -264,6 +469,7 @@ class FakeClaudeSdk:
         module.ClaudeSDKClient = ClaudeSDKClient  # type: ignore[attr-defined]
         for item in (
             CLINotFoundError,
+            CLIConnectionError,
             ClaudeSDKError,
             ProcessError,
             PermissionResultAllow,
