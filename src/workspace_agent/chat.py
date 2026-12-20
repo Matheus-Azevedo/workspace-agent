@@ -23,6 +23,7 @@ REFUSED = "A mensagem não entrou."
 STEER_MARK = "Direcionamento"
 QUEUE_MARK = "Na fila"
 QUEUE_DROPPED_MARK = "Fila descartada"
+SEED_TRIMMED_MARK = "Conversa anterior cortada"
 EMPTY = "Nenhum chat aberto nesta pasta e nesta conta."
 PLACEHOLDER = "Pedir uma continuação"
 SEARCH = "Buscar modelos..."
@@ -288,6 +289,17 @@ def default_params_for(model: object) -> list[dict[str, str]]:
     return rows
 
 
+CONVERSATION_KINDS = frozenset({"user", "assistant", "thinking", "tool", "plan", "question"})
+
+
+def last_summary(lines: Sequence[object]) -> str:
+    """O texto da linha `summary` mais recente do fio (a fonte de «~Summarized conversation»); vazio sem resumo."""
+    for line in reversed(lines):
+        if getattr(line, "kind", "") == "summary":
+            return str(getattr(line, "text", "") or "")
+    return ""
+
+
 def _tokens_of(text: str) -> int:
     return max(0, (len(text) + 3) // 4)
 
@@ -295,6 +307,8 @@ def _tokens_of(text: str) -> int:
 def _format_tokens(count: int) -> str:
     if count < 1000:
         return str(count)
+    if count >= 999_500:
+        return f"{count / 1_000_000:.1f}".rstrip("0").rstrip(".") + "M"
     value = count / 1000
     if value < 10:
         shown = f"{value:.1f}".rstrip("0").rstrip(".")
@@ -305,7 +319,8 @@ def _format_tokens(count: int) -> str:
     return f"{shown}K"
 
 
-def _context_limit(choice: object, models: Sequence[object]) -> int:
+def _context_limit(choice: object, models: Sequence[object]) -> int | None:
+    """O limite vem só do parâmetro `context` do modelo escolhido; sem ele (Auto incluso) ou ilegível, `None`."""
     ident = model_identity(choice)
     current = choice_param_map(choice)
     for model in models:
@@ -317,22 +332,18 @@ def _context_limit(choice: object, models: Sequence[object]) -> int:
                 continue
             raw = current.get("context", defaults.get("context", ""))
             cleaned = str(raw).strip().lower().replace(",", "")
-            if cleaned.endswith("k"):
-                try:
-                    return int(float(cleaned[:-1]) * 1000)
-                except ValueError:
-                    break
-            if cleaned.endswith("m"):
-                try:
-                    return int(float(cleaned[:-1]) * 1_000_000)
-                except ValueError:
-                    break
             try:
-                return int(cleaned)
-            except ValueError:
-                break
+                if cleaned.endswith("k"):
+                    value = int(float(cleaned[:-1]) * 1000)
+                elif cleaned.endswith("m"):
+                    value = int(float(cleaned[:-1]) * 1_000_000)
+                else:
+                    value = int(cleaned)
+            except (ValueError, OverflowError):
+                return None
+            return value if value > 0 else None
         break
-    return 256_000
+    return None
 
 
 def context_usage(
@@ -340,27 +351,31 @@ def context_usage(
     choice: object,
     models: Sequence[object],
     *,
-    skills: int = 0,
-    mcp_tools: int = 0,
+    skills_text: str = "",
     rules_text: str = "",
-) -> dict[str, object]:
+    summary_text: str = "",
+    real: tuple[int, int] | None = None,
+) -> dict[str, object] | None:
+    """Só o que se conta (chars/4, daí o «~»): cada parte tem texto de fonte; sem fonte, sem linha.
+
+    `real` (tokens do SDK, task 1.6) ainda não tem efeito.
+    """
+    # O que o modelo vê da conversa: as linhas `status` (erro da run, fila descartada) ficam fora.
     conversation = "\n".join(
-        str(getattr(line, "text", "") or "") for line in lines if getattr(line, "text", "")
+        str(getattr(line, "text", "") or "")
+        for line in lines
+        if getattr(line, "kind", "") in CONVERSATION_KINDS and getattr(line, "text", "")
     )
     parts = [
-        ("system", "System prompt", "#8b8b8b", 690),
-        ("tools", "Tool definitions", "#b4a0ff", 4500),
-        ("rules", "Rules", "#7dcea0", _tokens_of(rules_text)),
-        ("skills", "Skills", "#e6c35c", max(0, skills) * 800),
-        ("mcp", "MCP & dynamic tools", "#e056a0", max(0, mcp_tools) * 180 + (7500 if mcp_tools else 0)),
-        ("subagents", "Subagent definitions", "#5b9bd5", 1400),
-        ("summary", "Summarized conversation", "#e8a0a0", 0),
-        ("conversation", "Conversation", "#e67e22", _tokens_of(conversation)),
+        ("rules", "~Rules", "#7dcea0", _tokens_of(rules_text)),
+        ("skills", "~Skills", "#e6c35c", _tokens_of(skills_text)),
+        ("summary", "~Summarized conversation", "#e8a0a0", _tokens_of(summary_text)),
+        ("conversation", "~Conversation", "#e67e22", _tokens_of(conversation)),
     ]
     rows = []
     used = 0
     for key, label, color, count in parts:
-        if count <= 0 and key not in {"system", "tools", "conversation"}:
+        if count <= 0:
             continue
         rows.append(
             {
@@ -372,14 +387,16 @@ def context_usage(
             }
         )
         used += count
-    limit = max(1, _context_limit(choice, models))
-    percent = min(100, int(round(100 * used / limit)))
+    if not rows:
+        return None
+    limit = _context_limit(choice, models)
     return {
-        "percent": percent,
+        "approx": True,
+        "percent": None if limit is None else min(100, int(round(100 * used / limit))),
         "used": used,
         "limit": limit,
         "usedDisplay": f"~{_format_tokens(used)}",
-        "limitDisplay": _format_tokens(limit),
+        "limitDisplay": None if limit is None else _format_tokens(limit),
         "parts": rows,
         "reportHref": "https://cursor.com/dashboard?tab=usage",
     }
@@ -755,6 +772,42 @@ def _format(text: str) -> str:
     return escaped
 
 
+# As linhas `status` que o fio mostra como marca discreta, e o texto de reserva de cada uma.
+_MARKED_STATUS = {"queue_dropped": QUEUE_DROPPED_MARK, "seed_trimmed": SEED_TRIMMED_MARK}
+
+
+def _raw_attr(text: str) -> str:
+    r"""O texto cru da linha como valor de atributo: aspas escapadas e o CR como `&#13;`.
+
+    O parser de HTML troca `\r\n` e `\r` por `\n` antes de ler o atributo, mas não mexe no que vem como referência de
+    caractere: com `&#13;` o `getAttribute` devolve exatamente o texto da linha, que é o que o servidor compara.
+    """
+    return html.escape(text, quote=True).replace("\r", "&#13;")
+
+
+def _user_row(index: int, text: str) -> str:
+    """A mensagem do usuário editável: o `data-line` (posição da linha no fio) fica no wrapper, nunca no `<p class="user">`.
+
+    `fioTemPedido` e o envio otimista do `chat.html` procuram a string exata `<p class="user">` + texto + `</p>`. O botão
+    sai sempre habilitado: quem o desabilita com a run em curso ou durante o resumo é a tela, para a run não reescrever
+    o HTML (e o patch do fio) de todas as mensagens a cada início e fim.
+    """
+    return (
+        f'<div class="user-linha" data-line="{index}" data-original="{_raw_attr(text)}">'
+        f'<p class="user">{_user_html(text)}</p>'
+        '<button class="user-editar" type="button" data-editar title="Editar mensagem">Editar</button></div>'
+    )
+
+
+def _summary(text: str) -> str:
+    """A linha `summary`: bloco recolhido «Resumo da conversa» com o texto em markdown e o tamanho em tokens (chars/4)."""
+    return (
+        '<section class="resumo" data-resumo><button class="resumo-top" type="button" aria-expanded="false">'
+        f"<b>Resumo da conversa</b><small>~{_tokens_of(text)} tokens</small></button>"
+        f'<div class="resumo-corpo md">{render_markdown(text)}</div></section>'
+    )
+
+
 def _state(value: object) -> str:
     key = str(value or "").lower()
     if key in _DONE:
@@ -817,8 +870,14 @@ def thread_view(
                 f'<p class="steer-mark">{QUEUE_MARK}</p><p class="user">{_user_html(text)}</p>'
             )
             index += 1
+        elif kind == "user" and getattr(line, "state", "") == "":
+            pieces.append(_user_row(index, text))
+            index += 1
         elif kind == "user":
             pieces.append(f'<p class="user">{_user_html(text)}</p>')
+            index += 1
+        elif kind == "summary" and text.strip():
+            pieces.append(_summary(text))
             index += 1
         elif kind == "assistant" and text:
             pieces.append('<div class="assistant md">' + render_markdown(text) + "</div>")
@@ -862,9 +921,10 @@ def thread_view(
         elif kind == "image":
             pieces.append(_image(line, image_url))
             index += 1
-        elif kind == "status" and getattr(line, "state", "") == "queue_dropped":
+        elif kind == "status" and getattr(line, "state", "") in _MARKED_STATUS:
             # Linha discreta, com a classe da marca «Na fila»: o erro da run não desenha nada no fio (vai acima do compositor).
-            pieces.append(f'<p class="steer-mark">{html.escape(text or QUEUE_DROPPED_MARK)}</p>')
+            fallback = _MARKED_STATUS[getattr(line, "state", "")]
+            pieces.append(f'<p class="steer-mark">{html.escape(text or fallback)}</p>')
             index += 1
         else:
             index += 1
