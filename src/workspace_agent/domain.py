@@ -324,6 +324,30 @@ class RunBoard:
             self._runs.pop(key, None)
         self._active.pop(agent_id, None)
 
+    def runs_of(self, agent_id: str) -> list[LocalRun]:
+        """Todas as runs do agente, na ordem em que entraram."""
+        return [item for item in self._runs.values() if item.agent_id == agent_id]
+
+    def replace_agent(self, old_id: str, item: LocalRun) -> None:
+        """Troca todas as runs de `old_id` por `item`, na posição do agente antigo (a aba não muda de lugar).
+
+        A troca é uma só: nunca há um instante em que nenhum dos dois agentes está no quadro.
+        """
+        rebuilt: dict[tuple[str, str], LocalRun] = {}
+        placed = False
+        for key, run in self._runs.items():
+            if key[0] != old_id:
+                rebuilt[key] = run
+            elif not placed:
+                rebuilt[(item.agent_id, item.run_id)] = item
+                placed = True
+        if not placed:
+            rebuilt[(item.agent_id, item.run_id)] = item
+        self._runs = rebuilt
+        self._active.pop(old_id, None)
+        if item.status == "running":
+            self._active[item.agent_id] = item.run_id
+
     def drop_account(self, account_id: str) -> None:
         doomed = [key for key, item in self._runs.items() if item.account == account_id]
         for key in doomed:

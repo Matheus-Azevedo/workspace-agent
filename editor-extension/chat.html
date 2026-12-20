@@ -376,6 +376,125 @@
         color: var(--muted);
         font-size: 12px;
       }
+      /* chat-completo 2.1/2.7: linha `summary`, «Editar» e a edição no lugar do balão (o desenho é o
+         contrato: docs/design/editor.html). O wrapper `.user-linha` leva o `data-line`. */
+      .resumo {
+        margin: 0;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-left: 3px solid var(--accent);
+        border-radius: 10px;
+        background: var(--soft);
+      }
+      .resumo-top {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        width: 100%;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .resumo-top b {
+        font-size: 13px;
+      }
+      .resumo-top small {
+        margin-left: auto;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .resumo-top::after {
+        content: "›";
+        color: var(--muted);
+      }
+      .resumo-top[aria-expanded="true"]::after {
+        content: "⌄";
+      }
+      .resumo-corpo {
+        display: none;
+        margin-top: 10px;
+        color: var(--fg);
+        font-size: 13px;
+      }
+      .resumo-top[aria-expanded="true"] + .resumo-corpo {
+        display: block;
+      }
+      .user-linha {
+        position: relative;
+      }
+      .user-editar {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        height: 22px;
+        padding: 0 8px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--field);
+        color: var(--fg);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+        opacity: 0;
+      }
+      .user-linha:hover .user-editar,
+      .user-linha:focus-within .user-editar {
+        opacity: 1;
+      }
+      .user-editar:hover:not(:disabled) {
+        background: var(--pick);
+        color: var(--strong);
+      }
+      .user-editar:disabled {
+        color: var(--muted);
+        cursor: not-allowed;
+      }
+      .user-linha:hover .user-editar:disabled,
+      .user-linha:focus-within .user-editar:disabled {
+        opacity: 0.55;
+      }
+      /* No espaço Claude a edição ainda não existe: o botão não aparece (a classe vai no fio, o HTML
+         das mensagens não muda por provedor). */
+      .thread.sem-editar .user-editar {
+        display: none;
+      }
+      .user-edicao {
+        margin: 0;
+      }
+      .user-edit-campo {
+        display: block;
+        width: 100%;
+        min-height: 44px;
+        max-height: 200px;
+        padding: 8px 12px;
+        border: 1px solid var(--accent);
+        border-radius: 8px;
+        background: var(--raised);
+        color: var(--fg);
+        font: inherit;
+        line-height: 1.4;
+        resize: none;
+      }
+      .user-edit-campo:focus {
+        outline: none;
+      }
+      .user-edit-campo::placeholder {
+        color: var(--placeholder);
+      }
+      .user-edit-campo:disabled {
+        border-color: var(--edge);
+        opacity: 0.6;
+      }
+      .user-edit-dica {
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
       .shot {
         margin: 0 0 8px;
       }
@@ -1320,6 +1439,18 @@
       .menu-item:hover small {
         color: var(--code);
       }
+      /* chat-completo 2.1 (D): item desabilitado (Summarize no espaço Claude). O motivo ocupa o
+         lugar da descrição; não recebe o realce do hover nem do teclado. */
+      .slash-menu .menu-item[aria-disabled="true"],
+      .slash-menu .menu-item[aria-disabled="true"]:hover {
+        background: transparent;
+        color: var(--muted);
+        cursor: not-allowed;
+        opacity: 0.75;
+      }
+      .slash-menu .menu-item[aria-disabled="true"] small {
+        color: var(--muted);
+      }
       .model-row {
         display: flex;
         align-items: center;
@@ -1779,6 +1910,15 @@
       let conexaoFalhas = 0;
       let conexaoDispensada = false;
       let modoAviso = "";
+      // Aviso curto sem ação (recusa de resumir ou de editar), o quarto uso do mesmo componente.
+      let avisoInfo = "";
+      // Resumir não abre run: `document.summarizing` liga «Resumindo…» e desabilita «Editar».
+      let resumindo = false;
+      // A aba em foco no último documento. A edição no lugar do balão vale para uma só aba.
+      let focoDoFio = "";
+      // Edição no lugar do balão: {agente, line, original, texto, enviando}. Vive aqui, e não no
+      // rascunho do compositor: o fio é redesenhado por patch e o campo é remontado em cima dele.
+      let edicao = null;
       let copiadoTimer = 0;
       let copiadoId = "";
       // Falhas seguidas da extensão com o processo: a partir de 1 o fio mostra «Reconectando…»,
@@ -1983,6 +2123,26 @@
 
       function blocoReconectando() {
         return '<p class="working reconectando"><i class="spin"></i>Reconectando…</p>';
+      }
+
+      function blocoResumindo() {
+        return '<p class="working"><i class="spin"></i>Resumindo…</p>';
+      }
+
+      // «Resumindo…» não vem do fio do servidor (não há run): entra no fim enquanto
+      // `document.summarizing` é verdadeiro e sai quando acaba.
+      function atualizaResumindo(ativo) {
+        const marca = blocoResumindo();
+        const indice = blocos.lastIndexOf(marca);
+        if (ativo && indice === -1) {
+          blocos = blocos.concat([marca]);
+          marcaFio(blocos.length - 1);
+        } else if (!ativo && indice !== -1) {
+          blocos = blocos.filter(function (item) {
+            return item !== marca;
+          });
+          marcaFio(indice);
+        }
       }
 
       function ehWorking(item) {
@@ -2223,9 +2383,24 @@
         gravaRascunhos();
       }
 
+      // `/summarize` e `/compact` exatos não são mensagem: viram a ação `summarize`, sem envio
+      // otimista e sem bloco do usuário. A recusa (Claude, run em curso) volta em `document.error`.
+      function ehComandoResumo(text) {
+        return /^\/(summarize|compact)$/.test(String(text || "").trim());
+      }
+
       function enviaPedido(delivery) {
         const text = textoPedido();
         if (!text.trim()) return;
+        if (ehComandoResumo(text)) {
+          avisoInfo = "";
+          desenhaAviso();
+          post({ action: "summarize" });
+          definePedido("");
+          atualizaAcaoComposer();
+          fechaMenus();
+          return;
+        }
         const modo = delivery || (agenteTrabalhando ? "steer" : "steer");
         envioPendente = text;
         aguardandoEnvio = true;
@@ -2494,6 +2669,25 @@
         agendaRascunho();
       }
 
+      // O item sob o realce do teclado, só se estiver habilitado.
+      function itemSlashAtual() {
+        const item = slashVisivel[slashIndice];
+        return item && !item.disabled ? item : null;
+      }
+
+      // Seta para cima ou para baixo: pula os itens desabilitados.
+      function moveSlash(passo) {
+        const total = slashVisivel.length;
+        for (let n = 1; n <= total; n += 1) {
+          const indice = (((slashIndice + passo * n) % total) + total) % total;
+          if (!slashVisivel[indice].disabled) {
+            slashIndice = indice;
+            break;
+          }
+        }
+        marcaItemSlash();
+      }
+
       function marcaItemSlash() {
         const menu = document.getElementById("menu-slash");
         if (!menu || menu.hidden) return;
@@ -2503,7 +2697,8 @@
           slashIndice = Math.max(0, Math.min(slashIndice, items.length - 1));
         }
         items.forEach(function (button, index) {
-          const on = index === slashIndice;
+          // O item desabilitado nunca recebe o realce do teclado.
+          const on = index === slashIndice && button.getAttribute("aria-disabled") !== "true";
           button.classList.toggle("on", on);
           button.setAttribute("aria-selected", String(on));
           if (on && typeof button.scrollIntoView === "function") {
@@ -2527,6 +2722,12 @@
           return !filter || token.toLowerCase().indexOf(filter.toLowerCase()) !== -1;
         });
         if (slashIndice >= slashVisivel.length) slashIndice = Math.max(0, slashVisivel.length - 1);
+        if (slashVisivel[slashIndice] && slashVisivel[slashIndice].disabled) {
+          const primeiro = slashVisivel.findIndex(function (item) {
+            return !item.disabled;
+          });
+          if (primeiro !== -1) slashIndice = primeiro;
+        }
         menu.textContent = "";
         if (!slashVisivel.length) {
           const notice = document.createElement("div");
@@ -2542,15 +2743,21 @@
             button.className = "menu-item";
             button.setAttribute("role", "option");
             button.setAttribute("aria-selected", "false");
+            // `disabled` (texto) desabilita o item: o motivo ocupa o lugar da descrição.
+            const motivo = typeof item.disabled === "string" ? item.disabled : "";
+            if (motivo) {
+              button.setAttribute("aria-disabled", "true");
+              button.title = motivo;
+            }
             const main = document.createElement("span");
             main.className = "slash-main";
             const name = document.createElement("span");
             name.className = "slash-name";
             name.textContent = item.name || "";
             main.appendChild(name);
-            if (item.description) {
+            if (motivo || item.description) {
               const small = document.createElement("small");
-              small.textContent = item.description;
+              small.textContent = motivo || item.description;
               main.appendChild(small);
             }
             button.appendChild(main);
@@ -2562,6 +2769,7 @@
             }
             button.addEventListener("mousedown", function (event) {
               event.preventDefault();
+              if (motivo) return;
               escolheSlash(item.name);
             });
             menu.appendChild(button);
@@ -2957,6 +3165,9 @@
         const planos = Array.from(fio.querySelectorAll(".plano-doc")).map(function (item) {
           return item.open;
         });
+        const resumos = Array.from(fio.querySelectorAll(".resumo-top")).map(function (item) {
+          return item.getAttribute("aria-expanded") === "true";
+        });
         const noFim = fio.scrollHeight - fio.scrollTop - fio.clientHeight < 40;
         nodosBlocos.slice(desde).forEach(function (nodes) {
           nodes.forEach(function (node) {
@@ -2987,7 +3198,160 @@
         fio.querySelectorAll(".plano-doc").forEach(function (item, index) {
           if (planos[index]) item.open = true;
         });
+        fio.querySelectorAll(".resumo-top").forEach(function (item, index) {
+          if (resumos[index]) item.setAttribute("aria-expanded", "true");
+        });
+        atualizaEdicao();
         if (noFim) fio.scrollTop = fio.scrollHeight;
+      }
+
+      // Por que «Editar» está desabilitado agora (vazio: pode editar).
+      function motivoSemEditar() {
+        if (agenteTrabalhando) return "Pare a run antes de editar";
+        if (resumindo) return "Aguarde o resumo terminar";
+        return "";
+      }
+
+      function ajustaCampoEdicao(campo) {
+        campo.style.height = "auto";
+        campo.style.height = Math.min(campo.scrollHeight + 2, 200) + "px";
+      }
+
+      // Põe o fio de acordo com o estado: o botão «Editar» de cada mensagem (desabilitado com a run
+      // em curso ou durante o resumo) e o campo no lugar do balão da linha em edição. Roda depois de
+      // cada redesenho do fio, que recria os nós e perderia o campo.
+      function atualizaEdicao() {
+        fio.classList.toggle("sem-editar", provedor === "claude");
+        const motivo = motivoSemEditar();
+        fio.querySelectorAll(".user-editar").forEach(function (botao) {
+          botao.disabled = !!motivo;
+          botao.title = motivo || "Editar mensagem";
+        });
+        fio.querySelectorAll(".user-linha.editando").forEach(function (linha) {
+          if (edicao && Number(linha.getAttribute("data-line")) === edicao.line) return;
+          const caixa = linha.querySelector(".user-edicao");
+          if (caixa) linha.removeChild(caixa);
+          linha.classList.remove("editando");
+          const balao = linha.querySelector("p.user");
+          if (balao) balao.hidden = false;
+          const botao = linha.querySelector(".user-editar");
+          if (botao) botao.hidden = false;
+        });
+        if (!edicao) return;
+        const linha = fio.querySelector('.user-linha[data-line="' + edicao.line + '"]');
+        if (!linha) return;
+        let campo = linha.querySelector(".user-edit-campo");
+        let dica = linha.querySelector(".user-edit-dica");
+        const novo = !campo;
+        if (novo) {
+          const balao = linha.querySelector("p.user");
+          if (balao) balao.hidden = true;
+          const botao = linha.querySelector(".user-editar");
+          if (botao) botao.hidden = true;
+          linha.classList.add("editando");
+          const caixa = document.createElement("div");
+          caixa.className = "user-edicao";
+          campo = document.createElement("textarea");
+          campo.className = "user-edit-campo";
+          campo.rows = 1;
+          campo.placeholder = "Edit message...";
+          campo.setAttribute("aria-label", "Editar mensagem");
+          campo.value = edicao.texto;
+          dica = document.createElement("p");
+          dica.className = "user-edit-dica";
+          caixa.appendChild(campo);
+          caixa.appendChild(dica);
+          linha.appendChild(caixa);
+        }
+        campo.disabled = edicao.enviando;
+        const estado = edicao.enviando ? "enviando" : "livre";
+        // Voltou de «Enviando…» (recusa ou falha de entrega): o campo reabre com o foco.
+        const reabriu = estado === "livre" && dica.getAttribute("data-estado") === "enviando";
+        if (dica.getAttribute("data-estado") !== estado) {
+          dica.setAttribute("data-estado", estado);
+          dica.textContent = "";
+          if (edicao.enviando) {
+            const giro = document.createElement("i");
+            giro.className = "spin";
+            dica.appendChild(giro);
+            dica.appendChild(document.createTextNode("Enviando edição…"));
+          } else {
+            dica.textContent = "Enter envia · Esc cancela";
+          }
+        }
+        ajustaCampoEdicao(campo);
+        if ((novo || reabriu) && !edicao.enviando) {
+          campo.focus();
+          campo.setSelectionRange(campo.value.length, campo.value.length);
+        }
+      }
+
+      function abreEdicao(linha) {
+        if (motivoSemEditar()) return;
+        const balao = linha.querySelector("p.user");
+        const line = Number(linha.getAttribute("data-line"));
+        if (!balao || !Number.isInteger(line)) return;
+        avisoInfo = "";
+        desenhaAviso();
+        // O texto original vai junto no `edit`: o servidor só trunca se a linha do índice ainda
+        // for essa (senão recusa com «O fio mudou»).
+        const cru = linha.getAttribute("data-original");
+        const original = cru === null ? balao.textContent : cru;
+        edicao = {
+          agente: focoDoFio,
+          line: line,
+          original: original,
+          texto: original,
+          enviando: false,
+        };
+        atualizaEdicao();
+      }
+
+      function cancelaEdicao() {
+        edicao = null;
+        avisoInfo = "";
+        desenhaAviso();
+        atualizaEdicao();
+      }
+
+      // Enter no campo: a ação `edit`. O servidor trunca o fio a partir da mensagem, inclusive ela, e
+      // recomeça a run com o texto novo; o agente muda, então o documento seguinte vem com outro
+      // `focused`. Sem envio otimista: um `edit` recusado deixa o campo aberto com o texto.
+      function enviaEdicao() {
+        if (!edicao || edicao.enviando) return;
+        const texto = edicao.texto.trim();
+        if (!texto) return;
+        const motivo = motivoSemEditar();
+        if (motivo) {
+          avisoInfo = motivo;
+          desenhaAviso();
+          return;
+        }
+        avisoInfo = "";
+        desenhaAviso();
+        edicao.enviando = true;
+        // Parar continua aceito durante o envio da edição.
+        agenteTrabalhando = true;
+        atualizaAcaoComposer();
+        atualizaEdicao();
+        post({ action: "edit", line: edicao.line, original: edicao.original, text: texto });
+      }
+
+      // O documento fecha a edição: com o agente diferente do da edição (o `edit` troca o agente, e
+      // trocar de aba também) o estado cai; uma recusa tagueada `edit` reabre o campo com o texto.
+      function resolveEdicao(data) {
+        if (!edicao) return;
+        const foco = typeof data.focused === "string" ? data.focused : "";
+        if (foco && foco !== edicao.agente) {
+          edicao = null;
+          return;
+        }
+        if (!edicao.enviando) return;
+        if (data.error || data.refused) {
+          edicao.enviando = false;
+        } else if (data.acao === "edit") {
+          edicao = null;
+        }
       }
 
       function limpaEscopo() {
@@ -2998,6 +3362,8 @@
         antesDoEnvio = null;
         runErro = null;
         avisoLimite = null;
+        avisoInfo = "";
+        edicao = null;
         desenhaAviso();
         abas.textContent = "";
         historico.textContent = "";
@@ -3044,6 +3410,10 @@
           titulo = "Falha de conexão";
           msg = "Não foi possível alcançar o Workspace Agent. Verifique a rede e tente de novo.";
           acao = "Tentar de novo";
+        } else if (avisoInfo) {
+          // Recusa de resumir ou de editar: só o texto e o X, sem ação.
+          modoAviso = "info";
+          msg = avisoInfo;
         } else if (avisoLimite) {
           modoAviso = "limite";
           msg = String(avisoLimite.text);
@@ -3051,6 +3421,8 @@
         }
         aviso.hidden = !modoAviso;
         if (!modoAviso) return;
+        primario.hidden = !acao;
+        aviso.querySelector(".aviso-acoes").hidden = !acao && copiar.hidden;
         aviso.classList.toggle("com-titulo", !!titulo);
         document.getElementById("aviso-titulo").textContent = titulo;
         document.getElementById("aviso-msg").textContent = msg;
@@ -3112,6 +3484,15 @@
           post({ action: "toast", text: "Não foi possível parar. Tente de novo.", error: true });
         } else if (acao === "answer") {
           post({ action: "toast", text: "A resposta não foi enviada.", error: true });
+        } else if (acao === "edit") {
+          // A edição não chegou: o campo reabre com o texto digitado.
+          if (edicao) {
+            edicao.enviando = false;
+            atualizaEdicao();
+          }
+          post({ action: "toast", text: "A edição não foi enviada.", error: true });
+        } else if (acao === "summarize") {
+          post({ action: "toast", text: "O pedido de resumo não foi enviado.", error: true });
         } else if (acao === "retry" || acao === "build") {
           // Sem texto a devolver: a ação sai do botão do fio ou do aviso, que continuam lá.
           post({ action: "toast", text: "A mensagem não foi enviada.", error: true });
@@ -3136,6 +3517,8 @@
         if (pasta) pastaAtual = pasta;
         carregando.hidden = true;
         trocaRascunho(data);
+        resolveEdicao(data);
+        if (typeof data.focused === "string") focoDoFio = data.focused;
         const novaChaveAbas = JSON.stringify([data.tabs || [], data.focused || ""]);
         if (novaChaveAbas !== chaveAbas) {
           chaveAbas = novaChaveAbas;
@@ -3152,7 +3535,10 @@
         }
         vazio.hidden = !data.empty;
         aplicaFio(data);
+        resumindo = !!data.summarizing;
+        atualizaResumindo(resumindo);
         desenhaResto(data, false);
+        atualizaEdicao();
       }
 
       function desenhaAbas(data) {
@@ -3238,7 +3624,12 @@
           antesDoEnvio = null;
           // O aviso de uso já cobre "Não há consumo."; não repetir abaixo do composer.
           const noticeText = data.notice && data.notice.text ? String(data.notice.text) : "";
-          if (String(data.error) !== noticeText && erroAvisado !== String(data.error)) {
+          if (data.acao === "summarize" || data.acao === "edit") {
+            // Recusa de uma ação sem texto a devolver: o aviso do compositor, e não o toast.
+            avisoInfo = String(data.error);
+            erroAvisado = String(data.error);
+            desenhaAviso();
+          } else if (String(data.error) !== noticeText && erroAvisado !== String(data.error)) {
             erroAvisado = String(data.error);
             post({ action: "toast", text: String(data.error), error: true });
           } else {
@@ -3251,7 +3642,13 @@
           antesDoEnvio = null;
           erroAvisado = "";
         }
-        if (data.refused) {
+        if (data.refused && (data.acao === "edit" || data.acao === "summarize")) {
+          // Recusa por regra de uma ação própria («O fio mudou.», «Pare a run antes de editar.»): o
+          // aviso do compositor, e o campo da edição reabre com o texto.
+          erroAvisado = String(data.refused);
+          avisoInfo = erroAvisado;
+          desenhaAviso();
+        } else if (data.refused) {
           const texto = String(data.refused);
           if (erroAvisado !== texto) {
             erroAvisado = texto;
@@ -3458,16 +3855,12 @@
         const menuAberto = !document.getElementById("menu-slash").hidden;
         if (menuAberto && event.key === "ArrowDown") {
           event.preventDefault();
-          if (!slashVisivel.length) return;
-          slashIndice = (slashIndice + 1) % slashVisivel.length;
-          marcaItemSlash();
+          moveSlash(1);
           return;
         }
         if (menuAberto && event.key === "ArrowUp") {
           event.preventDefault();
-          if (!slashVisivel.length) return;
-          slashIndice = (slashIndice - 1 + slashVisivel.length) % slashVisivel.length;
-          marcaItemSlash();
+          moveSlash(-1);
           return;
         }
         if (menuAberto && event.key === "Escape") {
@@ -3477,7 +3870,8 @@
         }
         if (menuAberto && event.key === "Tab" && slashVisivel.length) {
           event.preventDefault();
-          escolheSlash(slashVisivel[slashIndice].name);
+          const escolhido = itemSlashAtual();
+          if (escolhido) escolheSlash(escolhido.name);
           return;
         }
         if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
@@ -3486,8 +3880,11 @@
           confirmaDictacao();
           return;
         }
-        if (menuAberto && slashVisivel.length) {
-          escolheSlash(slashVisivel[slashIndice].name);
+        // Só itens habilitados são escolhidos; com tudo desabilitado o Enter envia o texto, e o
+        // servidor recusa com o motivo.
+        const escolhido = menuAberto && slashVisivel.length ? itemSlashAtual() : null;
+        if (escolhido) {
+          escolheSlash(escolhido.name);
           return;
         }
         if (event.altKey && agenteTrabalhando) {
@@ -3537,6 +3934,8 @@
           post({ action: "dismissError" });
         } else if (modoAviso === "conexao") {
           conexaoDispensada = true;
+        } else if (modoAviso === "info") {
+          avisoInfo = "";
         } else {
           avisoLimite = null;
           post({ action: "dismiss" });
@@ -3612,8 +4011,28 @@
             .join(", ");
         });
       }
+      fio.addEventListener("input", function (event) {
+        if (!edicao || !event.target.classList.contains("user-edit-campo")) return;
+        edicao.texto = event.target.value;
+        ajustaCampoEdicao(event.target);
+      });
+      fio.addEventListener("keydown", function (event) {
+        if (!edicao || !event.target.classList.contains("user-edit-campo")) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          cancelaEdicao();
+        } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+          event.preventDefault();
+          enviaEdicao();
+        }
+      });
       fio.addEventListener("click", function (event) {
-        const atividade = event.target.closest(".atividade-top");
+        const editar = event.target.closest("[data-editar]");
+        if (editar) {
+          abreEdicao(editar.closest(".user-linha"));
+          return;
+        }
+        const atividade = event.target.closest(".atividade-top, .resumo-top");
         if (atividade) {
           atividade.setAttribute(
             "aria-expanded",
