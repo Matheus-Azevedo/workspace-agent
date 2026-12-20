@@ -185,6 +185,21 @@ def test_rascunho_fechamento_recusado_nao_apaga() -> None:
     assert saida["resultado"] == "abc"
 
 
+def test_rascunho_ultima_aba_fechada_passa_o_texto_para_a_proxima() -> None:
+    """Fechar a última aba com texto digitado: o texto fica na tela e vai para a próxima aba aberta."""
+    saida = _roda_rascunho(
+        """
+        trocaRascunho(doc("A", ["A"], "e1.1"));
+        digita("abc");
+        trocaRascunho(doc("", [], "e1.2"));
+        const naTela = compositor;
+        trocaRascunho(doc("B", ["B"], "e1.3"));
+        return { naTela, emB: compositor, guardado: composerDraft.B ? composerDraft.B.t : null, deA: "A" in composerDraft };
+        """
+    )
+    assert saida["resultado"] == {"naTela": "abc", "emB": "abc", "guardado": "abc", "deA": False}
+
+
 def test_rascunho_prazo_nao_renova_ao_trocar_de_aba() -> None:
     """Trocar de aba ou restaurar o rascunho não renova o TTL; só digitar renova."""
     saida = _roda_rascunho(

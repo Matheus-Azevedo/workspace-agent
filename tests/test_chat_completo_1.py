@@ -172,16 +172,18 @@ def test_context_usage_conversation_ignora_linhas_de_status() -> None:
     assert {part["id"]: part for part in usage["parts"]}["conversation"]["tokens"] == 10
 
 
-def test_context_usage_conversation_soma_user_assistant_thinking_tool() -> None:
+def test_context_usage_conversation_soma_mensagens_ferramentas_plano_e_pergunta() -> None:
     lines = [
         RunLine("user", text="a" * 8),
         RunLine("assistant", text="b" * 8),
         RunLine("thinking", text="c" * 8),
         RunLine("tool", text="d" * 8, name="read"),
+        RunLine("plan", text="e" * 8, name="plan"),
+        RunLine("question", text="f" * 8),
     ]
     usage = context_usage(lines, "auto", [])
-    # 4 textos de 8 caracteres unidos por 3 quebras de linha: 35 caracteres.
-    assert usage["parts"][0]["tokens"] == (35 + 3) // 4
+    # 6 textos de 8 caracteres unidos por 5 quebras de linha: 53 caracteres.
+    assert usage["parts"][0]["tokens"] == (53 + 3) // 4
 
 
 def test_context_usage_modelo_sem_context_sem_percentual() -> None:

@@ -1138,7 +1138,7 @@ Não lido / não decidido:
 
 ## 7. Registro do apply — fases 0 e 1 (2026-12-20)
 
-Escrito depois de implementar; não substitui as seções acima. Nenhum teste foi executado (só `testar` roda `pytest`); a validação foi `py_compile`, `node --check`, Prettier e duas revisões de leitura.
+Escrito depois de implementar; não substitui as seções acima. Nenhum teste foi executado (só `testar` roda `pytest`); a validação foi `py_compile`, `node --check`, Prettier e duas revisões de leitura. Depois do registro, `testar` rodou: 928 passaram e 3 falharam (as antigas fora do escopo: test_12_5, test_domain_records_run_without_sdk e «Ativa» em editor.html); o teste novo de `rewind_files` do fake tinha um `unlink` sem `missing_ok` e foi corrigido.
 
 **Fase 0.**
 
@@ -1150,10 +1150,10 @@ Escrito depois de implementar; não substitui as seções acima. Nenhum teste fo
 **Fase 1 — A.**
 
 - `context_usage(lines, choice, models, *, skills_text, rules_text, summary_text, real)`: partes `~Rules`, `~Skills`, `~Summarized conversation`, `~Conversation`, só com tokens > 0; `approx: true`; sem limite, `limit/limitDisplay/percent` nulos.
-- T2 (decidido): Conversation soma `user`, `assistant`, `thinking` e `tool` (`CONVERSATION_KINDS`); `status` fica fora. **`plan` e `question` também ficam fora**: têm texto que o modelo vê, então o «~Conversation» fica abaixo do real em conversa com plano. Aceito por seguir a proposta T2; reabrir se a diferença pesar.
+- T2 (decidido pela pessoa): Conversation soma `user`, `assistant`, `thinking`, `tool`, `plan` e `question` (`CONVERSATION_KINDS`); só `status` fica fora.
 - `_context_bits` passa `rulesText=""` (decisão A: Rules fora por padrão); `rules_text(roots)` em `__main__.py` ficou sem chamador até a 1.6b.
 - `_format_tokens` ganhou o ramo `M` (`1m` aparecia como «1000K»).
-- No espaço Claude o botão do Context Usage já fica `hidden` (`chat.html`), então o estado «Sem estimativa neste espaço» do desenho (`#contexto-sem-numero`) não tem código no produto. Mostrar o botão no Claude é decisão de produto, fora desta fase.
+- No espaço Claude o botão do Context Usage já fica `hidden` (`chat.html`), então o estado «Sem estimativa neste espaço» do desenho (`#contexto-sem-numero`) não tem código no produto. Decisão da pessoa: manter o botão oculto.
 - **1.6 e 1.6b seguem abertas** (ponto a confirmar): `real` é aceito e ignorado.
 
 **Fase 1 — G.**
@@ -1162,5 +1162,5 @@ Escrito depois de implementar; não substitui as seções acima. Nenhum teste fo
 - O prazo (`em`) só renova quando o texto muda (`guardaRascunho`); trocar de aba ou restaurar não o prolonga.
 - O `×` não apaga o rascunho no clique: a entrada some quando a aba sai de `data.tabs` (servidor confirmou o fechamento), em qualquer aba, em foco ou não. `descartaRascunho` ficou pronto para «apagar conversa».
 - 1.9: `extension.js` não mudou. O `load` do webview recriado devolve `focused` e `rev`, de onde `trocaRascunho` restaura; sem `retainContextWhenHidden`.
-- Limitação conhecida: fechar a última aba com texto no compositor mantém o texto na tela, mas não o guarda para a próxima aba.
+- Fechar a última aba com texto no compositor mantém o texto na tela e o passa para a próxima aba que abrir (decisão da pessoa).
 - Testes de tela do menu (`test_chat_html_context_usage_honesto`, `test_desenha_contexto_sem_limite_em_node`) estão em `tests/test_chat_completo_1_rascunho.py`, junto com os do rascunho.
