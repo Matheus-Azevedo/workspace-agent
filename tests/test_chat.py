@@ -1,4 +1,7 @@
 import json
+import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -26,6 +29,7 @@ CHAT_HTML = (ROOT / "editor-extension" / "chat.html").read_text(encoding="utf-8"
 EXTENSION = (ROOT / "editor-extension" / "extension.js").read_text(encoding="utf-8")
 HTTP = (ROOT / "src" / "workspace_agent" / "http.py").read_text(encoding="utf-8")
 SHELL = json.loads((ROOT / "editor-extension" / "shell.json").read_text(encoding="utf-8"))
+DESIGN = (ROOT / "docs" / "design" / "editor.html").read_text(encoding="utf-8")
 
 SAMPLE = """O **health check** fica em `src/health.ts:1`.
 - A rota é nova.
@@ -136,7 +140,7 @@ def test_slash_menu_is_in_the_composer() -> None:
     assert 'scrollIntoView({ block: "nearest" })' in CHAT_HTML
     assert "slash-cmd" in CHAT_HTML
     assert "marcaSlashNoTexto" in CHAT_HTML
-    assert "background: #0e639c" in CHAT_HTML
+    assert "background: var(--button)" in CHAT_HTML
 
 
 def test_user_slash_commands_are_marked_as_cursor_chip() -> None:
@@ -516,7 +520,7 @@ def test_other_models_switch_to_composer_and_dismiss_keeps_it() -> None:
     assert document["notice"]["text"] == NOTICE_LIMIT
     assert document["notice"]["href"] == SPENDING_URL
     assert document["notice"]["link"] == "Mais uso"
-    assert "margin: 0 14px 8px" in CHAT_HTML
+    assert "margin: 0 14px -10px" in CHAT_HTML
     assert "margin: 0 14px 14px" in CHAT_HTML
     hidden = runs.editor_act({"action": "dismiss"})
     assert hidden["notice"] is None
@@ -524,6 +528,263 @@ def test_other_models_switch_to_composer_and_dismiss_keeps_it() -> None:
     again = runs.editor_act({"action": "model", "id": "grok-4.7"})
     assert again["notice"]["text"] == NOTICE_LIMIT
     assert again["modelId"] == "composer-2.5"
+
+
+def _function_body(source: str, name: str) -> str:
+    """O corpo de `function name(...) {` até o próximo `function` do mesmo nível de indentação (6 espaços)."""
+    start = source.index(f"      function {name}(")
+    end = source.find("\n      function ", start + 1)
+    return source[start : end if end != -1 else len(source)]
+
+
+def _css_block(source: str, selector: str, until: str) -> str:
+    start = source.index(selector)
+    return source[start : source.index(until, start)]
+
+
+def _tem(trecho: str, fonte: str) -> bool:
+    """Procura `trecho` em `fonte` sem depender do formato do prettier: espaço, `;` e vírgula final não contam."""
+
+    def compacto(texto: str) -> str:
+        return re.sub(r",(?=[)\]}])", "", re.sub(r"[\s;]+", "", texto))
+
+    return compacto(trecho) in compacto(fonte)
+
+
+def test_chat_html_aviso_de_erro_da_run() -> None:
+    """[chat] Run falhou, parte C: o aviso é o componente do limite, acima do compositor, sem fundo vermelho."""
+    for page in (CHAT_HTML, DESIGN):
+        assert 'class="uso-aviso" id="uso-aviso"' in page
+        for part in ("aviso-topo", "aviso-ico", "aviso-titulo", "aviso-msg", "aviso-acoes", "aviso-copiar", "aviso-retry"):
+            assert part in page
+        assert "Falha na run" in page
+        assert "Tentar de novo" in page
+        assert "Copiar pedido (" in page
+        css = _css_block(page, "      .uso-aviso {", "      .composer {")
+        assert _tem("background: var(--aviso-bg)", css)
+        assert _tem("border: 1px solid var(--edge)", css)
+        assert _tem("box-shadow: 0 0 8px 2px", css)
+        assert _tem("padding: 12px", css)
+        assert _tem("border-radius: 8px", css)
+        assert _tem("fill: currentColor", css)
+        assert "var(--falha)" not in css and "background: red" not in css and "#0e639c" not in css and "#1177bb" not in css
+        assert "--aviso-bg:" in page and "--button-hover:" in page
+    # O erro não é um bloco do fio: vem de `runError` e a prioridade está na função do aviso.
+    assert "data.runError" in CHAT_HTML
+    body = _function_body(CHAT_HTML, "desenhaAviso")
+    assert body.index("if (runErro)") < body.index("conexaoFalhas >= FALHAS_AVISO") < body.index("else if (avisoLimite)")
+    # As ações de volta ao backend.
+    for acao in ("retry", "dismissError", "dismiss", "reconectar"):
+        assert _tem(f'post({{ action: "{acao}" }})', CHAT_HTML), acao
+    # «Tentar de novo» vai à direita e «Copiar pedido» à esquerda.
+    assert CHAT_HTML.index('id="aviso-copiar"') < CHAT_HTML.index('id="aviso-retry"')
+
+
+def test_chat_html_copiar_pedido_vira_copiado_por_dois_segundos() -> None:
+    """[chat] Copiar pedido, parte C (a ponte do clipboard está em test_extensao_conexao)."""
+    for page in (CHAT_HTML, DESIGN):
+        assert "Copiado!" in page
+        assert _tem("}, 2000)", page)
+    assert _tem('post({ action: "copy", text: runErro.requestId })', CHAT_HTML)
+    body = _function_body(CHAT_HTML, "desenhaAviso")
+    assert _tem('copiar.textContent = "Copiar pedido (" + runErro.requestId + ")"', body)
+    # Outro `requestId` durante o «Copiado!» cancela o timer e redefine o rótulo.
+    assert _tem("copiadoId !== runErro.requestId", body) and _tem("clearTimeout(copiadoTimer)", body)
+    assert _tem("copiadoId = runErro.requestId", CHAT_HTML)
+
+
+def test_chat_html_reconectando_e_falha_de_conexao() -> None:
+    """[chat] Processo fora do ar e Reconexão falha repetidamente, parte C."""
+    for page in (CHAT_HTML, DESIGN):
+        assert "Reconectando…" in page
+        assert "working reconectando" in page
+        assert "Falha de conexão" in page
+        assert "Não foi possível alcançar o Workspace Agent. Verifique a rede e tente de novo." in page
+    assert ".working.reconectando" in CHAT_HTML
+    assert _tem("const FALHAS_AVISO = 5", CHAT_HTML)
+    # A tela intercepta `offline` e `naoEntregue` antes de `desenha`, que tomaria `{offline:true}` por documento vazio.
+    listener = CHAT_HTML[CHAT_HTML.index('window.addEventListener("message"') :]
+    assert (
+        listener.index('data.action === "naoEntregue"')
+        < listener.index('typeof data.offline === "boolean"')
+        < listener.index("desenha(data);")
+    )
+    # «Reconectando…» só com falhas e o agente trabalhando; Parar não depende da conexão.
+    assert _tem("conexaoFalhas >= 1 && agenteTrabalhando", _function_body(CHAT_HTML, "atualizaReconectando"))
+    assert _tem("parar.hidden = !agenteTrabalhando || ditando", CHAT_HTML)
+    assert "conexaoFalhas" not in _function_body(CHAT_HTML, "atualizaAcaoComposer")
+
+
+def test_chat_html_envio_perdido_devolve_texto() -> None:
+    """[chat] Envio não chegou, parte C: texto de volta, otimista e Trabalhando fora, estado zerado, aviso, fio inteiro."""
+    body = _function_body(CHAT_HTML, "naoEntregue")
+    send = body[body.index('acao === "send"') : body.index('acao === "stop"')]
+    assert _tem("definePedido(", send) and _tem("antesDoEnvio.blocos", send)
+    assert _tem("agenteTrabalhando = antesDoEnvio.trabalhando", send)
+    assert _tem('envioPendente = ""', send) and _tem("aguardandoEnvio = false", send)
+    assert "A mensagem não foi enviada." in send
+    # O rollback usa um fio velho: a tela pede o fio inteiro à extensão (`load` zera o que ela mostra).
+    assert _tem('post({ action: "load" })', send)
+    assert _tem("workingSubstituido = null", send)
+    # O estado de antes é guardado na hora em que o otimista entra no fio.
+    assert _tem("antesDoEnvio = { blocos: blocos.slice(), trabalhando: agenteTrabalhando }", CHAT_HTML)
+
+
+def _roda_nao_entregue(cenario: dict) -> dict:
+    """Executa em node o `naoEntregue` real do chat.html (e as funções de que ele depende) com o estado do cenário."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("sem node no PATH")
+    nomes = ("naoEntregue", "fioTemPedido", "atualizaReconectando", "ehWorking", "blocoTrabalhando", "blocoReconectando")
+    codigo = "\n".join(_function_body(CHAT_HTML, nome) for nome in nomes)
+    # `blocoReconectando` vai até a próxima função e leva junto a declaração da variável, que o harness já tem.
+    codigo = codigo.replace("let workingSubstituido = null;", "")
+    harness = r"""
+const cenario = JSON.parse(process.argv[2]);
+const corpo = `
+  let compositor = cenario.compositor, blocos = cenario.blocos.slice(), antesDoEnvio = cenario.antesDoEnvio,
+    envioPendente = cenario.envioPendente, aguardandoEnvio = cenario.aguardandoEnvio,
+    agenteTrabalhando = cenario.agenteTrabalhando, conexaoFalhas = cenario.conexaoFalhas,
+    workingSubstituido = cenario.workingSubstituido;
+  const posts = [];
+  const textoPedido = () => compositor;
+  const definePedido = (texto) => { compositor = texto; };
+  const marcaPedidoHtml = (texto) => texto;
+  const marcaFio = () => {};
+  const atualizaAcaoComposer = () => {};
+  const post = (mensagem) => posts.push(mensagem);
+  ${process.argv[1]}
+  naoEntregue(cenario.data);
+  if (cenario.depois) { conexaoFalhas = cenario.depois.conexaoFalhas; atualizaReconectando(); }
+  return { compositor, blocos, antesDoEnvio, envioPendente, aguardandoEnvio, agenteTrabalhando, workingSubstituido, posts };
+`;
+process.stdout.write(JSON.stringify(new Function("cenario", corpo)(cenario)));
+"""
+    done = subprocess.run(
+        [node, "-e", harness, codigo, json.dumps(cenario)], capture_output=True, text=True, timeout=30, check=False
+    )
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+_PEDIDO_OI = '<p class="user">oi</p>'
+_BASE = {
+    "compositor": "",
+    "blocos": [],
+    "antesDoEnvio": None,
+    "envioPendente": "",
+    "aguardandoEnvio": False,
+    "agenteTrabalhando": False,
+    "conexaoFalhas": 0,
+    "workingSubstituido": None,
+    "data": {"action": "naoEntregue", "acao": "send", "text": "oi"},
+}
+
+
+def _cenario(**mudancas: object) -> dict:
+    return {**_BASE, **mudancas}
+
+
+def test_chat_html_nao_entregue_anexa_o_texto_a_o_que_a_pessoa_digitou() -> None:
+    """[chat] Envio não chegou: se a pessoa já digitou outra coisa na espera, o texto perdido vem antes e nada se descarta."""
+    visto = _roda_nao_entregue(
+        _cenario(
+            compositor="outra coisa",
+            blocos=["<p>a</p>", _PEDIDO_OI, '<p class="working"></p>'],
+            antesDoEnvio={"blocos": ["<p>a</p>"], "trabalhando": False},
+            envioPendente="oi",
+            aguardandoEnvio=True,
+            agenteTrabalhando=True,
+        )
+    )
+    assert visto["compositor"] == "oi\noutra coisa"
+    assert visto["blocos"] == ["<p>a</p>"]
+    assert visto["agenteTrabalhando"] is False
+    assert visto["envioPendente"] == "" and visto["aguardandoEnvio"] is False and visto["antesDoEnvio"] is None
+    acoes = [item["action"] for item in visto["posts"]]
+    assert acoes == ["toast", "load"], acoes
+
+
+def test_chat_html_nao_entregue_prefere_o_texto_do_post_e_restaura_no_compositor_vazio() -> None:
+    visto = _roda_nao_entregue(
+        _cenario(
+            blocos=[_PEDIDO_OI],
+            antesDoEnvio={"blocos": [], "trabalhando": False},
+            envioPendente="texto de outro envio",
+            aguardandoEnvio=True,
+            agenteTrabalhando=True,
+        )
+    )
+    assert visto["compositor"] == "oi"
+
+
+def test_chat_html_nao_entregue_tardio_com_o_pedido_no_fio_nao_faz_nada() -> None:
+    """[chat] Aviso tardio: o poll já trouxe a linha do usuário, então o pedido chegou; não restaura nem para o Trabalhando."""
+    visto = _roda_nao_entregue(
+        _cenario(compositor="rascunho novo", blocos=[_PEDIDO_OI, '<p class="working"></p>'], agenteTrabalhando=True)
+    )
+    assert visto["compositor"] == "rascunho novo"
+    assert visto["agenteTrabalhando"] is True
+    assert visto["blocos"] == [_PEDIDO_OI, '<p class="working"></p>']
+    assert visto["posts"] == []
+
+
+def test_chat_html_nao_entregue_sem_o_pedido_no_fio_para_o_trabalhando() -> None:
+    visto = _roda_nao_entregue(_cenario(blocos=["<p>a</p>"], agenteTrabalhando=True))
+    assert visto["compositor"] == "oi"
+    assert visto["agenteTrabalhando"] is False
+
+
+def test_chat_html_nao_entregue_nao_deixa_reconectando_preso() -> None:
+    """[chat] Rollback offline: `workingSubstituido` guardava o índice do fio antigo e a volta da conexão era pulada."""
+    reconectando = '<p class="working reconectando"><i class="spin"></i>Reconectando…</p>'
+    visto = _roda_nao_entregue(
+        _cenario(
+            # O fio de antes do envio já tinha «Reconectando…» no lugar do Trabalhando (índice 1); depois do
+            # otimista o registro apontava para o índice 2.
+            blocos=["<p>a</p>", _PEDIDO_OI, reconectando],
+            antesDoEnvio={"blocos": ["<p>a</p>", reconectando], "trabalhando": True},
+            envioPendente="oi",
+            aguardandoEnvio=True,
+            agenteTrabalhando=True,
+            conexaoFalhas=1,
+            workingSubstituido={"original": '<p class="working"><i class="spin"></i>Trabalhando</p>', "indice": 2},
+            depois={"conexaoFalhas": 0},
+        )
+    )
+    assert visto["blocos"] == ["<p>a</p>", '<p class="working"><i class="spin"></i>Trabalhando</p>']
+
+
+def test_chat_html_nao_entregue_retry_e_build_avisam_sem_texto() -> None:
+    for acao in ("retry", "build"):
+        visto = _roda_nao_entregue(
+            _cenario(compositor="rascunho", data={"action": "naoEntregue", "acao": acao}, blocos=["<p>a</p>"])
+        )
+        assert visto["compositor"] == "rascunho"
+        assert [item["action"] for item in visto["posts"]] == ["toast"]
+        assert visto["posts"][0]["text"] == "A mensagem não foi enviada."
+
+
+def test_chat_html_parar_perdido_avisa_e_continua_ativo() -> None:
+    """[chat] Parar não chegou, parte C: aviso e o botão Parar segue habilitado."""
+    body = _function_body(CHAT_HTML, "naoEntregue")
+    stop = body[body.index('acao === "stop"') : body.index('acao === "answer"')]
+    assert "Não foi possível parar. Tente de novo." in stop
+    assert "agenteTrabalhando" not in stop and "parar.hidden" not in stop
+    assert "A resposta não foi enviada." in body
+    assert _tem('post({ action: "stop" })', CHAT_HTML)
+
+
+def test_extensao_js_prazos_e_recuo_do_contrato() -> None:
+    assert _tem("function requestJson(url, body, options)", EXTENSION)
+    # send 150 s > launch 45 + open 90 = 135 s do backend; stop 45 s > cancel 20 + pull 6 + pull 5 = cerca de 31 s.
+    assert _tem("send: 150000, stop: 45000, answer: 30000, padrao: 15000, poll: 20000", EXTENSION)
+    assert _tem("recuo: [500, 1000, 2000, 4000, 5000]", EXTENSION)
+    assert _tem('action: "naoEntregue"', EXTENSION)
+    assert _tem('message.action === "reconectar"', EXTENSION)
+    assert _tem("CONEXAO,", EXTENSION)
+    # `retry` e `build` também chamam `send` no backend: mesmo prazo e mesmo aviso de «não entregue».
+    assert _tem('retry: "send", build: "send"', EXTENSION)
 
 
 def test_named_model_does_not_start_when_both_pockets_are_empty() -> None:
@@ -818,7 +1079,7 @@ def test_each_account_and_folder_has_its_own_client() -> None:
     seen: list[tuple[str, str]] = []
     port._ensure_slot = lambda slot: seen.append(slot)  # type: ignore[method-assign]
 
-    def invoke(coro: object) -> tuple[str, str]:
+    def invoke(coro: object, _timeout: float | None = None) -> tuple[str, str]:
         close = getattr(coro, "close", None)
         if close is not None:
             close()

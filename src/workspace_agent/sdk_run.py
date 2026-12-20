@@ -8,7 +8,7 @@ from collections.abc import Callable
 
 from workspace_agent.domain import AgentGone, RunLine
 from workspace_agent.questions import Questions, parse_items
-from workspace_agent.runs import Opened, RunRequest
+from workspace_agent.runs import RUN_FAILED, Opened, RunRequest, explain
 
 SDK_NAME = "cursor-sdk"
 RUNTIME = "local"
@@ -18,8 +18,74 @@ _OWN = {SKILL_TOOL, QUESTION_TOOL}
 _TARGETS = ("path", "file", "target", "pattern", "globPattern", "query", "command", "url", "description", "toolName")
 
 
+# Prazo, em segundos, de cada chamada ao SDK. Sempre acima do prazo interno do SDK (unário 60 s, `launch_bridge` 30 s),
+# para o erro tipado dele chegar antes. O de `cancel` inclui a espera de `CONFIRM_WAIT`; somado ao que `Runs.cancel`
+# ainda gasta depois (`PULL_WAIT` + o pull final, 11 s), fica abaixo dos 30 s que a extensão dá a «Parar».
+DEADLINES = {"launch": 45.0, "open": 90.0, "resume": 90.0, "send": 75.0, "steer": 30.0, "cancel": 15.0, "pull": 5.0}
+# Quanto o `_read` espera `run.wait()` depois do stream (só quando o estado ainda não é conhecido), e quanto o cancelar
+# espera o fim do `_read`. `CONFIRM_WAIT` fica acima de `RESULT_WAIT`: o cancelar não perde a corrida para o `_result`.
+RESULT_WAIT = 5.0
+CONFIRM_WAIT = 10.0
+CLOSE_WAIT = 5.0
+
+
 class RunStartError(Exception):
-    pass
+    """A porta não conseguiu a operação. `code`: `auth`, `limit`, `busy`, `network`, `timeout` ou `other`."""
+
+    def __init__(self, code: str = "other", retry_after: str | None = None) -> None:
+        super().__init__()
+        self.code = code
+        self.retry_after = retry_after
+
+
+def _names(exc: BaseException | None) -> set[str]:
+    return {item.__name__ for item in type(exc).__mro__} if exc is not None else set()
+
+
+def classify(exc: BaseException) -> str:
+    """O código curto do erro do SDK. Lê o nome da classe: o import do SDK só acontece ao abrir uma run."""
+    names = _names(exc)
+    if isinstance(exc, TimeoutError) or "APITimeoutError" in names:
+        return "timeout"
+    if names & {"AuthenticationError", "PermissionDeniedError"}:
+        return "auth"
+    if "RateLimitError" in names:
+        return "limit"
+    if "AgentBusyError" in names:
+        return "busy"
+    if "NetworkError" in names:
+        return "network"
+    return "other"
+
+
+def typed(exc: BaseException) -> RunStartError:
+    """`RunStartError` com o código do erro e, no limite de uso, o `retry_after` do SDK."""
+    code = classify(exc)
+    wait = getattr(exc, "retry_after", None) if code == "limit" else None
+    return RunStartError(code, str(wait) if wait is not None else None)
+
+
+def _text_of(value: object) -> str:
+    return value if isinstance(value, str) else ""
+
+
+def _is_network(exc: BaseException) -> bool:
+    return "NetworkError" in _names(exc)
+
+
+def _before_reaching(exc: BaseException) -> bool:
+    """A conexão recusada (`httpx.ConnectError`) prova que a chamada nem chegou à ponte."""
+    return "ConnectError" in _names(exc.__cause__)
+
+
+# Códigos do erro do `steer` que sobem ao chamador; os outros viram recusa (`False`).
+_STEER_RAISES = {"auth", "limit", "busy", "network", "timeout"}
+
+
+class _Finish(asyncio.Event):
+    """Disparado no fim do `_read` da run. `state` é o estado final que o `_read` achou."""
+
+    state = ""
 
 
 def slot_for(account: str, cwd: str) -> tuple[str, str]:
@@ -206,6 +272,13 @@ class SdkPort:
         self._inbox: dict[str, list[RunLine]] = {}
         self._readers: set[str] = set()
         self._streamed: dict[str, set[str]] = {}
+        # Disparado no fim do `_read` de cada run: é o que o cancelar espera (não `run.wait()`, que drenaria o mesmo stream).
+        self._done: dict[str, _Finish] = {}
+        self._run_slots: dict[str, tuple[str, str]] = {}
+        # A tarefa `_read` de cada run: `close()` as cancela, para nenhuma ficar pendente com o laço parado.
+        self._reads: dict[str, asyncio.Task[None]] = {}
+        # Um por slot, criado na thread do laço: `_ensure_slot` e `_launch` não lançam duas pontes.
+        self._slot_locks: dict[tuple[str, str], asyncio.Lock] = {}
         self._lock = threading.Lock()
         self._accounts: dict[str, str] = {}
         self.questions: Questions | None = None
@@ -218,11 +291,16 @@ class SdkPort:
     def open(self, request: RunRequest) -> Opened:
         slot = slot_for(request.account, request.cwd)
         self._ensure_slot(slot)
-        agent_id, run_id = self._call(self._open(request, slot))
+        agent_id, run_id = self._call(
+            self._on_lane(slot, lambda reached: self._open(request, slot, reached), repeat=True),
+            DEADLINES["open"],
+        )
         return Opened(agent_id, run_id)
 
     def send(self, agent_id: str, prompt: str, mode: str = "") -> str:
-        return self._call(self._send(agent_id, prompt, mode))
+        # Nunca repete: depois de a chamada chegar à ponte, repetir duplicaria o pedido.
+        slot = self._slots.get(agent_id)
+        return self._call(self._on_lane(slot, lambda _reached: self._send(agent_id, prompt, mode)), DEADLINES["send"])
 
     def _tools(self, holder: dict[str, str]) -> dict[str, object]:
         """As ferramentas do processo: a skill ligada e a pergunta que segura a run."""
@@ -271,7 +349,10 @@ class SdkPort:
     def resume(self, request: RunRequest) -> str:
         slot = slot_for(request.account, request.cwd)
         self._ensure_slot(slot)
-        return self._call(self._resume(request, slot))
+        return self._call(
+            self._on_lane(slot, lambda reached: self._resume(request, slot, reached), repeat=True),
+            DEADLINES["resume"],
+        )
 
     def live(self, agent_id: str) -> bool:
         return agent_id in self._agents
@@ -286,24 +367,33 @@ class SdkPort:
         False — recusa real (sem método, conta, erro).
         """
         del agent_id
+        slot = self._run_slots.get(run_id)
         try:
-            return self._call(self._steer(run_id, text))
-        except RunStartError:
+            return self._call(self._on_lane(slot, lambda _reached: self._steer(run_id, text)), DEADLINES["steer"])
+        except RunStartError as exc:
+            # Chave, limite, ocupado, rede e prazo sobem com a mensagem própria. O resto segue como recusa.
+            if exc.code in _STEER_RAISES:
+                raise
             return False
 
     def pull(self, agent_id: str, run_id: str) -> list[RunLine]:
         del agent_id
-        return self._call(self._pull(run_id))
+        return self._call(self._pull(run_id), DEADLINES["pull"])
 
-    def cancel(self, agent_id: str, run_id: str) -> None:
+    def cancel(self, agent_id: str, run_id: str) -> str:
+        """Pede o cancelamento e espera o término confirmado pelo SDK. Devolve o estado final da run.
+
+        Sem confirmação no prazo, levanta `RunStartError("timeout")` e a run segue como estava.
+        """
         del agent_id
-        self._call(self._cancel(run_id))
+        slot = self._run_slots.get(run_id)
+        return self._call(self._on_lane(slot, lambda _reached: self._cancel(run_id), repeat=True), DEADLINES["cancel"])
 
     def close(self) -> None:
         loop = self._loop
         if loop is None:
             return
-        if self._lanes:
+        if self._lanes or self._reads:
             # O laço para só depois de `_leave` devolver: parar dentro da corrotina deixava o future sem resultado.
             future = asyncio.run_coroutine_threadsafe(self._leave(), loop)
             try:
@@ -322,7 +412,7 @@ class SdkPort:
         self._ensure_loop()
         if slot in self._lanes:
             return
-        self._call(self._launch(slot[0], slot[1]))
+        self._call(self._launch(slot[0], slot[1]), DEADLINES["launch"])
 
     def _ensure_loop(self) -> None:
         with self._lock:
@@ -341,19 +431,24 @@ class SdkPort:
             self._thread.start()
             ready.wait()
 
-    def _call(self, coro: object) -> object:
+    def _call(self, coro: object, timeout: float | None = None) -> object:
+        """Roda `coro` no laço do SDK com prazo. O erro tipado do SDK vira `RunStartError` com o código dele."""
         loop = self._loop
         if loop is None:
             raise RunStartError
         future = asyncio.run_coroutine_threadsafe(coro, loop)  # type: ignore[arg-type]
         try:
-            return future.result()
+            return future.result(timeout)
         except AgentGone:
             raise
         except RunStartError:
             raise
+        except TimeoutError:
+            # Prazo da chamada ou prazo de dentro dela: nos dois, a chamada deixa de valer.
+            future.cancel()
+            raise RunStartError("timeout") from None
         except Exception as exc:
-            raise RunStartError from exc
+            raise typed(exc) from exc
 
     def _client(self, slot: tuple[str, str]) -> object | None:
         lane = self._lanes.get(slot)
@@ -361,18 +456,76 @@ class SdkPort:
             return None
         return lane.get("client")
 
+    def _slot_lock(self, slot: tuple[str, str]) -> asyncio.Lock:
+        """Só chamado de dentro do laço: sem corrida na criação."""
+        return self._slot_locks.setdefault(slot, asyncio.Lock())
+
     async def _launch(self, account: str, workspace: str) -> None:
         from cursor_sdk import AsyncClient
 
         slot = (account, workspace)
-        if slot in self._lanes:
-            return
+        async with self._slot_lock(slot):
+            if slot in self._lanes:
+                return
+            # Falha de rede ao lançar é falha antes do envio: tenta mais uma vez. O resto sobe com o código dele.
+            for attempt in (0, 1):
+                try:
+                    bridge = await AsyncClient.launch_bridge(workspace=workspace)
+                    client = await bridge.__aenter__()
+                    break
+                except Exception as exc:
+                    if attempt == 0 and classify(exc) == "network":
+                        continue
+                    raise typed(exc) from exc
+            if slot in self._lanes:
+                # Corrida que o lock não pegou (lane posta por outro caminho): a perdedora é fechada.
+                await self._close_bridge(bridge)
+                return
+            self._lanes[slot] = {"bridge": bridge, "client": client}
+
+    async def _close_bridge(self, bridge: object) -> None:
         try:
-            bridge = await AsyncClient.launch_bridge(workspace=workspace)
-            client = await bridge.__aenter__()
-        except Exception as exc:
-            raise RunStartError from exc
-        self._lanes[slot] = {"bridge": bridge, "client": client}
+            await asyncio.wait_for(bridge.__aexit__(None, None, None), CLOSE_WAIT)  # type: ignore[attr-defined]
+        except Exception:
+            pass
+
+    async def _drop_lane(self, slot: tuple[str, str], failed: dict[str, object] | None) -> None:
+        """A ponte `failed` do slot morreu: fecha, esquece e deixa `live()` falso, para a próxima ação retomar o agente.
+
+        Só descarta a ponte que falhou: se outra chamada já pôs uma nova no slot, a nova fica.
+        `_runs` fica: o `_read` de cada run termina sozinho com o erro e o `_pull` entrega a linha final.
+        """
+        if failed is None or self._lanes.get(slot) is not failed:
+            return
+        lane = self._lanes.pop(slot)
+        for agent_id, owner in list(self._slots.items()):
+            if owner == slot:
+                self._agents.pop(agent_id, None)
+                self._slots.pop(agent_id, None)
+        if lane.get("bridge") is not None:
+            await self._close_bridge(lane["bridge"])
+
+    async def _on_lane(self, slot: tuple[str, str] | None, make: Callable[[dict[str, bool]], object], repeat: bool = False) -> object:
+        """Roda a operação. `NetworkError` descarta a ponte do slot.
+
+        Com `repeat`, relança a ponte e repete uma única vez, mas só quando a falha foi antes de a chamada chegar
+        (`ConnectError` e a operação ainda sem resposta da ponte: `reached`). `cancel` não marca `reached`, pois é
+        seguro repetir. `send` e `steer` nunca passam `repeat`.
+        """
+        for attempt in (0, 1):
+            reached = {"value": False}
+            # A ponte desta tentativa: só ela é descartada se a chamada cair.
+            lane = self._lanes.get(slot) if slot is not None else None
+            try:
+                return await make(reached)  # type: ignore[misc]
+            except Exception as exc:
+                if slot is None or not _is_network(exc):
+                    raise
+                await self._drop_lane(slot, lane)
+                if not repeat or attempt == 1 or reached["value"] or not _before_reaching(exc):
+                    raise
+            await self._launch(slot[0], slot[1])
+        raise RunStartError  # pragma: no cover
 
     def _delta_pair(self) -> tuple[Callable[[object], None], Callable[[str], None]]:
         """on_delta pode disparar antes do send devolver o run_id; guarda os pedaços até ligar."""
@@ -408,7 +561,9 @@ class SdkPort:
 
         return on_delta, bind
 
-    async def _open(self, request: RunRequest, slot: tuple[str, str]) -> tuple[str, str]:
+    async def _open(
+        self, request: RunRequest, slot: tuple[str, str], reached: dict[str, bool] | None = None
+    ) -> tuple[str, str]:
         from cursor_sdk import AgentOptions, LocalAgentOptions, SendOptions
 
         client = self._client(slot)
@@ -424,6 +579,9 @@ class SdkPort:
             mode="plan" if request.mode == "plan" else None,
         )
         agent = await client.agents.create(options)  # type: ignore[attr-defined]
+        if reached is not None:
+            # O agente já existe na ponte: daqui em diante, repetir o open o duplicaria.
+            reached["value"] = True
         agent_id = agent.agent_id
         holder["agent"] = agent_id
         self._accounts[agent_id] = request.account
@@ -434,11 +592,17 @@ class SdkPort:
             mode="plan" if request.mode == "plan" else None,
             on_delta=on_delta,
         )
-        run = await agent.send(request.prompt, send)  # type: ignore[attr-defined]
+        try:
+            run = await agent.send(request.prompt, send)  # type: ignore[attr-defined]
+        except BaseException:
+            # O agente não chegou a quem chamou: não deixa conta nem slot dele para trás.
+            self._accounts.pop(agent_id, None)
+            self._slots.pop(agent_id, None)
+            raise
         bind(run.id)
         self._agents[agent_id] = agent
         self._runs[run.id] = run
-        self._arm(run.id)
+        self._arm(run.id, slot)
         return agent_id, run.id
 
     async def _send(self, agent_id: str, prompt: str, mode: str = "") -> str:
@@ -456,10 +620,12 @@ class SdkPort:
         run = await agent.send(prompt, options)  # type: ignore[attr-defined]
         bind(run.id)
         self._runs[run.id] = run
-        self._arm(run.id)
+        self._arm(run.id, self._slots.get(agent_id))
         return run.id
 
-    async def _resume(self, request: RunRequest, slot: tuple[str, str]) -> str:
+    async def _resume(
+        self, request: RunRequest, slot: tuple[str, str], reached: dict[str, bool] | None = None
+    ) -> str:
         from cursor_sdk import AgentOptions, AsyncAgent, LocalAgentOptions, SendOptions
 
         client = self._client(slot)
@@ -481,6 +647,8 @@ class SdkPort:
             if type(exc).__name__ in {"AgentNotFoundError", "NotFoundError"}:
                 raise AgentGone() from exc
             raise
+        if reached is not None:
+            reached["value"] = True
         self._accounts[agent.agent_id] = request.account
         self._slots[agent.agent_id] = slot
         on_delta, bind = self._delta_pair()
@@ -495,7 +663,7 @@ class SdkPort:
         bind(run.id)
         self._agents[agent.agent_id] = agent
         self._runs[run.id] = run
-        self._arm(run.id)
+        self._arm(run.id, slot)
         return run.id
 
     async def _steer(self, run_id: str, text: str) -> bool | str:
@@ -509,7 +677,10 @@ class SdkPort:
             return False
         try:
             outcome = await steer(text)
-        except Exception:
+        except Exception as exc:
+            # Chave, limite, ocupado, rede e prazo sobem com o código: a mensagem não entrou e a tela diz isso.
+            if classify(exc) in _STEER_RAISES:
+                raise
             return False
         if outcome == "complete_delivered":
             return True
@@ -520,23 +691,46 @@ class SdkPort:
             queued_id = getattr(queued, "id", None)
             if queued is not None and isinstance(queued_id, str):
                 self._runs[queued_id] = queued
-                self._arm(queued_id)
+                self._arm(queued_id, self._run_slots.get(run_id))
                 return queued_id
             return True
         return False
 
-    def _arm(self, run_id: str) -> None:
+    def _arm(self, run_id: str, slot: tuple[str, str] | None = None) -> None:
+        if slot is not None:
+            self._run_slots.setdefault(run_id, slot)
         if run_id in self._readers:
             return
         self._readers.add(run_id)
-        asyncio.get_running_loop().create_task(self._read(run_id))
+        self._done.setdefault(run_id, _Finish())
+        task = asyncio.get_running_loop().create_task(self._read(run_id))
+        self._reads[run_id] = task
+        task.add_done_callback(lambda done: self._reads.pop(run_id, None) if self._reads.get(run_id) is done else None)
+
+    async def _result(self, run: object) -> object | None:
+        """O `RunResult` de `run.wait()`; `None` para bridge antiga, fake sem `wait` ou espera que falhou."""
+        waiter = getattr(run, "wait", None)
+        if not callable(waiter):
+            return None
+        try:
+            return await asyncio.wait_for(waiter(), RESULT_WAIT)
+        except Exception:
+            return None
 
     async def _read(self, run_id: str) -> None:
         run = self._runs.get(run_id)
         bucket = self._inbox.setdefault(run_id, [])
+        finish = self._done.setdefault(run_id, _Finish())
+        slot = self._run_slots.get(run_id)
+        # A ponte desta run: se a conexão cair no stream, só ela é descartada.
+        lane = self._lanes.get(slot) if slot is not None else None
         if run is None:
             bucket.append(RunLine("status", state="error"))
+            finish.state = "error"
+            finish.set()
             return
+        error: RunLine | None = None
+        network = False
         try:
             async for message in run.messages():  # type: ignore[attr-defined]
                 kind = getattr(message, "type", None)
@@ -554,14 +748,49 @@ class SdkPort:
                 if fresh:
                     bucket.extend(fresh)
                     self.on_change()
+            # Só o `_read` consome o stream. `wait()` depois dele devolve o estado final e o motivo do erro.
             state = getattr(run, "status", "")
+            result = None
+            if not isinstance(state, str) or state in {"", "running", "error"}:
+                # Estado ainda não conhecido (ou erro, que precisa do motivo): pergunta ao SDK. Estado terminal sem
+                # erro já basta: o cancelar não espera o `wait()` à toa.
+                result = await self._result(run)
+                state = getattr(result, "status", None)
+                if not isinstance(state, str) or state in {"", "running"}:
+                    state = getattr(run, "status", "")
             if not isinstance(state, str) or state in {"", "running"}:
                 state = "finished"
-        except Exception:
+            if state == "error":
+                message = getattr(result, "error_message", None)
+                error = RunLine(
+                    "status",
+                    text=message if isinstance(message, str) else "",
+                    state="error",
+                    extra={
+                        "code": _text_of(getattr(result, "error_code", None)),
+                        "request_id": _text_of(getattr(result, "request_id", None)),
+                    },
+                )
+        except Exception as exc:
+            # A mensagem é a fixa do tipo: o texto do SDK pode trazer o prompt.
             state = "error"
-        bucket.append(RunLine("status", state=state))
+            cause = typed(exc)
+            # Só a conexão perdida (`ConnectError`) derruba a ponte; um erro de leitura não mata as runs irmãs.
+            network = cause.code == "network" and _before_reaching(exc)
+            error = RunLine(
+                "status",
+                text=RUN_FAILED if cause.code == "other" else explain(cause),
+                state="error",
+                extra={"code": _text_of(getattr(exc, "code", None)), "request_id": _text_of(getattr(exc, "request_id", None))},
+            )
+        bucket.append(error if error is not None else RunLine("status", state=state))
         self._streamed.pop(run_id, None)
+        finish.state = state
+        finish.set()
         self.on_change()
+        if network and slot is not None:
+            # A ponte caiu com a run: a próxima ação do agente retoma em ponte nova.
+            await self._drop_lane(slot, lane)
 
     async def _pull(self, run_id: str) -> list[RunLine]:
         if run_id not in self._runs:
@@ -572,17 +801,52 @@ class SdkPort:
         lines = bucket[:]
         # on_delta pode vir de outra thread: tira só o que foi copiado.
         del bucket[: len(lines)]
+        finish = self._done.get(run_id)
+        if finish is not None and finish.is_set():
+            # A linha final já saiu: a run acabou e nada mais a consulta. O estado dela não fica no porto.
+            self._forget(run_id)
         return lines
 
-    async def _cancel(self, run_id: str) -> None:
+    def _forget(self, run_id: str) -> None:
+        self._inbox.pop(run_id, None)
+        self._runs.pop(run_id, None)
+        self._readers.discard(run_id)
+        self._streamed.pop(run_id, None)
+        self._done.pop(run_id, None)
+        self._reads.pop(run_id, None)
+        self._run_slots.pop(run_id, None)
+
+    async def _cancel(self, run_id: str) -> str:
         run = self._runs.get(run_id)
         if run is None:
             raise RunStartError
-        if run.supports("cancel") and run.status == "running":  # type: ignore[attr-defined]
-            await run.cancel()  # type: ignore[attr-defined]
+        finish = self._done.get(run_id)
+        if finish is None:
+            self._arm(run_id)
+            finish = self._done[run_id]
+        if not finish.is_set() and run.supports("cancel") and run.status == "running":  # type: ignore[attr-defined]
+            try:
+                await run.cancel()  # type: ignore[attr-defined]
+            except Exception as exc:
+                # A run acabou entre a conferência e o `CancelRun`: não há mais o que cancelar, e o fim da leitura confirma.
+                if "UnsupportedRunOperationError" not in _names(exc):
+                    raise
+        # Confirmado é o fim da leitura da run (`_read`). `run.wait()` não serve: drenaria o mesmo stream do `_read`.
+        # TBD: confirmar com o SDK real que `messages()` fecha depois do `CancelRun`; se não fechar, cai no 504.
+        try:
+            await asyncio.wait_for(finish.wait(), CONFIRM_WAIT)
+        except TimeoutError:
+            raise RunStartError("timeout") from None
+        return finish.state or "cancelled"
 
     async def _leave(self) -> None:
-        """Fecha a ponte de cada (conta, cwd). Uma ponte que falha ao sair não segura as outras."""
+        """Cancela as leituras pendentes e fecha a ponte de cada (conta, cwd). Uma ponte que falha não segura as outras."""
+        reads = list(self._reads.values())
+        for task in reads:
+            task.cancel()
+        if reads:
+            await asyncio.gather(*reads, return_exceptions=True)
+        self._reads.clear()
         for lane in list(self._lanes.values()):
             bridge = lane.get("bridge")
             if bridge is None:
