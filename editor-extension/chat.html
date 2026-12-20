@@ -1111,6 +1111,14 @@
       .context-summary b {
         font-weight: 600;
       }
+      .context-empty {
+        margin: 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .context-menu [hidden] {
+        display: none;
+      }
       .context-bar {
         display: flex;
         height: 6px;
@@ -1556,7 +1564,8 @@
               ─
             </button>
           </div>
-          <div class="context-summary">
+          <p class="context-empty" id="contexto-vazio" hidden>Sem uso ainda</p>
+          <div class="context-summary" id="contexto-resumo">
             <b id="contexto-pct">0% Full</b>
             <span id="contexto-tokens">~0 / 256K Tokens</span>
           </div>
@@ -2060,6 +2069,11 @@
 
       function desenhaContexto(usage) {
         contextoCache = usage || null;
+        // Sem uso (conversa sem mensagem do usuário) o menu não mostra consumo.
+        document.getElementById("contexto-vazio").hidden = !!usage;
+        ["contexto-resumo", "contexto-barra", "contexto-partes"].forEach(function (id) {
+          document.getElementById(id).hidden = !usage;
+        });
         const pct = usage && typeof usage.percent === "number" ? usage.percent : 0;
         const ring = document.getElementById("contexto-anel");
         const full = circunferencia();
