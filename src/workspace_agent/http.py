@@ -204,38 +204,40 @@ class PhoneRoutes:
 
     def route(self, method: str, path: str, raw: bytes, query: str = "") -> tuple[int, str, str] | None:
         if method == "GET" and path == "/modelos":
+            # A lista de modelos chama o SDK (até 10 s): fora do lock, para o diário das outras rotas não esperar.
+            outcome = self._read_models()
             with self._lock:
-                outcome = self._read_models()
                 self._note_models(outcome)
             return outcome.status, outcome.body, outcome.content_type
         runs = self.runs
         if runs is None:
             return None
+        folder = ""
+        prompt = ""
+        if method == "GET" and path == "/pastas":
+            outcome = runs.list_folders()
+        elif method == "GET" and path == "/conversas":
+            outcome = runs.list_conversations()
+        elif method == "GET" and path == "/comandos":
+            asked = parse_qs(query)
+            folder = self._own_name(asked.get("espaco", [""])[0]) or asked.get("pasta", [""])[0]
+            outcome = runs.list_commands(folder)
+        elif method == "POST" and path == "/runs":
+            folder, prompt = _json_fields(raw)
+            payload = _json_payload(raw)
+            folder = self._own_name(payload.get(SPACE_FIELD)) or folder
+            outcome = runs.create(folder, prompt, phone_choice=self._phone_model(payload.get(PHONE_MODEL_FIELD)))
+        elif method == "GET" and (match := _RUN.fullmatch(path)):
+            outcome = runs.follow(match.group(1), match.group(2))
+        elif method == "POST" and (match := _RUN_CANCEL.fullmatch(path)):
+            outcome = runs.cancel(match.group(1), match.group(2))
+        elif method == "POST" and (match := _AGENT.fullmatch(path)):
+            _folder, prompt = _json_fields(raw)
+            outcome = runs.send(match.group(1), prompt, delivery=_json_delivery(raw), own_model=True)
+        else:
+            return None
+        # O lock do celular guarda só o diário. O `Runs` tem a trava própria: uma chamada pendurada ao SDK não segura as outras.
         with self._lock:
-            folder = ""
-            prompt = ""
-            if method == "GET" and path == "/pastas":
-                outcome = runs.list_folders()
-            elif method == "GET" and path == "/conversas":
-                outcome = runs.list_conversations()
-            elif method == "GET" and path == "/comandos":
-                asked = parse_qs(query)
-                folder = self._own_name(asked.get("espaco", [""])[0]) or asked.get("pasta", [""])[0]
-                outcome = runs.list_commands(folder)
-            elif method == "POST" and path == "/runs":
-                folder, prompt = _json_fields(raw)
-                payload = _json_payload(raw)
-                folder = self._own_name(payload.get(SPACE_FIELD)) or folder
-                outcome = runs.create(folder, prompt, phone_choice=self._phone_model(payload.get(PHONE_MODEL_FIELD)))
-            elif method == "GET" and (match := _RUN.fullmatch(path)):
-                outcome = runs.follow(match.group(1), match.group(2))
-            elif method == "POST" and (match := _RUN_CANCEL.fullmatch(path)):
-                outcome = runs.cancel(match.group(1), match.group(2))
-            elif method == "POST" and (match := _AGENT.fullmatch(path)):
-                _folder, prompt = _json_fields(raw)
-                outcome = runs.send(match.group(1), prompt, delivery=_json_delivery(raw), own_model=True)
-            else:
-                return None
             if prompt.strip():
                 self._hidden.append(prompt.strip())
             self._note_run(method, path, outcome.status, outcome.body, folder)
@@ -535,9 +537,12 @@ class Listener:
         runs = self.chat_runs
         if runs is None:
             return {"tabs": [], "history": [], "threadHtml": "", "empty": True}
-        self._kick_models()
+        # O lock do listener é dos modelos e afins: não segura o `Runs`, que tem a trava própria.
+        with self._lock:
+            self._kick_models()
+            pending = self._models is None
         document = runs.editor_document()
-        document["modelsPending"] = self._models is None
+        document["modelsPending"] = pending
         return document
 
     def chat_act(self, action: dict[str, object]) -> dict[str, object]:
@@ -555,7 +560,7 @@ class Listener:
             return document
         out = dict(document)
         out.pop("threadHtml", None)
-        patch = runs.snapshots.patch(agent, since) if since else None
+        patch = runs.patch(agent, since) if since else None
         if patch is not None:
             out.pop("blocks", None)
             out["patch"] = patch
@@ -568,22 +573,20 @@ class Listener:
         outra ação — nunca por relógio. Cliente atrasado (revisão diferente) recebe na hora.
         """
         runs = self.chat_runs
-        with self._lock:
-            seen = runs.changes.count if runs is not None else 0
-            document = self.chat_document()
-            if runs is None or not wait or not since or document.get("rev") != since:
-                return self.chat_payload(document, since, agent)
-            mark = Listener._chat_mark(document)
+        seen = runs.changes.count if runs is not None else 0
+        document = self.chat_document()
+        if runs is None or not wait or not since or document.get("rev") != since:
+            return self.chat_payload(document, since, agent)
+        mark = Listener._chat_mark(document)
         deadline = time.monotonic() + self.CHAT_WAIT
         while True:
             remaining = deadline - time.monotonic()
             if remaining > 0:
                 runs.changes.wait(seen, remaining)
-            with self._lock:
-                seen = runs.changes.count
-                document = self.chat_document()
-                if remaining <= 0 or Listener._chat_mark(document) != mark:
-                    return self.chat_payload(document, since, agent)
+            seen = runs.changes.count
+            document = self.chat_document()
+            if remaining <= 0 or Listener._chat_mark(document) != mark:
+                return self.chat_payload(document, since, agent)
 
     @staticmethod
     def _chat_mark(document: dict[str, object]) -> tuple[object, ...]:
@@ -885,12 +888,11 @@ class Listener:
                     if not isinstance(action, dict):
                         action = {}
                     query = parse_qs(parsed.query)
-                    with listener._lock:
-                        document = listener.chat_payload(
-                            listener.chat_act(action),
-                            query.get("rev", [""])[0],
-                            query.get("agent", [""])[0],
-                        )
+                    document = listener.chat_payload(
+                        listener.chat_act(action),
+                        query.get("rev", [""])[0],
+                        query.get("agent", [""])[0],
+                    )
                     body = json.dumps(document, ensure_ascii=False).encode("utf-8")
                     self._send(body, "application/json; charset=utf-8")
                     return

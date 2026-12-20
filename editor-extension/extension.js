@@ -41,13 +41,59 @@ function authHeaders(extra) {
 // Mantém a ligação local aberta entre long-polls: sem handshake TCP por atualização do fio.
 const keepAlive = new http.Agent({ keepAlive: true, maxSockets: 4 });
 
-function requestJson(url, body) {
+// Prazos e recuo da ligação com o processo, em ms. Sempre acima do pior caso do backend para a
+// mesma operação: a extensão só declara «não entregue» quando o processo já teria respondido, e o
+// texto devolvido ao compositor não duplica o pedido.
+//   send: launch 45 s + open/resume 90 s = 135 s (chat sem run viva ou delivery «parallel»), logo 150 s.
+//   stop: cancel 20 s + espera do pull 6 s + pull 5 s = cerca de 31 s, logo 45 s.
+// O objeto é exportado e lido a cada uso: o teste reduz os valores.
+const CONEXAO = {
+  prazos: { send: 150000, stop: 45000, answer: 30000, padrao: 15000, poll: 20000 },
+  recuo: [500, 1000, 2000, 4000, 5000],
+};
+
+// Ações da tela cuja perda a pessoa precisa ver, e a chave do prazo de cada uma. `retry` e `build`
+// também chamam `send` no backend, então têm o prazo dele.
+const PRAZO_DA_ACAO = {
+  send: "send",
+  retry: "send",
+  build: "send",
+  stop: "stop",
+  answer: "answer",
+};
+const ACOES_ENTREGUES = Object.keys(PRAZO_DA_ACAO);
+
+function prazoDe(action) {
+  return ACOES_ENTREGUES.includes(action)
+    ? CONEXAO.prazos[PRAZO_DA_ACAO[action]]
+    : CONEXAO.prazos.padrao;
+}
+
+function recuoDe(falhas) {
+  const recuo = CONEXAO.recuo;
+  return recuo[Math.max(0, Math.min(falhas, recuo.length) - 1)];
+}
+
+// `options` é opt-in: sem ele a função devolve `null` em qualquer falha e não tem prazo, como os
+// cerca de doze chamadores que testam `if (data)`. Com `{timeoutMs, offline}` o prazo é total e,
+// com `offline:true`, a falha (rede, prazo ou resposta que não é JSON) devolve `{offline:true}`.
+function requestJson(url, body, options) {
+  const timeoutMs = options && options.timeoutMs > 0 ? options.timeoutMs : 0;
+  const failure = options && options.offline ? { offline: true } : null;
   return new Promise((resolve) => {
+    let settled = false;
+    let timer = null;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(value);
+    };
     let target;
     try {
       target = new URL(url);
     } catch (_error) {
-      resolve(null);
+      finish(null);
       return;
     }
     const payload = body ? JSON.stringify(body) : null;
@@ -70,16 +116,24 @@ function requestJson(url, body) {
       (res) => {
         const chunks = [];
         res.on("data", (chunk) => chunks.push(chunk));
+        res.on("error", () => finish(failure));
+        res.on("close", () => finish(failure));
         res.on("end", () => {
           try {
-            resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+            finish(JSON.parse(Buffer.concat(chunks).toString("utf8")));
           } catch (_error) {
-            resolve(null);
+            finish(failure);
           }
         });
       },
     );
-    req.on("error", () => resolve(null));
+    req.on("error", () => finish(failure));
+    if (timeoutMs) {
+      timer = setTimeout(() => {
+        finish(failure);
+        req.destroy();
+      }, timeoutMs);
+    }
     if (payload) req.write(payload);
     req.end();
   });
@@ -214,6 +268,21 @@ class ChatPage {
       webviewView.webview.postMessage(data);
       return true;
     };
+    // Falhas seguidas de ligação com o processo; a tela mostra «Reconectando…» a partir da
+    // primeira e o aviso «Falha de conexão» a partir da quinta.
+    let falhas = 0;
+    let avisouOffline = false;
+    const falhou = () => {
+      falhas += 1;
+      avisouOffline = true;
+      webviewView.webview.postMessage({ offline: true, falhas });
+    };
+    const voltou = () => {
+      falhas = 0;
+      if (!avisouOffline) return;
+      avisouOffline = false;
+      webviewView.webview.postMessage({ offline: false });
+    };
     const poll = async () => {
       if (polling) return;
       polling = true;
@@ -225,11 +294,16 @@ class ChatPage {
             await new Promise((resolve) => setTimeout(resolve, 1000));
             continue;
           }
-          const data = await requestJson(base + "editor/chat?wait=1&" + query());
-          if (!data) {
-            await new Promise((resolve) => setTimeout(resolve, 500));
+          const data = await requestJson(base + "editor/chat?wait=1&" + query(), null, {
+            timeoutMs: CONEXAO.prazos.poll,
+            offline: true,
+          });
+          if (data && data.offline === true) {
+            falhou();
+            await new Promise((resolve) => setTimeout(resolve, recuoDe(falhas)));
             continue;
           }
+          voltou();
           accept(data);
         }
       } finally {
@@ -242,10 +316,33 @@ class ChatPage {
       if (!message || message.action === "load") {
         // Webview novo (ou recarregado ao reabrir / trocar conta): pede o fio inteiro.
         shown = { rev: "", agent: "" };
-        const data = await requestJson(base + "editor/chat");
-        accept(data);
+        const data = await requestJson(base + "editor/chat", null, {
+          timeoutMs: CONEXAO.prazos.padrao,
+          offline: true,
+        });
+        // Falhar aqui não conta: o poll que sobe logo abaixo conta e avisa a tela.
+        if (!data || data.offline !== true) {
+          voltou();
+          accept(data);
+        }
       } else {
-        accept(await requestJson(base + "editor/chat?" + query(), message));
+        const data = await requestJson(base + "editor/chat?" + query(), message, {
+          timeoutMs: prazoDe(message.action),
+          offline: true,
+        });
+        if (data && data.offline === true) {
+          // Só o que a pessoa precisa ver perdido vira aviso; o poll cuida da conexão.
+          if (ACOES_ENTREGUES.includes(message.action)) {
+            webviewView.webview.postMessage({
+              action: "naoEntregue",
+              acao: message.action,
+              text: message.action === "send" ? String(message.text || "") : undefined,
+            });
+          }
+        } else {
+          voltou();
+          accept(data);
+        }
       }
       poll();
     };
@@ -259,6 +356,12 @@ class ChatPage {
       }
       if (message && message.action === "copy") {
         await vscode.env.clipboard.writeText(String(message.text || ""));
+        return;
+      }
+      if (message && message.action === "reconectar") {
+        // «Tentar de novo» do aviso «Falha de conexão»: só da extensão, o processo não sabe.
+        falhas = 0;
+        await paint(null);
         return;
       }
       if (
@@ -838,6 +941,8 @@ function deactivate() {
 
 module.exports = {
   activate,
+  CONEXAO,
+  requestJson,
   deactivate,
   zoomTo,
   startRuntime,

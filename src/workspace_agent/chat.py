@@ -22,6 +22,7 @@ ACCOUNT_URL = "https://cursor.com/dashboard"
 REFUSED = "A mensagem não entrou."
 STEER_MARK = "Direcionamento"
 QUEUE_MARK = "Na fila"
+QUEUE_DROPPED_MARK = "Fila descartada"
 EMPTY = "Nenhum chat aberto nesta pasta e nesta conta."
 PLACEHOLDER = "Pedir uma continuação"
 SEARCH = "Buscar modelos..."
@@ -860,6 +861,10 @@ def thread_view(
             index += 1
         elif kind == "image":
             pieces.append(_image(line, image_url))
+            index += 1
+        elif kind == "status" and getattr(line, "state", "") == "queue_dropped":
+            # Linha discreta, com a classe da marca «Na fila»: o erro da run não desenha nada no fio (vai acima do compositor).
+            pieces.append(f'<p class="steer-mark">{html.escape(text or QUEUE_DROPPED_MARK)}</p>')
             index += 1
         else:
             index += 1
