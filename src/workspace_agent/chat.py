@@ -288,6 +288,9 @@ def default_params_for(model: object) -> list[dict[str, str]]:
     return rows
 
 
+CONVERSATION_KINDS = frozenset({"user", "assistant", "thinking", "tool"})
+
+
 def _tokens_of(text: str) -> int:
     return max(0, (len(text) + 3) // 4)
 
@@ -295,6 +298,8 @@ def _tokens_of(text: str) -> int:
 def _format_tokens(count: int) -> str:
     if count < 1000:
         return str(count)
+    if count >= 999_500:
+        return f"{count / 1_000_000:.1f}".rstrip("0").rstrip(".") + "M"
     value = count / 1000
     if value < 10:
         shown = f"{value:.1f}".rstrip("0").rstrip(".")
@@ -305,7 +310,8 @@ def _format_tokens(count: int) -> str:
     return f"{shown}K"
 
 
-def _context_limit(choice: object, models: Sequence[object]) -> int:
+def _context_limit(choice: object, models: Sequence[object]) -> int | None:
+    """O limite vem só do parâmetro `context` do modelo escolhido; sem ele (Auto incluso) ou ilegível, `None`."""
     ident = model_identity(choice)
     current = choice_param_map(choice)
     for model in models:
@@ -317,22 +323,18 @@ def _context_limit(choice: object, models: Sequence[object]) -> int:
                 continue
             raw = current.get("context", defaults.get("context", ""))
             cleaned = str(raw).strip().lower().replace(",", "")
-            if cleaned.endswith("k"):
-                try:
-                    return int(float(cleaned[:-1]) * 1000)
-                except ValueError:
-                    break
-            if cleaned.endswith("m"):
-                try:
-                    return int(float(cleaned[:-1]) * 1_000_000)
-                except ValueError:
-                    break
             try:
-                return int(cleaned)
-            except ValueError:
-                break
+                if cleaned.endswith("k"):
+                    value = int(float(cleaned[:-1]) * 1000)
+                elif cleaned.endswith("m"):
+                    value = int(float(cleaned[:-1]) * 1_000_000)
+                else:
+                    value = int(cleaned)
+            except (ValueError, OverflowError):
+                return None
+            return value if value > 0 else None
         break
-    return 256_000
+    return None
 
 
 def context_usage(
@@ -340,27 +342,31 @@ def context_usage(
     choice: object,
     models: Sequence[object],
     *,
-    skills: int = 0,
-    mcp_tools: int = 0,
+    skills_text: str = "",
     rules_text: str = "",
-) -> dict[str, object]:
+    summary_text: str = "",
+    real: tuple[int, int] | None = None,
+) -> dict[str, object] | None:
+    """Só o que se conta (chars/4, daí o «~»): cada parte tem texto de fonte; sem fonte, sem linha.
+
+    `real` (tokens do SDK, task 1.6) ainda não tem efeito.
+    """
+    # O que o modelo vê da conversa: as linhas `status` (erro da run, fila descartada) ficam fora.
     conversation = "\n".join(
-        str(getattr(line, "text", "") or "") for line in lines if getattr(line, "text", "")
+        str(getattr(line, "text", "") or "")
+        for line in lines
+        if getattr(line, "kind", "") in CONVERSATION_KINDS and getattr(line, "text", "")
     )
     parts = [
-        ("system", "System prompt", "#8b8b8b", 690),
-        ("tools", "Tool definitions", "#b4a0ff", 4500),
-        ("rules", "Rules", "#7dcea0", _tokens_of(rules_text)),
-        ("skills", "Skills", "#e6c35c", max(0, skills) * 800),
-        ("mcp", "MCP & dynamic tools", "#e056a0", max(0, mcp_tools) * 180 + (7500 if mcp_tools else 0)),
-        ("subagents", "Subagent definitions", "#5b9bd5", 1400),
-        ("summary", "Summarized conversation", "#e8a0a0", 0),
-        ("conversation", "Conversation", "#e67e22", _tokens_of(conversation)),
+        ("rules", "~Rules", "#7dcea0", _tokens_of(rules_text)),
+        ("skills", "~Skills", "#e6c35c", _tokens_of(skills_text)),
+        ("summary", "~Summarized conversation", "#e8a0a0", _tokens_of(summary_text)),
+        ("conversation", "~Conversation", "#e67e22", _tokens_of(conversation)),
     ]
     rows = []
     used = 0
     for key, label, color, count in parts:
-        if count <= 0 and key not in {"system", "tools", "conversation"}:
+        if count <= 0:
             continue
         rows.append(
             {
@@ -372,14 +378,16 @@ def context_usage(
             }
         )
         used += count
-    limit = max(1, _context_limit(choice, models))
-    percent = min(100, int(round(100 * used / limit)))
+    if not rows:
+        return None
+    limit = _context_limit(choice, models)
     return {
-        "percent": percent,
+        "approx": True,
+        "percent": None if limit is None else min(100, int(round(100 * used / limit))),
         "used": used,
         "limit": limit,
         "usedDisplay": f"~{_format_tokens(used)}",
-        "limitDisplay": _format_tokens(limit),
+        "limitDisplay": None if limit is None else _format_tokens(limit),
         "parts": rows,
         "reportHref": "https://cursor.com/dashboard?tab=usage",
     }

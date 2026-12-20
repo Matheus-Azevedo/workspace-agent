@@ -832,7 +832,8 @@ def test_context_usage_modal_and_composer_actions_exist() -> None:
     runs._model_override = {"id": "grok-4.7", "params": [{"id": "effort", "value": "medium"}]}
     document = runs.editor_document()
     usage = document["contextUsage"]
-    assert usage["percent"] >= 0
+    # `_Named` só tem `effort`: sem parâmetro `context` não há limite nem percentual (o limite padrão saiu).
+    assert usage["percent"] is None and usage["limit"] is None
     assert usage["parts"]
     assert any(part["id"] == "conversation" for part in usage["parts"])
 

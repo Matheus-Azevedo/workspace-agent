@@ -12,6 +12,7 @@ import fake_claude
 import pytest
 from fake_claude import done
 
+from test_chat import _hold
 from test_modelos import AUTO, COMPOSER, GPT_X, _model_guide, _models_of
 from test_porta_claude import CLAUDE_KEY, _create, _finish, _machine, _space, _up
 from workspace_agent.chat import NOTICE_LIMIT, model_rows
@@ -215,7 +216,10 @@ def test_espaco_cursor_igual_no_seletor(tmp_path: Path, monkeypatch: pytest.Monk
         document = running.runs.editor_document()
         assert document["provider"] == "cursor" and document["modelsLabel"] == ""
         assert document["models"][0]["displayName"] == "Auto" and document["model"] == "Auto"
-        assert isinstance(document["contextUsage"], dict)
+        # Com uma mensagem do usuário há Context Usage; os modelos dessa lista não têm `context`: sem percentual.
+        _hold(running.runs, "agent-1", "Loja", "ana", "um pedido")
+        usage = running.runs.editor_document()["contextUsage"]
+        assert isinstance(usage, dict) and usage["percent"] is None and usage["limit"] is None
         assert [row["id"] for row in document["models"]] == [row["id"] for row in model_rows(listed, None)]
         running.runs.read_period = lambda: {"limited": True, "other": 100, "auto": 0}
         running.runs.editor_act({"action": "model", "id": "gpt-5"})

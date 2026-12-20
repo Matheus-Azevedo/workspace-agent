@@ -1564,13 +1564,18 @@
               ─
             </button>
           </div>
-          <p class="context-empty" id="contexto-vazio" hidden>Sem uso ainda</p>
-          <div class="context-summary" id="contexto-resumo">
-            <b id="contexto-pct">0% Full</b>
-            <span id="contexto-tokens">~0 / 256K Tokens</span>
+          <!--
+            Context Usage só diz o que se conta (chat-completo 1.4). Sem documento ainda, «Sem uso
+            ainda»; o resto é preenchido por desenhaContexto. Sem limite (modelo sem o parâmetro
+            `context`) só «~N tokens», sem percentual e sem barra; o anel fica vazio.
+          -->
+          <p class="context-empty" id="contexto-vazio">Sem uso ainda</p>
+          <div class="context-summary" id="contexto-resumo" hidden>
+            <b id="contexto-pct" hidden></b>
+            <span id="contexto-tokens"></span>
           </div>
-          <div class="context-bar" id="contexto-barra" aria-hidden="true"></div>
-          <div class="context-parts" id="contexto-partes"></div>
+          <div class="context-bar" id="contexto-barra" aria-hidden="true" hidden></div>
+          <div class="context-parts" id="contexto-partes" hidden></div>
         </div>
         <div class="composer-row">
           <button class="chip" id="chip-modo" type="button" aria-expanded="false">Agente</button>
@@ -1747,6 +1752,18 @@
       }
       let painelAtual = "";
       let contextoCache = null;
+      // Rascunho por aba (chat-completo 1.8): id do agente -> {t: texto, em: instante em ms, ep:
+      // época do processo}. Vive só no webview (getState/setState); nada disto vai ao processo.
+      // `draft-N` reinicia a cada processo: a época (parte de `rev` antes do ponto) separa os de
+      // processos diferentes. O estado do webview pode ir a disco, então há TTL e limite de
+      // entradas: um segredo colado no compositor fica, no máximo, até o TTL.
+      const RASCUNHO_TTL = 24 * 60 * 60 * 1000;
+      const RASCUNHO_MAX = 20;
+      const RASCUNHO_DEBOUNCE = 300;
+      let composerDraft = {};
+      let focoAtual;
+      let epocaAtual = "";
+      let rascunhoTimer = 0;
       let gravacao = null;
       let ditando = false;
       let agenteTrabalhando = false;
@@ -1928,6 +1945,7 @@
         pedido.innerHTML = plain ? marcaPedidoHtml(plain) : "";
         colocaOffsetPedido(plain.length);
         ajustaAlturaPedido();
+        agendaRascunho();
       }
 
       function pintaPedido() {
@@ -2044,6 +2062,155 @@
         vazio.hidden = true;
       }
 
+      // Tira o que venceu e o que passa do limite (as mais recentes ficam). Muda `composerDraft`.
+      function podaRascunhos() {
+        const agora = Date.now();
+        Object.keys(composerDraft).forEach(function (id) {
+          const entrada = composerDraft[id];
+          if (!entrada || agora - entrada.em > RASCUNHO_TTL) delete composerDraft[id];
+        });
+        Object.keys(composerDraft)
+          .sort(function (a, b) {
+            return composerDraft[b].em - composerDraft[a].em;
+          })
+          .slice(RASCUNHO_MAX)
+          .forEach(function (id) {
+            delete composerDraft[id];
+          });
+      }
+
+      // Lê o estado guardado pelo editor (só o mapa de rascunhos) e descarta o que não vale mais.
+      function iniciaRascunhos() {
+        composerDraft = {};
+        let estado = null;
+        try {
+          estado = vscode.getState();
+        } catch (erro) {
+          estado = null;
+        }
+        const salvo = estado && typeof estado === "object" ? estado.composerDraft : null;
+        if (!salvo || typeof salvo !== "object") return;
+        const agora = Date.now();
+        let lidos = 0;
+        Object.keys(salvo).forEach(function (id) {
+          const entrada = salvo[id];
+          lidos += 1;
+          if (
+            !entrada ||
+            typeof entrada !== "object" ||
+            typeof entrada.t !== "string" ||
+            !entrada.t.trim() ||
+            typeof entrada.em !== "number" ||
+            entrada.em > agora + 60000
+          )
+            return;
+          composerDraft[id] = {
+            t: entrada.t,
+            em: entrada.em,
+            ep: typeof entrada.ep === "string" ? entrada.ep : "",
+          };
+        });
+        podaRascunhos();
+        // O que foi descartado não pode ficar no armazém do editor até a próxima digitação.
+        if (Object.keys(composerDraft).length !== lidos) gravaRascunhos();
+      }
+
+      // O prazo (`em`) só renova quando o texto muda: trocar de aba ou restaurar o rascunho não o
+      // prolonga, senão um segredo colado nunca venceria.
+      function guardaRascunho(id, texto) {
+        const atual = composerDraft[id];
+        if (atual && atual.t === texto) return;
+        composerDraft[id] = { t: texto, em: Date.now(), ep: epocaAtual };
+      }
+
+      // Guarda o texto do compositor sob a aba em foco; texto vazio apaga a entrada. A gravação no
+      // estado do webview espera o debounce.
+      function agendaRascunho() {
+        if (typeof focoAtual !== "string" || !focoAtual) return;
+        const texto = textoPedido();
+        if (texto.trim()) guardaRascunho(focoAtual, texto);
+        else delete composerDraft[focoAtual];
+        clearTimeout(rascunhoTimer);
+        rascunhoTimer = setTimeout(gravaRascunhos, RASCUNHO_DEBOUNCE);
+      }
+
+      function gravaRascunhos() {
+        clearTimeout(rascunhoTimer);
+        rascunhoTimer = 0;
+        podaRascunhos();
+        try {
+          vscode.setState({ composerDraft: composerDraft });
+        } catch (erro) {
+          // Sem estado do webview o rascunho só vive até recarregar.
+        }
+      }
+
+      // A troca de aba vem do servidor (`data.focused`), não do clique: o texto do compositor é o
+      // da aba que sai até este ponto. Chamada no começo de `desenha`.
+      function trocaRascunho(data) {
+        const novo = data && typeof data.focused === "string" ? data.focused : "";
+        // Aba que saiu da lista (o servidor confirmou o fechamento) leva o rascunho junto. Descartar
+        // no clique do `×` apagaria o texto de uma aba que o servidor recusou fechar.
+        if (data && Array.isArray(data.tabs)) {
+          const presentes = data.tabs.map(function (tab) {
+            return tab.id;
+          });
+          let tirou = false;
+          Object.keys(composerDraft).forEach(function (id) {
+            if (presentes.indexOf(id) === -1 && id !== novo) {
+              delete composerDraft[id];
+              tirou = true;
+            }
+          });
+          if (tirou) gravaRascunhos();
+        }
+        if (!novo) return;
+        const epoca = String(data.rev || "").split(".")[0];
+        if (epoca) epocaAtual = epoca;
+        // `draft-N` de outro processo é outra aba com o mesmo nome.
+        if (epoca) {
+          Object.keys(composerDraft).forEach(function (id) {
+            if (id.indexOf("draft-") === 0 && composerDraft[id].ep !== epoca) {
+              delete composerDraft[id];
+            }
+          });
+        }
+        if (novo === focoAtual) return;
+        const saiu = focoAtual;
+        const abertas = Array.isArray(data.tabs)
+          ? data.tabs.map(function (tab) {
+              return tab.id;
+            })
+          : null;
+        const saiuSumiu =
+          typeof saiu === "string" && abertas !== null && abertas.indexOf(saiu) === -1;
+        const texto = textoPedido();
+        if (typeof saiu === "string" && saiu) {
+          if (texto.trim() && !saiuSumiu) {
+            guardaRascunho(saiu, texto);
+          } else {
+            delete composerDraft[saiu];
+          }
+          gravaRascunhos();
+        }
+        focoAtual = novo;
+        const entrada = composerDraft[novo];
+        // O envio de uma aba `draft-N` a troca pelo agente real: o texto digitado depois do envio
+        // é da aba nova. O mesmo vale para o primeiro documento, se já havia texto.
+        const adota = saiu === undefined || (saiuSumiu && String(saiu).indexOf("draft-") === 0);
+        if (entrada) definePedido(entrada.t);
+        else if (adota && texto.trim()) agendaRascunho();
+        else definePedido("");
+      }
+
+      // Apagar a conversa descarta o rascunho dela (fechar a aba é tratado em `trocaRascunho`, pela
+      // lista de abas do servidor).
+      function descartaRascunho(id) {
+        delete composerDraft[id];
+        if (id === focoAtual) focoAtual = null;
+        gravaRascunhos();
+      }
+
       function enviaPedido(delivery) {
         const text = textoPedido();
         if (!text.trim()) return;
@@ -2074,7 +2241,10 @@
         ["contexto-resumo", "contexto-barra", "contexto-partes"].forEach(function (id) {
           document.getElementById(id).hidden = !usage;
         });
-        const pct = usage && typeof usage.percent === "number" ? usage.percent : 0;
+        // O limite vem só do parâmetro `context` do modelo. Sem ele não há percentual, a barra
+        // não tem escala e o anel fica vazio; o total fica como «~N tokens».
+        const total = usage && typeof usage.limit === "number" && usage.limit > 0 ? usage.limit : 0;
+        const pct = total && typeof usage.percent === "number" ? usage.percent : 0;
         const ring = document.getElementById("contexto-anel");
         const full = circunferencia();
         ring.setAttribute("stroke-dasharray", String(full));
@@ -2082,20 +2252,22 @@
           "stroke-dashoffset",
           String(full * (1 - Math.min(100, Math.max(0, pct)) / 100)),
         );
-        document.getElementById("contexto-pct").textContent = pct + "% Full";
-        document.getElementById("contexto-tokens").textContent =
-          (usage && usage.usedDisplay ? usage.usedDisplay : "~0") +
-          " / " +
-          (usage && usage.limitDisplay ? usage.limitDisplay : "256K") +
-          " Tokens";
+        const used = usage && usage.usedDisplay ? usage.usedDisplay : "~0";
+        const pctEl = document.getElementById("contexto-pct");
+        pctEl.hidden = !total;
+        pctEl.textContent = total ? pct + "% Full" : "";
+        document.getElementById("contexto-tokens").textContent = total
+          ? used + " / " + (usage.limitDisplay || String(total)) + " Tokens"
+          : used + " tokens";
         const report = document.getElementById("contexto-report");
         if (usage && usage.reportHref) report.href = usage.reportHref;
         const bar = document.getElementById("contexto-barra");
         const parts = document.getElementById("contexto-partes");
+        bar.hidden = !usage || !total;
         bar.textContent = "";
         parts.textContent = "";
-        const total = usage && usage.limit ? usage.limit : 1;
         ((usage && usage.parts) || []).forEach(function (part) {
+          if (typeof part.tokens === "number" && part.tokens <= 0) return;
           const slice = document.createElement("span");
           slice.style.background = part.color || "#888";
           slice.style.flex = String(Math.max(part.tokens || 0, 0));
@@ -2113,9 +2285,11 @@
           row.appendChild(value);
           parts.appendChild(row);
         });
-        const empty = document.createElement("span");
-        empty.style.flex = String(Math.max(total - ((usage && usage.used) || 0), 0));
-        bar.appendChild(empty);
+        if (total) {
+          const empty = document.createElement("span");
+          empty.style.flex = String(Math.max(total - ((usage && usage.used) || 0), 0));
+          bar.appendChild(empty);
+        }
       }
 
       function posicionaMenuContexto() {
@@ -2305,6 +2479,7 @@
         fechaMenuSlash();
         pedido.focus();
         atualizaAcaoComposer();
+        agendaRascunho();
       }
 
       function marcaItemSlash() {
@@ -2948,6 +3123,7 @@
         if (conta) contaAtual = conta;
         if (pasta) pastaAtual = pasta;
         carregando.hidden = true;
+        trocaRascunho(data);
         const novaChaveAbas = JSON.stringify([data.tabs || [], data.focused || ""]);
         if (novaChaveAbas !== chaveAbas) {
           chaveAbas = novaChaveAbas;
@@ -3249,11 +3425,13 @@
         slashIndice = 0;
         pintaPedido();
         atualizaAcaoComposer();
+        agendaRascunho();
       });
       pedido.addEventListener("input", function () {
         slashIndice = 0;
         if (!pedindoComposicao) pintaPedido();
         atualizaAcaoComposer();
+        agendaRascunho();
       });
       pedido.addEventListener("keyup", function () {
         atualizaMenuSlash();
@@ -3479,6 +3657,12 @@
         post({ action: "answer", answers: answers, option: answers[0] || "", other: "" });
       });
       atualizaAcaoComposer();
+      // Um webview oculto é destruído: grava o rascunho antes que o debounce dispare.
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "hidden") gravaRascunhos();
+      });
+      window.addEventListener("pagehide", gravaRascunhos);
+      iniciaRascunhos();
       post({ action: "load" });
     </script>
   </body>

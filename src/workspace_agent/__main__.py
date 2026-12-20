@@ -50,7 +50,7 @@ from workspace_agent.models import (
 )
 from workspace_agent.phone import load_phone
 from workspace_agent.runs import Runs
-from workspace_agent.sdk_run import SdkPort
+from workspace_agent.sdk_run import SdkPort, skills_listing
 from workspace_agent.spaces import SpaceBusy, SpaceLock, SpaceMissing
 from workspace_agent.tunnel import Link, Tunnel
 from workspace_agent.window import Launch, Which, open_window, window_environment, window_unset
@@ -553,18 +553,10 @@ def _start_locked(
 
         def _context_bits() -> dict[str, object]:
             settings = listener.editor_settings
-            skills = len(settings.run_skills()) if hasattr(settings, "run_skills") else 0
-            servers = settings.servers_for_run(account) if hasattr(settings, "servers_for_run") and account else {}
-            tools = 0
-            if isinstance(servers, dict):
-                for server in servers.values():
-                    if isinstance(server, dict):
-                        listed = server.get("tools") or server.get("toolCount")
-                        if isinstance(listed, list):
-                            tools += len(listed)
-                        elif isinstance(listed, int):
-                            tools += listed
-            return {"skills": skills, "mcpTools": tools, "rulesText": rules_text(runs._root_paths())}
+            skills = settings.run_skills() if hasattr(settings, "run_skills") else []
+            # Rules fica fora por padrão: o projeto não envia regras ao Cursor (`sdk_run._local_options`), então a linha
+            # não tem fonte contável. `rules_text` segue em `context_usage` e em `rules_text(roots)` para a task 1.6b.
+            return {"skillsText": skills_listing(skills), "rulesText": ""}
 
         runs.context_bits = _context_bits
 

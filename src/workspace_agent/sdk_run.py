@@ -230,8 +230,13 @@ def _tool_counts(result: object) -> dict[str, object]:
     return {}
 
 
+def skills_listing(skills: list[dict[str, str]]) -> str:
+    """As linhas `- nome: resumo` que a run recebe das skills; sem o texto fixo da ferramenta e sem «- nenhuma»."""
+    return "\n".join(f"- {item['name']}: {item.get('summary') or ''}".rstrip() for item in skills)
+
+
 def _skill_description(skills: list[dict[str, str]]) -> str:
-    listed = "\n".join(f"- {item['name']}: {item.get('summary') or ''}".rstrip() for item in skills)
+    listed = skills_listing(skills)
     return (
         "Lê o SKILL.md de uma skill ligada nesta máquina. Quando o pedido combinar com a descrição "
         "de uma skill, chame com o nome dela antes de seguir e siga o que o arquivo diz. "
