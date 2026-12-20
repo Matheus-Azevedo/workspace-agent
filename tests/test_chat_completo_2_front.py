@@ -184,6 +184,41 @@ def test_fio_tem_pedido_acha_o_texto_dentro_do_wrapper() -> None:
     assert _tem("String(item).indexOf(blocoUsuario(text)) !== -1", CHAT_HTML)
 
 
+def test_fio_tem_pedido_ignora_sobra_de_espaco_e_quebra() -> None:
+    """[chat-do-editor] O compositor termina com espaço/quebra e o servidor guarda o texto aparado: o eco ainda casa.
+
+    Antes a comparação era pela string exata do HTML; o eco nunca batia e a tela descartava todo documento
+    seguinte («Trabalhando» até recarregar a janela).
+    """
+    texto = "Projeto: @aznews.ai instale o postgres 19.0 & o \"banco\""
+    blocos = _blocos(RunLine("user", text=texto), RunLine("assistant", text="ok"))
+    prelude = "let blocos = []; const marcaPedidoHtml = (texto) => texto;"
+    visto = _roda(
+        ("fioTemPedido",),
+        prelude,
+        """
+        const doc = { blocks: cenario.blocos };
+        return {
+          exato: fioTemPedido(doc, cenario.texto),
+          espaco_e_quebra: fioTemPedido(doc, cenario.texto + " \\n"),
+          nbsp: fioTemPedido(doc, cenario.texto + "\\u00a0"),
+          miolo: fioTemPedido(doc, cenario.texto.replace(" instale ", "\\n instale  ")),
+          outro: fioTemPedido(doc, cenario.texto + " e mais"),
+          vazio: fioTemPedido(doc, " \\n "),
+        };
+        """,
+        {"blocos": blocos, "texto": texto},
+    )
+    assert visto == {
+        "exato": True,
+        "espaco_e_quebra": True,
+        "nbsp": True,
+        "miolo": True,
+        "outro": False,
+        "vazio": False,
+    }
+
+
 # -- 2.4 (tela): compositor, menu `/` e «Resumindo…» ---------------------------------------------------------------
 
 
