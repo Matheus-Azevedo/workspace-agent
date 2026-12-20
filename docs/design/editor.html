@@ -91,6 +91,8 @@
         --send-bg: #e8e8e8;
         --send-fg: #1e1e1e;
         --falha: #f48771;
+        --aviso-bg: #3c3c3c;
+        --button-hover: #1177bb;
         position: relative;
         display: flex;
         flex-direction: column;
@@ -2175,43 +2177,143 @@
         background-clip: content-box;
         background-color: #79797966;
       }
+      /* Aviso acima do compositor: o componente comum do erro da run, da falha de conexão e do
+         limite de modelo (no Cursor, composer-warning-popup). Fundo de dropdown, borda sutil, sem
+         vermelho; o ícone herda a cor do texto. O .chat tem gap de 14px: a margem negativa deixa
+         os 4px de folga até o compositor. */
       .uso-aviso {
         display: flex;
         flex: none;
-        align-items: center;
-        gap: 10px;
+        flex-direction: column;
+        gap: 4px;
         width: calc(100% - 28px);
-        margin: 0 14px 8px;
-        padding: 10px 12px;
-        border: 1px solid #1177bb;
+        margin: 0 14px -10px;
+        padding: 12px;
+        border: 1px solid var(--edge);
         border-radius: 8px;
-        background: #0e639c;
-        color: #ffffff;
+        background: var(--aviso-bg);
+        box-shadow: 0 0 8px 2px #00000066;
+        color: var(--fg);
         font-size: 12px;
+        animation: aviso-entra 0.15s ease-out;
       }
-      .uso-aviso p {
+      @keyframes aviso-entra {
+        from {
+          opacity: 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .uso-aviso {
+          animation: none;
+        }
+      }
+      .uso-aviso .aviso-topo {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .uso-aviso .aviso-ico {
+        flex: none;
+        width: 14px;
+        height: 14px;
+        fill: currentColor;
+        opacity: 0.8;
+      }
+      .uso-aviso .aviso-titulo {
         flex: 1;
-        margin: 0;
+        min-width: 0;
+        font-weight: 500;
       }
-      .uso-aviso a {
-        color: #ffffff;
-        text-decoration: underline;
-        white-space: nowrap;
+      .uso-aviso .aviso-titulo:empty {
+        display: none;
       }
       .uso-aviso .fechar {
         display: inline-flex;
         flex: none;
         align-items: center;
         justify-content: center;
-        width: 28px;
-        height: 28px;
+        width: 16px;
+        height: 16px;
+        margin-left: auto;
         padding: 0;
         border: 0;
-        border-radius: 6px;
+        border-radius: 4px;
         background: transparent;
-        color: #ffffff;
-        font-size: 20px;
+        color: inherit;
+        font-size: 16px;
         line-height: 1;
+        cursor: pointer;
+        opacity: 0.8;
+      }
+      .uso-aviso .fechar:hover {
+        opacity: 1;
+      }
+      .uso-aviso .aviso-msg {
+        margin: 0;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
+      }
+      .uso-aviso.com-titulo .aviso-msg {
+        opacity: 0.8;
+      }
+      /* Sem título (aviso de limite) não há linha de cabeçalho: o X fica no canto. */
+      .uso-aviso:not(.com-titulo) {
+        position: relative;
+      }
+      .uso-aviso:not(.com-titulo) .aviso-topo {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+      }
+      .uso-aviso:not(.com-titulo) .aviso-ico {
+        display: none;
+      }
+      .uso-aviso:not(.com-titulo) .aviso-msg {
+        padding-right: 22px;
+      }
+      .uso-aviso .aviso-acoes {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 4px;
+      }
+      .uso-aviso .aviso-texto {
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        overflow: hidden;
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .uso-aviso .aviso-texto:hover {
+        color: var(--fg);
+      }
+      .uso-aviso .aviso-primario {
+        min-height: 20px;
+        margin-left: auto;
+        padding: 0 6px;
+        border: 0;
+        border-radius: 4px;
+        background: var(--button);
+        color: #ffffff;
+        font: inherit;
+        cursor: pointer;
+      }
+      .uso-aviso .aviso-primario:hover {
+        background: var(--button-hover);
+      }
+      .working.reconectando {
+        animation: brilho 1.6s ease-in-out infinite;
+      }
+      @keyframes brilho {
+        50% {
+          opacity: 0.55;
+        }
       }
       .composer {
         position: relative;
@@ -2556,6 +2658,14 @@
         gap: 8px;
         margin-bottom: 8px;
         font-size: 12px;
+      }
+      .context-empty {
+        margin: 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .context-menu [hidden] {
+        display: none;
       }
       .context-bar {
         display: flex;
@@ -3315,18 +3425,19 @@
             </p>
             <p class="chat-loading" id="chat-loading" hidden><i class="spin"></i>Trocando conta…</p>
             <div class="thread" id="chat-fio"></div>
-            <div class="uso-aviso" id="uso-aviso" hidden>
-              <p id="uso-texto">Trocou para o Composer. O limite dos outros modelos acabou.</p>
-              <a
-                id="uso-link"
-                href="https://cursor.com/dashboard?tab=spending"
-                target="_blank"
-                rel="noopener noreferrer"
-                >Mais uso</a
-              >
-              <button class="fechar" id="uso-dispensar" type="button" aria-label="Dispensar">
-                ×
-              </button>
+            <div class="uso-aviso" id="uso-aviso" role="alert" hidden>
+              <div class="aviso-topo">
+                <svg class="aviso-ico" aria-hidden="true"><use href="#ci-warning" /></svg>
+                <b class="aviso-titulo" id="aviso-titulo"></b>
+                <button class="fechar" id="uso-dispensar" type="button" aria-label="Dispensar">
+                  ×
+                </button>
+              </div>
+              <p class="aviso-msg" id="aviso-msg"></p>
+              <div class="aviso-acoes">
+                <button class="aviso-texto" id="aviso-copiar" type="button" hidden></button>
+                <button class="aviso-primario" id="aviso-retry" type="button"></button>
+              </div>
             </div>
             <form class="composer" onsubmit="return false;">
               <div class="menu mode-menu" id="menu-modo" hidden>
@@ -3376,7 +3487,8 @@
                   >
                   <button class="context-close" id="contexto-fechar" type="button">─</button>
                 </div>
-                <div class="context-summary">
+                <p class="context-empty" id="contexto-vazio" hidden>Sem uso ainda</p>
+                <div class="context-summary" id="contexto-resumo">
                   <b>13% Full</b>
                   <span>~33K / 256K Tokens</span>
                 </div>
@@ -5465,6 +5577,23 @@
       var timerRun = 0;
       var novos = 0;
       var avisoDispensado = {};
+      // Estados do aviso para a maquete (o código lê estes dados do documento do chat):
+      //   erro da run  = data.runError {title, message, code, requestId}
+      //   conexão      = falhas seguidas que a extensão avisa; 1 vira «Reconectando…», 5 vira o aviso
+      // Para ver na maquete, envie um pedido com «erro» (a run falha) ou com «rede» (a conexão cai).
+      var erroRun = null;
+      var conexaoFalhas = 0;
+      var conexaoDispensada = false;
+      var ultimoPedido = "";
+      var copiadoTimer = 0;
+      var modoAviso = "";
+      var HTML_TRABALHANDO =
+        '<p class="working"><i class="spin"></i>Trabalhando<span class="working-step">Lendo src/health.ts</span></p>';
+      var HTML_RECONECTANDO =
+        '<p class="working reconectando"><i class="spin"></i>Reconectando…</p>';
+      function ehWorking(b) {
+        return /class="working( reconectando)?"/.test(b);
+      }
       function escopo(c) {
         return c.account === contaAtual;
       }
@@ -5595,21 +5724,74 @@
         return id === "auto" || id.indexOf("composer") === 0;
       }
       function conduzComposer() {
-        var aviso = document.getElementById("uso-aviso");
-        if (!limiteCheio() || avisoDispensado[contaAtual]) {
-          aviso.hidden = true;
-          return;
-        }
-        if (!basico(modeloAtual)) modeloAtual = "composer-2.5";
-        aviso.hidden = false;
-        desenhaChipModelo();
+        var limite = limiteCheio() && !avisoDispensado[contaAtual];
+        if (limite && !basico(modeloAtual)) modeloAtual = "composer-2.5";
+        desenhaAviso(limite);
+        if (limite) desenhaChipModelo();
       }
+      // Um aviso só, acima do compositor. Prioridade: erro da run, falha de conexão, limite.
+      function desenhaAviso(limite) {
+        var aviso = document.getElementById("uso-aviso");
+        var copiar = document.getElementById("aviso-copiar");
+        var primario = document.getElementById("aviso-retry");
+        var titulo = "";
+        var msg = "";
+        var acao = "";
+        modoAviso = "";
+        copiar.hidden = true;
+        if (erroRun) {
+          modoAviso = "erro";
+          titulo = erroRun.title || "Falha na run";
+          msg = erroRun.message;
+          acao = "Tentar de novo";
+          if (erroRun.requestId) {
+            copiar.hidden = false;
+            if (!copiadoTimer) copiar.textContent = "Copiar pedido (" + erroRun.requestId + ")";
+          }
+        } else if (conexaoFalhas >= 5 && !conexaoDispensada) {
+          modoAviso = "conexao";
+          titulo = "Falha de conexão";
+          msg = "Não foi possível alcançar o Workspace Agent. Verifique a rede e tente de novo.";
+          acao = "Tentar de novo";
+        } else if (limite) {
+          modoAviso = "limite";
+          msg = "Trocou para o Composer. O limite dos outros modelos acabou.";
+          acao = "Mais uso";
+        }
+        aviso.hidden = !modoAviso;
+        if (!modoAviso) return;
+        aviso.classList.toggle("com-titulo", !!titulo);
+        document.getElementById("aviso-titulo").textContent = titulo;
+        document.getElementById("aviso-msg").textContent = msg;
+        primario.textContent = acao;
+      }
+      document.getElementById("aviso-copiar").addEventListener("click", function () {
+        var botao = this;
+        botao.textContent = "Copiado!";
+        clearTimeout(copiadoTimer);
+        copiadoTimer = setTimeout(function () {
+          copiadoTimer = 0;
+          if (erroRun) botao.textContent = "Copiar pedido (" + erroRun.requestId + ")";
+        }, 2000);
+      });
+      document.getElementById("aviso-retry").addEventListener("click", function () {
+        if (modoAviso === "erro") {
+          erroRun = null;
+          desenhaAviso(false);
+          conduzComposer();
+          reenviaPedido();
+        } else if (modoAviso === "conexao") {
+          reconecta();
+        }
+      });
       function desenhaChipModelo() {
         chipModelo.textContent = modeloMarcado().displayName;
       }
       document.getElementById("uso-dispensar").addEventListener("click", function () {
-        avisoDispensado[contaAtual] = true;
-        document.getElementById("uso-aviso").hidden = true;
+        if (modoAviso === "erro") erroRun = null;
+        else if (modoAviso === "conexao") conexaoDispensada = true;
+        else avisoDispensado[contaAtual] = true;
+        conduzComposer();
       });
       function fechaMenus() {
         ["menu-modo", "menu-modelo", "menu-contexto", "menu-envio", "menu-slash"].forEach(
@@ -5770,10 +5952,10 @@
         if (limiteCheio() && !basico(id)) {
           avisoDispensado[contaAtual] = false;
           id = "composer-2.5";
-          document.getElementById("uso-aviso").hidden = false;
         }
         modeloAtual = id;
         desenhaChipModelo();
+        conduzComposer();
         fechaMenus();
       });
       document.getElementById("modelo-busca").addEventListener("input", function () {
@@ -5789,6 +5971,12 @@
         fechaMenus();
         if (!abrir) return;
         menu.hidden = false;
+        // Sem mensagem do usuário na conversa o menu não marca consumo: «Sem uso ainda».
+        var semUso = !fio.querySelector(".user");
+        document.getElementById("contexto-vazio").hidden = !semUso;
+        ["contexto-resumo", "contexto-barra", "contexto-partes"].forEach(function (id) {
+          document.getElementById(id).hidden = semUso;
+        });
         posicionaMenuChip(menu, this);
       });
       document.getElementById("contexto-fechar").addEventListener("click", function () {
@@ -5902,7 +6090,7 @@
       function terminaRun(c) {
         trabalhando = false;
         c.blocks = c.blocks.filter(function (b) {
-          return b.indexOf('class="working"') < 0;
+          return !ehWorking(b);
         });
         c.blocks.push(
           '<section class="atividade" data-atividade="9"><button class="atividade-top" type="button" aria-expanded="false"><div><b>Explorou 1 arquivo</b></div></button><ul class="atividade-lista"><li class="tool">Leu src/health.ts</li></ul></section>',
@@ -5936,22 +6124,84 @@
               ? '<p class="steer-mark">Direcionamento</p>'
               : "";
         c.blocks = c.blocks.filter(function (b) {
-          return b.indexOf('class="working"') < 0;
+          return !ehWorking(b);
         });
-        c.blocks.push(
-          marca + '<p class="user">' + marcaPedido(texto) + "</p>",
-          '<p class="working"><i class="spin"></i>Trabalhando<span class="working-step">Lendo src/health.ts</span></p>',
-        );
+        c.blocks.push(marca + '<p class="user">' + marcaPedido(texto) + "</p>", HTML_TRABALHANDO);
         trabalhando = true;
+        ultimoPedido = texto;
+        erroRun = null;
         pedido.innerHTML = "";
         fechaMenus();
         desenhaChat();
         fio.scrollTop = fio.scrollHeight;
         atualizaAcao();
         clearTimeout(timerRun);
+        // Maquete: «erro» no pedido faz a run falhar; «rede» derruba a conexão.
+        var minusculo = texto.toLowerCase();
+        if (!reenviando && minusculo.indexOf("erro") >= 0) {
+          timerRun = setTimeout(function () {
+            falhaRun(c);
+          }, 1200);
+        } else if (!reenviando && minusculo.indexOf("rede") >= 0) {
+          timerRun = setTimeout(function () {
+            perdeConexao(c);
+          }, 1200);
+        } else {
+          timerRun = setTimeout(function () {
+            terminaRun(c);
+          }, 2500);
+        }
+      }
+      var reenviando = false;
+      // «Tentar de novo» do erro reenvia o último pedido (a maquete não repete a falha).
+      function reenviaPedido() {
+        pedido.textContent = ultimoPedido;
+        reenviando = true;
+        envia("steer");
+        reenviando = false;
+      }
+      // O erro é um aviso acima do compositor, não um bloco do fio; a run deixa de trabalhar.
+      function falhaRun(c) {
+        trabalhando = false;
+        c.blocks = c.blocks.filter(function (b) {
+          return !ehWorking(b);
+        });
+        erroRun = {
+          title: "Falha na run",
+          message: "O Cursor recusou o pedido: a cota do plano acabou.",
+          code: "E1",
+          requestId: "r-9f3a1c",
+        };
+        if (c.id === focoChat) desenhaChat();
+        atualizaAcao();
+      }
+      // 1 falha: a linha «Reconectando…» no lugar de Trabalhando, com Parar. 5 falhas: o aviso.
+      function perdeConexao(c) {
+        conexaoFalhas = 1;
+        conexaoDispensada = false;
+        trocaWorking(c, HTML_RECONECTANDO);
+        clearTimeout(timerRun);
         timerRun = setTimeout(function () {
-          terminaRun(c);
+          conexaoFalhas = 5;
+          conduzComposer();
         }, 2500);
+      }
+      function reconecta() {
+        var c = conversa(focoChat);
+        conexaoFalhas = 0;
+        conexaoDispensada = false;
+        if (c) trocaWorking(c, HTML_TRABALHANDO);
+        clearTimeout(timerRun);
+        if (c && trabalhando)
+          timerRun = setTimeout(function () {
+            terminaRun(c);
+          }, 2500);
+      }
+      function trocaWorking(c, html) {
+        c.blocks = c.blocks.map(function (b) {
+          return ehWorking(b) ? html : b;
+        });
+        if (c.id === focoChat) desenhaChat();
       }
       enviar.addEventListener("click", function () {
         envia("steer");
@@ -5962,9 +6212,10 @@
         trabalhando = false;
         CONVERSAS.forEach(function (c) {
           c.blocks = c.blocks.filter(function (b) {
-            return b.indexOf('class="working"') < 0;
+            return !ehWorking(b);
           });
         });
+        conexaoFalhas = 0;
         desenhaChat();
         atualizaAcao();
       });
