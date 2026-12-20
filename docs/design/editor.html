@@ -1953,6 +1953,129 @@
         color: var(--muted);
         font-size: 12px;
       }
+      /* chat-completo 2.1 (D): linha `summary` do fio. Bloco recolhível como Atividade e
+         Pensamento, mas com a barra à esquerda em var(--accent): é o único bloco do fio que não é
+         fala nem ferramenta. TBD de tom: o Cursor não foi lido neste ponto. */
+      .resumo {
+        margin: 0;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-left: 3px solid var(--accent);
+        border-radius: 10px;
+        background: var(--soft);
+      }
+      .resumo-top {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        width: 100%;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .resumo-top b {
+        font-size: 13px;
+      }
+      .resumo-top small {
+        margin-left: auto;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .resumo-top::after {
+        content: "›";
+        color: var(--muted);
+      }
+      .resumo-top[aria-expanded="true"]::after {
+        content: "⌄";
+      }
+      .resumo-corpo {
+        display: none;
+        margin-top: 10px;
+        color: var(--fg);
+        font-size: 13px;
+      }
+      .resumo-top[aria-expanded="true"] + .resumo-corpo {
+        display: block;
+      }
+      /* chat-completo 2.7 (F): «Editar» na mensagem do usuário. O wrapper `.user-linha` leva o
+         `data-line`; o `<p class="user">` fica intacto dentro dele. O botão só aparece no hover ou
+         com o foco dentro do wrapper. TBD de CSS: o Cursor não foi lido neste ponto. */
+      .user-linha {
+        position: relative;
+      }
+      .user-editar {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        height: 22px;
+        padding: 0 8px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--field);
+        color: var(--fg);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+        opacity: 0;
+      }
+      .user-linha:hover .user-editar,
+      .user-linha:focus-within .user-editar {
+        opacity: 1;
+      }
+      .user-editar:hover:not(:disabled) {
+        background: var(--pick);
+        color: var(--strong);
+      }
+      .user-editar:disabled {
+        color: var(--muted);
+        cursor: not-allowed;
+      }
+      .user-linha:hover .user-editar:disabled,
+      .user-linha:focus-within .user-editar:disabled {
+        opacity: 0.55;
+      }
+      /* No espaço Claude a edição ainda não existe: o botão não aparece (a classe vai no fio, o HTML
+         das mensagens não muda por provedor). */
+      .thread.sem-editar .user-editar {
+        display: none;
+      }
+      .user-edicao {
+        margin: 0;
+      }
+      .user-edit-campo {
+        display: block;
+        width: 100%;
+        min-height: 44px;
+        max-height: 200px;
+        padding: 8px 12px;
+        border: 1px solid var(--accent);
+        border-radius: 8px;
+        background: var(--raised);
+        color: var(--fg);
+        font: inherit;
+        line-height: 1.4;
+        resize: none;
+      }
+      .user-edit-campo:focus {
+        outline: none;
+      }
+      .user-edit-campo::placeholder {
+        color: var(--placeholder);
+      }
+      .user-edit-campo:disabled {
+        border-color: var(--edge);
+        opacity: 0.6;
+      }
+      .user-edit-dica {
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
       .shot {
         margin: 0 0 8px;
       }
@@ -2562,6 +2685,18 @@
         color: var(--muted);
         font-size: 12px;
       }
+      /* chat-completo 2.1 (D): item desabilitado (Summarize no espaço Claude). O motivo ocupa o
+         lugar da descrição; não recebe o realce do hover nem do teclado. */
+      .slash-menu .menu-item[aria-disabled="true"],
+      .slash-menu .menu-item[aria-disabled="true"]:hover {
+        background: transparent;
+        color: var(--muted);
+        cursor: not-allowed;
+        opacity: 0.75;
+      }
+      .slash-menu .menu-item[aria-disabled="true"] small {
+        color: var(--muted);
+      }
       .model-row {
         display: flex;
         align-items: center;
@@ -2663,6 +2798,9 @@
         margin: 0;
         font-size: 12px;
         color: var(--muted);
+      }
+      .context-note {
+        margin-top: 8px;
       }
       .context-menu [hidden] {
         display: none;
@@ -3424,6 +3562,20 @@
               Nenhum chat aberto nesta pasta e nesta conta.
             </p>
             <p class="chat-loading" id="chat-loading" hidden><i class="spin"></i>Trocando conta…</p>
+            <!--
+              chat-completo 2.1 (D) e 2.7 (F), no fio e no aviso. Para ver na maquete:
+              - Editar: passe o ponteiro numa mensagem do usuário (botão «Editar» no canto do balão;
+                desabilitado, com o motivo no title, com a run em curso ou resumindo). Enter envia,
+                Esc cancela. Com o campo aberto, envie um pedido no compositor e dê Enter no campo
+                para ver «Pare a run antes de editar»; um texto com «mudou» mostra «O fio mudou».
+                «Fila descartada» aparece se houve «Na fila» (run em curso, Alt+Enter ou o menu).
+                No espaço Claude (botões acima da janela) o botão «Editar» não aparece.
+              - Resumir: digite /summarize ou /compact e Enter num chat Cursor com mensagens
+                («Resumindo…», depois a linha `summary` recolhível). Com a run em curso:
+                «Pare a run antes de resumir.». No espaço Claude (botões acima da janela) o item
+                do menu / sai desabilitado com o motivo e o comando mostra «Não há resumo neste
+                espaço.». Chat sem mensagem do usuário: não faz nada e não avisa.
+            -->
             <div class="thread" id="chat-fio"></div>
             <div class="uso-aviso" id="uso-aviso" role="alert" hidden>
               <div class="aviso-topo">
@@ -3487,15 +3639,48 @@
                   >
                   <button class="context-close" id="contexto-fechar" type="button">─</button>
                 </div>
+                <!--
+                  chat-completo 1.1: Context Usage honesto. Estados do menu, escolhidos por quem
+                  chama (no produto, pelo contextUsage do documento; nesta maquete, pelo modelo, pelo
+                  espaço e pelo fio):
+                  1. com limite (modelo com o parâmetro `context`, ex. Grok 4.7): «N% Full» e
+                     «~X / 256K Tokens», barra e linhas, anel proporcional;
+                  2. sem limite (Auto e os sem `context`): só «~X tokens», sem percentual, barra
+                     oculta, linhas mantidas, anel VAZIO;
+                  3. «Sem uso ainda» (conversa sem mensagem do usuário): anel vazio, sem resumo,
+                     sem barra e sem linhas;
+                  4. espaço Claude: sem número, sem percentual e sem linhas, anel vazio;
+                  5. tokens reais do SDK (1.6, ponto a confirmar): total sem «~», «N% Full» sobre o
+                     max_tokens do SDK; as linhas «~» viram o detalhe. Na maquete: peça «tokens».
+                  Só aparece linha com fonte e tokens > 0: «~Skills» e «~Conversation» (nesta
+                  ordem). Sem System prompt, Tool definitions, Subagents nem MCP; «~Rules» só se a
+                  tarefa de Rules (ponto a confirmar) for confirmada. «~Summarized conversation»
+                  (fase 2, 2.1) vem depois, em vermelho (var(--falha)), com o tamanho do texto da
+                  linha `summary`; o texto do resumo sai de «~Conversation». Na maquete, envie
+                  /summarize num chat Cursor com mensagens.
+                -->
                 <p class="context-empty" id="contexto-vazio" hidden>Sem uso ainda</p>
+                <!-- TBD de tom: o texto do espaço Claude não está no spec; a frase abaixo é proposta. -->
+                <p class="context-empty" id="contexto-sem-numero" hidden>
+                  Sem estimativa neste espaço
+                </p>
                 <div class="context-summary" id="contexto-resumo">
-                  <b>13% Full</b>
-                  <span>~33K / 256K Tokens</span>
+                  <b id="contexto-pct">13% Full</b>
+                  <span id="contexto-tokens">~33K / 256K Tokens</span>
                 </div>
                 <div class="context-bar" id="contexto-barra" aria-hidden="true"></div>
                 <div class="context-parts" id="contexto-partes"></div>
+                <!-- Só da maquete: não existe no produto. -->
+                <p class="context-empty context-note" id="contexto-nota" hidden></p>
               </div>
               <label class="off" for="pedido">Pedido</label>
+              <!--
+                chat-completo 1.7: o rascunho por aba não muda a interface. Não há indicador de
+                rascunho na aba nem estilo novo: a única diferença visível é o texto digitado e não
+                enviado voltar ao compositor ao trocar de aba (e ao recarregar), sem vazar para
+                outra aba. Enviar ou fechar a aba esvazia o rascunho. A maquete guarda o texto por
+                aba (rascunhos[focoChat]) só para não vazar entre abas.
+              -->
               <div
                 id="pedido"
                 class="pedido"
@@ -3531,6 +3716,7 @@
                         opacity="0.28"
                       />
                       <circle
+                        id="contexto-anel"
                         cx="8"
                         cy="8"
                         r="6"
@@ -5304,6 +5490,7 @@
             item.setAttribute("aria-pressed", String(on));
           });
           document.querySelector(".chat").classList.toggle("extensao", provedor === "extensao");
+          document.getElementById("chat-fio").classList.toggle("sem-editar", provedor === "claude");
           cfgTab = "conta";
           tabsCfg.querySelectorAll("[role='tab']").forEach(function (item) {
             var on = item.getAttribute("data-cfg") === "conta";
@@ -5453,6 +5640,8 @@
           folder: "neoron-direct",
           account: "pessoal",
           open: true,
+          // Maquete: um fio longo já gasta ~31,8K tokens além do texto à mostra.
+          tokens: 31800,
           blocks: FIO_HEALTH,
         },
         {
@@ -5517,6 +5706,13 @@
         { name: "/apply-worktree", description: "Aplica o worktree de volta à pasta." },
         { name: "/delete-worktree", description: "Remove o worktree." },
         { name: "/best-of-n", description: "Abre várias tentativas em paralelo." },
+        // chat-completo 2.1: «Summarize» é do agente local. Digitar /summarize ou /compact e
+        // Enter resume sem enviar mensagem. No espaço Claude o item sai desabilitado, com o motivo.
+        {
+          name: "/summarize",
+          description: "Summarize: resume a conversa local sem enviar mensagem.",
+          disabled: "Não há resumo neste espaço.",
+        },
         { name: "/review", description: "Revisa as alterações.", kind: "skill" },
         { name: "/canvas", description: "Abre um app ao lado do chat.", kind: "skill" },
       ];
@@ -5554,13 +5750,6 @@
         { id: "sonnet-4.5", displayName: "Sonnet 4.5", parameters: [] },
         { id: "opus-4.5", displayName: "Opus 4.5", parameters: [] },
       ];
-      var CONTEXTO = [
-        { label: "System prompt", display: "690", tokens: 690, color: "#8a8a8a" },
-        { label: "Tool definitions", display: "4.5K", tokens: 4500, color: "#b180d7" },
-        { label: "Skills", display: "26.4K", tokens: 26400, color: "#e2c541" },
-        { label: "Subagent definitions", display: "1.4K", tokens: 1400, color: "#3794ff" },
-        { label: "Conversation", display: "0", tokens: 0, color: "#f0883e" },
-      ];
       var fio = document.getElementById("chat-fio");
       var abasChat = document.getElementById("chat-abas");
       var historico = document.getElementById("chat-history");
@@ -5572,6 +5761,10 @@
       var envioMais = document.getElementById("chat-envio-mais");
       var parar = document.getElementById("chat-parar");
       var focoChat = "health";
+      var tokensReais = false;
+      // chat-completo 1.7: texto digitado e não enviado, por aba (id da conversa). Não é backend.
+      var rascunhos = {};
+      var focoDoRascunho;
       var modeloAtual = "auto";
       var trabalhando = false;
       var timerRun = 0;
@@ -5591,6 +5784,19 @@
         '<p class="working"><i class="spin"></i>Trabalhando<span class="working-step">Lendo src/health.ts</span></p>';
       var HTML_RECONECTANDO =
         '<p class="working reconectando"><i class="spin"></i>Reconectando…</p>';
+      // chat-completo 2.1: enquanto a ação `summarize` roda não há run: a linha é a mesma
+      // `.working`, sem o passo e sem Parar (no produto vem de `document.summarizing`).
+      var HTML_RESUMINDO = '<p class="working"><i class="spin"></i>Resumindo…</p>';
+      var RESUMO_CORPO =
+        "<p>O pedido era acrescentar um <strong>health check</strong> em <code>/health</code>, com um teste curto.</p><ul><li>A rota nova devolve ok e fica em <code>src/health.ts</code>.</li><li>O teste fica junto do arquivo.</li></ul>";
+      var resumindo = false;
+      var timerResumo = 0;
+      // Aviso curto acima do compositor (mesmo componente, sem título nem ação): recusas.
+      var avisoTexto = "";
+      // chat-completo 2.7: edição no lugar do balão. Uma só por vez.
+      //   {conversa, line, original, texto, enviando}
+      var edicao = null;
+      var timerEdicao = 0;
       function ehWorking(b) {
         return /class="working( reconectando)?"/.test(b);
       }
@@ -5643,7 +5849,189 @@
         var atual = conversa(focoChat);
         vazio.hidden = !!atual;
         fio.innerHTML = atual ? atual.blocks.join("") : "";
+        decoraFio();
+        trocaRascunho();
         conduzComposer();
+      }
+      // chat-completo 2.7: cada mensagem do usuário (state "", sem a marca de steer ou de fila antes)
+      // ganha o wrapper `.user-linha[data-line]`, com o `<p class="user">` intacto dentro e o botão
+      // «Editar». `data-line` é a posição da linha no fio (aqui, o índice do bloco). Na edição o
+      // balão fica oculto e o campo ocupa o lugar dele.
+      function decoraFio() {
+        // Um bloco da maquete pode ter mais de um elemento (Pensou + corpo); o `data-line` é o
+        // índice do bloco, que é o que o corte do fio usa.
+        var dono = [];
+        var atual = conversa(focoChat);
+        (atual ? atual.blocks : []).forEach(function (b, n) {
+          var t = document.createElement("template");
+          t.innerHTML = b;
+          for (var k = 0; k < t.content.children.length; k++) dono.push(n);
+        });
+        Array.prototype.slice.call(fio.children).forEach(function (el, pos) {
+          var i = dono[pos];
+          if (!el.matches("p.user")) return;
+          var antes = el.previousElementSibling;
+          if (
+            antes &&
+            antes.classList.contains("steer-mark") &&
+            !antes.classList.contains("descartada")
+          )
+            return;
+          var linha = document.createElement("div");
+          linha.className = "user-linha";
+          linha.setAttribute("data-line", String(i));
+          fio.insertBefore(linha, el);
+          linha.appendChild(el);
+          if (edicao && edicao.conversa === focoChat && edicao.line === i) {
+            el.hidden = true;
+            linha.classList.add("editando");
+            linha.insertAdjacentHTML(
+              "beforeend",
+              '<div class="user-edicao"><textarea class="user-edit-campo" rows="1" placeholder="Edit message..." aria-label="Editar mensagem"' +
+                (edicao.enviando ? " disabled" : "") +
+                ">" +
+                esc(edicao.texto) +
+                '</textarea><p class="user-edit-dica">' +
+                (edicao.enviando
+                  ? '<i class="spin"></i>Enviando edição…'
+                  : "Enter envia · Esc cancela") +
+                "</p></div>",
+            );
+            ajustaCampo(linha.querySelector("textarea"));
+          } else {
+            var motivo = trabalhando
+              ? "Pare a run antes de editar"
+              : resumindo
+                ? "Aguarde o resumo terminar"
+                : "";
+            linha.insertAdjacentHTML(
+              "beforeend",
+              '<button class="user-editar" type="button" data-editar' +
+                (motivo ? ' disabled title="' + motivo + '"' : ' title="Editar mensagem"') +
+                ">Editar</button>",
+            );
+          }
+        });
+      }
+      function ajustaCampo(campo) {
+        campo.style.height = "auto";
+        campo.style.height = Math.min(campo.scrollHeight + 2, 200) + "px";
+      }
+      function abreEdicao(linha) {
+        var el = linha.querySelector("p.user");
+        edicao = {
+          conversa: focoChat,
+          line: Number(linha.getAttribute("data-line")),
+          original: el.textContent,
+          texto: el.textContent,
+          enviando: false,
+        };
+        avisoTexto = "";
+        desenhaChat();
+        var campo = fio.querySelector(".user-edit-campo");
+        campo.focus();
+        campo.setSelectionRange(campo.value.length, campo.value.length);
+      }
+      function cancelaEdicao() {
+        clearTimeout(timerEdicao);
+        edicao = null;
+        avisoTexto = "";
+        desenhaChat();
+      }
+      // Enter no campo. O backend recusa com a run em curso («Pare a run antes de editar») e
+      // quando o texto do índice não bate («O fio mudou»; na maquete, um texto com «mudou»). A
+      // recusa mantém o campo aberto com o texto digitado. Enviar trunca o fio a partir da
+      // mensagem, inclusive ela; havendo fila, entra «Fila descartada» antes da mensagem editada.
+      function enviaEdicao() {
+        var texto = edicao.texto.trim();
+        if (!texto || edicao.enviando) return;
+        if (trabalhando || resumindo) {
+          avisa(trabalhando ? "Pare a run antes de editar" : "Aguarde o resumo terminar");
+          return;
+        }
+        if (/mudou/i.test(texto)) {
+          avisa("O fio mudou");
+          return;
+        }
+        var c = conversa(edicao.conversa);
+        var line = edicao.line;
+        edicao.enviando = true;
+        avisoTexto = "";
+        // Durante o envio da edição Parar continua aceito.
+        trabalhando = true;
+        atualizaAcao();
+        conduzComposer();
+        desenhaChat();
+        timerEdicao = setTimeout(function () {
+          var tinhaFila = c.blocks.some(function (b) {
+            return b.indexOf('steer-mark">Na fila') >= 0;
+          });
+          c.blocks = c.blocks.slice(0, line);
+          if (tinhaFila) c.blocks.push('<p class="steer-mark descartada">Fila descartada</p>');
+          c.blocks.push('<p class="user">' + marcaPedido(texto) + "</p>", HTML_TRABALHANDO);
+          edicao = null;
+          ultimoPedido = texto;
+          tokensReais = false;
+          desenhaChat();
+          fio.scrollTop = fio.scrollHeight;
+          timerRun = setTimeout(function () {
+            terminaRun(c);
+          }, 2500);
+        }, 900);
+      }
+      function avisa(texto) {
+        avisoTexto = texto;
+        conduzComposer();
+      }
+      // chat-completo 2.1: `/summarize` e `/compact` não enviam mensagem. Claude e run em curso
+      // recusam com aviso; conversa sem mensagem do usuário não faz nada e não avisa.
+      function resume() {
+        pedido.innerHTML = "";
+        fechaMenus();
+        var c = conversa(focoChat);
+        if (provedor === "claude") return avisa("Não há resumo neste espaço.");
+        if (trabalhando) return avisa("Pare a run antes de resumir.");
+        if (resumindo || !c) return;
+        var temMensagem = c.blocks.some(function (b) {
+          return b.indexOf('class="user"') >= 0;
+        });
+        if (!temMensagem) return;
+        avisoTexto = "";
+        resumindo = true;
+        c.blocks.push(HTML_RESUMINDO);
+        desenhaChat();
+        fio.scrollTop = fio.scrollHeight;
+        timerResumo = setTimeout(function () {
+          resumindo = false;
+          c.blocks = c.blocks.filter(function (b) {
+            return !ehWorking(b);
+          });
+          var caixa = document.createElement("div");
+          caixa.innerHTML = RESUMO_CORPO;
+          var tokens = Math.ceil(caixa.textContent.length / 4);
+          c.blocks.push(
+            '<section class="resumo" data-resumo><button class="resumo-top" type="button" aria-expanded="false"><b>Resumo da conversa</b><small>~' +
+              tokens +
+              ' tokens</small></button><div class="resumo-corpo md">' +
+              RESUMO_CORPO +
+              "</div></section>",
+          );
+          if (c.id === focoChat) desenhaChat();
+          fio.scrollTop = fio.scrollHeight;
+        }, 1500);
+      }
+      // chat-completo 1.7: guarda o texto da aba que sai e devolve o da aba que entra.
+      function trocaRascunho() {
+        if (focoDoRascunho === focoChat) return;
+        var texto = textoPedido();
+        if (focoDoRascunho !== undefined && focoDoRascunho !== null) {
+          if (texto.trim()) rascunhos[focoDoRascunho] = texto;
+          else delete rascunhos[focoDoRascunho];
+        }
+        focoDoRascunho = focoChat;
+        var volta = rascunhos[focoChat] || "";
+        if (volta === texto) return;
+        pedido.textContent = volta;
       }
       function lugarConversa(c) {
         return c.open ? "salva" : "a aba foi fechada";
@@ -5652,7 +6040,11 @@
         var tab = event.target.closest("[data-chat]");
         if (!tab) return;
         if (event.target.classList.contains("x")) {
-          conversa(tab.getAttribute("data-chat")).open = false;
+          var fechada = tab.getAttribute("data-chat");
+          conversa(fechada).open = false;
+          // Fechar a aba descarta o rascunho dela (reabrir pelo histórico começa vazio).
+          delete rascunhos[fechada];
+          if (fechada === focoDoRascunho) focoDoRascunho = null;
         } else focoChat = tab.getAttribute("data-chat");
         desenhaChat();
       });
@@ -5728,6 +6120,7 @@
         if (limite && !basico(modeloAtual)) modeloAtual = "composer-2.5";
         desenhaAviso(limite);
         if (limite) desenhaChipModelo();
+        desenhaContexto();
       }
       // Um aviso só, acima do compositor. Prioridade: erro da run, falha de conexão, limite.
       function desenhaAviso(limite) {
@@ -5753,6 +6146,9 @@
           titulo = "Falha de conexão";
           msg = "Não foi possível alcançar o Workspace Agent. Verifique a rede e tente de novo.";
           acao = "Tentar de novo";
+        } else if (avisoTexto) {
+          modoAviso = "info";
+          msg = avisoTexto;
         } else if (limite) {
           modoAviso = "limite";
           msg = "Trocou para o Composer. O limite dos outros modelos acabou.";
@@ -5760,6 +6156,9 @@
         }
         aviso.hidden = !modoAviso;
         if (!modoAviso) return;
+        // O aviso de recusa (modo "info") não tem ação: sem botão primário e sem a linha de ações.
+        primario.hidden = !acao;
+        document.querySelector("#uso-aviso .aviso-acoes").hidden = !acao && copiar.hidden;
         aviso.classList.toggle("com-titulo", !!titulo);
         document.getElementById("aviso-titulo").textContent = titulo;
         document.getElementById("aviso-msg").textContent = msg;
@@ -5790,6 +6189,7 @@
       document.getElementById("uso-dispensar").addEventListener("click", function () {
         if (modoAviso === "erro") erroRun = null;
         else if (modoAviso === "conexao") conexaoDispensada = true;
+        else if (modoAviso === "info") avisoTexto = "";
         else avisoDispensado[contaAtual] = true;
         conduzComposer();
       });
@@ -5943,6 +6343,7 @@
               p.displayValue = parts[2];
             }
           });
+          desenhaContexto();
           fechaMenus();
           return;
         }
@@ -5971,38 +6372,107 @@
         fechaMenus();
         if (!abrir) return;
         menu.hidden = false;
-        // Sem mensagem do usuário na conversa o menu não marca consumo: «Sem uso ainda».
-        var semUso = !fio.querySelector(".user");
-        document.getElementById("contexto-vazio").hidden = !semUso;
-        ["contexto-resumo", "contexto-barra", "contexto-partes"].forEach(function (id) {
-          document.getElementById(id).hidden = semUso;
-        });
+        desenhaContexto();
         posicionaMenuChip(menu, this);
       });
       document.getElementById("contexto-fechar").addEventListener("click", function () {
         document.getElementById("menu-contexto").hidden = true;
       });
-      (function () {
-        var total = 256000;
-        var usado = 0;
-        var barraCtx = "";
-        var partes = "";
-        CONTEXTO.forEach(function (p) {
-          usado += p.tokens;
-          barraCtx += '<span style="flex:' + p.tokens + ";background:" + p.color + '"></span>';
-          partes +=
-            '<div class="context-part"><i style="background:' +
-            p.color +
-            '"></i><span>' +
-            p.label +
-            "</span><b>" +
-            p.display +
-            "</b></div>";
+      // chat-completo 1.1: o menu e o anel só dizem o que se conta (chars/4, daí o «~»).
+      function formataTokens(n) {
+        return n < 1000 ? String(n) : (n / 1000).toFixed(1) + "K";
+      }
+      // O limite vem só do parâmetro `context` do modelo marcado; sem ele, não há limite.
+      function limiteContexto() {
+        var parametro = modeloMarcado().parameters.filter(function (p) {
+          return p.id === "context";
+        })[0];
+        var m = parametro && /^(\d+)k$/i.exec(parametro.value);
+        return m ? { max: Number(m[1]) * 1000, display: parametro.displayValue } : null;
+      }
+      function desenhaContexto() {
+        var CIRCUNFERENCIA = 37.7;
+        var c = conversa(focoChat);
+        var claude = provedor === "claude";
+        var semUso = !fio.querySelector(".user");
+        var sem = claude || semUso;
+        var porId = function (id) {
+          return document.getElementById(id);
+        };
+        porId("contexto-sem-numero").hidden = !claude;
+        porId("contexto-vazio").hidden = claude || !semUso;
+        ["contexto-resumo", "contexto-barra", "contexto-partes"].forEach(function (id) {
+          porId(id).hidden = sem;
         });
-        barraCtx += '<span style="flex:' + (total - usado) + '"></span>';
-        document.getElementById("contexto-barra").innerHTML = barraCtx;
-        document.getElementById("contexto-partes").innerHTML = partes;
-      })();
+        porId("contexto-nota").hidden = true;
+        var pct = 0;
+        if (!sem) {
+          // Só linhas com fonte e tokens > 0. Fonte de ~Conversation: o texto do fio (mais o
+          // que a maquete finge ter de um fio longo).
+          // chat-completo 2.1: a linha `summary` não entra em ~Conversation; ela vira
+          // ~Summarized conversation, com o tamanho do texto da ÚLTIMA linha `summary`.
+          var textoFio = fio.textContent.length;
+          var resumoTokens = 0;
+          fio.querySelectorAll(".resumo").forEach(function (r) {
+            textoFio -= r.textContent.length;
+            resumoTokens = Math.ceil(r.querySelector(".resumo-corpo").textContent.length / 4);
+          });
+          var conversaTokens = ((c && c.tokens) || 0) + Math.ceil(textoFio / 4);
+          var partes = [
+            { label: "~Skills", tokens: 320, color: "#e2c541" },
+            { label: "~Conversation", tokens: conversaTokens, color: "#f0883e" },
+            { label: "~Summarized conversation", tokens: resumoTokens, color: "var(--falha)" },
+          ].filter(function (p) {
+            return p.tokens > 0;
+          });
+          var usado = partes.reduce(function (soma, p) {
+            return soma + p.tokens;
+          }, 0);
+          var limite = limiteContexto();
+          var real = tokensReais ? { used: 41230, max: 200000 } : null;
+          var max = real ? real.max : limite && limite.max;
+          pct = max ? Math.min(100, Math.round((100 * (real ? real.used : usado)) / max)) : 0;
+          porId("contexto-pct").hidden = !max;
+          porId("contexto-pct").textContent = pct + "% Full";
+          porId("contexto-tokens").textContent = real
+            ? formataTokens(real.used) + " / 200K Tokens"
+            : max
+              ? "~" + formataTokens(usado) + " / " + limite.display + " Tokens"
+              : "~" + formataTokens(usado) + " tokens";
+          // Sem limite a barra não tem escala: some. As linhas ficam.
+          porId("contexto-barra").hidden = !max;
+          porId("contexto-barra").innerHTML =
+            partes
+              .map(function (p) {
+                return '<span style="flex:' + p.tokens + ";background:" + p.color + '"></span>';
+              })
+              .join("") +
+            (max ? '<span style="flex:' + Math.max(max - usado, 0) + '"></span>' : "");
+          porId("contexto-partes").innerHTML = partes
+            .map(function (p) {
+              return (
+                '<div class="context-part"><i style="background:' +
+                p.color +
+                '"></i><span>' +
+                p.label +
+                "</span><b>" +
+                formataTokens(p.tokens) +
+                "</b></div>"
+              );
+            })
+            .join("");
+          if (real) {
+            porId("contexto-nota").textContent =
+              "Maquete: tokens reais do SDK (tarefa 1.6, ponto a confirmar). Total sem «~»; as linhas são o detalhe.";
+            porId("contexto-nota").hidden = false;
+          }
+        }
+        // Anel: vazio quando não há número ou não há limite; proporcional com limite.
+        porId("contexto-anel").setAttribute(
+          "stroke-dashoffset",
+          String(CIRCUNFERENCIA * (1 - pct / 100)),
+        );
+      }
       function textoPedido() {
         return String(pedido.innerText || "").replace(/ /g, " ");
       }
@@ -6017,18 +6487,28 @@
         var lista = SLASH.filter(function (s) {
           return s.name.slice(1).indexOf(filtro) >= 0;
         });
+        // O item com `disabled` só fica desabilitado no espaço Claude (provedor "claude").
+        var desabilitado = function (s) {
+          return !!s.disabled && provedor === "claude";
+        };
+        var primeiro = lista.filter(function (s) {
+          return !desabilitado(s);
+        })[0];
         menu.innerHTML = lista.length
           ? lista
-              .map(function (s, i) {
+              .map(function (s) {
+                var off = desabilitado(s);
                 return (
                   '<button class="menu-item' +
-                  (i === 0 ? " on" : "") +
+                  (s === primeiro ? " on" : "") +
                   '" type="button" data-slash="' +
                   s.name +
-                  '"><span class="slash-main"><span class="slash-name">' +
+                  '"' +
+                  (off ? ' aria-disabled="true" title="' + esc(s.disabled) + '"' : "") +
+                  '><span class="slash-main"><span class="slash-name">' +
                   s.name +
                   "</span><small>" +
-                  esc(s.description) +
+                  esc(off ? s.disabled : s.description) +
                   "</small></span>" +
                   (s.kind ? '<span class="slash-kind">skill</span>' : "") +
                   "</button>"
@@ -6057,6 +6537,7 @@
         var item = event.target.closest("[data-slash]");
         if (!item) return;
         event.preventDefault();
+        if (item.getAttribute("aria-disabled") === "true") return;
         escolheSlash(item.getAttribute("data-slash"));
       });
       pedido.addEventListener("input", desenhaSlash);
@@ -6102,6 +6583,11 @@
       function envia(entrega) {
         var texto = textoPedido().trim();
         if (!texto) return;
+        if (/^\/(summarize|compact)$/i.test(texto)) {
+          resume();
+          return;
+        }
+        avisoTexto = "";
         var c = conversa(focoChat);
         if (entrega === "parallel" || !c) {
           novos += 1;
@@ -6126,7 +6612,9 @@
         c.blocks = c.blocks.filter(function (b) {
           return !ehWorking(b);
         });
-        c.blocks.push(marca + '<p class="user">' + marcaPedido(texto) + "</p>", HTML_TRABALHANDO);
+        // A marca e o balão são blocos separados: o índice do bloco é o `data-line` da mensagem.
+        if (marca) c.blocks.push(marca);
+        c.blocks.push('<p class="user">' + marcaPedido(texto) + "</p>", HTML_TRABALHANDO);
         trabalhando = true;
         ultimoPedido = texto;
         erroRun = null;
@@ -6136,8 +6624,10 @@
         fio.scrollTop = fio.scrollHeight;
         atualizaAcao();
         clearTimeout(timerRun);
-        // Maquete: «erro» no pedido faz a run falhar; «rede» derruba a conexão.
+        // Maquete: «erro» no pedido faz a run falhar; «rede» derruba a conexão; «tokens» mostra o
+        // Context Usage com os tokens reais do SDK (1.6, ponto a confirmar).
         var minusculo = texto.toLowerCase();
+        if (!reenviando) tokensReais = minusculo.indexOf("tokens") >= 0;
         if (!reenviando && minusculo.indexOf("erro") >= 0) {
           timerRun = setTimeout(function () {
             falhaRun(c);
@@ -6209,6 +6699,11 @@
       parar.addEventListener("click", function (event) {
         event.stopPropagation();
         clearTimeout(timerRun);
+        // Parar cancela também a edição em envio: o fio fica como estava.
+        if (edicao && edicao.enviando) {
+          clearTimeout(timerEdicao);
+          edicao = null;
+        }
         trabalhando = false;
         CONVERSAS.forEach(function (c) {
           c.blocks = c.blocks.filter(function (b) {
@@ -6243,13 +6738,33 @@
         if (!event.target.closest("#chat-history, #chat-hist")) historico.hidden = true;
         if (!event.target.closest(".quick, .cmd, .ide-status")) fechaQuick();
       });
+      fio.addEventListener("input", function (event) {
+        if (!event.target.classList.contains("user-edit-campo") || !edicao) return;
+        edicao.texto = event.target.value;
+        ajustaCampo(event.target);
+      });
+      fio.addEventListener("keydown", function (event) {
+        if (!event.target.classList.contains("user-edit-campo") || !edicao) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          cancelaEdicao();
+        } else if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          enviaEdicao();
+        }
+      });
       fio.addEventListener("change", function (event) {
         if (String(event.target.name).indexOf("alternativa") !== 0) return;
         var item = event.target.closest(".ask-item");
         item.querySelector(".ask-other").hidden = event.target.value !== "outro";
       });
       fio.addEventListener("click", function (event) {
-        var atividade = event.target.closest(".atividade-top, .think");
+        var editar = event.target.closest("[data-editar]");
+        if (editar) {
+          abreEdicao(editar.closest(".user-linha"));
+          return;
+        }
+        var atividade = event.target.closest(".atividade-top, .think, .resumo-top");
         if (atividade) {
           atividade.setAttribute(
             "aria-expanded",

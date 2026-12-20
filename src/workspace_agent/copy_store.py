@@ -635,14 +635,18 @@ def _write_conversations(root: Path, runs: object | None, account_id: str | None
     if not listed:
         _ensure(path, {"conversations": []}, False)
         return
+    # Agentes que uma edição substituiu: o registro velho não volta do arquivo (a mescla o traria de volta).
+    retired = {agent for agent in (getattr(runs, "retired", None) or ()) if isinstance(agent, str)}
     order: list[str] = []
     by_id: dict[str, dict[str, object]] = {}
     for item in read_conversations(path):
         agent = item.get("agentId")
-        if isinstance(agent, str) and agent not in by_id and not agent.startswith("draft-"):
+        if isinstance(agent, str) and agent not in by_id and agent not in retired and not agent.startswith("draft-"):
             order.append(agent)
             by_id[agent] = item
     for item in listed:
+        if item.agent_id in retired:
+            continue
         record = _conversation_record(item, board, account_id, redactions)
         if item.agent_id not in by_id:
             order.append(item.agent_id)

@@ -46,9 +46,19 @@ const keepAlive = new http.Agent({ keepAlive: true, maxSockets: 4 });
 // texto devolvido ao compositor não duplica o pedido.
 //   send: launch 45 s + open/resume 90 s = 135 s (chat sem run viva ou delivery «parallel»), logo 150 s.
 //   stop: cancel 20 s + espera do pull 6 s + pull 5 s = cerca de 31 s, logo 45 s.
+//   edit: abre um agente novo (launch 45 s + open 90 s = 135 s), o mesmo pior caso do `send`, logo 150 s.
+//   summarize: acorda o agente e espera o resumo do modelo (DEADLINES["summarize"] = 120 s no backend,
+//   mais o launch de 45 s), logo 180 s.
 // O objeto é exportado e lido a cada uso: o teste reduz os valores.
 const CONEXAO = {
-  prazos: { send: 150000, stop: 45000, answer: 30000, padrao: 15000, poll: 20000 },
+  prazos: {
+    send: 150000,
+    stop: 45000,
+    answer: 30000,
+    padrao: 15000,
+    poll: 20000,
+    summarize: 180000,
+  },
   recuo: [500, 1000, 2000, 4000, 5000],
 };
 
@@ -60,6 +70,8 @@ const PRAZO_DA_ACAO = {
   build: "send",
   stop: "stop",
   answer: "answer",
+  edit: "send",
+  summarize: "summarize",
 };
 const ACOES_ENTREGUES = Object.keys(PRAZO_DA_ACAO);
 
@@ -254,7 +266,9 @@ class ChatPage {
     };
     const query = () =>
       "rev=" + encodeURIComponent(shown.rev) + "&agent=" + encodeURIComponent(shown.agent);
-    const accept = (data) => {
+    // `acao` marca a resposta de uma ação cuja recusa a tela mostra no aviso do compositor (e não
+    // como toast): o documento volta igual, com esse campo a mais.
+    const accept = (data, acao) => {
       if (!data) return false;
       if (data.patch) {
         // Patch sobre outra revisão chegou fora de ordem: descarta; o próximo ciclo corrige.
@@ -265,7 +279,9 @@ class ChatPage {
         if (now.epoch === incoming.epoch && incoming.n < now.n) return false;
       }
       if (data.rev) shown = { rev: String(data.rev), agent: String(data.focused || "") };
-      webviewView.webview.postMessage(data);
+      webviewView.webview.postMessage(
+        acao === "edit" || acao === "summarize" ? { ...data, acao } : data,
+      );
       return true;
     };
     // Falhas seguidas de ligação com o processo; a tela mostra «Reconectando…» a partir da
@@ -341,7 +357,7 @@ class ChatPage {
           }
         } else {
           voltou();
-          accept(data);
+          accept(data, message.action);
         }
       }
       poll();
@@ -942,6 +958,7 @@ function deactivate() {
 module.exports = {
   activate,
   CONEXAO,
+  prazoDe,
   requestJson,
   deactivate,
   zoomTo,

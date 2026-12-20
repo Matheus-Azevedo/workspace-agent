@@ -21,7 +21,17 @@ _TARGETS = ("path", "file", "target", "pattern", "globPattern", "query", "comman
 # Prazo, em segundos, de cada chamada ao SDK. Sempre acima do prazo interno do SDK (unário 60 s, `launch_bridge` 30 s),
 # para o erro tipado dele chegar antes. O de `cancel` inclui a espera de `CONFIRM_WAIT`; somado ao que `Runs.cancel`
 # ainda gasta depois (`PULL_WAIT` + o pull final, 11 s), fica abaixo dos 30 s que a extensão dá a «Parar».
-DEADLINES = {"launch": 45.0, "open": 90.0, "resume": 90.0, "send": 75.0, "steer": 30.0, "cancel": 15.0, "pull": 5.0}
+# O de `summarize` inclui acordar o agente (`resume`) e o resumo do modelo; a extensão dá mais que launch + este.
+DEADLINES = {
+    "launch": 45.0,
+    "open": 90.0,
+    "resume": 90.0,
+    "send": 75.0,
+    "steer": 30.0,
+    "cancel": 15.0,
+    "pull": 5.0,
+    "summarize": 120.0,
+}
 # Quanto o `_read` espera `run.wait()` depois do stream (só quando o estado ainda não é conhecido), e quanto o cancelar
 # espera o fim do `_read`. `CONFIRM_WAIT` fica acima de `RESULT_WAIT`: o cancelar não perde a corrida para o `_result`.
 RESULT_WAIT = 5.0
@@ -30,7 +40,11 @@ CLOSE_WAIT = 5.0
 
 
 class RunStartError(Exception):
-    """A porta não conseguiu a operação. `code`: `auth`, `limit`, `busy`, `network`, `timeout` ou `other`."""
+    """A porta não conseguiu a operação.
+
+    `code`: `auth`, `limit`, `busy`, `network`, `timeout` ou `other`; o resumo soma `not_local` (agente de nuvem),
+    `empty` (sem conversa salva) e `no_summary` (o SDK não devolveu o texto).
+    """
 
     def __init__(self, code: str = "other", retry_after: str | None = None) -> None:
         super().__init__()
@@ -230,8 +244,13 @@ def _tool_counts(result: object) -> dict[str, object]:
     return {}
 
 
+def skills_listing(skills: list[dict[str, str]]) -> str:
+    """As linhas `- nome: resumo` que a run recebe das skills; sem o texto fixo da ferramenta e sem «- nenhuma»."""
+    return "\n".join(f"- {item['name']}: {item.get('summary') or ''}".rstrip() for item in skills)
+
+
 def _skill_description(skills: list[dict[str, str]]) -> str:
-    listed = "\n".join(f"- {item['name']}: {item.get('summary') or ''}".rstrip() for item in skills)
+    listed = skills_listing(skills)
     return (
         "Lê o SKILL.md de uma skill ligada nesta máquina. Quando o pedido combinar com a descrição "
         "de uma skill, chame com o nome dela antes de seguir e siga o que o arquivo diz. "
@@ -301,6 +320,19 @@ class SdkPort:
         # Nunca repete: depois de a chamada chegar à ponte, repetir duplicaria o pedido.
         slot = self._slots.get(agent_id)
         return self._call(self._on_lane(slot, lambda _reached: self._send(agent_id, prompt, mode)), DEADLINES["send"])
+
+    def summarize(self, request: RunRequest) -> str:
+        """O texto-resumo da conversa do agente local (`agent.summarize()`), sem enviar mensagem.
+
+        Nunca repete: a chamada pode ter chegado à ponte. `ConfigurationError` (nuvem) vira `not_local` e `BadRequestError`
+        (antes de haver conversa salva), `empty`; o texto do SDK não sobe, pois pode trazer a conversa.
+        """
+        slot = self._slots.get(request.agent_id) or slot_for(request.account, request.cwd)
+        self._ensure_slot(slot)
+        return self._call(  # type: ignore[return-value]
+            self._on_lane(slot, lambda reached: self._summarize(request, slot, reached)),
+            DEADLINES["summarize"],
+        )
 
     def _tools(self, holder: dict[str, str]) -> dict[str, object]:
         """As ferramentas do processo: a skill ligada e a pergunta que segura a run."""
@@ -623,10 +655,11 @@ class SdkPort:
         self._arm(run.id, self._slots.get(agent_id))
         return run.id
 
-    async def _resume(
+    async def _wake(
         self, request: RunRequest, slot: tuple[str, str], reached: dict[str, bool] | None = None
-    ) -> str:
-        from cursor_sdk import AgentOptions, AsyncAgent, LocalAgentOptions, SendOptions
+    ) -> tuple[object, dict[str, dict[str, object]]]:
+        """Reabre o agente salvo (`AsyncAgent.resume`), sem enviar. Devolve o agente e os servidores MCP da conta."""
+        from cursor_sdk import AgentOptions, AsyncAgent, LocalAgentOptions
 
         client = self._client(slot)
         if client is None:
@@ -651,8 +684,16 @@ class SdkPort:
             reached["value"] = True
         self._accounts[agent.agent_id] = request.account
         self._slots[agent.agent_id] = slot
+        return agent, servers
+
+    async def _resume(
+        self, request: RunRequest, slot: tuple[str, str], reached: dict[str, bool] | None = None
+    ) -> str:
+        from cursor_sdk import SendOptions
+
+        agent, servers = await self._wake(request, slot, reached)
         on_delta, bind = self._delta_pair()
-        run = await agent.send(
+        run = await agent.send(  # type: ignore[attr-defined]
             request.prompt,
             SendOptions(
                 mcp_servers=servers or None,
@@ -661,10 +702,43 @@ class SdkPort:
             ),  # type: ignore[arg-type]
         )
         bind(run.id)
-        self._agents[agent.agent_id] = agent
+        self._agents[agent.agent_id] = agent  # type: ignore[attr-defined]
         self._runs[run.id] = run
         self._arm(run.id, slot)
         return run.id
+
+    async def _summarize(
+        self, request: RunRequest, slot: tuple[str, str], reached: dict[str, bool] | None = None
+    ) -> str:
+        agent = self._agents.get(request.agent_id)
+        if agent is None:
+            agent, _servers = await self._wake(request, slot, reached)
+            # O agente reaberto fica vivo: o próximo envio usa `send`, sem outro `resume`.
+            self._agents[request.agent_id] = agent
+        summarize = getattr(agent, "summarize", None)
+        if not callable(summarize):
+            # Ponte antiga, sem o método.
+            raise RunStartError("not_local")
+        try:
+            run = await summarize()
+        except Exception as exc:
+            names = _names(exc)
+            if "ConfigurationError" in names:
+                raise RunStartError("not_local") from exc
+            if "BadRequestError" in names:
+                raise RunStartError("empty") from exc
+            raise
+        # A run do resumo não é do quadro: não entra em `_runs` nem em `_arm`; este é o único consumidor do stream.
+        failed = False
+        async for message in run.messages():  # type: ignore[attr-defined]
+            if getattr(message, "type", None) == "summary" and getattr(message, "status", "") == "error":
+                failed = True
+        # `SDKSummaryMessage` não traz o texto: ele só existe em `RunResult.result`.
+        result = await run.wait()  # type: ignore[attr-defined]
+        text = _text_of(getattr(result, "result", None)).strip()
+        if failed or getattr(result, "status", "") == "error" or not text:
+            raise RunStartError("no_summary")
+        return text
 
     async def _steer(self, run_id: str, text: str) -> bool | str:
         run = self._runs.get(run_id)

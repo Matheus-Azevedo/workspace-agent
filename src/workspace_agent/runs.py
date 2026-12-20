@@ -28,6 +28,7 @@ from workspace_agent.chat import (
     context_usage,
     decide_model,
     is_composer,
+    last_summary,
     merge_model_choice,
     model_identity,
     model_rows,
@@ -46,6 +47,10 @@ BUILTIN_SLASH = (
     ("/delete-worktree", "Remove o worktree."),
     ("/best-of-n", "Abre várias tentativas em paralelo."),
 )
+
+# O compositor não envia estes dois textos ao SDK: viram a ação `summarize`. O menu `/` só tem o primeiro.
+SUMMARY_COMMANDS = ("/summarize", "/compact")
+SUMMARY_ITEM = ("/summarize", "Resume a conversa para liberar contexto.")
 
 IsDir = Callable[[str], bool]
 ReadKey = Callable[[], str | None]
@@ -114,7 +119,28 @@ MESSAGES = {
     "network": "Sem conexão com o Cursor. Tente de novo.",
     "timeout": "O Cursor não respondeu a tempo.",
     "other": "A run não começou.",
+    # `summarize`: só estas frases, nunca o texto do SDK (que pode trazer a conversa).
+    "not_local": "O resumo não vale para esse agente.",
+    "empty": "Ainda não há conversa a resumir.",
+    "no_summary": "O resumo não veio. Tente de novo.",
+    "claude": "Não há resumo neste espaço.",
 }
+SUMMARY_RUNNING = "Pare a run antes de resumir."
+# `edit`: só estas frases. O aviso do espaço Claude vale enquanto o fork da sessão (tasks 2.14 e 2.15) não existe.
+EDIT_RUNNING = "Pare a run antes de editar."
+EDIT_CHANGED = "O fio mudou."
+EDIT_SUMMARIZING = "Aguarde o resumo antes de editar."
+EDIT_CLAUDE = "Editar ainda não está disponível neste espaço."
+# Aviso no fio quando a transcrição semeada perdeu as trocas mais antigas.
+SEED_NOTICE = "Conversa anterior cortada"
+# Limite, em caracteres, das mensagens anteriores que o agente novo recebe no primeiro prompt. Sem fonte no SDK
+# (tarefa 2.12 aberta): valor proposto no `code-spec.md`, a confirmar com o SDK real.
+SEED_LIMIT = 60_000
+SEED_HEAD = (
+    "Esta conversa recomeçou a partir de uma mensagem editada. As mensagens anteriores estão abaixo, só em texto "
+    "(as saídas de ferramentas e de arquivos não vêm)."
+)
+SEED_TAIL = "Mensagem atual do usuário (responda a esta):"
 RUN_FAILED = "A run terminou com erro."
 CANCEL_TIMEOUT = "O Cursor não confirmou o cancelamento. Tente de novo."
 SENDING = "Enviando…"
@@ -344,7 +370,7 @@ class Runs:
         self.read_model = read_model if read_model is not None else (lambda: "auto")
         self.read_period = lambda: None
         self.read_models = lambda: []
-        self.context_bits = lambda: {"skills": 0, "mcpTools": 0, "rulesText": ""}
+        self.context_bits = lambda: {"skillsText": "", "rulesText": ""}
         # O provedor do espaço (`cursor` ou `claude`) decide o menu `/` e a expansão (D21); `__main__` põe o do espaço.
         self.provider = "cursor"
         # Os modelos do provedor do espaço, para `/best-of-n`; `__main__` troca no espaço Claude pela lista Claude.
@@ -374,6 +400,13 @@ class Runs:
         # Agentes com uma ação ao SDK em curso (enviar, steer, continuar): a segunda recebe 409.
         self._inflight: set[str] = set()
         self._cancelling: set[str] = set()
+        # Agentes com `summarize` em curso: a tela mostra «Resumindo…» sem haver run.
+        self._summarizing: set[str] = set()
+        # Agentes que uma edição substituiu por outro: `conversations.json` não os traz de volta (`copy_store`).
+        self.retired: set[str] = set()
+        # Agente → (a linha editada, o prompt semeado que o SDK recebeu). Só em memória: leva texto da conversa e serve
+        # a `_clean_error`, para o erro do SDK não repetir a transcrição. Vale enquanto aquela linha for o último pedido.
+        self._seeds: dict[str, tuple[RunLine, str]] = {}
         self.questions = Questions()
         self.image_base = ""
         self.image_query = ""
@@ -581,6 +614,13 @@ class Runs:
                 if expanded != typed:
                     prompts.append(expanded)
                 break
+        seeded = self._seeds.get(agent_id)
+        if seeded is not None:
+            lines = self.board.thread(agent_id)
+            last = next((line for line in reversed(lines) if line.kind == "user" and line.state == ""), None)
+            if last is seeded[0]:
+                # O SDK recebeu a transcrição junto com o pedido: o erro pode citar trechos dela.
+                prompts.append(seeded[1])
         text = text[: ERROR_LIMIT * 4]
         for prompt in prompts:
             text = _without_shared(text, prompt)
@@ -614,7 +654,13 @@ class Runs:
             item = self.board.get(agent_id, run_id) or item
             if not item.lines or item.lines[-1].kind != "status":
                 item.lines.append(RunLine("status", state=item.status))
-        body = "\n".join(render_line(line) for line in self.board.thread(agent_id))
+        # A linha `summary` e o aviso de transcrição cortada são do editor: o celular não os recebe
+        # (`render_line` os mostraria como `status`).
+        body = "\n".join(
+            render_line(line)
+            for line in self.board.thread(agent_id)
+            if line.kind != "summary" and line.state != "seed_trimmed"
+        )
         if body:
             body += "\n"
         return _text(200, body)
@@ -667,11 +713,195 @@ class Runs:
         if owned is not None:
             _carry(owned, item)
         item.lines.append(RunLine("user", text=prompt.strip()))
+        # O prompt semeado da edição só serve ao erro da primeira run do agente novo.
+        self._seeds.pop(agent_id, None)
         self.changes.bump()
         return _json(
             201,
             {"agentId": item.agent_id, "runId": item.run_id, "status": item.status},
         )
+
+    def _summarizer(self) -> Callable[[RunRequest], str] | None:
+        """O `summarize` da porta. Decide pela presença do método: o Claude não o tem, e o espaço Claude nunca o usa."""
+        if self.provider == "claude":
+            return None
+        return getattr(self.port, "summarize", None)  # type: ignore[no-any-return]
+
+    @_guarded
+    def summarize(self, agent_id: str) -> Outcome:
+        """Resume a conversa do agente local (`agent.summarize()`), sem enviar mensagem e sem abrir run.
+
+        O resultado entra no fio como linha `summary`. Usa `_inflight` e `_io()` como o `send`, e não barra o cancelar.
+        """
+        if not self.board.knows(agent_id):
+            return _text(404, "Essa run não existe.")
+        summarizer = self._summarizer()
+        if summarizer is None:
+            return _text(422, MESSAGES["claude"])
+        if not agent_is_of(self.provider, agent_id):
+            return _text(404, "O agente salvo não foi encontrado.")
+        active = self.board.active(agent_id)
+        if active is not None and active.status == "running":
+            return _text(409, SUMMARY_RUNNING)
+        if agent_id in self._inflight:
+            return _text(409, SENDING)
+        if agent_id in self._cancelling:
+            return _text(409, CANCELLING)
+        owned = next((item for item in self.board.listed() if item.agent_id == agent_id), None)
+        if agent_id.startswith("draft-") or not any(line.kind == "user" for line in self.board.thread(agent_id)):
+            # Sem conversa não há o que resumir: nada é chamado, o fio não muda e nenhuma run abre.
+            return _json(200, {"summarized": False})
+        prepared, blocked = self._prepare_model(_conversation_model(owned))
+        if blocked:
+            return _text(403, NOTICE_EMPTY)
+        cwd, dirs = self._resume_roots(owned)
+        request = RunRequest(self.read_key() or "", cwd, "", dirs)
+        request.model = prepared
+        request.account = (owned.account if owned is not None else "") or self._scope.account
+        request.agent_id = agent_id
+        self._inflight.add(agent_id)
+        self._summarizing.add(agent_id)
+        self.changes.bump()
+        try:
+            try:
+                with self._io():
+                    text = summarizer(request)
+            except AgentGone:
+                return _text(404, "O agente salvo não foi encontrado.")
+            except Exception as exc:
+                return _text(502, explain(exc))
+            owned = next((item for item in self.board.listed() if item.agent_id == agent_id), None)
+            if owned is None:
+                # A conversa saiu do quadro durante a chamada (conta apagada, espaço trocado).
+                return _text(404, "Essa run não existe.")
+            owned.lines.append(RunLine("summary", text=text))
+        finally:
+            self._inflight.discard(agent_id)
+            self._summarizing.discard(agent_id)
+        self.changes.bump()
+        self.on_lines()
+        self.on_settled()
+        return _json(200, {"summarized": True})
+
+    @_guarded
+    def edit(self, agent_id: str, line: object, original: str, text: str) -> Outcome:
+        """Edita uma mensagem do usuário: trunca o fio a partir dela e recomeça com o texto editado, num agente novo.
+
+        O SDK do Cursor não tem rewind: a conversa passa a um agente semeado com as mensagens anteriores (transcrição de
+        texto) e o `agentId` muda. A aba e o histórico seguem a conversa; o registro antigo ganha a marca `retired`.
+        `line` é o índice da linha `user` em `board.thread`; `original` é o texto dela, para detectar fio que mudou.
+        Usa `_inflight` e `_io()` como o `send`, e não barra o cancelar de outra conversa. Falha da porta não muda nada.
+        """
+        if not self.board.knows(agent_id):
+            return _text(404, "Essa run não existe.")
+        if not agent_is_of(self.provider, agent_id):
+            return _text(404, "O agente salvo não foi encontrado.")
+        if self.provider == "claude":
+            # O fork da sessão (uuid por mensagem e `fork_session`) é ponto a confirmar: o fio não é tocado.
+            return _text(422, EDIT_CLAUDE)
+        if text.strip() == "":
+            return _text(400, "Informe o prompt.")
+        active = self.board.active(agent_id)
+        if active is not None and active.status == "running":
+            return _text(409, EDIT_RUNNING)
+        if agent_id in self._summarizing:
+            return _text(409, EDIT_SUMMARIZING)
+        if agent_id in self._inflight:
+            return _text(409, SENDING)
+        if agent_id in self._cancelling:
+            return _text(409, CANCELLING)
+        thread = self.board.thread(agent_id)
+        index = _line_index(line)
+        if index is None or not 0 <= index < len(thread):
+            return _text(409, EDIT_CHANGED)
+        target = thread[index]
+        if target.kind != "user" or target.state != "" or target.text.strip() != original.strip():
+            return _text(409, EDIT_CHANGED)
+        if not self.gate.allows_local_run():
+            return _text(409, "Sem chave gravada, uma run local não começa.")
+        key = self.read_key()
+        if key is None:
+            return _text(409, "Sem chave gravada, uma run local não começa.")
+        owned = next((item for item in self.board.listed() if item.agent_id == agent_id), None)
+        prepared, blocked = self._prepare_model(_conversation_model(owned))
+        if blocked:
+            return _text(403, NOTICE_EMPTY)
+        first = next(position for position, entry in enumerate(thread) if entry.kind == "user" and entry.state == "")
+        kept = list(thread[:index])
+        waiting = [entry for run in self.board.runs_of(agent_id) for entry in run.pending_followups if entry.strip()]
+        dropped_queue = bool(waiting) or any(
+            entry.kind == "user" and entry.state in {"queued", "steer"} and entry.extra.get("followup")
+            for entry in thread[index + 1 :]
+        )
+        # Os pedidos «Na fila» que ficam antes da editada e nunca foram enviados passam a descartados, como no cancelar
+        # (a marca só entra com a troca feita; a transcrição já os deixa de fora).
+        left = list(waiting)
+        unsent: list[RunLine] = []
+        for entry in reversed(kept):
+            if entry.kind == "user" and entry.state in {"queued", "steer"} and entry.extra.get("followup") and entry.text in left:
+                left.remove(entry.text)
+                unsent.append(entry)
+        edited = text.strip()
+        expanded = self._for_agent(text)
+        prompt, trimmed = seed_prompt([entry for entry in kept if not any(entry is gone for gone in unsent)], expanded)
+        cwd, dirs = self._resume_roots(owned)
+        request = RunRequest(key, cwd, prompt, dirs)
+        request.model = prepared
+        request.account = (owned.account if owned is not None else "") or self._scope.account
+        request.mode = self._sdk_mode(owned.mode if owned is not None else "Agente")
+        self._inflight.add(agent_id)
+        try:
+            try:
+                with self._io():
+                    opened = self.port.open(request)  # type: ignore[attr-defined]
+            except Exception as exc:
+                return _text(502, explain(exc))
+            # Com a trava de volta, o fio pode ter mudado. O agente novo que ficou para trás é órfão no SDK, como no `send`.
+            current = self.board.thread(agent_id)
+            still = self.board.active(agent_id)
+            if (
+                not self.board.knows(agent_id)
+                or index >= len(current)
+                or current[index] is not target
+                or (still is not None and still.status == "running")
+            ):
+                return _text(409, EDIT_CHANGED)
+            owned = next((item for item in self.board.listed() if item.agent_id == agent_id), owned)
+            item = LocalRun(opened.agent_id, opened.run_id, "running", owned.folder if owned is not None else "")
+            if owned is not None:
+                _carry(owned, item)
+            item.account = request.account
+            item.cwd = request.cwd
+            item.dirs = tuple(request.dirs)
+            item.pending_followups = []
+            for run in self.board.runs_of(agent_id):
+                run.pending_followups = []
+            if index == first:
+                item.title = edited[:48]
+            for entry in unsent:
+                entry.state = "dropped"
+            item.lines.extend(kept)
+            if trimmed:
+                item.lines.append(RunLine("status", text=SEED_NOTICE, state="seed_trimmed"))
+            if dropped_queue:
+                item.lines.append(RunLine("status", text=QUEUE_DROPPED_MARK, state="queue_dropped"))
+            fresh = RunLine("user", text=edited)
+            item.lines.append(fresh)
+            self.board.replace_agent(agent_id, item)
+            self.retired.add(agent_id)
+            self._seeds.pop(agent_id, None)
+            if prompt != expanded:
+                self._seeds[item.agent_id] = (fresh, prompt)
+            for focus_key, focused in list(self._focus.items()):
+                if focused == agent_id:
+                    self._set_focus(focus_key, item.agent_id)
+            self._prune_pulls()
+        finally:
+            self._inflight.discard(agent_id)
+        self.changes.bump()
+        self.on_lines()
+        self.on_settled()
+        return _json(201, {"agentId": item.agent_id, "runId": item.run_id, "status": item.status})
 
     @_guarded
     def cancel(self, agent_id: str, run_id: str) -> Outcome:
@@ -900,15 +1130,15 @@ class Runs:
             bits = {}
         claude = self.provider == "claude"
         # O Context Usage estima o contexto do Cursor; no espaço Claude não há número a mostrar.
-        # Sem mensagem do usuário a estimativa seria só a base fixa (system prompt, ferramentas, skills): não marca consumo.
+        # Sem mensagem do usuário não há consumo a marcar (as skills e as regras sozinhas não contam como uso).
         started = any(line.kind == "user" for line in lines)
         usage = None if claude or not started else context_usage(
             lines,
             prepared,
             models,
-            skills=int(bits.get("skills") or 0),
-            mcp_tools=int(bits.get("mcpTools") or 0),
+            skills_text=str(bits.get("skillsText") or ""),
             rules_text=str(bits.get("rulesText") or ""),
+            summary_text=last_summary(lines),
         )
         document: dict[str, object] = {
             "folder": folder,
@@ -937,6 +1167,7 @@ class Runs:
             "sendLabel": view["sendLabel"],
             "working": status == "running",
             "asking": pending is not None,
+            "summarizing": focus is not None and focus.agent_id in self._summarizing,
             "runError": _run_error(lines, status),
             "notice": notice,
             "refused": self._refused,
@@ -987,6 +1218,10 @@ class Runs:
             self._skip_question()
         elif kind == "build":
             self._build()
+        elif kind == "summarize":
+            self._editor_summarize()
+        elif kind == "edit":
+            self._editor_edit(action)
         self.changes.bump()
         return self.editor_document()
 
@@ -1297,7 +1532,35 @@ class Runs:
         current[param_id] = value
         self._set_model(ident, [{"id": key, "value": val} for key, val in current.items()])
 
+    def _editor_summarize(self) -> None:
+        """`/summarize`, `/compact` e a ação `summarize`: resume a conversa em foco, sem mensagem do usuário."""
+        if self._summarizer() is None:
+            self._error = MESSAGES["claude"]
+            return
+        focus = self._focused()
+        if focus is None or focus.agent_id.startswith("draft-"):
+            # Aba nova: nada a resumir, e o texto nunca vira uma conversa.
+            return
+        self._keep(self.summarize(focus.agent_id))
+
+    def _editor_edit(self, action: dict[str, object]) -> None:
+        """A ação `edit {line, original, text}` da conversa em foco (ou de `agent`, se vier)."""
+        focus = self._focused()
+        agent = action.get("agent")
+        agent_id = agent if isinstance(agent, str) and agent else (focus.agent_id if focus is not None else "")
+        if not agent_id:
+            return
+        outcome = self.edit(agent_id, action.get("line"), str(action.get("original") or ""), str(action.get("text") or ""))
+        if outcome.status in {409, 422}:
+            # Recusa por regra (run em curso, fio mudou, espaço sem edição): aviso, sem apagar o que a pessoa digitou.
+            self._refused = outcome.body
+        else:
+            self._keep(outcome)
+
     def _editor_send(self, text: str, delivery: str = "steer") -> None:
+        if text.strip() in SUMMARY_COMMANDS:
+            self._editor_summarize()
+            return
         parsed = interpret(text)
         if parsed is not None:
             self._worktree_command(parsed[0], parsed[1])
@@ -1542,6 +1805,13 @@ class Runs:
         for name, description in BUILTIN_SLASH:
             items.append({"name": name, "description": description, "kind": "builtin"})
             seen.add(name)
+        # O builtin vence o comando de pasta de mesmo nome: `/compact` também é interceptado no compositor.
+        seen.update(SUMMARY_COMMANDS)
+        summary_item = {"name": SUMMARY_ITEM[0], "description": SUMMARY_ITEM[1], "kind": "builtin"}
+        if self._summarizer() is None:
+            # O motivo que o menu mostra: o Claude não tem resumo.
+            summary_item["disabled"] = MESSAGES["claude"]
+        items.append(summary_item)
         main = self._space_main(folder_name)
         if main is not None and self.is_dir(main.path):
             for command in listed_commands(self._root_paths(), self.provider):
@@ -1591,6 +1861,75 @@ class Runs:
         if extra.strip() == "":
             return body
         return f"{body}\n\n{extra.strip()}"
+
+
+def _seed_messages(kept: list[RunLine]) -> list[tuple[str, str]]:
+    """As mensagens que o modelo guardava, em texto: usuário e assistente (e o resumo, se houver).
+
+    Com uma linha `summary` mantida, vale o resumo e só o que veio depois dele. Fora: ferramenta, pensamento, plano,
+    pergunta, imagem, status e o pedido descartado.
+    """
+    summaries = [index for index, line in enumerate(kept) if line.kind == "summary" and line.text.strip()]
+    messages: list[tuple[str, str]] = []
+    rest = kept
+    if summaries:
+        messages.append(("Resumo da conversa anterior", kept[summaries[-1]].text.strip()))
+        rest = kept[summaries[-1] + 1 :]
+    for line in rest:
+        text = line.text.strip()
+        if not text:
+            continue
+        if line.kind == "user" and line.state != "dropped":
+            messages.append(("Usuário", text))
+        elif line.kind == "assistant":
+            messages.append(("Assistente", text))
+    return messages
+
+
+def seed_prompt(kept: list[RunLine], edited: str, limit: int | None = None) -> tuple[str, bool]:
+    """O primeiro prompt do agente novo: as mensagens anteriores como transcrição e, depois, o texto editado.
+
+    Sem mensagem anterior (editar a primeira) o prompt é só `edited`. Passando de `limit` caracteres, corta as trocas
+    mais antigas, inteiras (uma troca começa numa mensagem do usuário); a última, se ainda não couber, perde o começo.
+    Devolve o prompt e se houve corte.
+    """
+    messages = _seed_messages(kept)
+    if not messages:
+        return edited, False
+    cap = SEED_LIMIT if limit is None else limit
+    groups: list[list[str]] = []
+    for role, text in messages:
+        block = f"{role}: {text}"
+        if role == "Usuário" or not groups:
+            groups.append([block])
+        else:
+            groups[-1].append(block)
+
+    def size() -> int:
+        return sum(len(block) + 2 for group in groups for block in group)
+
+    trimmed = False
+    while len(groups) > 1 and size() > cap:
+        groups.pop(0)
+        trimmed = True
+    body = "\n\n".join(block for group in groups for block in group)
+    if len(body) > cap:
+        body = "…" + body[len(body) - max(cap - 1, 0) :] if cap > 1 else ""
+        trimmed = True
+    if not body:
+        return edited, trimmed
+    return f"{SEED_HEAD}\n\n{body}\n\n{SEED_TAIL}\n{edited}", trimmed
+
+
+def _line_index(raw: object) -> int | None:
+    """O índice de linha que o webview manda: inteiro (ou texto de dígitos); qualquer outra coisa não vale."""
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw
+    if isinstance(raw, str) and raw.strip().isdigit():
+        return int(raw.strip())
+    return None
 
 
 def _without_shared(text: str, prompt: str) -> str:
