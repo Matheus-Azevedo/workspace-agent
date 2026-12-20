@@ -288,3 +288,18 @@ Quando a tela não alcança o processo, ela SHALL mostrar a linha de status «Re
 
 - **WHEN** a pessoa aciona Parar e a requisição falha
 - **THEN** a tela avisa que não parou e o botão Parar continua disponível
+
+### Requirement: Context Usage sem conversa
+
+O menu Context Usage SHALL NOT mostrar percentual, tokens nem linhas de consumo enquanto a conversa em foco não tiver mensagem do usuário. Nesse estado o menu SHALL dizer «Sem uso ainda» e o anel SHALL ficar vazio. Com a primeira mensagem, o menu SHALL mostrar a estimativa de sempre.
+
+#### Scenario: Chat novo
+
+- **WHEN** a pessoa abre um chat novo e aciona o anel de contexto
+- **THEN** o menu diz «Sem uso ainda» e não mostra percentual, tokens nem linhas
+- **THEN** o anel está vazio
+
+#### Scenario: Primeira mensagem
+
+- **WHEN** a conversa tem a primeira mensagem do usuário
+- **THEN** o menu mostra o uso estimado do fio, com as linhas de sempre
