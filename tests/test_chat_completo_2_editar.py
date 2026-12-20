@@ -334,7 +334,8 @@ def test_editar_fila_antes_da_editada_fica_descartada_e_fora_da_transcricao() ->
     queued = RunLine("user", text="pedido que nunca saiu", state="queued", extra={"followup": True})
     item.lines.insert(_user_at(runs, "agent-1", 1), queued)
     item.pending_followups = ["pedido que nunca saiu"]
-    assert runs.edit("agent-1", _user_at(runs, "agent-1", 2), "terceira pergunta", "terceira reescrita").status == 201
+    # Com a linha «Na fila» antes, a terceira pergunta passa a ser a quarta linha `user` do fio.
+    assert runs.edit("agent-1", _user_at(runs, "agent-1", 3), "terceira pergunta", "terceira reescrita").status == 201
     assert queued.state == "dropped"
     assert "pedido que nunca saiu" not in port.opened[0].prompt
     assert any(line.state == "queue_dropped" for line in runs.board.thread("agent-novo-1"))
@@ -511,7 +512,7 @@ def test_seed_prompt_so_texto_e_com_resumo() -> None:
     assert trimmed is False
     assert "Resumo da conversa anterior: o resumo da conversa" in prompt
     assert "Usuário: depois do resumo" in prompt and "Assistente: resposta depois" in prompt
-    for absent in ("antigo que o resumo", "resposta antiga", "pensamento", "ferramenta", "enviado antes"):
+    for absent in ("antigo que o resumo", "resposta antiga", "pensamento fora", "ferramenta fora", "enviado antes"):
         assert absent not in prompt
     assert prompt.endswith(f"{SEED_TAIL}\ntexto editado")
     # Sem mensagem anterior, o prompt é só o texto editado.
