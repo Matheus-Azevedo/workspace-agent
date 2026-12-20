@@ -1164,3 +1164,14 @@ Escrito depois de implementar; não substitui as seções acima. Nenhum teste fo
 - 1.9: `extension.js` não mudou. O `load` do webview recriado devolve `focused` e `rev`, de onde `trocaRascunho` restaura; sem `retainContextWhenHidden`.
 - Fechar a última aba com texto no compositor mantém o texto na tela e o passa para a próxima aba que abrir (decisão da pessoa).
 - Testes de tela do menu (`test_chat_html_context_usage_honesto`, `test_desenha_contexto_sem_limite_em_node`) estão em `tests/test_chat_completo_1_rascunho.py`, junto com os do rascunho.
+
+### Fase 2 — D e F (apply de 2026-12-20, sem `pytest`)
+
+Validação só estática (`py_compile`, `node --check`, Prettier, ESLint) e leitura. Os testes novos (`test_chat_completo_2_summarize.py`, `_2_editar.py`, `_2_front.py`) **nunca rodaram**.
+
+- **Abertas (ponto a confirmar):** 2.12 (tamanho máximo do prompt), 2.14 (uuid por mensagem, Claude) e 2.15 (`fork_session`, Claude).
+- **2.12, pesquisa de leitura:** o `cursor-sdk` 1.5.3 e a bridge não impõem limite de prompt (o Connect aceita até 4 GiB; nada em `types.py`, `_agent.py`, `_connect.py`). O teto real é a janela de contexto do modelo em tokens (~200k pela documentação, confiança média; o modelo exato não foi verificado). `SEED_LIMIT = 60_000` caracteres (~15–20k tokens) fica como escolha de custo, não limite do SDK. O SDK não tem erro dedicado de «prompt grande demais»; se o servidor recusar, chega como `CursorSDKError` genérico (`BadRequestError` ou `RateLimitError`). Não há tratamento próprio; reproduzir com um prompt de ~1 MB antes de criar um.
+- **Summarize:** `DEADLINES["summarize"] = 120 s`; extensão em 180 s. Código novo `no_summary` («O resumo não veio. Tente de novo.») no lugar de `RunStartError("other")`. `~Conversation` continua contando as linhas anteriores ao resumo; `summary` fica fora de `CONVERSATION_KINDS`. Escolher «Summarize» no menu só insere o chip; o Enter executa (decisão da pessoa). `/compact` só vale digitado.
+- **Editar:** identidade da linha = índice em `board.thread` + texto cru (`data-original` no wrapper `.user-linha`); sem id estável. Recusas por regra em `document["refused"]` (aviso `info` na tela); falha do SDK, 404, 403 e 400 em `document["error"]`. `RunBoard.replace_agent` troca o agente mantendo a posição da aba. `retired` fica só em memória (`Runs.retired`) e `_write_conversations` o ignora ao ler e ao escrever. O prompt semeado fica em `Runs._seeds` (memória), nunca no fio nem no disco. Corte da transcrição: remove trocas inteiras desde a mais antiga e acrescenta a linha `status` «Conversa anterior cortada» (`state="seed_trimmed"`).
+- **Espaço Claude:** o botão «Editar» fica escondido (decisão da pessoa; classe `sem-editar` no fio) e o servidor recusa `edit` (422) enquanto 2.14 e 2.15 estiverem abertas.
+- **Para a Fase 3:** o índice da linha `user` entra na chave do cache por linha (3.4); o gravador por conversa apaga o arquivo das conversas `retired` (3.11/3.12).

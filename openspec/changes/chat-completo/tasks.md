@@ -28,25 +28,25 @@
 
 ## 2. Fase 2 — D e F
 
-- [ ] 2.1 D: desenhar em `docs/design/editor.html` primeiro a linha `summary` no fio, o item «Summarize» no menu `/` e o estado desabilitado com o motivo (Claude)
-- [ ] 2.2 D: `SdkPort.summarize(agent)` chama `agent.summarize()` com prazo, lê o stream de `SDKSummaryMessage` e devolve o texto do `result`; `ConfigurationError` (cloud) e `BadRequestError` (sem conversa) viram mensagem própria (`sdk_run.py`)
-- [ ] 2.3 D: ação `summarize` em `Runs`: usa `_inflight` e `_io()` como `send`, recusa com run em curso, conversa vazia não faz nada, grava a linha `summary` no fio e na conversa (`runs.py`, `domain.py`)
-- [ ] 2.4 D: compositor reconhece `/summarize` e `/compact` sem enviar mensagem; item «Summarize» no menu `/`, desabilitado com o motivo no Claude (`chat.py`, `chat.html`)
-- [ ] 2.5 D: `context_usage` liga a linha «Summarized conversation» ao tamanho do texto-resumo (`chat.py`)
-- [ ] 2.6 D: testes com `tests/fake_sdk.py`: resumo feliz, cloud, sem conversa, falha injetável, run em curso recusada, Claude desabilitado, linha de contexto atualizada
-- [ ] 2.7 F: desenhar em `docs/design/editor.html` primeiro «Editar» na mensagem do usuário (hover), a edição no lugar do balão com «Edit message...» (Enter envia, Esc cancela) e o botão desabilitado com run em curso
-- [ ] 2.8 F (sub 1, identidade da linha): ação `edit {line, text}` com o índice da linha `user` mais o texto original; aviso «O fio mudou» se não bater; o `code-spec.md` decide se vira id estável (`runs.py`, `domain.py`)
-- [ ] 2.9 F (sub 3, truncar fio e gravação): remover as linhas a partir da editada no `board` e substituir o registro em `conversations.json`, com `pending_followups` descartada e «Fila descartada» no fio (`runs.py`, `copy_store.py`)
-- [ ] 2.10 F (sub 5, bloqueio): aviso «Pare a run antes de editar» com run em curso; durante o `edit` vale `_inflight` e `cancelar` não é barrado (`runs.py`)
-- [ ] 2.11 F (sub 4, agente novo semeado no Cursor local): montar a transcrição das mensagens anteriores com limite de caracteres (corte do mais antigo e aviso no fio), `open` do agente novo com ela e trocar o agente da aba como o primeiro envio (`create` + `drop_agent`, `runs.py:1305-1313`; não existe rebind), marcar o registro antigo `retired` e religar aba e histórico ao `agentId` novo pelo rebind existente; editar a primeira mensagem abre agente limpo (`runs.py`, `sdk_run.py`)
+- [x] 2.1 D: desenhar em `docs/design/editor.html` primeiro a linha `summary` no fio, o item «Summarize» no menu `/` e o estado desabilitado com o motivo (Claude)
+- [x] 2.2 D: `SdkPort.summarize(agent)` chama `agent.summarize()` com prazo, lê o stream de `SDKSummaryMessage` e devolve o texto do `result`; `ConfigurationError` (cloud) e `BadRequestError` (sem conversa) viram mensagem própria (`sdk_run.py`)
+- [x] 2.3 D: ação `summarize` em `Runs`: usa `_inflight` e `_io()` como `send`, recusa com run em curso, conversa vazia não faz nada, grava a linha `summary` no fio e na conversa (`runs.py`, `domain.py`)
+- [x] 2.4 D: compositor reconhece `/summarize` e `/compact` sem enviar mensagem; item «Summarize» no menu `/`, desabilitado com o motivo no Claude (`chat.py`, `chat.html`)
+- [x] 2.5 D: `context_usage` liga a linha «Summarized conversation» ao tamanho do texto-resumo (`chat.py`)
+- [x] 2.6 D: testes com `tests/fake_sdk.py`: resumo feliz, cloud, sem conversa, falha injetável, run em curso recusada, Claude desabilitado, linha de contexto atualizada
+- [x] 2.7 F: desenhar em `docs/design/editor.html` primeiro «Editar» na mensagem do usuário (hover), a edição no lugar do balão com «Edit message...» (Enter envia, Esc cancela) e o botão desabilitado com run em curso
+- [x] 2.8 F (sub 1, identidade da linha): ação `edit {line, text}` com o índice da linha `user` mais o texto original; aviso «O fio mudou» se não bater; o `code-spec.md` decide se vira id estável (`runs.py`, `domain.py`)
+- [x] 2.9 F (sub 3, truncar fio e gravação): remover as linhas a partir da editada no `board` e substituir o registro em `conversations.json`, com `pending_followups` descartada e «Fila descartada» no fio (`runs.py`, `copy_store.py`)
+- [x] 2.10 F (sub 5, bloqueio): aviso «Pare a run antes de editar» com run em curso; durante o `edit` vale `_inflight` e `cancelar` não é barrado (`runs.py`)
+- [x] 2.11 F (sub 4, agente novo semeado no Cursor local): montar a transcrição das mensagens anteriores com limite de caracteres (corte do mais antigo e aviso no fio), `open` do agente novo com ela e trocar o agente da aba como o primeiro envio (`create` + `drop_agent`, `runs.py:1305-1313`; não existe rebind), marcar o registro antigo `retired` e religar aba e histórico ao `agentId` novo pelo rebind existente; editar a primeira mensagem abre agente limpo (`runs.py`, `sdk_run.py`)
 - [ ] 2.12 F: confirmar o tamanho máximo do prompt de contexto do agente semeado no SDK real (ponto a confirmar)
-- [ ] 2.13 F (sub 6, celular): o `agentId` novo aparece na próxima listagem e a conversa antiga não fica duplicada na lista (`runs.py`, `http.py`)
+- [x] 2.13 F (sub 6, celular): o `agentId` novo aparece na próxima listagem e a conversa antiga não fica duplicada na lista (`runs.py`, `http.py`)
 - [ ] 2.14 F (sub 2, uuid por mensagem, só Claude): capturar o `uuid` da mensagem do usuário e do assistente no `claude_run.py` e gravá-lo na linha (`extra`), sem ir ao celular nem aos logs (ponto a confirmar)
 - [ ] 2.15 F: edição no espaço Claude com `resume`, `fork_session=True`, `resume_session_at` e `resume_drops_turn` (ponto a confirmar) (`claude_run.py`)
-- [ ] 2.16 F (sub 7, fake): `FakeAgent` aceita o prompt semeado e o fake do `claude_agent_sdk` expõe `fork_session` (`tests/fake_sdk.py`)
-- [ ] 2.17 F: `chat.html` com «Editar», edição no lugar do balão, envio pela ação `edit` e botão desabilitado com run em curso, conforme o desenho
-- [ ] 2.17b F e D: `edit` e `summarize` entram em `PRAZO_DA_ACAO` na extensão (hoje cairiam em 15 s), sempre maiores que o prazo do backend; `data-line` das mensagens em wrapper, sem quebrar `fioTemPedido` (`editor-extension/extension.js`, `chat.html`)
-- [ ] 2.18 F: testes: índice trocado dá 409, texto trocado dá 409, truncar remove o fio e a gravação, fila descartada, run em curso recusa, agente novo semeado, primeira mensagem sem contexto, celular sem duplicata, `cancelar` noutra conversa durante um `edit` pendurado
+- [x] 2.16 F (sub 7, fake): `FakeAgent` aceita o prompt semeado e o fake do `claude_agent_sdk` expõe `fork_session` (`tests/fake_sdk.py`)
+- [x] 2.17 F: `chat.html` com «Editar», edição no lugar do balão, envio pela ação `edit` e botão desabilitado com run em curso, conforme o desenho
+- [x] 2.17b F e D: `edit` e `summarize` entram em `PRAZO_DA_ACAO` na extensão (hoje cairiam em 15 s), sempre maiores que o prazo do backend; `data-line` das mensagens em wrapper, sem quebrar `fioTemPedido` (`editor-extension/extension.js`, `chat.html`)
+- [x] 2.18 F: testes: índice trocado dá 409, texto trocado dá 409, truncar remove o fio e a gravação, fila descartada, run em curso recusa, agente novo semeado, primeira mensagem sem contexto, celular sem duplicata, `cancelar` noutra conversa durante um `edit` pendurado
 
 ## 3. Fase 3 — B
 
