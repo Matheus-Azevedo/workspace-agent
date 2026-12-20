@@ -2164,7 +2164,18 @@
           });
           if (tirou) gravaRascunhos();
         }
-        if (!novo) return;
+        if (!novo) {
+          // Sem aba aberta: o texto fica na tela e passa para a próxima aba que abrir.
+          if (
+            data &&
+            Array.isArray(data.tabs) &&
+            data.tabs.length === 0 &&
+            typeof focoAtual === "string"
+          ) {
+            focoAtual = "";
+          }
+          return;
+        }
         const epoca = String(data.rev || "").split(".")[0];
         if (epoca) epocaAtual = epoca;
         // `draft-N` de outro processo é outra aba com o mesmo nome.
@@ -2197,7 +2208,8 @@
         const entrada = composerDraft[novo];
         // O envio de uma aba `draft-N` a troca pelo agente real: o texto digitado depois do envio
         // é da aba nova. O mesmo vale para o primeiro documento, se já havia texto.
-        const adota = saiu === undefined || (saiuSumiu && String(saiu).indexOf("draft-") === 0);
+        const adota =
+          saiu === undefined || saiu === "" || (saiuSumiu && String(saiu).indexOf("draft-") === 0);
         if (entrada) definePedido(entrada.t);
         else if (adota && texto.trim()) agendaRascunho();
         else definePedido("");

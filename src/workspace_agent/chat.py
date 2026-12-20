@@ -288,7 +288,7 @@ def default_params_for(model: object) -> list[dict[str, str]]:
     return rows
 
 
-CONVERSATION_KINDS = frozenset({"user", "assistant", "thinking", "tool"})
+CONVERSATION_KINDS = frozenset({"user", "assistant", "thinking", "tool", "plan", "question"})
 
 
 def _tokens_of(text: str) -> int:

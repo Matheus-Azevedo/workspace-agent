@@ -442,7 +442,7 @@ def test_fake_claude_rewind_files_restaura_o_estado_dos_arquivos(monkeypatch: py
 
         # Sem `enable_file_checkpointing`, o CLI recusa.
         (tmp_path / "a.txt").write_text("v1", encoding="utf-8")
-        (tmp_path / "b.txt").unlink()
+        (tmp_path / "b.txt").unlink(missing_ok=True)
         plain = await edit()
         with pytest.raises(module.ClaudeSDKError):
             await plain.rewind_files(plain.user_uuids[0])
@@ -450,7 +450,7 @@ def test_fake_claude_rewind_files_restaura_o_estado_dos_arquivos(monkeypatch: py
         # Sem armazém (`checkpoints is None`), só registra a chamada, sem tocar em arquivo.
         sdk.checkpoints = None
         (tmp_path / "a.txt").write_text("v1", encoding="utf-8")
-        (tmp_path / "b.txt").unlink()
+        (tmp_path / "b.txt").unlink(missing_ok=True)
         bare = await edit(enable_file_checkpointing=True)
         await bare.rewind_files(bare.user_uuids[0])
         assert ("rewind_files", bare.user_uuids[0]) in bare.calls
