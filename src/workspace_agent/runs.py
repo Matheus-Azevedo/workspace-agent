@@ -900,7 +900,9 @@ class Runs:
             bits = {}
         claude = self.provider == "claude"
         # O Context Usage estima o contexto do Cursor; no espaço Claude não há número a mostrar.
-        usage = None if claude else context_usage(
+        # Sem mensagem do usuário a estimativa seria só a base fixa (system prompt, ferramentas, skills): não marca consumo.
+        started = any(line.kind == "user" for line in lines)
+        usage = None if claude or not started else context_usage(
             lines,
             prepared,
             models,

@@ -1034,3 +1034,34 @@ def test_run_lock_de_pull_some_com_a_run() -> None:
     runs._take("agent-3", "run-1")
     runs.drop_account("outra")
     assert ("agent-3", "run-1") not in runs._pulls
+
+
+# -- 7. Context Usage sem conversa ---------------------------------------------------------------
+
+
+def test_chat_context_usage_chat_novo_sem_numero() -> None:
+    """[chat-do-editor] Context Usage sem conversa / Chat novo: sem mensagem do usuário não há consumo."""
+    runs, _port = _runs()
+    assert runs.editor_document()["contextUsage"] is None
+    # Uma aba nova (rascunho) também não marca a base fixa.
+    document = runs.editor_act({"action": "new"})
+    assert document["contextUsage"] is None
+
+
+def test_chat_context_usage_primeira_mensagem_estima() -> None:
+    """[chat-do-editor] Context Usage sem conversa / Primeira mensagem: com a mensagem volta a estimar."""
+    runs, _port = _runs()
+    _hold(runs, "agent-1", "repo", "pessoal", "um pedido")
+    usage = runs.editor_document()["contextUsage"]
+    assert usage is not None
+    assert any(part["id"] == "conversation" for part in usage["parts"])
+
+
+def test_chat_context_usage_restaurado_com_fio(tmp_path: Path) -> None:
+    runs, _port = _runs()
+    _hold(runs, "agent-1", "repo", "pessoal", "um pedido")
+    write_conversations(tmp_path, runs, "pessoal", ())
+    again, _other = _runs()
+    again.restore(tmp_path / "conversations.json")
+    again.editor_act({"action": "select", "id": "agent-1"})
+    assert again.editor_document()["contextUsage"] is not None

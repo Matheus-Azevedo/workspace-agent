@@ -1391,3 +1391,15 @@ def test_chat_always_has_an_open_tab_and_drafts_are_not_saved(tmp_path: Path) ->
     _write_conversations(tmp_path, runs, None, ())
     saved = json.loads((tmp_path / "conversations.json").read_text(encoding="utf-8"))
     assert saved["conversations"] == []
+
+
+def test_chat_html_context_usage_sem_uso_ainda() -> None:
+    """[chat-do-editor] Context Usage sem conversa: o desenho e a tela têm o estado vazio."""
+    for source in (CHAT_HTML, DESIGN):
+        assert 'id="contexto-vazio"' in source
+        assert "Sem uso ainda" in source
+        assert 'id="contexto-resumo"' in source
+    body = _function_body(CHAT_HTML, "desenhaContexto")
+    assert _tem('getElementById("contexto-vazio").hidden = !!usage', body)
+    assert _tem('"contexto-resumo", "contexto-barra", "contexto-partes"', body)
+    assert _tem("!usage", body)

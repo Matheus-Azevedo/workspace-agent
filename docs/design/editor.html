@@ -2659,6 +2659,14 @@
         margin-bottom: 8px;
         font-size: 12px;
       }
+      .context-empty {
+        margin: 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .context-menu [hidden] {
+        display: none;
+      }
       .context-bar {
         display: flex;
         height: 6px;
@@ -3479,7 +3487,8 @@
                   >
                   <button class="context-close" id="contexto-fechar" type="button">─</button>
                 </div>
-                <div class="context-summary">
+                <p class="context-empty" id="contexto-vazio" hidden>Sem uso ainda</p>
+                <div class="context-summary" id="contexto-resumo">
                   <b>13% Full</b>
                   <span>~33K / 256K Tokens</span>
                 </div>
@@ -5962,6 +5971,12 @@
         fechaMenus();
         if (!abrir) return;
         menu.hidden = false;
+        // Sem mensagem do usuário na conversa o menu não marca consumo: «Sem uso ainda».
+        var semUso = !fio.querySelector(".user");
+        document.getElementById("contexto-vazio").hidden = !semUso;
+        ["contexto-resumo", "contexto-barra", "contexto-partes"].forEach(function (id) {
+          document.getElementById(id).hidden = semUso;
+        });
         posicionaMenuChip(menu, this);
       });
       document.getElementById("contexto-fechar").addEventListener("click", function () {
