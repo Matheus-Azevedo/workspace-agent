@@ -14,6 +14,7 @@ Rastreio: RF-004, RF-005, RNF-004.
 - A extensão SHALL ter prazo nas requisições, avisar a tela quando a conexão cair (linha «Reconectando…» no fio, como o Cursor) e devolver o texto ao compositor quando o envio não chegou. Parar e responder pergunta que não chegaram SHALL avisar.
 - O gravador de conversas SHALL sobreviver a `OSError` (disco cheio, permissão): hoje o erro mata a thread de gravação e sobe até o chat e o cancelar. Passa a registrar no log e tentar de novo.
 - Fim de run SHALL ler o estado final de `run.wait()` e não de `run.status` solto.
+- O Context Usage SHALL NOT marcar consumo numa conversa sem mensagem: a estimativa é uma base fixa (system prompt, ferramentas, subagents, skills × 800) que hoje aparece já no chat novo (visto em 2026-12-20: ~48,8K / 256K, 19%, com «Conversation 0»). Sem mensagem do usuário o menu diz «Sem uso ainda» e o anel fica vazio. Calibrar as constantes ou usar os tokens reais do SDK continua fora desta change.
 
 ## Capabilities
 
@@ -24,7 +25,7 @@ _(nenhuma)_
 ### Modified Capabilities
 
 - `run`: motivo do erro, erros tipados, prazo nas chamadas, bridge relançada, cancelar confirmado, gravador resiliente.
-- `chat-do-editor`: aviso de erro acima do compositor como o do Cursor, linha «Reconectando…», texto restaurado quando o envio falha.
+- `chat-do-editor`: aviso de erro acima do compositor como o do Cursor, linha «Reconectando…», texto restaurado quando o envio falha, Context Usage sem número em conversa sem mensagem.
 
 ## Impact
 
@@ -34,6 +35,6 @@ _(nenhuma)_
 ## Non-goals
 
 - Eficiência do servidor (cache de markdown por linha, coalescer eventos, payload só com o que mudou, gravar só a conversa alterada). Fica para a change seguinte.
-- Reanexar a run depois de reiniciar o processo (`observe(after_offset)`), uso real de tokens, `summarize()`, `idempotency_key`, saída de shell ao vivo, checkpoint, editar e reenviar, aprovação de comando shell.
+- Reanexar a run depois de reiniciar o processo (`observe(after_offset)`), uso real de tokens e calibrar a estimativa do Context Usage, `summarize()`, `idempotency_key`, saída de shell ao vivo, checkpoint, editar e reenviar, aprovação de comando shell.
 - Rascunho por aba, duplo Enter, formulário de perguntas, botão de ir ao fim e atalhos.
 - Mudar `CHAT_WAIT` ou o modelo de várias runs da change `chat-cursor-runs-ecra-e-velocidade`.

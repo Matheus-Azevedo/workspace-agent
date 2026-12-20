@@ -175,6 +175,25 @@ Só manual (roteiro curto):
 - `retry_after` sem formato definido → só aparece quando for só dígitos.
 - Tema Light: `dropdown.background` do tema (`#ffffff`) difere de `--raised` (`#f3f3f5`); o aviso usa `--aviso-bg` com o valor do tema, sem mexer em `--raised`.
 
+## 5a. Context Usage sem conversa (tasks 7.*)
+
+Rastreio: RF-004 / tasks `7.*`. Lido nesta sessão: `chat.py:338-385` (`context_usage`), `runs.py:892-912` (`editor_document`), `chat.html:1545-1565` e `:2061-2105` (`desenhaContexto`), `docs/design/editor.html:3474-3488`, `:5960-5990`, `tests/test_chat.py:814-835`.
+
+ANTES: `editor_document` chama `context_usage` sempre (exceto espaço Claude, que manda `None`); num chat novo a base fixa dá ~19% (visto: 48,8K / 256K, Skills 40K = ~50 skills × 800).
+DEPOIS: `usage = None` também quando `lines` (fio da conversa em foco) não tem linha de `kind == "user"`. Sem outro campo novo; a tela já recebe `contextUsage` nulo e usa `data.contextUsage || null`. `desenhaContexto(null)`: esconde `.context-summary`, `#contexto-barra` e `#contexto-partes` e mostra `<p class="context-empty" id="contexto-vazio">Sem uso ainda</p>` (texto 12px, `--muted`, mesma folga do resumo); com `usage`, o inverso. O anel (`contexto-anel`) já fica vazio com `pct = 0`. Link «View Report» e botão fechar não mudam. O desenho entra primeiro em `docs/design/editor.html` (mock do menu em `:3474-3488` e o script `:5972-5990`, que ganha uma variante vazia, ligada pelo estado do mock «chat novo»).
+
+| Path                                                                                       | Alteração                                            |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| `docs/design/editor.html`                                                                  | editar — estado «Sem uso ainda» (primeiro)           |
+| `src/workspace_agent/runs.py`                                                              | editar — `usage = None` sem linha `user`             |
+| `editor-extension/chat.html`                                                               | editar — `#contexto-vazio` e `desenhaContexto(null)` |
+| `tests/test_chat.py`, `tests/test_chat_confiavel.py`                                       | editar/criar — testes abaixo                         |
+| `openspec/specs/chat-do-editor/spec.md`, `docs/CONVENCOES-APP.md`, `docs/design/README.md` | editar — requisito e frase                           |
+
+Testes: `test_chat_context_usage_chat_novo_sem_numero` (B) [Context Usage sem conversa / Chat novo]: runs sem linhas → `editor_document()["contextUsage"] is None`. `test_chat_context_usage_primeira_mensagem_estima` (B) [Primeira mensagem]: `_hold(..., "um pedido")` → `contextUsage["parts"]` com `conversation`. `test_chat_context_usage_restaurado_com_fio` (B): conversa restaurada de `conversations.json` com linha `user` → estimativa. `test_chat_html_context_usage_sem_uso_ainda` (C): `CHAT_HTML` e `DESIGN` têm `contexto-vazio` e «Sem uso ainda»; `desenhaContexto` trata `usage` nulo escondendo resumo, barra e linhas. O teste `test_context_usage_modal_and_composer_actions_exist` segue valendo (o `_hold` tem linha `user`).
+
+Fora: tokens reais do SDK e calibrar as constantes (800 por skill, 4,5K de ferramentas, 1,4K de subagents) ficam para a change seguinte.
+
 ## 5b. Emendas do apply
 
 - **Margem do aviso:** `margin: 0 14px -10px`, não `0 14px 4px`. O `.chat` tem `gap:14px`; com `4px` a folga real seria 18px. Conferido por screenshot no `chat.html`. Os dois asserts antigos de `test_chat.py` (cor e margem do `.uso-aviso`) mudaram de acordo.

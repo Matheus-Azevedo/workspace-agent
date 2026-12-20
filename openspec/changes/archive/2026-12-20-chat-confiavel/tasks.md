@@ -36,10 +36,18 @@
 - [x] 5.1 `requestJson` com timeout e `{offline:true}`; `poll` com recuo e aviso à tela (`editor-extension/extension.js`)
 - [x] 5.2 Desenhar em `docs/design/editor.html` primeiro a linha de status «Reconectando…» no fio e o aviso «Falha de conexão»; depois em `chat.html`, mais o texto restaurado no envio que falhou e o aviso em Parar e resposta perdidos
 - [x] 5.3 `OSError` tratado dentro de `flush`: loga sem conteúdo, mantém a thread de `_loop` viva e não sobe por `on_settled` (`copy_store.py`)
-- [ ] 5.4 Testes do gravador; roteiro manual da extensão (derrubar o processo com a run em curso)
+- [x] 5.4 Testes do gravador; roteiro manual da extensão (derrubar o processo com a run em curso)
 
 ## 6. Specs, docs, review
 
 - [x] 6.1 Atualizar specs principais `run` e `chat-do-editor` (requisito «Cancelar termina a run» emendado)
 - [x] 6.2 Atualizar docs do que o código passou a fazer
 - [x] 6.3 `/opsx-code-spec` antes do apply; sincronizar issue; review
+
+## 7. Context Usage sem conversa
+
+- [x] 7.1 Desenhar em `docs/design/editor.html` primeiro o estado «Sem uso ainda» do menu Context Usage (sem percentual, sem barra, sem linhas)
+- [x] 7.2 `editor_document` manda `contextUsage: null` quando o fio em foco não tem linha `user` (`runs.py`)
+- [x] 7.3 `chat.html`: `desenhaContexto(null)` mostra «Sem uso ainda» e esconde resumo, barra e linhas
+- [x] 7.4 Testes: chat novo sem número, com mensagem volta a estimar, restaurado do disco
+- [x] 7.5 Spec principal `chat-do-editor` e docs
