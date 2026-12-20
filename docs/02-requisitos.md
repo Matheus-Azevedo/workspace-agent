@@ -1,7 +1,7 @@
 # Requisitos
 
 **Data:** 2026-12-01  
-**Atualizado:** 2026-12-16  
+**Atualizado:** 2026-12-20  
 **Estado:** primeiro corte; espaços decididos no [ADR-006](adr/ADR-006-espacos.md), a implementar na change `espacos`
 
 O app que consome este processo está no projeto irmão `cloud-agent`. Aqui o comportamento é o do processo.
@@ -32,9 +32,11 @@ A pessoa escolhe um espaço e manda um prompt. O runtime desse espaço cria um a
 
 Enquanto o cliente está ligado, o processo entrega o texto do assistente e cada ferramenta numa linha, com o estado da run.
 
+Falha não some em silêncio. A run que termina em erro deixa no fio uma linha com o motivo do SDK (`error_message`, `error_code`, `request_id`), gravada com a conversa. Chave recusada, limite de uso (com o tempo de espera quando o SDK o dá), agente ocupado, falha de rede e prazo esgotado têm cada um a sua mensagem; «A run não começou.» fica para o que não cabe nesses tipos. Toda chamada ao SDK tem prazo, e uma bridge pendurada não trava as outras conversas nem o Parar. A bridge que morreu é relançada: só `cancel` e a falha antes de a chamada chegar à bridge repetem; `send`, `steer` e `open` tardios não repetem sozinhos. O chat mostra o erro da run como aviso acima do compositor, com «Tentar de novo» e «Copiar pedido»; quando a extensão não alcança o processo, mostra «Reconectando…» no fio e, depois de falhas repetidas, o aviso «Falha de conexão». O envio que não chegou devolve o texto ao compositor. Os prazos da extensão são maiores que os do backend para a mesma operação. Disco cheio ao gravar conversas não derruba o chat: o erro vai ao log e a rodada seguinte grava de novo.
+
 ### RF-005 — Continuação e cancelamento
 
-Uma continuação entra no mesmo agente. Cancelar termina a run ativa. A run cancelada não retoma.
+Uma continuação entra no mesmo agente. Cancelar termina a run ativa, e só vale depois de o SDK confirmar o término: sem confirmação no prazo a resposta é 504 e a run continua em curso, podendo ser cancelada de novo. Cancelar descarta a fila «Na fila» da conversa e diz isso no fio. A run cancelada não retoma.
 
 ### RF-006 — Segredo
 
@@ -88,7 +90,7 @@ Este processo não lê nem retoma a conversa já aberta no Grok Build. Não impl
 
 ### RNF-004 — Log
 
-A escuta da casa do guia registra método, caminho e status. A aba Logs registra a ação e a falha. Nenhum dos dois traz chave, segredo, token da bridge, URL pública do túnel nem o texto do prompt.
+A escuta da casa do guia registra método, caminho e status. A aba Logs registra a ação e a falha. Nenhum dos dois traz chave, segredo, token da bridge, URL pública do túnel nem o texto do prompt. A mensagem de erro da run sai cortada e sem a chave nem o último prompt. Falha de escrita ao gravar conversas entra no log só com o tipo do erro, sem o conteúdo.
 
 ### RNF-005 — Isolamento entre espaços
 

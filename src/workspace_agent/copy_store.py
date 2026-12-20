@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fcntl
 import json
+import logging
 import os
 import shutil
 import threading
@@ -15,6 +16,8 @@ from pathlib import Path
 from workspace_agent.claude_spend import forget_spend
 from workspace_agent.domain import DEFAULT_PROVIDER, EXTENSION_PROVIDER, is_extension, provider_from
 from workspace_agent.editor_shell import contract
+
+_LOG = logging.getLogger(__name__)
 
 
 def data_home() -> Path:
@@ -718,16 +721,33 @@ class ConversationWriter:
         self.writes = 0
 
     def flush(self) -> None:
+        """Grava agora. Nunca levanta por erro de disco: `flush` é o `on_settled` do chat e do cancelar.
+
+        Se não gravou, rearma a gravação: o `_loop` tenta de novo na rodada seguinte, sem esperar outra mudança.
+        """
         with self._lock:
+            saved = False
             for _attempt in range(3):
                 try:
                     self._write()
+                    saved = True
                     break
                 except RuntimeError:
                     # O fio mudou enquanto era copiado; a próxima volta pega o estado novo.
                     continue
+                except (OSError, ValueError) as exc:
+                    # Disco cheio, permissão, texto que o disco não codifica (`UnicodeEncodeError`): só o tipo e o
+                    # errno vão ao log, nunca o conteúdo da conversa.
+                    _LOG.warning(
+                        "Não gravou conversations.json (%s, errno %s).", type(exc).__name__, getattr(exc, "errno", None)
+                    )
+                    break
+            # `_last` anda também na falha: sem isso o `_loop` repetiria a cada 0,25 s. A próxima rodada tenta de novo.
             self._last = self._clock()
-            self.writes += 1
+            if saved:
+                self.writes += 1
+            else:
+                self._marked.set()
 
     def mark(self) -> None:
         """O fio mudou sem passar por `changes` (linhas puxadas da porta): grava na próxima volta."""
@@ -757,7 +777,13 @@ class ConversationWriter:
                 self._stop.wait(min(wait, 0.25))
                 continue
             dirty = False
-            self.flush()
+            try:
+                self.flush()
+            except Exception as exc:
+                # Cinto: a thread de gravação não morre por nada que `flush` deixe passar.
+                _LOG.warning("Gravação das conversas falhou (%s).", type(exc).__name__)
+                self._last = self._clock()
+                self._marked.set()
 
     def stop(self) -> None:
         self._stop.set()
