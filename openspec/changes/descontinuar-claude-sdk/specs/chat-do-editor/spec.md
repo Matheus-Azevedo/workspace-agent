@@ -42,6 +42,26 @@ O menu Context Usage SHALL mostrar apenas linhas com fonte, todas com o rótulo 
 - **WHEN** o modelo escolhido passa a ter o parâmetro `context`
 - **THEN** o menu mostra o percentual sobre esse limite
 
+### Requirement: Payload só com o que mudou
+
+O documento de topo da tela SHALL trazer só os campos de topo cuja assinatura mudou desde o `rev` que o cliente informou (candidatos: `models`, `modes`, `slash`, `search`, `tabs`, `history`, `steps`, `contextUsage`, `placeholder`, `emptyText`). Os campos voláteis (`working`, `header`, `sendLabel`, `asking`, `error`, `runError`, `notice`, `refused`, `focused`, `rev`) SHALL ir sempre. Na tela, campo ausente SHALL significar «igual ao anterior»; se faltar um campo sem valor guardado, a extensão SHALL pedir o documento inteiro no ciclo seguinte. Trocar de agente, de conta ou de pasta SHALL contar como mudança de todos os campos. Um cliente sem `rev`, ou com `rev` de outra época ou de outro agente, SHALL receber todos os campos.
+
+#### Scenario: Só o que mudou
+
+- **WHEN** o cliente pede com o `rev` atual e só `contextUsage` mudou
+- **THEN** o documento traz `contextUsage` e os campos voláteis
+- **THEN** `models`, `modes`, `slash` e `tabs` estão ausentes
+
+#### Scenario: Ausente é igual
+
+- **WHEN** a tela recebe um documento sem o campo `models`
+- **THEN** a tela mantém a lista de modelos que já mostrava
+
+#### Scenario: Cliente sem rev
+
+- **WHEN** o cliente pede sem `rev`
+- **THEN** o documento traz todos os campos de topo
+
 ## REMOVED Requirements
 
 ### Requirement: Conversa Claude no mesmo chat

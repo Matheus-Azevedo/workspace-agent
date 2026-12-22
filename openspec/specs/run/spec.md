@@ -216,67 +216,31 @@ Pedido da run sem o segredo SHALL ser recusado e SHALL NOT chamar o porto.
 
 ### Requirement: Adaptador pelo espaço
 
-O runtime de um espaço SHALL montar um adaptador só, pelo provedor gravado em `espaco.json`: o do Cursor para `cursor` e o do Claude para `claude`. `Runs` SHALL falar só com esse adaptador. Uma conversa restaurada cujo id não é do adaptador do espaço SHALL responder que o agente salvo não foi encontrado e SHALL NOT chamar o adaptador. O domínio SHALL NOT importar nenhum dos dois SDKs.
+O runtime de um espaço `cursor` SHALL montar um adaptador só, o do Cursor, e `Runs` SHALL falar só com ele. O espaço `claude-extension` SHALL NOT montar porta de run (ver `claude-extensao`), e o espaço descontinuado SHALL NOT subir runtime (ver `espacos`). O domínio SHALL NOT importar o SDK.
 
-#### Scenario: Espaço Claude
+#### Scenario: Espaço Cursor
 
-- **WHEN** o runtime do espaço Claude Pesquisa sobe e a pessoa envia um prompt
-- **THEN** o adaptador Claude abre a run
-- **THEN** o adaptador do Cursor não existe nesse runtime
-
-#### Scenario: Conversa de outro provedor
-
-- **WHEN** `conversations.json` de um espaço Claude tem uma conversa `agent-…` e a pessoa envia texto nela
-- **THEN** a resposta é 404 e diz que o agente salvo não foi encontrado
-- **THEN** o adaptador Claude não é chamado
-
-### Requirement: Várias runs no espaço Claude
-
-As regras de entrega da spec `run` SHALL valer para o espaço Claude: com uma run em `running`, `steer` SHALL mandar o texto à mesma sessão, `queue` SHALL guardar o texto até a run terminar e `parallel` SHALL abrir outra sessão Claude com 201, sem parar a anterior. Cada agente SHALL usar o próprio cliente. Sem chave na conta do espaço, a run SHALL NOT começar.
-
-#### Scenario: Paralelo no Claude
-
-- **WHEN** uma run Claude está em `running` e a pessoa envia noutra conversa do mesmo espaço
-- **THEN** a resposta é 201 com outro agente `claude-…`
-- **THEN** a primeira run continua em `running`
-
-#### Scenario: Espaço sem conta
-
-- **WHEN** o espaço Claude ficou sem conta e chega um `POST /runs` para ele
-- **THEN** a resposta é 409 e diz que uma run local não começa
-- **THEN** o adaptador Claude não é chamado
+- **WHEN** o runtime de um espaço Cursor sobe e a pessoa envia um prompt
+- **THEN** o adaptador do Cursor abre a run
 
 ### Requirement: Celular na mesma API
 
-O celular SHALL listar, continuar e parar as conversas Claude pelas mesmas rotas, encaminhadas pelo guia ao espaço. O runtime de um espaço Claude SHALL guardar a lista Claude em `modelos.json`, e `GET /modelos` SHALL trazer esses modelos na lista unida, com a forma da resposta de hoje: os modelos Claude com `parameters` vazio e `choice.id` igual a `auto` para Padrão. Um chat novo aberto pelo celular SHALL usar a escolha do celular só quando o espaço tem esse modelo; senão, a escolha do espaço. A resposta SHALL NOT trazer a chave nem o provedor de autenticação.
+Um chat novo aberto pelo celular SHALL usar a escolha de modelo do celular só quando o espaço tem esse modelo; senão, a escolha do espaço. A resposta SHALL NOT trazer a chave nem o provedor de autenticação.
 
-#### Scenario: Lista do celular
+#### Scenario: Modelo que o espaço não tem
 
-- **WHEN** o celular autenticado pede a lista de conversas e há uma conversa Claude num espaço
-- **THEN** ela aparece com id do agente, o nome do espaço como pasta e o estado
-- **THEN** a resposta não contém a chave
-
-#### Scenario: Modelos no celular
-
-- **WHEN** há um espaço Claude e um espaço Cursor com listas guardadas e o celular autenticado pede `GET /modelos`
-- **THEN** a resposta é 200 com os modelos Claude, de `parameters` vazio, e os do Cursor
-- **THEN** não é 409
-
-#### Scenario: Modelo Claude num espaço Cursor
-
-- **WHEN** o celular escolhe um modelo Claude e abre um chat novo num espaço Cursor
-- **THEN** a run abre no Cursor com a escolha do espaço
-- **THEN** a resposta é 201
+- **WHEN** o celular escolhe um modelo que a lista do espaço Cursor não tem e abre um chat novo nele
+- **THEN** a run abre com a escolha do espaço
+- **THEN** a resposta é 201 e não contém a chave
 
 ### Requirement: Best-of-n pelo provedor
 
-`/best-of-n` SHALL criar um checkout a cada modelo da lista do provedor do espaço.
+`/best-of-n` SHALL criar um checkout a cada modelo da lista do espaço.
 
-#### Scenario: Best-of-n no espaço Claude
+#### Scenario: Best-of-n no espaço Cursor
 
-- **WHEN** o espaço é Claude e a pessoa envia `/best-of-n`
-- **THEN** cada checkout leva o id de um modelo Claude
-- **THEN** nenhum checkout leva um modelo do Cursor
+- **WHEN** a pessoa envia `/best-of-n`
+- **THEN** cada checkout leva o id de um modelo da lista do Cursor
 
 ### Requirement: Falha da run diz o motivo
 
@@ -310,7 +274,7 @@ Quando a run termina em erro, o fio da conversa SHALL receber uma linha de erro 
 
 ### Requirement: Chamada ao SDK com prazo
 
-Toda chamada do processo ao SDK (`open`, `resume`, `send`, `steer`, `cancel`, `summarize`, `reattach` e `rewind`) SHALL ter prazo. O prazo esgotado SHALL responder erro de prazo e SHALL NOT bloquear outras conversas. O lock do listener SHALL NOT ficar preso em chamada ao SDK: com a bridge pendurada, Parar e o envio numa outra aba SHALL responder dentro do próprio prazo.
+Toda chamada do processo ao SDK (`open`, `resume`, `send`, `steer`, `cancel`, `summarize` e `reattach`) SHALL ter prazo. O prazo esgotado SHALL responder erro de prazo e SHALL NOT bloquear outras conversas. O lock do listener SHALL NOT ficar preso em chamada ao SDK: com a bridge pendurada, Parar e o envio numa outra aba SHALL responder dentro do próprio prazo.
 
 #### Scenario: Bridge pendurada
 
@@ -395,7 +359,7 @@ Depois de acordar por mudança, `chat_wait` SHALL esperar uma janela de 60 ms, f
 
 ### Requirement: summarize no porto do SDK
 
-O porto SHALL expor `summarize` do agente local, que SHALL chamar `summarize()` do SDK com prazo, ler o stream de `SDKSummaryMessage` e devolver o texto do `result`, que `Runs` SHALL gravar como linha `summary` no fio. O prazo SHALL ser de 120 s (a extensão espera 180 s). Resumo vazio ou com erro SHALL virar «O resumo não veio. Tente de novo.». Conversa sem mensagem do usuário SHALL responder 200 sem chamar o SDK. O espaço Claude SHALL recusar com 422. `Runs.summarize` SHALL usar `_inflight` e `_io()` como o `send`, SHALL ser recusado com run em curso, e SHALL NOT barrar o cancelar. `ConfigurationError` (agente de nuvem) e `BadRequestError` (antes de haver conversa salva) SHALL virar uma mensagem própria em português e SHALL NOT gravar linha no fio. A mensagem SHALL NOT conter chave, segredo nem o texto da conversa. O adaptador Claude SHALL NOT ter `summarize`.
+O porto SHALL expor `summarize` do agente local, que SHALL chamar `summarize()` do SDK com prazo, ler o stream de `SDKSummaryMessage` e devolver o texto do `result`, que `Runs` SHALL gravar como linha `summary` no fio. O prazo SHALL ser de 120 s (a extensão espera 180 s). Resumo vazio ou com erro SHALL virar «O resumo não veio. Tente de novo.». Conversa sem mensagem do usuário SHALL responder 200 sem chamar o SDK. `Runs.summarize` SHALL usar `_inflight` e `_io()` como o `send`, SHALL ser recusado com run em curso, e SHALL NOT barrar o cancelar. `ConfigurationError` (agente de nuvem) e `BadRequestError` (antes de haver conversa salva) SHALL virar uma mensagem própria em português e SHALL NOT gravar linha no fio. A mensagem SHALL NOT conter chave, segredo nem o texto da conversa.
 
 #### Scenario: Resumo gravado
 
@@ -433,7 +397,7 @@ A leitura da run SHALL consumir `run.events()` e SHALL guardar o `offset` do úl
 
 ### Requirement: Reanexar a run ao subir o processo
 
-Ao subir, `restore` SHALL NOT trocar `running` por `finished` sem saber o estado real: para a conversa com `offset`, numa porta com `reattach` (Cursor), SHALL só marcá-la «a reanexar», sem chamar o SDK. `Runs.reattach()` SHALL rodar depois, numa thread daemon, e SHALL chamar `resume` do agente (o SDK fecha a órfã em `resume`), obter a run por `client.get_run` e chamar `observe(after_offset=...)` uma única vez, pelo mesmo `_read`, passando pelo mesmo lock de pull por run e pela mesma `_arm`: nunca SHALL existir um segundo consumidor do stream da mesma run. Run terminal SHALL reproduzir o que faltou no fio e SHALL fixar o estado real (`finished`, `error` ou `cancelled`). Falha de rede ou de prazo SHALL tentar até 3 vezes, com recuo de 2 s e de 5 s; esgotadas as tentativas, ou em outra falha, a run SHALL ir a `error` com «Não foi possível reconectar a esta run depois de reiniciar.». Enquanto a run está «a reanexar», o cancelar SHALL responder 409 com «Reconectando a run. Tente de novo em instantes.». O espaço Claude, sem `observe`, e a conversa sem `offset` SHALL manter o comportamento atual (`running` vira `finished`).
+Ao subir, `restore` SHALL NOT trocar `running` por `finished` sem saber o estado real: para a conversa com `offset`, numa porta com `reattach`, SHALL só marcá-la «a reanexar», sem chamar o SDK. `Runs.reattach()` SHALL rodar depois, numa thread daemon, e SHALL chamar `resume` do agente (o SDK fecha a órfã em `resume`), obter a run por `client.get_run` e chamar `observe(after_offset=...)` uma única vez, pelo mesmo `_read`, passando pelo mesmo lock de pull por run e pela mesma `_arm`: nunca SHALL existir um segundo consumidor do stream da mesma run. Run terminal SHALL reproduzir o que faltou no fio e SHALL fixar o estado real (`finished`, `error` ou `cancelled`). Falha de rede ou de prazo SHALL tentar até 3 vezes, com recuo de 2 s e de 5 s; esgotadas as tentativas, ou em outra falha, a run SHALL ir a `error` com «Não foi possível reconectar a esta run depois de reiniciar.». Enquanto a run está «a reanexar», o cancelar SHALL responder 409 com «Reconectando a run. Tente de novo em instantes.». A conversa sem `offset` SHALL manter o comportamento atual (`running` vira `finished`).
 
 #### Scenario: Run terminal
 
@@ -447,11 +411,6 @@ Ao subir, `restore` SHALL NOT trocar `running` por `finished` sem saber o estado
 - **THEN** só um consumidor do stream roda por vez para essa run
 - **THEN** `observe` não abre um segundo stream
 
-#### Scenario: Espaço Claude
-
-- **WHEN** o processo sobe com uma conversa Claude gravada
-- **THEN** o reanexar não é chamado e o comportamento é o de antes
-
 ### Requirement: Run órfã vira cancelada com nota (ponto a confirmar)
 
 Quando o SDK fechar como órfã a run local cujo processo dono não está vivo, o estado mostrado SHALL ser `cancelled` com a nota «A run perdeu o processo dono ao reiniciar e foi cancelada.» no fio, e SHALL NOT ser `running`. O comportamento da bridge (se sobrevive ao reinício do processo, se o `observe` repete texto já mostrado, o status de uma run sem dono, o `observe` de run de nuvem e o fechamento do stream depois do `CancelRun`) SHALL ser confirmado com o SDK real antes de se prometer mais do que o estado final.
@@ -464,7 +423,7 @@ Quando o SDK fechar como órfã a run local cujo processo dono não está vivo, 
 
 ### Requirement: Editar trunca o fio e descarta a fila
 
-A ação `edit` SHALL remover do fio e do quadro (`board`) a linha editada e todas as seguintes. No Cursor local, SHALL abrir um agente novo, semeado com as mensagens anteriores em texto (`Runs._seeds`, só em memória), trocar o agente no quadro mantendo a posição da aba e do foco e marcar o antigo em `Runs.retired`, de modo que o gravador o tire do índice e apague o arquivo dele; responde 201 com o `agentId` novo. Falha do SDK ao abrir o agente novo SHALL deixar a conversa como estava. No espaço Claude SHALL recusar com 422 enquanto o fork da sessão for ponto a confirmar. A fila `pending_followups` SHALL ser descartada, e o fio SHALL dizer «Fila descartada». Um fio truncado em memória SHALL NOT voltar na gravação seguinte. A recusa com run em curso e a recusa por fio mudado estão em `chat-do-editor`.
+A ação `edit` SHALL remover do fio e do quadro (`board`) a linha editada e todas as seguintes. No Cursor local, SHALL abrir um agente novo, semeado com as mensagens anteriores em texto (`Runs._seeds`, só em memória), trocar o agente no quadro mantendo a posição da aba e do foco e marcar o antigo em `Runs.retired`, de modo que o gravador o tire do índice e apague o arquivo dele; responde 201 com o `agentId` novo. Falha do SDK ao abrir o agente novo SHALL deixar a conversa como estava. A fila `pending_followups` SHALL ser descartada, e o fio SHALL dizer «Fila descartada». Um fio truncado em memória SHALL NOT voltar na gravação seguinte. A recusa com run em curso e a recusa por fio mudado estão em `chat-do-editor`.
 
 #### Scenario: Fio e gravação truncados
 
@@ -477,4 +436,12 @@ A ação `edit` SHALL remover do fio e do quadro (`board`) a linha editada e tod
 
 - **WHEN** a conversa tem mensagens «Na fila» e a ação `edit` é aceita
 - **THEN** a fila é descartada e o fio diz «Fila descartada»
-- **THEN** o flush da fila não abre run no fim da run nova
+
+### Requirement: Processo sem o claude-agent-sdk
+
+O pacote SHALL NOT depender do `claude-agent-sdk`, e nenhum caminho do processo (runtime, guia, Início) SHALL importar `claude_agent_sdk`.
+
+#### Scenario: Sem o pacote
+
+- **WHEN** `claude_agent_sdk` não pode ser importado e o runtime Cursor, o runtime da extensão, o guia e o Início sobem
+- **THEN** todos respondem como antes

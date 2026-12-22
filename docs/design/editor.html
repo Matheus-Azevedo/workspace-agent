@@ -47,24 +47,6 @@
         padding: 16px 14px;
         font-size: 13px;
       }
-      .uso-claude .uso-linha {
-        display: flex;
-        justify-content: space-between;
-        gap: 12px;
-      }
-      .uso-claude small {
-        display: block;
-        color: #9d9d9d;
-        font-size: 11px;
-      }
-      .link-texto {
-        background: none;
-        border: 0;
-        padding: 0;
-        color: #3794ff;
-        font: inherit;
-        cursor: pointer;
-      }
       /* Janela: Dark+ com as personalizações da pessoa. Ícones: Codicons (CC BY 4.0). */
       .ide {
         --bg: #1e1e1e;
@@ -2039,11 +2021,6 @@
       .user-linha:focus-within .user-editar:disabled {
         opacity: 0.55;
       }
-      /* No espaço Claude a edição ainda não existe: o botão não aparece (a classe vai no fio, o HTML
-         das mensagens não muda por provedor). */
-      .thread.sem-editar .user-editar {
-        display: none;
-      }
       .user-edicao {
         margin: 0;
       }
@@ -2075,84 +2052,6 @@
         margin: 4px 0 0;
         color: var(--muted);
         font-size: 12px;
-      }
-      /* chat-completo 4.7 (E): «Restore checkpoint» na mensagem do usuário, ao lado de «Editar» (mesmo
-         hover, mesmos tokens). Só o Claude restaura: no Cursor o botão aparece desabilitado com o
-         motivo no title. No Claude o «Editar» não aparece e o botão ocupa o canto; no Cursor ele
-         fica à esquerda de «Editar». Como a restauração sobrescreve arquivos, o clique abre uma
-         confirmação no lugar (`.user-restaurar`, sem diálogo do navegador) antes de enviar. */
-      .user-checkpoint {
-        position: absolute;
-        top: 4px;
-        right: 4px;
-        height: 22px;
-        padding: 0 8px;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: var(--field);
-        color: var(--fg);
-        font: inherit;
-        font-size: 12px;
-        cursor: pointer;
-        opacity: 0;
-      }
-      .thread:not(.sem-editar) .user-checkpoint {
-        right: 64px;
-      }
-      .user-linha:hover .user-checkpoint,
-      .user-linha:focus-within .user-checkpoint,
-      .user-linha.restaurando .user-checkpoint {
-        opacity: 1;
-      }
-      .user-checkpoint:hover:not(:disabled) {
-        background: var(--pick);
-        color: var(--strong);
-      }
-      .user-checkpoint:disabled {
-        color: var(--muted);
-        cursor: not-allowed;
-      }
-      .user-linha:hover .user-checkpoint:disabled,
-      .user-linha:focus-within .user-checkpoint:disabled {
-        opacity: 0.55;
-      }
-      .user-linha.restaurando .user-checkpoint:disabled {
-        opacity: 1;
-      }
-      .user-restaurar {
-        margin: 6px 0 0;
-        padding: 8px 10px;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        background: var(--soft);
-        color: var(--fg);
-        font-size: 12px;
-      }
-      .user-restaurar p {
-        margin: 0 0 8px;
-      }
-      .user-restaurar-acoes {
-        display: flex;
-        justify-content: flex-end;
-        gap: 6px;
-      }
-      .user-restaurar button {
-        height: 24px;
-        padding: 0 10px;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: var(--field);
-        color: var(--fg);
-        font: inherit;
-        font-size: 12px;
-        cursor: pointer;
-      }
-      .user-restaurar button:hover {
-        background: var(--pick);
-        color: var(--strong);
-      }
-      .user-restaurar [data-restaurar-sim] {
-        border-color: var(--accent);
       }
       .shot {
         margin: 0 0 8px;
@@ -2763,18 +2662,6 @@
         color: var(--muted);
         font-size: 12px;
       }
-      /* chat-completo 2.1 (D): item desabilitado (Summarize no espaço Claude). O motivo ocupa o
-         lugar da descrição; não recebe o realce do hover nem do teclado. */
-      .slash-menu .menu-item[aria-disabled="true"],
-      .slash-menu .menu-item[aria-disabled="true"]:hover {
-        background: transparent;
-        color: var(--muted);
-        cursor: not-allowed;
-        opacity: 0.75;
-      }
-      .slash-menu .menu-item[aria-disabled="true"] small {
-        color: var(--muted);
-      }
       .model-row {
         display: flex;
         align-items: center;
@@ -3294,14 +3181,13 @@
         túnel ficam no Início. A metade direita é o chat do espaço, com abas, + e o histórico. Ctrl
         e P pesquisa os arquivos dos diretórios do espaço. Ctrl, Shift e P abre os comandos. Os
         dados são fictícios. Clique nos botões. Os botões abaixo trocam a conta do espaço entre
-        Cursor, Claude e Extensão do Claude, só para ver as três formas de Detalhes. No espaço com a
+        Cursor e Extensão do Claude, só para ver as duas formas de Detalhes. No espaço com a
         extensão, a metade direita é a aba do painel do Claude, travada no grupo da direita; as abas
         MCP e plugins e Skills mostram só um aviso.
       </p>
       <div class="provedor" role="group" aria-label="Conta do espaço">
         <span>Conta do espaço:</span>
         <button class="on" type="button" data-provedor="cursor" aria-pressed="true">Cursor</button>
-        <button type="button" data-provedor="claude" aria-pressed="false">Claude</button>
         <button type="button" data-provedor="extensao" aria-pressed="false">
           Extensão do Claude
         </button>
@@ -3647,20 +3533,10 @@
                 Esc cancela. Com o campo aberto, envie um pedido no compositor e dê Enter no campo
                 para ver «Pare a run antes de editar»; um texto com «mudou» mostra «O fio mudou».
                 «Fila descartada» aparece se houve «Na fila» (run em curso, Alt+Enter ou o menu).
-                No espaço Claude (botões acima da janela) o botão «Editar» não aparece.
-              - Restore checkpoint (4.7): no mesmo hover, o botão «Restore checkpoint» (à esquerda de
-                «Editar»). No Cursor fica desabilitado com «O SDK não oferece checkpoint»; no Claude,
-                habilitado; com a run em curso, desabilitado com «Pare a run antes de restaurar»; numa
-                mensagem com «sem checkpoint» no texto, desabilitado com «Esta mensagem não tem
-                checkpoint». O clique abre a confirmação no lugar do balão (Restaurar · Cancelar,
-                Esc cancela), porque a restauração sobrescreve arquivos. Restaurar mostra
-                «Restaurando…» no botão e, ao fim, a nota «Arquivos restaurados ao ponto desta
-                mensagem.» no fio (`.steer-mark`). O fio de mensagens não é cortado.
               - Resumir: digite /summarize ou /compact e Enter num chat Cursor com mensagens
                 («Resumindo…», depois a linha `summary` recolhível). Com a run em curso:
-                «Pare a run antes de resumir.». No espaço Claude (botões acima da janela) o item
-                do menu / sai desabilitado com o motivo e o comando mostra «Não há resumo neste
-                espaço.». Chat sem mensagem do usuário: não faz nada e não avisa.
+                «Pare a run antes de resumir.». Chat sem mensagem do usuário: não faz nada e não
+                avisa.
             -->
             <div class="thread" id="chat-fio"></div>
             <div class="uso-aviso" id="uso-aviso" role="alert" hidden>
@@ -3735,8 +3611,7 @@
                      oculta, linhas mantidas, anel VAZIO;
                   3. «Sem uso ainda» (conversa sem mensagem do usuário): anel vazio, sem resumo,
                      sem barra e sem linhas;
-                  4. espaço Claude: sem número, sem percentual e sem linhas, anel vazio;
-                  5. tokens reais do SDK (1.6, ponto a confirmar): total sem «~», «N% Full» sobre o
+                  4. tokens reais do SDK (1.6, ponto a confirmar): total sem «~», «N% Full» sobre o
                      max_tokens do SDK; as linhas «~» viram o detalhe. Na maquete: peça «tokens».
                   Só aparece linha com fonte e tokens > 0: «~Skills» e «~Conversation» (nesta
                   ordem). Sem System prompt, Tool definitions, Subagents nem MCP; «~Rules» só se a
@@ -3746,10 +3621,6 @@
                   /summarize num chat Cursor com mensagens.
                 -->
                 <p class="context-empty" id="contexto-vazio" hidden>Sem uso ainda</p>
-                <!-- TBD de tom: o texto do espaço Claude não está no spec; a frase abaixo é proposta. -->
-                <p class="context-empty" id="contexto-sem-numero" hidden>
-                  Sem estimativa neste espaço
-                </p>
                 <div class="context-summary" id="contexto-resumo">
                   <b id="contexto-pct">13% Full</b>
                   <span id="contexto-tokens">~33K / 256K Tokens</span>
@@ -5022,7 +4893,6 @@
         return html;
       }
       var provedor = "cursor";
-      var adminGravada = true;
       function fichaCursor(detail) {
         return (
           '<div class="account"><div class="who"><span class="avatar" aria-hidden="true">' +
@@ -5050,28 +4920,6 @@
           "</button></div>"
         );
       }
-      function fichaClaude() {
-        return (
-          '<div class="account"><div class="who"><span class="avatar" aria-hidden="true">A</span><div><b>Ana</b><small>Claude</small></div></div>' +
-          '<div class="uso-card uso-claude"><div class="uso-linha"><span>Gasto das runs desta conta em dezembro<small>120 mil tokens de entrada · 8 mil de saída · 94 mil de cache</small></span><b>US$ 0,35 (estimativa)</b></div>' +
-          (adminGravada
-            ? '<div class="uso-linha"><span>Gasto da organização em dezembro<small>Atualizado até 16 de dezembro, 06:00</small></span><b>US$ 12,34 (antes dos créditos)</b></div>'
-            : "") +
-          "</div>" +
-          '<p class="hint">O resto do consumo (créditos, teto mensal e limites) fica no Console da Anthropic.</p>' +
-          '<p class="conta-site"><a href="https://platform.claude.com/" target="_blank" rel="noopener noreferrer"><span>platform.claude.com</span>' +
-          OUT +
-          "</a></p></div>" +
-          "<h2>Chave</h2>" +
-          '<p class="hint">Chave gravada neste computador. O celular não a recebe. Trocar renova a chave desta mesma conta.</p>' +
-          '<div class="actions"><button class="novo" type="button">Trocar</button></div>' +
-          (adminGravada
-            ? '<h2>Chave Admin</h2><p class="hint">Chave Admin gravada. Serve só para ler o gasto da organização.</p><div class="actions"><button class="novo" type="button">Trocar</button><button class="fechar" type="button" id="admin-retirar">Retirar</button></div>'
-            : open.admin
-              ? '<h2>Chave Admin</h2><p class="hint">A chave Admin vê e muda a organização inteira. O workspace só a usa para ler o gasto.</p><div class="mcp-form"><label>Chave Admin<input id="admin-nova" name="admin-nova" type="password" autocomplete="off" placeholder="sk-ant-admin" /></label><div class="actions"><button class="acao" id="admin-gravar" type="button">Gravar</button><button class="novo" type="button" data-open="admin">Cancelar</button></div></div>'
-              : '<p class="conta-site"><button class="link-texto" type="button" data-open="admin">Adicionar chave Admin</button></p>')
-        );
-      }
       var EXT_FRASE =
         "Gasto, plano, uso da sessão (5 h) e semanal (7 dias) e o e-mail da conta ficam no painel da extensão, em Account & Usage → View details. O workspace não guarda chave nem credencial desta conta.";
       var EXT_AVISO =
@@ -5091,9 +4939,7 @@
           '<h2>Detalhes</h2><p class="hint">A conta deste espaço. As contas ficam em Contas, no Início.</p>' +
           (provedor === "extensao"
             ? fichaExtensao()
-            : provedor === "claude"
-              ? fichaClaude()
-              : fichaCursor({ name: item.name, email: item.email, usage: USOS[item.id] }))
+            : fichaCursor({ name: item.name, email: item.email, usage: USOS[item.id] }))
         );
       }
       function search(id, placeholder) {
@@ -5555,15 +5401,6 @@
           open.recriado = true;
           draw();
         });
-        bind("admin-retirar", function () {
-          adminGravada = false;
-          draw();
-        });
-        bind("admin-gravar", function () {
-          adminGravada = true;
-          open.admin = false;
-          draw();
-        });
         posDraw();
       }
       function posDraw() {}
@@ -5576,7 +5413,6 @@
             item.setAttribute("aria-pressed", String(on));
           });
           document.querySelector(".chat").classList.toggle("extensao", provedor === "extensao");
-          document.getElementById("chat-fio").classList.toggle("sem-editar", provedor === "claude");
           cfgTab = "conta";
           tabsCfg.querySelectorAll("[role='tab']").forEach(function (item) {
             var on = item.getAttribute("data-cfg") === "conta";
@@ -5585,8 +5421,6 @@
           });
           abrePainel("configuracoes");
           draw();
-          // O estado do «Restore checkpoint» de cada mensagem depende do provedor.
-          restaura = null;
           desenhaChat();
           conduzComposer();
         });
@@ -5796,11 +5630,10 @@
         { name: "/delete-worktree", description: "Remove o worktree." },
         { name: "/best-of-n", description: "Abre várias tentativas em paralelo." },
         // chat-completo 2.1: «Summarize» é do agente local. Digitar /summarize ou /compact e
-        // Enter resume sem enviar mensagem. No espaço Claude o item sai desabilitado, com o motivo.
+        // Enter resume sem enviar mensagem.
         {
           name: "/summarize",
           description: "Summarize: resume a conversa local sem enviar mensagem.",
-          disabled: "Não há resumo neste espaço.",
         },
         { name: "/review", description: "Revisa as alterações.", kind: "skill" },
         { name: "/canvas", description: "Abre um app ao lado do chat.", kind: "skill" },
@@ -5886,11 +5719,6 @@
       //   {conversa, line, original, texto, enviando}
       var edicao = null;
       var timerEdicao = 0;
-      // chat-completo 4.7: «Restore checkpoint». Uma só por vez: {conversa, line, fase}, com fase
-      // «confirma» (painel de confirmação aberto) ou «enviando» («Restaurando…» no botão).
-      var restaura = null;
-      var timerRestaura = 0;
-      var NOTA_RESTAURADO = "Arquivos restaurados ao ponto desta mensagem.";
       function ehWorking(b) {
         return /class="working( reconectando)?"/.test(b);
       }
@@ -5968,8 +5796,7 @@
           if (
             antes &&
             antes.classList.contains("steer-mark") &&
-            !antes.classList.contains("descartada") &&
-            !antes.classList.contains("restaurada")
+            !antes.classList.contains("descartada")
           )
             return;
           var linha = document.createElement("div");
@@ -6005,86 +5832,8 @@
                 (motivo ? ' disabled title="' + motivo + '"' : ' title="Editar mensagem"') +
                 ">Editar</button>",
             );
-            decoraRestaura(linha, el.textContent, i);
           }
         });
-      }
-      // chat-completo 4.7: o botão «Restore checkpoint» da linha e, se for a vez dela, a confirmação.
-      function decoraRestaura(linha, texto, i) {
-        var motivo =
-          provedor !== "claude"
-            ? "O SDK não oferece checkpoint"
-            : trabalhando
-              ? "Pare a run antes de restaurar"
-              : /sem checkpoint/i.test(texto)
-                ? "Esta mensagem não tem checkpoint"
-                : "";
-        var vez =
-          restaura && restaura.conversa === focoChat && restaura.line === i ? restaura : null;
-        if (vez && vez.fase === "enviando") {
-          linha.classList.add("restaurando");
-          linha.insertAdjacentHTML(
-            "beforeend",
-            '<button class="user-checkpoint" type="button" data-restaurar disabled><i class="spin"></i>Restaurando…</button>',
-          );
-          return;
-        }
-        linha.insertAdjacentHTML(
-          "beforeend",
-          '<button class="user-checkpoint" type="button" data-restaurar' +
-            (motivo
-              ? ' disabled title="' + motivo + '"'
-              : ' title="Restaurar os arquivos ao ponto desta mensagem"') +
-            ">Restore checkpoint</button>",
-        );
-        if (vez && !motivo) {
-          linha.classList.add("restaurando");
-          linha.insertAdjacentHTML(
-            "beforeend",
-            '<div class="user-restaurar" role="alertdialog" aria-label="Restaurar arquivos">' +
-              "<p>Restaurar os arquivos ao ponto desta mensagem? O que mudou depois dela será sobrescrito.</p>" +
-              '<div class="user-restaurar-acoes">' +
-              '<button type="button" data-restaurar-nao>Cancelar</button>' +
-              '<button type="button" data-restaurar-sim>Restaurar</button></div></div>',
-          );
-        }
-      }
-      function abreRestaura(linha) {
-        if (!linha || trabalhando || provedor !== "claude") return;
-        restaura = {
-          conversa: focoChat,
-          line: Number(linha.getAttribute("data-line")),
-          fase: "confirma",
-        };
-        avisoTexto = "";
-        desenhaChat();
-        var sim = fio.querySelector("[data-restaurar-sim]");
-        if (sim) sim.focus();
-      }
-      function cancelaRestaura() {
-        clearTimeout(timerRestaura);
-        restaura = null;
-        desenhaChat();
-      }
-      // «Restaurar» na confirmação. O backend recusa com a run em curso («Pare a run antes de
-      // restaurar») e quando o texto do índice não bate («O fio mudou»). Sucesso: o fio não é
-      // cortado, só ganha a nota no fim.
-      function enviaRestaura() {
-        if (!restaura || restaura.fase !== "confirma") return;
-        if (trabalhando) {
-          avisa("Pare a run antes de restaurar");
-          return;
-        }
-        var c = conversa(restaura.conversa);
-        restaura.fase = "enviando";
-        avisoTexto = "";
-        desenhaChat();
-        timerRestaura = setTimeout(function () {
-          c.blocks.push('<p class="steer-mark restaurada">' + NOTA_RESTAURADO + "</p>");
-          restaura = null;
-          desenhaChat();
-          fio.scrollTop = fio.scrollHeight;
-        }, 1200);
       }
       function ajustaCampo(campo) {
         campo.style.height = "auto";
@@ -6156,13 +5905,12 @@
         avisoTexto = texto;
         conduzComposer();
       }
-      // chat-completo 2.1: `/summarize` e `/compact` não enviam mensagem. Claude e run em curso
-      // recusam com aviso; conversa sem mensagem do usuário não faz nada e não avisa.
+      // chat-completo 2.1: `/summarize` e `/compact` não enviam mensagem. A run em curso recusa
+      // com aviso; conversa sem mensagem do usuário não faz nada e não avisa.
       function resume() {
         pedido.innerHTML = "";
         fechaMenus();
         var c = conversa(focoChat);
-        if (provedor === "claude") return avisa("Não há resumo neste espaço.");
         if (trabalhando) return avisa("Pare a run antes de resumir.");
         if (resumindo || !c) return;
         var temMensagem = c.blocks.some(function (b) {
@@ -6281,7 +6029,6 @@
         })[0];
       }
       function limiteCheio() {
-        if (provedor === "claude") return false;
         var uso = USOS[contaAtual];
         return !!uso && uso.other >= 100;
       }
@@ -6566,14 +6313,11 @@
       function desenhaContexto() {
         var CIRCUNFERENCIA = 37.7;
         var c = conversa(focoChat);
-        var claude = provedor === "claude";
-        var semUso = !fio.querySelector(".user");
-        var sem = claude || semUso;
+        var sem = !fio.querySelector(".user");
         var porId = function (id) {
           return document.getElementById(id);
         };
-        porId("contexto-sem-numero").hidden = !claude;
-        porId("contexto-vazio").hidden = claude || !semUso;
+        porId("contexto-vazio").hidden = !sem;
         ["contexto-resumo", "contexto-barra", "contexto-partes"].forEach(function (id) {
           porId(id).hidden = sem;
         });
@@ -6660,28 +6404,19 @@
         var lista = SLASH.filter(function (s) {
           return s.name.slice(1).indexOf(filtro) >= 0;
         });
-        // O item com `disabled` só fica desabilitado no espaço Claude (provedor "claude").
-        var desabilitado = function (s) {
-          return !!s.disabled && provedor === "claude";
-        };
-        var primeiro = lista.filter(function (s) {
-          return !desabilitado(s);
-        })[0];
         menu.innerHTML = lista.length
           ? lista
-              .map(function (s) {
-                var off = desabilitado(s);
+              .map(function (s, indice) {
                 return (
                   '<button class="menu-item' +
-                  (s === primeiro ? " on" : "") +
+                  (indice === 0 ? " on" : "") +
                   '" type="button" data-slash="' +
                   s.name +
                   '"' +
-                  (off ? ' aria-disabled="true" title="' + esc(s.disabled) + '"' : "") +
                   '><span class="slash-main"><span class="slash-name">' +
                   s.name +
                   "</span><small>" +
-                  esc(off ? s.disabled : s.description) +
+                  esc(s.description) +
                   "</small></span>" +
                   (s.kind ? '<span class="slash-kind">skill</span>' : "") +
                   "</button>"
@@ -6710,7 +6445,6 @@
         var item = event.target.closest("[data-slash]");
         if (!item) return;
         event.preventDefault();
-        if (item.getAttribute("aria-disabled") === "true") return;
         escolheSlash(item.getAttribute("data-slash"));
       });
       pedido.addEventListener("input", desenhaSlash);
@@ -6931,28 +6665,10 @@
         var item = event.target.closest(".ask-item");
         item.querySelector(".ask-other").hidden = event.target.value !== "outro";
       });
-      fio.addEventListener("keydown", function (event) {
-        if (event.key !== "Escape" || !restaura || restaura.fase !== "confirma") return;
-        event.preventDefault();
-        cancelaRestaura();
-      });
       fio.addEventListener("click", function (event) {
         var editar = event.target.closest("[data-editar]");
         if (editar) {
           abreEdicao(editar.closest(".user-linha"));
-          return;
-        }
-        var restaurar = event.target.closest("[data-restaurar]");
-        if (restaurar) {
-          abreRestaura(restaurar.closest(".user-linha"));
-          return;
-        }
-        if (event.target.closest("[data-restaurar-sim]")) {
-          enviaRestaura();
-          return;
-        }
-        if (event.target.closest("[data-restaurar-nao]")) {
-          cancelaRestaura();
           return;
         }
         var atividade = event.target.closest(".atividade-top, .think, .resumo-top");
