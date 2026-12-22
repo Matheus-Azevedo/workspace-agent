@@ -96,4 +96,4 @@
 - [x] 6.2 Marcar como pendentes no `code-spec.md` os pontos do roteiro que não puderam ser rodados, com o motivo
 - [x] 6.3 `/opsx-review`
 - [x] 6.4 Aguardar `testar` (roda `pytest`)
-- [ ] 6.5 Aguardar `prosseguir` (commita e arquiva)
+- [x] 6.5 Aguardar `prosseguir` (commita e arquiva)
