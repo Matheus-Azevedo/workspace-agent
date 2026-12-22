@@ -514,11 +514,19 @@ def _activity_title(batch: Sequence[object], live: bool) -> str:
     return " · ".join(parts)
 
 
-def _user_html(text: str) -> str:
-    """Escapa o pedido e marca `/comando` (chip) e URLs como no Cursor."""
+def _user_html(text: str, commands: frozenset[str] | None = None) -> str:
+    """Escapa o pedido e marca `/comando` (chip) e URLs como no Cursor.
+
+    Com `commands`, só o nome conhecido vira chip: um caminho de pasta tem a mesma forma.
+    """
     hits: list[tuple[int, int, str, str]] = []
     for match in _SLASH_CMD.finditer(text):
-        hits.append((match.start(1), match.end(1), "slash", match.group(1)))
+        start, token = match.start(1), match.group(1)
+        if commands is not None:
+            token = token.rstrip(".")
+            if token not in commands or text.startswith("/", start + len(token)):
+                continue
+        hits.append((start, start + len(token), "slash", token))
     for match in _URL_IN_USER.finditer(text):
         hits.append((match.start(), match.end(), "link", match.group(0)))
     hits.sort(key=lambda item: (item[0], -item[1]))
@@ -797,7 +805,7 @@ def _raw_attr(text: str) -> str:
     return html.escape(text, quote=True).replace("\r", "&#13;")
 
 
-def _user_row(index: int, text: str) -> str:
+def _user_row(index: int, text: str, commands: frozenset[str] | None) -> str:
     """A mensagem do usuário editável: o `data-line` (posição da linha no fio) fica no wrapper, nunca no `<p class="user">`.
 
     `fioTemPedido` e o envio otimista do `chat.html` procuram a string exata `<p class="user">` + texto + `</p>`. O botão
@@ -806,7 +814,7 @@ def _user_row(index: int, text: str) -> str:
     """
     return (
         f'<div class="user-linha" data-line="{index}" data-original="{_raw_attr(text)}">'
-        f'<p class="user">{_user_html(text)}</p>'
+        f'<p class="user">{_user_html(text, commands)}</p>'
         '<button class="user-editar" type="button" data-editar title="Editar mensagem">Editar</button></div>'
     )
 
@@ -900,6 +908,7 @@ def thread_view(
     pending: dict[str, object] | None = None,
     image_url: Callable[[str], str] | None = None,
     line_cache: object = _DEFAULT_CACHE,
+    commands: frozenset[str] | None = None,
 ) -> dict[str, object]:
     """O fio em blocos HTML. `line_cache=None` refaz tudo (o teste compara as duas vistas)."""
     cache: LineCache | None = LINE_CACHE if line_cache is _DEFAULT_CACHE else line_cache  # type: ignore[assignment]
@@ -947,26 +956,26 @@ def thread_view(
         if kind == "user" and getattr(line, "state", "") == "steer":
             pieces.append(
                 piece(
-                    ("steer", text),
-                    lambda: f'<p class="steer-mark">{STEER_MARK}</p><p class="user">{_user_html(text)}</p>',
+                    ("steer", text, commands),
+                    lambda: f'<p class="steer-mark">{STEER_MARK}</p><p class="user">{_user_html(text, commands)}</p>',
                 )
             )
             index += 1
         elif kind == "user" and getattr(line, "state", "") == "queued":
             pieces.append(
                 piece(
-                    ("queued", text),
-                    lambda: f'<p class="steer-mark">{QUEUE_MARK}</p><p class="user">{_user_html(text)}</p>',
+                    ("queued", text, commands),
+                    lambda: f'<p class="steer-mark">{QUEUE_MARK}</p><p class="user">{_user_html(text, commands)}</p>',
                 )
             )
             index += 1
         elif kind == "user" and getattr(line, "state", "") == "":
             # O `data-line` grava a posição da linha no HTML: o índice entra na chave.
             row = index
-            pieces.append(piece(("user", row, text), lambda: _user_row(row, text)))
+            pieces.append(piece(("user", row, text, commands), lambda: _user_row(row, text, commands)))
             index += 1
         elif kind == "user":
-            pieces.append(piece(("user-x", text), lambda: f'<p class="user">{_user_html(text)}</p>'))
+            pieces.append(piece(("user-x", text, commands), lambda: f'<p class="user">{_user_html(text, commands)}</p>'))
             index += 1
         elif kind == "summary" and text.strip():
             pieces.append(piece(("summary", text), lambda: _summary(text)))

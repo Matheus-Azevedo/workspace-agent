@@ -167,6 +167,17 @@ def test_user_slash_commands_are_marked_as_cursor_chip() -> None:
     assert ".pedido .slash-cmd" in CHAT_HTML
 
 
+def test_only_known_slash_commands_are_marked() -> None:
+    view = thread_view(
+        [RunLine("user", text="em /home/x/projeto roda /corrigir-bug.")],
+        "finished",
+        commands=frozenset({"/corrigir-bug"}),
+    )
+    html = str(view["html"])
+    assert '<span class="slash-cmd">/corrigir-bug</span>.' in html
+    assert html.count('class="slash-cmd"') == 1
+
+
 def test_composer_contenteditable_paints_slash_and_links() -> None:
     assert 'contenteditable="true"' in CHAT_HTML
     assert 'id="pedido"' in CHAT_HTML
