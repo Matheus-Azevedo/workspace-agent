@@ -23,7 +23,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 from workspace_agent import migration, spaces
 from workspace_agent.copy_store import adopted_key_path, data_home, read_conversations
-from workspace_agent.domain import Space, is_extension
+from workspace_agent.domain import RETIRED_NOTE, Space, is_extension, is_retired
 from workspace_agent.editor_settings import CLOUDFLARED_ASK, CLOUDFLARED_COPY
 from workspace_agent.http import (
     _AGENT,
@@ -414,6 +414,10 @@ class GuideRoutes:
     def _spaces(self) -> list[Space]:
         return spaces.list_spaces(self.root)
 
+    def _visible(self) -> list[Space]:
+        """O que o celular vê: o espaço descontinuado não entra nas listas."""
+        return [item for item in self._spaces() if not is_retired(item.provider)]
+
     def _named(self, name: str) -> Space | None:
         cleaned = name.strip()
         if not cleaned:
@@ -421,7 +425,7 @@ class GuideRoutes:
         return next((item for item in self._spaces() if item.name == cleaned), None)
 
     def _folders(self) -> Reply:
-        return _json(200, {"folders": [{"name": item.name, "path": item.main.path} for item in self._spaces()]})
+        return _json(200, {"folders": [{"name": item.name, "path": item.main.path} for item in self._visible()]})
 
     def _space_conversations(self, space: Space) -> list[dict[str, object]]:
         """O runtime no ar responde pelo quadro dele; o espaço fechado, pelo `conversations.json`.
@@ -430,7 +434,8 @@ class GuideRoutes:
         Com o espaço fechado o guia sobe o runtime sem janela, como já faz em `POST /runs`.
         """
         extension = is_extension(space.provider)
-        if extension or self.runtimes.info(space.id) is not None:
+        # Do descontinuado só se lê o índice, para as rotas de um agente dele responderem 409.
+        if not is_retired(space.provider) and (extension or self.runtimes.info(space.id) is not None):
             reply = self.runtimes.forward(space.id, "GET", "/conversas", ensure=extension)
             if reply is not None and reply[0] == 200:
                 try:
@@ -464,6 +469,8 @@ class GuideRoutes:
     def _conversations(self) -> Reply:
         rows: list[dict[str, object]] = []
         for space, listed in self._collect():
+            if is_retired(space.provider):
+                continue
             for item in listed:
                 rows.append(
                     {
@@ -480,6 +487,8 @@ class GuideRoutes:
         space = self._named(name)
         if space is None:
             return _text(404, NOT_LISTED)
+        if is_retired(space.provider):
+            return _text(409, RETIRED_NOTE)
         forwarded = urlencode({"pasta": name, "espaco": space.id})
         reply = self.runtimes.forward(space.id, "GET", "/comandos", forwarded)
         return reply if reply is not None else _text(502, SPACE_FAILED)
@@ -495,6 +504,8 @@ class GuideRoutes:
         space = self._named(folder)  # type: ignore[arg-type]
         if space is None:
             return _text(404, NOT_LISTED)
+        if is_retired(space.provider):
+            return _text(409, RETIRED_NOTE)
         payload[SPACE_FIELD] = space.id
         payload.pop(PHONE_MODEL_FIELD, None)
         choice = self.state.phone_choice()
@@ -513,29 +524,32 @@ class GuideRoutes:
                     self._agents[agent] = space.id
         return reply
 
-    def _owner(self, agent: str) -> str | None:
+    def _owner(self, agent: str) -> Space | None:
         with self._lock:
             found = self._agents.get(agent)
-        if found is not None and spaces.read_space(self.root, found) is not None:
-            return found
+        space = spaces.read_space(self.root, found) if found is not None else None
+        if space is not None:
+            return space
         # O índice pode estar velho: relê as conversas antes do 404.
         self._collect()
         with self._lock:
             found = self._agents.get(agent)
-        return found if found is not None and spaces.read_space(self.root, found) is not None else None
+        return spaces.read_space(self.root, found) if found is not None else None
 
     def _agent(self, agent: str, method: str, path: str, query: str, raw: bytes, failure: str) -> Reply:
         owner = self._owner(agent)
         if owner is None:
             return _text(404, NO_RUN)
-        reply = self.runtimes.forward(owner, method, path, query, raw)
+        if is_retired(owner.provider):
+            return _text(409, RETIRED_NOTE)
+        reply = self.runtimes.forward(owner.id, method, path, query, raw)
         return reply if reply is not None else _text(502, failure)
 
     # Modelos (D11): a lista unida dos espaços e a escolha do celular, sem mexer no `model.json` deles.
 
     def _stored_lists(self) -> list[list[ModelOption]]:
         found: list[list[ModelOption]] = []
-        for space in self._spaces():
+        for space in self._visible():
             listed = read_model_list(spaces.space_dir(self.root, space.id) / MODEL_LIST)
             if listed is not None:
                 found.append(listed)
@@ -547,7 +561,7 @@ class GuideRoutes:
         if stored:
             return unite_models(stored), False, None
         failure: Reply | None = None
-        for space in self._spaces():
+        for space in self._visible():
             # O espaço com extensão não tem modelos: não vale subir o runtime dele só para ouvir o 409.
             if not space.account or is_extension(space.provider):
                 continue

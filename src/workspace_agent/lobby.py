@@ -23,7 +23,6 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from workspace_agent import migration, shortcut, spaces
-from workspace_agent.claude_keys import ClaudeConfirm, confirm_claude_key
 from workspace_agent.copy_store import (
     account_ready,
     data_home,
@@ -38,7 +37,7 @@ from workspace_agent.copy_store import (
     rename_account,
     sign_out,
 )
-from workspace_agent.domain import PROVIDERS, Folder, Space, is_extension, validate_space
+from workspace_agent.domain import PROVIDERS, RETIRED_NOTE, Folder, Space, is_extension, is_retired, validate_space
 from workspace_agent.editor_settings import DESKTOP_COPY, EXTENSION_NOTE, INSTALL
 from workspace_agent.extension_account import (
     CONFIG_ROOT,
@@ -72,16 +71,17 @@ REASONS = {
     "relative_path": ("folders", "Informe o caminho completo do diretório."),
     "missing_path": ("folders", "Esse diretório não existe neste computador."),
     "wrong_provider": ("account", "Essa conta é de outro provedor. O provedor do espaço não muda."),
+    "discontinued": ("account", RETIRED_NOTE),
 }
+# O que o espaço descontinuado não aceita: nele só há Apagar espaço, e nada dele é regravado.
+RETIRED_SPACE_REFUSED = ("openSpace", "updateFolders", "renameSpace", "recreateShortcut", "chooseAccount")
+RETIRED_ADMIN_KEY = "Há uma chave Admin gravada nesta conta; Apagar a remove."
 KEY_REFUSED = "A conta não aceitou essa chave. Nada foi gravado."
 KEY_OFFLINE = "Não foi possível conferir a chave na conta. Nada foi gravado."
 # O provedor aparece como «Claude», nunca como «Claude Code» (diretriz da Anthropic).
-PROVIDER_LABELS = {"cursor": "Cursor", "claude": "Claude", "claude-extension": "Extensão do Claude"}
+PROVIDER_LABELS = {"cursor": "Cursor", "claude": "Claude (descontinuado)", "claude-extension": "Extensão do Claude"}
 DEFAULT_CONFIG_LABEL = "Conta padrão da máquina (~/.claude)"
 OWN_CONFIG_LABEL = "Pasta própria"
-CLAUDE_REFUSED = "A Anthropic recusou essa chave. Nada foi gravado."
-CLAUDE_FORBIDDEN = "A Anthropic não deixa essa chave listar os modelos. Nada foi gravado."
-CLAUDE_OFFLINE = "Não foi possível conferir a chave na Anthropic. Nada foi gravado."
 UNTRUSTED = (
     "O lançador foi gravado, mas o ambiente não o marcou como confiável. "
     "Clique com o botão direito nele e escolha Permitir iniciar."
@@ -166,7 +166,6 @@ class Lobby:
         *,
         pick: Pick = default_pick,
         confirm: Confirmer = confirm_account,
-        confirm_claude: ClaudeConfirm = confirm_claude_key,
         spawn: Spawn | None = None,
         launcher: Launcher | None = None,
         remove_launcher: Callable[[str], None] | None = None,
@@ -188,7 +187,6 @@ class Lobby:
         self.adopt = adopt if adopt is not None else (lambda machine, space, bring: migration.adopt(machine, space, bring=bring))
         self.pick = pick
         self.confirm = confirm
-        self.confirm_claude = confirm_claude
         self.spawn = spawn if spawn is not None else default_spawn(shortcut.repo_script())
         self.launcher = launcher if launcher is not None else shortcut.launcher_for
         self.remove_launcher = (
@@ -270,6 +268,10 @@ class Lobby:
                 "configLabel": DEFAULT_CONFIG_LABEL if kind == "default" else OWN_CONFIG_LABEL,
                 "configNote": EXTENSION_NOTE,
             }
+        if is_retired(provider):
+            # Só diz que a chave Admin existe; o valor não vai ao documento.
+            warning = f"{RETIRED_NOTE} {RETIRED_ADMIN_KEY}" if item.get("adminKey") else RETIRED_NOTE
+            extra.update(discontinued=True, note=warning)
         return {
             **extra,
             "id": item.get("id"),
@@ -282,7 +284,9 @@ class Lobby:
         }
 
     def _choices(self, space: Space, accounts: list[dict[str, object]]) -> list[dict[str, object]]:
-        """Escolher conta: só as contas prontas do provedor do espaço."""
+        """Escolher conta: só as contas prontas do provedor do espaço. O descontinuado não escolhe."""
+        if is_retired(space.provider):
+            return []
         return [self._account_row(item) for item in accounts if provider_of(item) == space.provider and account_ready(item)]
 
     def document(self, **extra: object) -> dict[str, object]:
@@ -295,10 +299,13 @@ class Lobby:
             account = by_id.get(space.account)
             has_account = account is not None and account_ready(account)
             used.setdefault(space.account, []).append(space.name)
-            opened = self.is_open(space.id)
+            retired = is_retired(space.provider)
+            # A sondagem do lock criaria `espaco.lock`; o descontinuado não sobe runtime.
+            opened = not retired and self.is_open(space.id)
             headless = opened and self._headless(space.id)
             rows.append(
                 {
+                    **({"discontinued": True, "note": RETIRED_NOTE} if retired else {}),
                     "id": space.id,
                     "name": space.name,
                     "provider": space.provider,
@@ -414,6 +421,10 @@ class Lobby:
             }.get(kind)
             if handler is None:
                 return self.document(notice=_notice("Ação desconhecida.", "falha"))
+            if kind in RETIRED_SPACE_REFUSED:
+                space = self._space(action)
+                if space is not None and is_retired(space.provider):
+                    return self._refused("discontinued")
             return handler(action)
 
     def _space(self, action: dict[str, object]) -> Space | None:
@@ -598,8 +609,6 @@ class Lobby:
         provider = str(action.get("provider") or "cursor")
         if provider not in PROVIDERS:
             return self.document(notice=_notice("Escolha o provedor da conta.", "falha", "provider"), refused="provider")
-        if provider == "claude":
-            return self._add_claude_account(action)
         if is_extension(provider):
             return self._add_extension_account(action)
         key = str(action.get("key") or "").strip()
@@ -613,25 +622,6 @@ class Lobby:
         account_id = self._id_for(outcome.account.name, outcome.account.email)
         put_account(self._accounts_path(), account_id, outcome.account.name, outcome.account.email, key, active=False)
         return self.document(notice=_notice(f"Conta {outcome.account.name} adicionada."), added=account_id)
-
-    def _add_claude_account(self, action: dict[str, object]) -> dict[str, object]:
-        """A conta Claude pede nome e chave da API. A Anthropic não devolve nome nem e-mail: o nome é o que a pessoa escreveu."""
-        name = str(action.get("name") or "").strip()[:ACCOUNT_NAME_MAX].strip()
-        if not name:
-            return self.document(notice=_notice("Informe o nome da conta.", "falha", "name"), refused="name")
-        key = str(action.get("key") or "").strip()
-        if not key:
-            return self.document(notice=_notice("Informe a chave da API.", "falha", "key"), refused="key")
-        outcome = self.confirm_claude(key)
-        if outcome.kind != "accepted":
-            if outcome.kind == "rejected":
-                return self.document(notice=_notice(CLAUDE_REFUSED, "falha", "key"), refused="key")
-            if outcome.kind == "forbidden":
-                return self.document(notice=_notice(CLAUDE_FORBIDDEN, "falha", "key"), refused="key")
-            return self.document(notice=_notice(CLAUDE_OFFLINE, "falha", "key"), refused="offline")
-        account_id = self._id_for(name, None)
-        put_account(self._accounts_path(), account_id, name, None, key, active=False, provider="claude")
-        return self.document(notice=_notice(f"Conta {name} adicionada."), added=account_id)
 
     def _add_extension_account(self, action: dict[str, object]) -> dict[str, object]:
         """A conta de extensão pede só o nome e a pasta (padrão da máquina ou própria). Sem chave, sem rede, sem login."""
@@ -710,13 +700,13 @@ class Lobby:
         if action.get("confirm") is not True:
             return self.document(notice=_notice("Confirme para apagar a conta.", "leve"))
         record = account_record(self._accounts_path(), account_id)
-        claude = provider_of(record) == "claude"
+        retired = is_retired(provider_of(record))
         # A pasta da conta de extensão fica: o app só tira o registro e diz onde ela está.
         where = self._extension_folder_note(record)
         forget_account(self.root, account_id)
         if where:
             return self.document(notice=_notice(where))
-        if claude:
+        if retired:
             return self.document(notice=_notice("A chave desta conta saiu deste computador. Os espaços dela ficam sem conta, com as conversas."))
         return self.document(notice=_notice("A chave e o login do navegador desta conta saíram deste computador."))
 
@@ -775,6 +765,8 @@ class Lobby:
         name = str(action.get("name") or "").strip()[:ACCOUNT_NAME_MAX].strip()
         if not name:
             return self.document(notice=_notice("Informe o nome da conta.", "falha", "name"), refused="name")
+        if is_retired(provider_of(account_record(self._accounts_path(), account_id))):
+            return self._refused("discontinued")
         outcome = rename_account(self._accounts_path(), account_id, name)
         if outcome == "missing":
             return self.document(notice=_notice("Essa conta não está nesta máquina.", "falha"), refused="missing")

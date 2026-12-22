@@ -12,10 +12,11 @@ from pathlib import Path
 import pytest
 
 from test_chat import _Named, _hold, _runs
-from test_porta_claude import _machine, _space, _up
+from test_espacos import _machine, _space
 from workspace_agent import chat
+from workspace_agent.__main__ import start, stop
 from workspace_agent.chat import context_usage
-from workspace_agent.domain import RunLine
+from workspace_agent.domain import RunLine, Space
 from workspace_agent.models import ModelOption, ModelParam, ModelValue
 from workspace_agent.sdk_run import _skill_description, skills_listing
 
@@ -40,6 +41,21 @@ def _usage_of(runs) -> dict:
     usage = runs.editor_document()["contextUsage"]
     assert usage is not None
     return usage
+
+
+def _up(machine: Path, found: Space):
+    """O runtime do espaço neste processo, sem janela."""
+    return start(
+        launch=lambda *_a, **_k: None,
+        which=lambda _name: None,
+        profile_dir=machine / "perfil",
+        pick=lambda: None,
+        phone_path=machine / "phone-secret.json",
+        launch_window=False,
+        space=found.id,
+        data_root=machine,
+        list_models=lambda _s: [],
+    )
 
 
 # -- 1.2 e 1.3: o que se conta e o limite ------------------------------------------------------
@@ -112,18 +128,16 @@ def test_context_usage_sem_nenhuma_parte_devolve_none() -> None:
 def test_context_usage_skills_pelo_texto_entregue(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import fake_sdk
 
-    from workspace_agent.__main__ import stop
-
     fake_sdk.install(monkeypatch)
     machine = _machine(tmp_path)
-    found = _space(machine, tmp_path, "cursor")
+    found = _space(machine, "Loja", "ana", "loja")
     body = tmp_path / "SKILL.md"
     body.write_text("CORPO-DA-SKILL " * 200, encoding="utf-8")
     skills = [
         {"name": "revisar", "summary": "Revisa o diff antes de commitar.", "path": str(body)},
         {"name": "sem-resumo", "summary": "", "path": str(body)},
     ]
-    running = _up(machine, found, list_models=lambda _s: [], list_claude_models=lambda _s: [])
+    running = _up(machine, found)
     try:
         monkeypatch.setattr(running.listener.editor_settings, "run_skills", lambda provider=None: skills)
         bits = running.runs.context_bits()
@@ -141,15 +155,13 @@ def test_context_bits_rules_fora_por_padrao(tmp_path: Path, monkeypatch: pytest.
     """Decisão A: o projeto não envia regras ao Cursor, então `.cursor/rules` do disco não alimenta a linha Rules."""
     import fake_sdk
 
-    from workspace_agent.__main__ import stop
-
     fake_sdk.install(monkeypatch)
     machine = _machine(tmp_path)
-    found = _space(machine, tmp_path, "cursor")
+    found = _space(machine, "Loja", "ana", "loja")
     rules = Path(found.folders[0].path) / ".cursor" / "rules"
     rules.mkdir(parents=True)
     (rules / "estilo.mdc").write_text("sempre responder em português " * 50, encoding="utf-8")
-    running = _up(machine, found, list_models=lambda _s: [], list_claude_models=lambda _s: [])
+    running = _up(machine, found)
     try:
         assert running.runs.context_bits()["rulesText"] == ""
     finally:
@@ -228,10 +240,3 @@ def test_context_limit_formatos_do_parametro() -> None:
     assert chat._context_limit("auto", [_ctx()]) is None
     assert chat._context_limit({"id": "outro", "params": []}, [_ctx()]) is None
     assert chat._context_limit({"id": "ctx-model", "params": []}, []) is None
-
-
-def test_context_usage_espaco_claude_sem_numero() -> None:
-    runs, _port = _runs()
-    runs.provider = "claude"
-    _hold(runs, "claude-1", "repo", "pessoal", "uma conversa " * 50)
-    assert runs.editor_document()["contextUsage"] is None

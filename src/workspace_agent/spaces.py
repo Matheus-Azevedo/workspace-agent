@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from workspace_agent.domain import DEFAULT_PROVIDER, Folder, Space, provider_from, space_id_for, validate_space
+from workspace_agent.domain import DEFAULT_PROVIDER, Folder, Space, is_retired, provider_from, space_id_for, validate_space
 
 SPACES = "espacos"
 SPACE_FILE = "espaco.json"
@@ -27,6 +27,10 @@ class SpaceBusy(Exception):
 
 class SpaceMissing(Exception):
     """Não há `espaco.json` com esse id."""
+
+
+class SpaceRetired(Exception):
+    """O espaço é de um provedor descontinuado: o runtime dele não sobe."""
 
 
 def spaces_root(root: Path) -> Path:
@@ -154,6 +158,8 @@ def create_space(
     is_dir: IsDir = lambda path: Path(path).is_dir(),
 ) -> tuple[Space | None, str | None]:
     """Valida no domínio, confere os diretórios no disco e só então grava. O provedor é o da conta e fica fixo."""
+    if is_retired(provider):
+        return None, "discontinued"
     existing = list_spaces(root)
     error = validate_space(name, account, folders, tuple(item.name for item in existing))
     if error:
