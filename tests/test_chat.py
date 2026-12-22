@@ -853,7 +853,7 @@ def test_context_usage_modal_and_composer_actions_exist() -> None:
 
 
 def test_model_menu_has_search_auto_and_parameters() -> None:
-    assert 'placeholder="Buscar modelos..."' in CHAT_HTML
+    assert 'placeholder="Search models"' in CHAT_HTML
     assert 'id="modelo-home"' in CHAT_HTML
     assert 'id="modelo-panel"' in CHAT_HTML
     assert "posicionaMenuModelo" in CHAT_HTML
@@ -863,7 +863,7 @@ def test_model_menu_has_search_auto_and_parameters() -> None:
     runs.read_models = lambda: [_Named()]
     runs._model_override = "grok-4.7"
     document = runs.editor_document()
-    assert document["search"] == "Buscar modelos..."
+    assert document["search"] == "Search models"
     assert document["model"] == "Grok 4.7 Medium"
     assert any(item["id"] == "auto" for item in document["models"])
     marked = next(item for item in document["models"] if item["on"])

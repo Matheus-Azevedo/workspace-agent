@@ -1071,6 +1071,29 @@
         cursor: pointer;
         padding: 0 10px;
       }
+      #chip-modelo {
+        height: 20px;
+        padding: 0 6px;
+        border-radius: 5px;
+        background: transparent;
+        line-height: 20px;
+        white-space: nowrap;
+      }
+      #chip-modelo:hover,
+      #chip-modelo[aria-expanded="true"] {
+        background: color-mix(in srgb, var(--strong) 5%, transparent);
+      }
+      #chip-modelo::after {
+        content: "";
+        display: inline-block;
+        width: 4px;
+        height: 4px;
+        margin-left: 7px;
+        border: solid var(--muted);
+        border-width: 0 1px 1px 0;
+        vertical-align: 2px;
+        transform: rotate(45deg);
+      }
       .icon-btn,
       .send {
         box-sizing: border-box;
@@ -1295,70 +1318,10 @@
       .mode-menu[hidden] {
         display: none !important;
       }
-      .model-menu {
-        left: 0;
-        right: auto;
-        bottom: 40px;
-        display: flex;
-        flex-direction: row;
-        align-items: flex-end;
-        gap: 6px;
-        width: max-content;
-        max-width: none;
-        max-height: none;
-        overflow: visible;
-        z-index: 5;
-        padding: 0;
-        border: 0;
-        border-radius: 0;
-        background: transparent;
-        box-shadow: none;
-      }
-      .model-menu[hidden] {
-        display: none !important;
-      }
-      .model-home,
-      .model-side {
-        width: 220px;
-        max-height: 360px;
-        overflow: auto;
-        padding: 6px;
-        border: 1px solid var(--edge);
-        border-radius: 10px;
-        background: var(--soft);
-        box-shadow: 0 8px 24px #00000066;
-      }
-      .model-side {
-        width: 260px;
-      }
-      .model-menu .menu-search {
-        position: sticky;
-        top: 0;
-        z-index: 1;
-        background: var(--soft);
-      }
-      .model-row.open {
-        background: var(--pick);
-      }
       .menu-item.on::after {
         content: "✓";
         float: right;
         color: var(--link);
-      }
-      .menu-search {
-        width: 100%;
-        height: 28px;
-        margin-bottom: 4px;
-        padding: 0 8px;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: var(--field);
-        color: var(--fg);
-        font: inherit;
-        font-size: 13px;
-      }
-      .menu-search::placeholder {
-        color: var(--placeholder);
       }
       .menu-item {
         display: block;
@@ -1426,68 +1389,195 @@
       .menu-item:hover small {
         color: var(--code);
       }
-      .model-row {
+      /* Seletor de modelo como no Cursor: medidas tiradas das capturas dele. */
+      .model-menu {
+        z-index: 5;
+        bottom: 40px;
+        left: 0;
+        width: 230px;
+        max-height: none;
+        padding: 0;
+        overflow: visible;
+        --muted: color-mix(in srgb, var(--fg) 62%, var(--field));
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        box-shadow: none;
+        font:
+          13px/1.45 Arial,
+          sans-serif;
+      }
+      .model-home,
+      .model-side {
+        padding: 4px;
+        border: 1px solid var(--edge);
+        border-radius: 10px;
+        background: var(--field);
+        box-shadow: 0 8px 24px #00000066;
+      }
+      .model-side {
+        position: absolute;
+        display: flex;
+        flex-direction: column;
+        width: 200px;
+        max-height: min(392px, calc(100vh - 16px));
+      }
+      .model-side.model-list {
+        width: 230px;
+      }
+      #modelos {
+        min-height: 0;
+        overflow-y: auto;
+        scrollbar-width: thin;
+      }
+      .model-row,
+      .model-menu .menu-item {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 10px;
         width: 100%;
-        min-height: 32px;
-        padding: 6px 8px;
+        height: 32px;
+        padding: 0 8px;
         border: 0;
         border-radius: 6px;
         background: transparent;
         color: var(--fg);
         font: inherit;
-        font-size: 13px;
         text-align: left;
+        white-space: nowrap;
         cursor: pointer;
       }
-      .model-row:hover {
-        background: var(--pick);
+      .model-row {
+        justify-content: space-between;
+        gap: 10px;
       }
-      .model-row-label {
-        flex: 1;
-        min-width: 0;
+      .model-menu .menu-item {
+        gap: 4px;
+      }
+      .model-row:hover,
+      .model-row.open,
+      .model-menu .menu-item:hover {
+        background: color-mix(in srgb, var(--strong) 6%, transparent);
       }
       .model-row-value {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
+        gap: 10px;
+        min-width: 0;
         color: var(--muted);
-        font-size: 13px;
-        white-space: nowrap;
       }
-      .model-row-value .chev {
+      .model-row-value span:first-child,
+      .model-name {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .chev {
+        flex: none;
+        width: 6px;
+        height: 6px;
+        border: solid currentcolor;
+        border-width: 1px 1px 0 0;
+        transform: rotate(45deg);
+      }
+      .model-suffix,
+      .chip-suffix {
+        color: var(--muted);
+      }
+      .model-suffix {
+        flex: none;
+      }
+      .model-menu .menu-item.on::after {
+        content: "";
+        flex: none;
+        width: 4px;
+        height: 8px;
+        margin: -2px 2px 0 auto;
+        border: solid currentcolor;
+        border-width: 0 1px 1px 0;
+        color: var(--fg);
+        transform: rotate(45deg);
+      }
+      .model-menu .menu-item[data-model].on::after {
+        color: var(--muted);
+      }
+      .menu-search {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 10px;
+        height: 44px;
+        margin: -4px -4px 4px;
+        padding: 0 12px;
+        border-bottom: 1px solid var(--edge);
+        color: var(--muted);
+      }
+      .menu-search svg {
+        flex: none;
+      }
+      .menu-search input {
+        flex: 1;
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: var(--fg);
+        font: inherit;
+      }
+      .menu-search input::placeholder {
+        color: var(--muted);
+        opacity: 0.7;
+      }
+      .model-divider,
+      .model-group::before {
+        display: block;
+        height: 1px;
+        margin: 6px 8px;
+        background: var(--edge);
+      }
+      .model-group::before {
+        content: "";
+      }
+      .menu-item[hidden] + .model-group::before {
+        display: none;
+      }
+      .model-group-title {
+        padding: 0 8px;
         color: var(--muted);
         font-size: 12px;
-        line-height: 1;
+        line-height: 28px;
+      }
+      .model-desc {
+        margin: 0;
+        padding: 6px 8px;
+        line-height: 18.5px;
+      }
+      .model-tip .model-desc {
+        padding: 4px 5px;
       }
       .switch {
         position: relative;
-        width: 32px;
-        height: 18px;
+        flex: none;
+        width: 24px;
+        height: 16px;
         border-radius: 999px;
         background: #5a5a5a;
-        flex-shrink: 0;
       }
       .switch::after {
         content: "";
         position: absolute;
         top: 2px;
         left: 2px;
-        width: 14px;
-        height: 14px;
+        width: 12px;
+        height: 12px;
         border-radius: 50%;
-        background: #d0d0d0;
-        transition: transform 0.12s ease;
+        background: #ffffff;
       }
       .switch.on {
         background: #3d8bfd;
       }
       .switch.on::after {
-        transform: translateX(14px);
-        background: #fff;
+        transform: translateX(8px);
       }
       .chat-loading {
         position: absolute;
@@ -1587,14 +1677,25 @@
         <div class="menu model-menu" id="menu-modelo" hidden>
           <div class="model-home" id="modelo-home"></div>
           <div class="model-side" id="modelo-panel" hidden>
-            <input
-              class="menu-search"
-              id="modelo-busca"
-              type="search"
-              placeholder="Buscar modelos..."
-              aria-label="Buscar modelos"
-              hidden
-            />
+            <label class="menu-search" id="modelo-busca-caixa">
+              <svg viewBox="0 0 16 16" aria-hidden="true" width="13" height="13">
+                <circle
+                  cx="6.5"
+                  cy="6.5"
+                  r="5"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                />
+                <path d="M10.5 10.5 15 15" stroke="currentColor" stroke-width="1.5" />
+              </svg>
+              <input
+                id="modelo-busca"
+                type="text"
+                placeholder="Search models"
+                aria-label="Search models"
+              />
+            </label>
             <div id="modelos"></div>
           </div>
         </div>
@@ -1850,6 +1951,7 @@
       let slashVisivel = [];
       let slashIndice = 0;
       let modeloMarcado = null;
+      let esperaPainel = 0;
       let painelAtual = "";
       let contextoCache = null;
       // Rascunho por aba (chat-completo 1.8): id do agente -> {t: texto, em: instante em ms, ep:
@@ -2891,20 +2993,16 @@
       }
 
       function fechaPainelModelo() {
+        clearTimeout(esperaPainel);
         document.getElementById("modelo-panel").hidden = true;
         painelAtual = "";
-        document.querySelectorAll("#modelo-home .model-row.open").forEach(function (row) {
-          row.classList.remove("open");
-        });
-        posicionaMenuModelo();
+        marcaLinhaAberta("");
       }
 
-      function marcaLinhaAberta(selector) {
-        document.querySelectorAll("#modelo-home .model-row.open").forEach(function (row) {
-          row.classList.remove("open");
+      function marcaLinhaAberta(seletor) {
+        document.querySelectorAll("#modelo-home .model-row").forEach(function (row) {
+          row.classList.toggle("open", !!seletor && row.matches(seletor));
         });
-        const row = document.querySelector("#modelo-home " + selector);
-        if (row) row.classList.add("open");
       }
 
       function posicionaMenuChip(menu, chip) {
@@ -2925,28 +3023,104 @@
 
       function posicionaMenuModelo() {
         posicionaMenuChip(document.getElementById("menu-modelo"), chipModelo);
+        posicionaPainelModelo();
+      }
+
+      // O primeiro item do painel lateral fica na altura da linha que o abriu, como no Cursor.
+      function posicionaPainelModelo() {
+        const menu = document.getElementById("menu-modelo");
+        const painel = document.getElementById("modelo-panel");
+        const linha = menu.querySelector(".model-row.open");
+        if (menu.hidden || painel.hidden || !linha) return;
+        const caixa = menu.getBoundingClientRect();
+        const alvo = linha.getBoundingClientRect();
+        const item = painel.querySelector(".menu-item");
+        const largura = painel.offsetWidth;
+        const altura = painel.offsetHeight;
+        const folga = painelAtual === "tip" ? 7 : -3;
+        let left = caixa.right + folga;
+        let top = alvo.top - 1 - (item ? item.offsetTop : 0);
+        if (left + largura > window.innerWidth - 8) {
+          if (caixa.left - folga - largura >= 8) left = caixa.left - folga - largura;
+          else {
+            left = Math.max(8, window.innerWidth - 8 - largura);
+            // Sem lado livre, a dica fica acima da linha para não cobrir a chave.
+            if (painelAtual === "tip") top = alvo.top - altura - 4;
+          }
+        }
+        top = Math.max(8, Math.min(top, window.innerHeight - 8 - altura));
+        painel.style.left = Math.round(left - caixa.left) + "px";
+        painel.style.top = Math.round(top - caixa.top) + "px";
       }
 
       function posicionaMenuModo() {
         posicionaMenuChip(document.getElementById("menu-modo"), chipModo);
       }
 
-      function mostraPainelModelo(kind) {
-        document.getElementById("modelo-home").hidden = false;
-        document.getElementById("modelo-panel").hidden = false;
+      function mostraPainelModelo(kind, seletor) {
+        const painel = document.getElementById("modelo-panel");
         painelAtual = kind;
-        const busca = document.getElementById("modelo-busca");
-        busca.hidden = kind !== "model";
-        if (kind === "model") {
-          busca.value = "";
-          filtraModelos();
-          setTimeout(function () {
-            busca.focus();
-            posicionaMenuModelo();
-          }, 0);
-        } else {
-          posicionaMenuModelo();
-        }
+        marcaLinhaAberta(seletor);
+        painel.hidden = false;
+        painel.classList.toggle("model-list", kind === "model");
+        painel.classList.toggle("model-tip", kind === "tip");
+        document.getElementById("modelo-busca-caixa").hidden = kind !== "model";
+        document.getElementById("modelos").scrollTop = 0;
+        posicionaPainelModelo();
+      }
+
+      // Como no Cursor, a linha abre o painel ao passar o mouse; a espera deixa o mouse atravessar até ele.
+      function esperaEAbre(abrir) {
+        clearTimeout(esperaPainel);
+        esperaPainel = setTimeout(abrir, 100);
+      }
+
+      // Sem lado livre o painel cobre a linha: aí só o clique abre, para não escolher sem querer.
+      function cabeAoLado() {
+        const caixa = document.getElementById("menu-modelo").getBoundingClientRect();
+        return caixa.right + 235 <= window.innerWidth || caixa.left >= 235;
+      }
+
+      function ligaLinhaPainel(row, kind, abrir) {
+        row.addEventListener("mouseenter", function () {
+          esperaEAbre(function () {
+            if (painelAtual !== kind && cabeAoLado()) abrir();
+          });
+        });
+        row.addEventListener("click", function (event) {
+          event.stopPropagation();
+          clearTimeout(esperaPainel);
+          if (painelAtual !== kind) abrir();
+        });
+      }
+
+      function linhaModelo(atributo, nome, valor) {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "model-row";
+        row.setAttribute(atributo[0], atributo[1]);
+        row.title = valor;
+        const label = document.createElement("span");
+        label.textContent = nome;
+        const value = document.createElement("span");
+        value.className = "model-row-value";
+        const texto = document.createElement("span");
+        texto.textContent = valor;
+        const chev = document.createElement("i");
+        chev.className = "chev";
+        chev.setAttribute("aria-hidden", "true");
+        value.appendChild(texto);
+        value.appendChild(chev);
+        row.appendChild(label);
+        row.appendChild(value);
+        return row;
+      }
+
+      function textoModelo(texto) {
+        const paragrafo = document.createElement("p");
+        paragrafo.className = "model-desc";
+        paragrafo.textContent = texto;
+        return paragrafo;
       }
 
       function desenhaHomeModelo() {
@@ -2954,7 +3128,8 @@
         home.textContent = "";
         const marked = modeloAtivo();
         modeloMarcado = marked;
-        const params = marked && marked.id !== "auto" ? marked.parameters || [] : [];
+        if (marked && marked.detail) home.appendChild(textoModelo(marked.detail));
+        const params = (marked && marked.parameters) || [];
         params.forEach(function (param) {
           if (param.kind === "toggle") {
             const row = document.createElement("button");
@@ -2962,13 +3137,19 @@
             row.className = "model-row";
             row.setAttribute("data-toggle", param.id);
             const label = document.createElement("span");
-            label.className = "model-row-label";
             label.textContent = param.displayName || param.id;
             const sw = document.createElement("i");
             sw.className = "switch" + (param.value === "true" ? " on" : "");
             sw.setAttribute("aria-hidden", "true");
             row.appendChild(label);
             row.appendChild(sw);
+            row.addEventListener("mouseenter", function () {
+              esperaEAbre(param.id === "fast" ? abreDicaFast : fechaPainelModelo);
+            });
+            row.addEventListener("mouseleave", function () {
+              clearTimeout(esperaPainel);
+              if (painelAtual === "tip") fechaPainelModelo();
+            });
             row.addEventListener("click", function (event) {
               event.stopPropagation();
               fechaPainelModelo();
@@ -2978,65 +3159,38 @@
             home.appendChild(row);
             return;
           }
-          const row = document.createElement("button");
-          row.type = "button";
-          row.className = "model-row";
-          row.setAttribute("data-param", param.id);
-          if (painelAtual === "param:" + param.id) row.classList.add("open");
-          const label = document.createElement("span");
-          label.className = "model-row-label";
-          label.textContent = param.displayName || param.id;
-          const value = document.createElement("span");
-          value.className = "model-row-value";
-          value.textContent = param.displayValue || param.value || "";
-          const chev = document.createElement("span");
-          chev.className = "chev";
-          chev.textContent = "›";
-          value.appendChild(chev);
-          row.appendChild(label);
-          row.appendChild(value);
-          row.addEventListener("click", function (event) {
-            event.stopPropagation();
-            if (painelAtual === "param:" + param.id) {
-              fechaPainelModelo();
-              return;
-            }
+          const row = linhaModelo(
+            ["data-param", param.id],
+            param.displayName || param.id,
+            param.displayValue || param.value || "",
+          );
+          ligaLinhaPainel(row, "param:" + param.id, function () {
             abreParametro(param);
           });
           home.appendChild(row);
         });
-        const modelRow = document.createElement("button");
-        modelRow.type = "button";
-        modelRow.className = "model-row";
-        modelRow.setAttribute("data-open-models", "1");
-        if (painelAtual === "model") modelRow.classList.add("open");
-        const modelLabel = document.createElement("span");
-        modelLabel.className = "model-row-label";
-        modelLabel.textContent = "Model";
-        const modelValue = document.createElement("span");
-        modelValue.className = "model-row-value";
-        modelValue.textContent =
-          marked && marked.id !== "auto" ? marked.displayName || marked.id : "Auto";
-        const modelChev = document.createElement("span");
-        modelChev.className = "chev";
-        modelChev.textContent = "›";
-        modelValue.appendChild(modelChev);
-        modelRow.appendChild(modelLabel);
-        modelRow.appendChild(modelValue);
-        modelRow.addEventListener("click", function (event) {
-          event.stopPropagation();
-          if (painelAtual === "model") {
-            fechaPainelModelo();
-            return;
-          }
-          abreListaModelos();
-        });
+        if (home.childElementCount) {
+          const divisor = document.createElement("div");
+          divisor.className = "model-divider";
+          home.appendChild(divisor);
+        }
+        const modelRow = linhaModelo(
+          ["data-open-models", "1"],
+          "Model",
+          marked && marked.id !== "auto" ? marked.displayName || marked.id : "Auto",
+        );
+        ligaLinhaPainel(modelRow, "model", abreListaModelos);
         home.appendChild(modelRow);
       }
 
+      function abreDicaFast() {
+        const box = document.getElementById("modelos");
+        box.textContent = "";
+        box.appendChild(textoModelo("Significantly faster but consumes more usage"));
+        mostraPainelModelo("tip", '[data-toggle="fast"]');
+      }
+
       function abreParametro(param) {
-        marcaLinhaAberta('[data-param="' + param.id + '"]');
-        mostraPainelModelo("param:" + param.id);
         const box = document.getElementById("modelos");
         box.textContent = "";
         (param.values || []).forEach(function (item) {
@@ -3050,24 +3204,38 @@
           });
           box.appendChild(button);
         });
-        posicionaMenuModelo();
+        mostraPainelModelo("param:" + param.id, '[data-param="' + param.id + '"]');
       }
 
       function abreListaModelos() {
-        marcaLinhaAberta("[data-open-models]");
-        mostraPainelModelo("model");
         const box = document.getElementById("modelos");
         box.textContent = "";
+        let secao = box;
+        let grupo = "";
         modelosCache.forEach(function (model) {
+          if (model.group && model.group !== grupo) {
+            grupo = model.group;
+            secao = document.createElement("div");
+            secao.className = "model-group";
+            const titulo = document.createElement("div");
+            titulo.className = "model-group-title";
+            titulo.textContent = grupo;
+            secao.appendChild(titulo);
+            box.appendChild(secao);
+          }
           const button = document.createElement("button");
           button.type = "button";
           button.className = "menu-item";
           button.setAttribute("data-model", model.displayName || model.id);
-          button.textContent = model.displayName || model.id;
-          if (model.detail) {
-            const detail = document.createElement("small");
-            detail.textContent = model.detail;
-            button.appendChild(detail);
+          const nome = document.createElement("span");
+          nome.className = "model-name";
+          nome.textContent = model.displayName || model.id;
+          button.appendChild(nome);
+          if (model.suffix) {
+            const sufixo = document.createElement("span");
+            sufixo.className = "model-suffix";
+            sufixo.textContent = model.suffix;
+            button.appendChild(sufixo);
           }
           if (model.on) button.classList.add("on");
           button.addEventListener("click", function () {
@@ -3076,10 +3244,13 @@
             });
             post({ action: "model", id: model.id, params: params });
           });
-          box.appendChild(button);
+          secao.appendChild(button);
         });
+        const busca = document.getElementById("modelo-busca");
+        busca.value = "";
         filtraModelos();
-        posicionaMenuModelo();
+        mostraPainelModelo("model", "[data-open-models]");
+        busca.focus();
       }
 
       function marcaFio(desde) {
@@ -3552,9 +3723,25 @@
         });
       }
 
+      // O nome em claro e os parâmetros apagados, como no Cursor.
+      function desenhaChipModelo(data) {
+        const rotulo = data.model || "Auto";
+        const marcado = (data.models || []).find(function (model) {
+          return model.on;
+        });
+        const nome =
+          marcado && rotulo.indexOf(marcado.displayName + " ") === 0 ? marcado.displayName : rotulo;
+        chipModelo.textContent = nome;
+        if (nome === rotulo) return;
+        const sufixo = document.createElement("span");
+        sufixo.className = "chip-suffix";
+        sufixo.textContent = rotulo.slice(nome.length);
+        chipModelo.appendChild(sufixo);
+      }
+
       function desenhaResto(data, soMeta) {
         chipModo.textContent = data.mode || "Agente";
-        chipModelo.textContent = data.model || "Auto";
+        desenhaChipModelo(data);
         document.querySelectorAll("#menu-modo [data-mode]").forEach(function (item) {
           item.classList.toggle("on", item.getAttribute("data-mode") === chipModo.textContent);
         });
@@ -3654,6 +3841,9 @@
         document.querySelectorAll("#modelos .menu-item").forEach(function (item) {
           const name = (item.getAttribute("data-model") || item.textContent || "").toLowerCase();
           item.hidden = query.length > 0 && name.indexOf(query) === -1;
+        });
+        document.querySelectorAll("#modelos .model-group").forEach(function (group) {
+          group.hidden = !group.querySelector(".menu-item:not([hidden])");
         });
       }
 
@@ -3891,6 +4081,9 @@
         }
       });
       document.getElementById("modelo-busca").addEventListener("input", filtraModelos);
+      document.getElementById("modelo-panel").addEventListener("mouseenter", function () {
+        clearTimeout(esperaPainel);
+      });
       document.getElementById("uso-dispensar").addEventListener("click", function () {
         if (modoAviso === "erro") {
           runErro = null;

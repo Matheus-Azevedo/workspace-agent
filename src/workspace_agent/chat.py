@@ -28,7 +28,8 @@ QUEUE_DROPPED_MARK = "Fila descartada"
 SEED_TRIMMED_MARK = "Conversa anterior cortada"
 EMPTY = "Nenhum chat aberto nesta pasta e nesta conta."
 PLACEHOLDER = "Pedir uma continuação"
-SEARCH = "Buscar modelos..."
+SEARCH = "Search models"
+AUTO_DETAIL = "Balanced quality and speed, recommended for most tasks"
 
 _CITE = re.compile(r"(?<![\w/])((?:[\w.-]+/)*[\w.-]+\.[A-Za-z0-9]+):(\d+)(?:-\d+)?")
 _FENCE = re.compile(r"^\s*(`{3,}|~{3,})\s*([^\s`]*)")
@@ -139,6 +140,10 @@ def is_composer(ident: str | None) -> bool:
     return bool(ident) and ident.lower().startswith("composer")
 
 
+def _is_house(ident: str) -> bool:
+    return is_composer(ident) or ident.lower().startswith("grok")
+
+
 def decide_model(choice: object, period: object, composer_id: str) -> tuple[object, str | None, bool]:
     """Devolve o modelo do envio, o aviso e se a run nomeada fica bloqueada.
 
@@ -214,23 +219,34 @@ def _param_row(param: object, current: dict[str, str], defaults: dict[str, str])
 
 
 def _ordered_params(parameters: Sequence[object]) -> list[object]:
-    rank = {"fast": 0, "context": 1, "reasoning_effort": 2, "effort": 2}
+    rank = {"fast": 0, "context": 1, "reasoning_effort": 2, "effort": 2, "reasoning": 2}
     indexed = list(enumerate(parameters))
     indexed.sort(key=lambda item: (rank.get(str(getattr(item[1], "id", "")), 50), item[0]))
     return [item[1] for item in indexed]
 
 
-def _effort_label(choice: object, model: object) -> str:
-    current = choice_param_map(choice)
+def _param_rows(model: object, current: dict[str, str]) -> list[dict[str, object]]:
     defaults = getattr(model, "defaults", {}) or {}
-    for param in getattr(model, "parameters", ()) or ():
-        param_id = str(getattr(param, "id", ""))
-        if param_id != "optimize_for" and "effort" not in param_id:
-            continue
-        values = _param_values(param)
-        value = current.get(param_id, defaults.get(param_id, values[0]["value"] if values else ""))
-        return next((item["displayName"] for item in values if item["value"] == value), value)
-    return ""
+    return [
+        _param_row(param, current, defaults)
+        for param in _ordered_params(getattr(model, "parameters", ()) or ())
+    ]
+
+
+def _suffix(rows: Sequence[dict[str, object]]) -> str:
+    """O texto apagado ao lado do nome: contexto acima do menor, esforço e Fast ligado."""
+    context = effort = fast = ""
+    for row in rows:
+        param_id, value, shown = str(row["id"]), row["value"], str(row["displayValue"])
+        if param_id == "context":
+            values: list[dict[str, str]] = row["values"]  # type: ignore[assignment]
+            if values and value != values[0]["value"]:
+                context = shown
+        elif param_id in {"optimize_for", "reasoning"} or "effort" in param_id:
+            effort = shown
+        elif param_id == "fast" and value == "true":
+            fast = "Fast"
+    return " ".join(part for part in (context, effort, fast) if part)
 
 
 def chip_label(choice: object, models: Sequence[object]) -> str:
@@ -240,8 +256,7 @@ def chip_label(choice: object, models: Sequence[object]) -> str:
     for model in models:
         if getattr(model, "id", None) == ident:
             name = str(getattr(model, "display_name", "") or ident)
-            effort = _effort_label(choice, model)
-            return f"{name} {effort}".strip() if effort else name
+            return f"{name} {_suffix(_param_rows(model, choice_param_map(choice)))}".strip()
     if ident == AUTO_ROUTER:
         return "Auto"
     if is_composer(ident):
@@ -256,22 +271,20 @@ def model_rows(models: Sequence[object], marked: object) -> list[dict[str, objec
         {
             "id": "auto",
             "displayName": "Auto",
-            "detail": "Padrão da conta",
+            "detail": AUTO_DETAIL,
             "parameters": [],
             "on": ident is None,
         }
     ]
     for model in models:
-        defaults = getattr(model, "defaults", {}) or {}
-        chosen = current if ident == getattr(model, "id", None) else {}
-        params = [
-            _param_row(param, chosen, defaults)
-            for param in _ordered_params(getattr(model, "parameters", ()) or ())
-        ]
+        params = _param_rows(model, current if ident == getattr(model, "id", None) else {})
         model_id = str(getattr(model, "id", ""))
         display = str(getattr(model, "display_name", "") or model_id)
         if model_id == AUTO_ROUTER:
             rows[0].update(id=model_id, parameters=params, on=ident in {None, model_id})
+            # A descrição do Auto é a do modo equilibrado; nos outros modos ela mentiria.
+            if any(row["id"] == "optimize_for" and row["value"] != "balanced" for row in params):
+                rows[0]["detail"] = ""
             continue
         if model_id.lower() in {"auto", "default"} or display.lower() == "auto":
             continue
@@ -281,8 +294,12 @@ def model_rows(models: Sequence[object], marked: object) -> list[dict[str, objec
                 "displayName": getattr(model, "display_name", model_id),
                 "parameters": params,
                 "on": ident == model_id,
+                "suffix": _suffix(params),
+                # O SDK não diz o grupo do modelo: os da casa saem do id.
+                "group": "Cursor Models" if _is_house(model_id) else "Other Models",
             }
         )
+    rows[1:] = sorted(rows[1:], key=lambda row: row["group"] != "Cursor Models")
     return rows
 
 
