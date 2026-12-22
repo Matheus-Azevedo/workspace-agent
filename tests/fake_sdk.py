@@ -337,6 +337,9 @@ class FakeRun:
             self.log: list[RunStreamEvent] = []
             self.offsets: list[str] = []
             self.observe_calls: list[str | None] = []
+            # Quantas vezes o produto abriu o stream da run: `events()` direto e `messages()` (que não conta em `events_calls`).
+            self.events_calls = 0
+            self.messages_calls = 0
             self.orphaned = False
             self._counts = {"active": 0, "peak": 0}
             self._planned = False
@@ -513,6 +516,15 @@ class FakeRun:
 
     async def events(self) -> AsyncIterator[RunStreamEvent]:
         """Como `AsyncRun.events()`: cada evento com offset; `interaction_update`/`step` vão ao `on_delta`/`on_step` guardados."""
+        self._root.events_calls += 1
+        stream = self._events()
+        try:
+            async for event in stream:
+                yield event
+        finally:
+            await stream.aclose()
+
+    async def _events(self) -> AsyncIterator[RunStreamEvent]:
         if self._root is not self:
             async for event in self._replay(None, observed=False):
                 yield event
@@ -538,7 +550,8 @@ class FakeRun:
             self._leave_stream()
 
     async def messages(self) -> AsyncIterator[object]:
-        stream = self.events()
+        self._root.messages_calls += 1
+        stream = self._events()
         try:
             async for event in stream:
                 if event.sdk_message is not None:
@@ -728,6 +741,7 @@ class FakeClient:
         """Uma visão NOVA da run (o `RunSnapshot` do SDK), nunca o objeto em memória da run velha."""
         run = self.sdk.find_run(run_id)
         await self.enter("get_run", ("get_run", run.agent_id if run is not None else "", run_id))
+        self.sdk.get_run_options.append(options)
         if run is None:
             raise NotFoundError(f"run not found: {run_id}")
         run._plan()
@@ -797,6 +811,7 @@ class FakeSdk:
         self.orphan_status = "cancelled"  # o que `get_run` mostra de uma run sem dono: cancelled, running ou expired
         self.reconcile_on_resume = False  # `True`: a bridge só fecha a órfã quando o agente é reaberto (`resume`)
         self.observed: list[tuple[str, str | None]] = []  # (run_id, after_offset) de cada `observe`
+        self.get_run_options: list[object] = []  # as `options` de cada `get_run` que chegou à ponte (o produto manda `runtime`/`cwd`)
         self.summary: dict[str, object] = {}
         self.summarize_script()
 

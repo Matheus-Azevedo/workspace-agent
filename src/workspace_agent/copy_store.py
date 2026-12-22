@@ -682,6 +682,9 @@ def _line_record(line: object, redactions: tuple[str, ...]) -> dict[str, object]
 
 def _index_record(item: object, account_id: str | None, redactions: tuple[str, ...]) -> dict[str, object]:
     params = [{"id": key, "value": value} for key, value in getattr(item, "model_params", ()) or ()]
+    # O offset do stream só vale com a run em curso (terminal apaga). É lido antes do fio, que quem chama copia depois:
+    # o offset gravado nunca passa das linhas gravadas. Opaco: vai como veio, sem comparar nem cortar.
+    offset = getattr(item, "offset", None) if item.status == "running" else None
     return {
         "agentId": item.agent_id,
         "runId": item.run_id,
@@ -695,6 +698,7 @@ def _index_record(item: object, account_id: str | None, redactions: tuple[str, .
         "status": item.status,
         "cwd": getattr(item, "cwd", "") or "",
         "dirs": list(getattr(item, "dirs", ()) or ()),
+        **({"offset": offset} if isinstance(offset, str) and offset else {}),
     }
 
 
@@ -778,6 +782,10 @@ def _write_conversations(
         elif old is not None and "threadFile" in old:
             failed.add(agent)
             meta["threadFile"] = old["threadFile"]
+            # O fio no disco é o antigo: o offset não pode passar dele.
+            meta.pop("offset", None)
+            if isinstance(old.get("offset"), str) and old["offset"] and meta["status"] == "running":
+                meta["offset"] = old["offset"]
         else:
             # Arquivo novo que falhou: o índice segue com o registro antigo (inline) ou sem a conversa.
             failed.add(agent)
