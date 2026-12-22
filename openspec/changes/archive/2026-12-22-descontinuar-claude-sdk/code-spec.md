@@ -239,3 +239,7 @@ A lista «Pendente para as fases 3 a 6», acima, está resolvida. O que ela não
 «testar»: suíte inteira 938 passed e 3 failed, só as três conhecidas e fora do escopo (`test_12_5`, `test_domain_records_run_without_sdk` e o teste de «Ativa» em `test_extensoes.py`). Nenhuma regressão. A contagem caiu de 1131 para 938 porque os testes do provedor removido saíram. As telas não foram abertas no navegador.
 
 A PR 36 foi mergeada no branch da PR 35 depois de a 35 já estar na `main`, então o código não chegou na `main`; foi aberta uma PR nova direto para a `main`.
+
+### Teste manual (2026-12-22)
+
+A pessoa informou que testou tudo no editor real e pediu para fechar o registro. Sem defeito relatado; resultados por ponto não foram passados. As telas, que não tinham sido abertas antes, ficam cobertas por esse teste, sem detalhe registrado.
