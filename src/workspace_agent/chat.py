@@ -9,7 +9,10 @@ import secrets
 import threading
 from collections import OrderedDict
 from functools import lru_cache
+from itertools import groupby
 from collections.abc import Callable, Sequence
+
+from workspace_agent.domain import live_tools
 
 MODES = (
     ("Agente", "Edita arquivos e executa comandos."),
@@ -521,7 +524,12 @@ def step_phrase(name: str, target: str, running: bool) -> str:
                 break
     if pair is not None:
         verb = pair[0] if running else pair[1]
-    shown = short_target(target)
+    if key == "task":
+        # O alvo é a descrição do subagente, não um caminho.
+        flat = " ".join((target or "").split())
+        shown = flat if len(flat) <= 72 else flat[:69] + "…"
+    else:
+        shown = short_target(target)
     return f"{verb} {shown}".strip()
 
 
@@ -985,6 +993,8 @@ def thread_view(
     steps = []
     tools = [line for line in lines if getattr(line, "kind", "") == "tool"]
     current_tool: object | None = None
+    live_tasks = {id(line) for line in live_tools(lines, "task")} if running else set()
+    live_shells = {id(line) for line in live_tools(lines, "shell")} if running else set()
     for index, line in enumerate(tools):
         state = getattr(line, "state", "")
         active = state == "running" or (
@@ -992,6 +1002,11 @@ def thread_view(
         )
         if state == "completed":
             active = False
+        if _is_subagent(line):
+            active = id(line) in live_tasks
+        elif getattr(line, "name", "") == "shell" and not active:
+            # Dois comandos em paralelo: o primeiro segue em curso mesmo não sendo o último passo.
+            active = id(line) in live_shells and state == "running"
         if active:
             current_tool = line
         steps.append(
@@ -1061,9 +1076,27 @@ def thread_view(
                     thoughts.append(item)
                 cursor += 1
             live_here = running and last_real >= index and last_real < cursor
-            if tools_batch:
+            # Subagentes e comandos consecutivos saem da caixa de ferramentas, na ordem em que vieram.
+            for shape, group in groupby(tools_batch, _tool_shape):
+                batch = list(group)
+                if shape == "terminal":
+                    for item in batch:
+                        state_of = _terminal_state(item, id(item) in live_shells)
+                        # Em curso a saída muda a cada pedaço: fora do LRU.
+                        key = None if state_of == "rodando" else ("term", state_of, _line_key(item))
+                        pieces.append(piece(key, lambda: _terminal(item, state_of)))
+                    continue
+                if shape == "subagent":
+                    states = tuple(_subagent_state(item, id(item) in live_tasks) for item in batch)
+                    pieces.append(
+                        piece(
+                            ("subs", states, tuple(_line_key(item) for item in batch)),
+                            lambda: _subagents(batch, states),
+                        )
+                    )
+                    continue
                 # A caixa grava o próprio número e marca a ferramenta em curso pela posição dentro do lote.
-                batch, box_id = tools_batch, activity
+                box_id = activity
                 current_pos = next((spot for spot, item in enumerate(batch) if item is current_tool), -1)
                 pieces.append(
                     piece(
@@ -1143,6 +1176,7 @@ TOP_FIELDS = (
     "tabs",
     "history",
     "steps",
+    "terminals",
     "contextUsage",
     "placeholder",
     "emptyText",
@@ -1267,6 +1301,160 @@ def _activity_box(batch: Sequence[object], current_tool: object | None, box_id: 
         f"<div><b>{spin}{html.escape(title)}</b></div></button>"
         f'<ul class="atividade-lista">{items}</ul></section>'
     )
+
+
+def _is_subagent(line: object) -> bool:
+    return getattr(line, "kind", "") == "tool" and getattr(line, "name", "") == "task"
+
+
+def _tool_shape(line: object) -> str:
+    """Como a ferramenta aparece no fio: bloco de subagente, bloco de terminal ou item da caixa."""
+    if _is_subagent(line):
+        return "subagent"
+    extra = getattr(line, "extra", {}) or {}
+    # Fio gravado antes de o comando ir para o `extra`: segue na caixa.
+    if getattr(line, "name", "") == "shell" and extra.get("command"):
+        return "terminal"
+    return "box"
+
+
+# Sequências ANSI (cor, cursor, título da janela): o bloco mostra texto puro.
+_ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[@-_])")
+
+
+def _plain_output(text: str) -> str:
+    """Sem ANSI; numa linha reescrita com `\r` (barra de progresso) vale o que ficou por último."""
+    lines = _ANSI.sub("", text).replace("\r\n", "\n").split("\n")
+    return "\n".join(line.rstrip("\r").rsplit("\r", 1)[-1] for line in lines).rstrip("\n")
+
+
+def _terminal_state(line: object, live: bool) -> str:
+    extra = getattr(line, "extra", {}) or {}
+    exit_code = extra.get("exit")
+    if getattr(line, "state", "") == "error" or (isinstance(exit_code, int) and exit_code != 0):
+        return "erro"
+    if getattr(line, "state", "") == "completed":
+        return "feito"
+    return "rodando" if live else "parado"
+
+
+def _terminal(line: object, state: str) -> str:
+    """O bloco de um comando: «>_ título» no cabeçalho e, recolhível, o comando com a cauda da saída."""
+    extra = getattr(line, "extra", {}) or {}
+
+    def text_of(key: str) -> str:
+        value = extra.get(key)
+        return value if isinstance(value, str) else ""
+
+    command = text_of("command")
+    title = text_of("description") or " ".join(command.split())
+    exit_code = extra.get("exit")
+    if state == "rodando":
+        status = '<i class="spin"></i>'
+    elif state == "parado":
+        status = '<span class="term-status">Interrompido</span>'
+    elif isinstance(exit_code, int) and exit_code != 0:
+        signal_name = f" ({text_of('signal')})" if text_of("signal") else ""
+        status = f'<span class="term-status">código {exit_code}{html.escape(signal_name)}</span>'
+    elif state == "erro":
+        status = '<span class="term-status">Erro</span>'
+    else:
+        status = ""
+    output = _plain_output(text_of("output"))
+    body = f'<span class="term-cmd">$ {html.escape(command)}</span>'
+    if output:
+        body += "\n" + html.escape(output)
+    error = f'<p class="term-erro">{html.escape(text_of("error"))}</p>' if text_of("error") else ""
+    call = html.escape(text_of("call"), quote=True)
+    cwd = html.escape(text_of("cwd"), quote=True)
+    where = f' title="{cwd}"' if cwd else ""
+    opened = " open" if state == "rodando" else ""
+    return (
+        f'<details class="terminal {state}" data-call="{call}"{opened}>'
+        f'<summary{where}><span class="term-ico" aria-hidden="true">&gt;_</span>'
+        f'<span class="term-titulo">{html.escape(title)}</span>{status}</summary>'
+        f'<div class="term-saida"><pre>{body}</pre></div>{error}</details>'
+    )
+
+
+def _subagent_state(line: object, live: bool) -> str:
+    state = getattr(line, "state", "")
+    if state == "error":
+        return "erro"
+    if state == "completed":
+        return "fundo" if (getattr(line, "extra", {}) or {}).get("background") else "feito"
+    return "rodando" if live else "parado"
+
+
+# Estado → (rótulo, marca).
+_SUBAGENT_LOOK = {
+    "rodando": ("Rodando", ""),
+    "feito": ("Concluído", "✓"),
+    "fundo": ("Em segundo plano", "↻"),
+    "erro": ("Erro", "✕"),
+    "parado": ("Interrompido", "■"),
+}
+
+
+def _duration(ms: int) -> str:
+    seconds = max(1, round(ms / 1000))
+    return f"{seconds}s" if seconds < 60 else f"{seconds // 60}min {seconds % 60:02d}s"
+
+
+def _subagent(line: object, state: str) -> str:
+    extra = getattr(line, "extra", {}) or {}
+    label, mark = _SUBAGENT_LOOK[state]
+
+    def text_of(key: str) -> str:
+        value = extra.get(key)
+        return value if isinstance(value, str) else ""
+
+    call = html.escape(text_of("call"), quote=True)
+    icon = f'<i class="sub-ico" aria-hidden="true">{mark}</i>' if mark else '<i class="spin"></i>'
+    meta = [f'<span class="sub-estado">{label}</span>']
+    meta.extend(f"<span>{html.escape(value)}</span>" for value in (text_of("agentType"), text_of("model")) if value)
+    ms = extra.get("ms")
+    # Em segundo plano a duração seria só a do disparo.
+    if isinstance(ms, int) and state != "fundo":
+        meta.append(f"<span>{_duration(ms)}</span>")
+    body: list[str] = []
+    if text_of("error"):
+        body.append(f'<p class="sub-erro">{html.escape(text_of("error"))}</p>')
+    if text_of("prompt"):
+        body.append(
+            f'<details class="sub-prompt" data-sub="{call}:prompt"><summary>Prompt</summary>'
+            f"<pre>{html.escape(text_of('prompt'))}</pre></details>"
+        )
+    if text_of("report"):
+        body.append(
+            '<div class="sub-relatorio"><p class="sub-rotulo">Relatório</p>'
+            f'<div class="md">{render_markdown(text_of("report"))}</div></div>'
+        )
+    elif state == "rodando":
+        body.append('<p class="sub-vazio">O relatório chega quando o subagente terminar.</p>')
+    elif not text_of("error"):
+        body.append('<p class="sub-vazio">Sem relatório.</p>')
+    return (
+        f'<details class="subagente {state}" data-sub="{call}"><summary>{icon}'
+        f'<span class="sub-titulo">{html.escape(getattr(line, "text", "") or "Subagente")}</span>'
+        f'<span class="sub-meta">{"".join(meta)}</span></summary>'
+        f'<div class="sub-corpo">{"".join(body)}</div></details>'
+    )
+
+
+def _subagents(batch: Sequence[object], states: Sequence[str]) -> str:
+    """Um bloco por subagente. Com mais de um, o cabeçalho conta o grupo; sozinho, o título dele já é o cabeçalho."""
+    head = ""
+    if len(batch) > 1:
+        notes = [
+            f"{states.count(state)} {words}"
+            for state, words in (("rodando", "rodando"), ("erro", "com erro"), ("parado", "sem terminar"))
+            if state in states
+        ]
+        note = f"<small>{' · '.join(notes)}</small>" if notes else ""
+        head = f'<p class="subagentes-top">{len(batch)} subagentes{note}</p>'
+    items = "".join(_subagent(line, state) for line, state in zip(batch, states))
+    return f'<section class="subagentes">{head}{items}</section>'
 
 
 def _merge_thinking(thoughts: Sequence[object]) -> object | None:

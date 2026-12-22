@@ -12,6 +12,7 @@ from contextlib import contextmanager
 
 from pathlib import Path
 
+from workspace_agent import terminals
 from workspace_agent.chat import (
     AUTO_ROUTER,
     ACCOUNT_URL,
@@ -38,7 +39,18 @@ from workspace_agent.chat import (
 )
 from workspace_agent.commands import expand_command, listed_commands
 from workspace_agent.copy_store import read_conversations
-from workspace_agent.domain import AgentGone, Folder, KeyGate, LocalRun, RunBoard, RunLine, Scope
+from workspace_agent.domain import (
+    TOOL_END,
+    AgentGone,
+    Folder,
+    KeyGate,
+    LocalRun,
+    RunBoard,
+    RunLine,
+    Scope,
+    live_tools,
+    output_tail,
+)
 from workspace_agent.questions import Questions
 from workspace_agent.worktrees import AMBIGUOUS, interpret
 
@@ -158,6 +170,9 @@ ORPHAN_CODE = "orphaned_process"
 REATTACH_TRIES = 3
 REATTACH_BACKOFF = (2.0, 5.0)
 CANCEL_TIMEOUT = "O Cursor não confirmou o cancelamento. Tente de novo."
+TERMINAL_GONE = "Esse terminal já terminou."
+# Por quanto tempo, em segundos, a busca de processos em segundo plano vale.
+TERMINALS_TTL = 1.0
 SENDING = "Enviando…"
 CANCELLING = "Cancelando…"
 # Quanto o cancelar espera um pull já em curso da mesma run: acima do prazo do pull na porta (5 s).
@@ -224,6 +239,12 @@ def absorb(lines: list[RunLine], line: RunLine) -> None:
     if call:
         for index, old in enumerate(lines):
             if old.extra.get("call") == call:
+                if line.name == "task" and old.name == "task":
+                    # O fim do subagente pode vir sem `args`: o que o começo trouxe (título, prompt, tipo) fica.
+                    line.extra = {**old.extra, **line.extra}
+                    line.text = line.text or old.text
+                elif line.name == "shell" and old.name == "shell":
+                    line = _merge_shell(old, line)
                 lines[index] = line
                 return
     previous = next((old for old in reversed(lines) if old.kind != "status"), None)
@@ -255,6 +276,46 @@ def absorb(lines: list[RunLine], line: RunLine) -> None:
             previous.extra["ms"] = line.extra["ms"]
         return
     lines.append(line)
+
+
+def _merge_shell(old: RunLine, new: RunLine) -> RunLine:
+    """A linha de um comando: o pedaço ao vivo soma à saída, e o fim não apaga o comando nem a saída já lida."""
+    if old.state in TOOL_END and new.state not in TOOL_END:
+        return old
+    extra = {**old.extra, **new.extra}
+    before, after = str(old.extra.get("output") or ""), str(new.extra.get("output") or "")
+    # No fim vale a saída do resultado; antes dele, cada linha traz só o pedaço novo.
+    output = (after or before) if new.state in TOOL_END else output_tail(before + after)
+    if output:
+        extra["output"] = output
+    return RunLine(
+        "tool",
+        text=new.text or old.text,
+        name="shell",
+        state=new.state or old.state,
+        extra=extra,
+        delta=old.delta and new.delta,
+    )
+
+
+def _terminal_title(command: str) -> str:
+    flat = " ".join(command.split())
+    return flat if len(flat) <= 60 else flat[:59] + "…"
+
+
+def _terminal_rows(lines: list[RunLine], status: str, background: list[terminals.Background]) -> list[dict[str, str]]:
+    """As linhas da faixa acima do compositor: os comandos em curso e os que seguem em segundo plano."""
+    rows: list[dict[str, str]] = []
+    for line in live_tools(lines, "shell") if status == "running" else []:
+        call = line.extra.get("call")
+        if isinstance(call, str):
+            title = str(line.extra.get("description") or line.extra.get("command") or line.text or "Comando")
+            rows.append({"id": f"run:{call}", "title": _terminal_title(title), "state": "running", "call": call})
+    rows.extend(
+        {"id": item.id, "title": _terminal_title(item.command), "state": "background", "call": item.call}
+        for item in background
+    )
+    return rows
 
 
 def _join_answer(previous: str, incoming: str) -> str:
@@ -410,6 +471,8 @@ class Runs:
         self.clock: Callable[[], float] = time.monotonic
         # O recuo entre as tentativas de `reattach`: os testes trocam por um que não dorme.
         self.pause: Callable[[float], None] = time.sleep
+        # A última busca de processos em segundo plano: (chave, quando, achados).
+        self._terminals: tuple[tuple[object, ...], float, list[terminals.Background]] | None = None
         # Um lock de pull por run: puxar uma run pendurada não impede as outras.
         self._pulls: dict[tuple[str, str], threading.Lock] = {}
         # Agentes com uma ação ao SDK em curso (enviar, steer, continuar): a segunda recebe 409.
@@ -1305,6 +1368,14 @@ class Runs:
             if active is not None and active.status == "running":
                 self._take(active.agent_id, active.run_id)
                 focus = self._focused()
+        # Depois do pull, para o comando que acabou de voltar já entrar. A leitura de `/proc` solta a trava.
+        background: list[terminals.Background] = []
+        if focus is not None:
+            scanned = focus.agent_id
+            background = self._background(focus)
+            focus = self._focused()
+            if focus is None or focus.agent_id != scanned:
+                background = []
         opened = [item for item in items if item.tab_open]
         listed = [
             {
@@ -1384,6 +1455,7 @@ class Runs:
             "placeholder": PLACEHOLDER,
             "header": view["header"],
             "steps": view["steps"],
+            "terminals": _terminal_rows(lines, status, background),
             "threadHtml": view["html"],
             "sendLabel": view["sendLabel"],
             "working": status == "running",
@@ -1438,6 +1510,8 @@ class Runs:
             )
         elif kind == "stop":
             self._editor_stop()
+        elif kind == "stopTerminal":
+            self._stop_terminal(str(action.get("id") or ""))
         elif kind == "sendNow":
             self._editor_send_now(str(action.get("text") or ""))
         elif kind == "answer":
@@ -1902,6 +1976,79 @@ class Runs:
             return
         outcome = self.cancel(focus.agent_id, active.run_id)
         self._keep(outcome)
+
+    def _terminal_query(self, item: LocalRun) -> tuple[list[tuple[str, str]], list[str]]:
+        """Os comandos da conversa que já voltaram, como `(call, comando)`, e os em curso."""
+        lines = self.board.thread(item.agent_id)
+        current = self.board.active(item.agent_id)
+        running = current is not None and current.status == "running"
+        live = {id(line) for line in live_tools(lines, "shell")} if running else set()
+        done: list[tuple[str, str]] = []
+        busy: list[str] = []
+        for line in lines:
+            if line.kind != "tool" or line.name != "shell":
+                continue
+            call, command = line.extra.get("call"), line.extra.get("command")
+            if not isinstance(call, str) or not isinstance(command, str):
+                continue
+            if id(line) in live:
+                busy.append(command)
+            else:
+                done.append((call, command))
+        return done, busy
+
+    def _background(self, item: LocalRun) -> list[terminals.Background]:
+        """Os processos em segundo plano da conversa. Chamado com a trava; a leitura de `/proc` corre sem ela."""
+        host_of = getattr(self.port, "terminal_host", None)
+        if not callable(host_of):
+            return []
+        done, busy = self._terminal_query(item)
+        if not done:
+            return []
+        key = (item.agent_id, tuple(done), tuple(busy))
+        now = self.clock()
+        cached = self._terminals
+        if cached is not None and cached[0] == key and now - cached[1] < TERMINALS_TTL:
+            return cached[2]
+        account, cwd = item.account, item.cwd
+        with self._io():
+            found = terminals.background(host_of(account, cwd), done, busy)
+        self._terminals = (key, now, found)
+        return found
+
+    def _stop_terminal(self, ident: str) -> None:
+        """«Parar» de um terminal. Em curso: para a run. Em segundo plano: encerra só o processo dele."""
+        focus = self._focused()
+        if focus is None:
+            return
+        if ident.startswith("run:"):
+            current = self.board.active(focus.agent_id)
+            live = live_tools(self.board.thread(focus.agent_id), "shell")
+            if current is not None and current.status == "running" and any(
+                line.extra.get("call") == ident[4:] for line in live
+            ):
+                self._editor_stop()
+            else:
+                self._refused = TERMINAL_GONE
+            return
+        host_of = getattr(self.port, "terminal_host", None)
+        done, busy = self._terminal_query(focus)
+        stopped = False
+        if callable(host_of) and done:
+            account, cwd = focus.account, focus.cwd
+
+            def forced() -> None:
+                self._terminals = None
+                self.changes.bump()
+
+            with self._io():
+                # Lido de novo: o id vale só para um processo que ainda é dessa conversa.
+                host = host_of(account, cwd)
+                target = next((item for item in terminals.background(host, done, busy) if item.id == ident), None)
+                stopped = target is not None and terminals.kill(host, target, done=forced)
+        self._terminals = None
+        if not stopped:
+            self._refused = TERMINAL_GONE
 
     def _editor_send_now(self, text: str) -> None:
         focus = self._focused()

@@ -144,6 +144,46 @@ O chat SHALL mostrar os mesmos tipos de mensagem do Cursor. O pedido SHALL poder
 - **WHEN** a pessoa escolhe uma alternativa e aciona Continuar
 - **THEN** a conversa mostra a alternativa escolhida
 
+### Requirement: Subagentes no fio
+
+O fio SHALL mostrar cada subagente (ferramenta `task`) como um bloco próprio, com título, tipo, modelo, estado (rodando, concluído, em segundo plano, erro ou interrompido) e duração, quando o SDK os entrega. O bloco SHALL abrir com o prompt recolhido, o relatório final em markdown e o erro. Subagentes consecutivos SHALL ficar agrupados. O celular SHALL NOT receber o prompt nem o relatório.
+
+#### Scenario: Paralelo
+
+- **WHEN** o agente dispara dois subagentes seguidos
+- **THEN** o fio mostra o grupo «2 subagentes», cada um com o próprio estado e o spinner enquanto roda
+
+#### Scenario: Expandido
+
+- **WHEN** a pessoa abre um subagente e o fio atualiza
+- **THEN** o bloco continua aberto, com o prompt e o relatório
+
+#### Scenario: Interrompido
+
+- **WHEN** a run termina sem o fim de um subagente
+- **THEN** o bloco mostra Interrompido, sem spinner
+
+### Requirement: Terminais da run
+
+Cada comando que o agente roda SHALL aparecer no fio como um bloco de terminal: «>_» com a descrição ou o comando no cabeçalho e, recolhível, o comando com a cauda da saída (no máximo 8000 caracteres), que SHALL crescer enquanto o comando roda. Código de saída diferente de zero e erro SHALL aparecer em vermelho. O celular SHALL NOT receber o comando nem a saída. Acima do compositor, uma faixa recolhível SHALL listar os terminais ativos («N terminais rodando» ou «N terminais em segundo plano»), cada um com «Parar», e SHALL sumir sem terminais. Em segundo plano é o processo de um comando que já voltou e segue vivo; só é reconhecido no Linux, e só se descender da ponte do SDK da conversa ou herdar o ambiente dela. A lista vai no campo `terminals` do documento, com assinatura própria como os outros campos do topo.
+
+#### Scenario: Rodando
+
+- **WHEN** o agente roda um comando
+- **THEN** o bloco mostra a saída à medida que chega e a faixa mostra o terminal
+- **THEN** «Parar» avisa que para a run e a cancela
+
+#### Scenario: Segundo plano com Parar
+
+- **WHEN** o comando volta, deixa um processo vivo e a pessoa aciona «Parar» na faixa
+- **THEN** o processo recebe SIGTERM no grupo dele e, se seguir vivo depois de 3 s, SIGKILL
+- **THEN** a run em curso, se houver, continua
+
+#### Scenario: Parar fora da árvore recusado
+
+- **WHEN** o alvo não descende da ponte nem herdou o ambiente dela, está no grupo da ponte ou do app, já saiu ou teve o pid reusado
+- **THEN** nenhum sinal é enviado e a tela diz que o terminal já terminou
+
 ### Requirement: Dono da conversa
 
 Cada conversa SHALL nascer no espaço da janela, com a conta do espaço, o `cwd` na raiz principal e os `dirs` nos outros diretórios. Uma conversa SHALL NOT mudar de espaço, de conta nem de `cwd`. As abas e o histórico SHALL ser só os do espaço. Um chat novo SHALL nascer no espaço da janela. Sair ou apagar a conta, no Início, SHALL deixar as conversas no disco do espaço. A mesma conta que entra de novo SHALL achar essas conversas.
