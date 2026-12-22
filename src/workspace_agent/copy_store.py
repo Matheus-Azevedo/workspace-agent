@@ -15,7 +15,6 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from workspace_agent.claude_spend import forget_spend
 from workspace_agent.domain import DEFAULT_PROVIDER, EXTENSION_PROVIDER, is_extension, provider_from
 from workspace_agent.editor_shell import contract
 
@@ -109,13 +108,6 @@ def account_key(path: Path, account_id: str) -> str | None:
     record = account_record(path, account_id)
     key = record.get("key") if record is not None else None
     return key if isinstance(key, str) and key.strip() else None
-
-
-def admin_key_of(path: Path, account_id: str) -> str:
-    """A chave Admin da conta Claude, só para ler o gasto da organização. Vazio sem chave Admin."""
-    record = account_record(path, account_id)
-    key = record.get("adminKey") if record is not None else None
-    return key if isinstance(key, str) else ""
 
 
 def provider_of(record: dict[str, object] | None) -> str:
@@ -368,8 +360,6 @@ def forget_account(root: Path, account_id: str) -> None:
     """Apagar a conta de um espaço: chave e `browser/<id>/` saem da raiz da máquina; os dados do espaço ficam."""
     sign_out(root, account_id)
     remove_profile(root, account_id)
-    # A conta sai de `claude-spend.json`; a `adminKey` já saiu com a conta em `sign_out` (D24, D25).
-    forget_spend(root, account_id)
 
 
 def relogin(root: Path, account_id: str) -> None:

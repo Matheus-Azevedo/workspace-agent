@@ -864,7 +864,7 @@ class FakeSdk:
             client.dead = True
 
     def enable(self, *operations: str) -> None:
-        """Liga capacidades no `supports()` (`summarize`, `observe`, `get_run`, `fork`, `checkpoint`). O SDK real nunca as liga."""
+        """Liga capacidades no `supports()` (`summarize`, `observe`, `get_run`, `fork`). O SDK real nunca as liga."""
         self.capabilities.update(operations)
 
     def disable(self, *operations: str) -> None:

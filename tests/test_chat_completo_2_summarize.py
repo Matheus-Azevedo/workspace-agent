@@ -23,7 +23,6 @@ from test_chat import _hold, _runs
 from test_chat_confiavel import KEY, PROMPT, WORKSPACE, _create, _settle
 from test_run import _Port
 from workspace_agent import sdk_run
-from workspace_agent.claude_run import ClaudePort
 from workspace_agent.copy_store import write_conversations
 from workspace_agent.domain import Folder, KeyGate, KeyRecord, RunLine
 from workspace_agent.runs import MESSAGES, SENDING, SUMMARY_RUNNING, Runs
@@ -318,33 +317,7 @@ def test_summarize_falha_da_porta_vira_erro_e_o_fio_nao_muda() -> None:
     assert runs._inflight == set() and runs._summarizing == set()
 
 
-def test_summarize_agente_de_outro_provedor_nao_chama_a_porta() -> None:
-    runs, port, _item = _with_summary(agent="claude-1")
-    outcome = runs.summarize("claude-1")
-    assert outcome.status == 404
-    assert port.summarized == []
-
-
-# -- 2.4 (backend): menu `/` e Claude --------------------------------------------------------------
-
-
-def test_summarize_claude_nao_chama_o_adaptador() -> None:
-    runs, port, _item = _with_summary(agent="claude-1")
-    # Mesmo com um porto que tivesse `summarize`, o espaço Claude nunca o chama.
-    runs.provider = "claude"
-    document = runs.editor_document()
-    item = {entry["name"]: entry for entry in document["slash"]}["/summarize"]
-    assert item["kind"] == "builtin" and item["disabled"] == MESSAGES["claude"]
-    for text in ("/summarize", "/compact"):
-        after = runs.editor_act({"action": "send", "text": text})
-        assert after["error"] == MESSAGES["claude"]
-    assert runs.summarize("claude-1").status == 422
-    assert port.summarized == [] and port.sent == [] and port.opened == []
-    assert _summaries(runs, "claude-1") == []
-    # O adaptador Claude de verdade não tem o método, e a resposta vale até numa aba nova.
-    assert not hasattr(ClaudePort, "summarize")
-    runs.editor_act({"action": "new"})
-    assert runs.editor_act({"action": "send", "text": "/summarize"})["error"] == MESSAGES["claude"]
+# -- 2.4 (backend): menu `/` -------------------------------------------------------------------------
 
 
 def test_summarize_menu_slash_cursor_habilitado() -> None:
@@ -360,12 +333,15 @@ def test_summarize_menu_slash_cursor_habilitado() -> None:
     assert all("disabled" not in entry for name, entry in by_name.items() if name != "/summarize")
 
 
-def test_summarize_menu_slash_porta_sem_summarize_fica_desabilitado() -> None:
+def test_summarize_porta_sem_summarize_vira_erro_e_o_item_segue_habilitado() -> None:
     runs, _port = _runs()
     _hold(runs, "agent-1", "repo", "pessoal", "um fio")
     item = {entry["name"]: entry for entry in runs.editor_document()["slash"]}["/summarize"]
-    assert item["disabled"] == MESSAGES["claude"]
-    assert runs.summarize("agent-1").status == 422
+    assert "disabled" not in item
+    before = _snapshot(runs, "agent-1")
+    outcome = runs.summarize("agent-1")
+    assert outcome.status == 502 and outcome.body == MESSAGES["other"]
+    assert _snapshot(runs, "agent-1") == before
 
 
 def test_summarize_builtin_vence_o_comando_de_pasta_de_mesmo_nome(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
