@@ -408,7 +408,11 @@ def adopted_key_path(root: Path | None = None) -> Path:
     return modern
 
 
+# Sem isto a janela estoura o limite de inotify em pasta com muito `node_modules`.
+WATCHER_EXCLUDE: dict[str, object] = {"**/node_modules/**": True, "**/.venv/**": True}
+
 WINDOW_SETTINGS: dict[str, object] = {
+    "files.watcherExclude": WATCHER_EXCLUDE,
     "window.commandCenter": True,
     "workbench.navigationControl.enabled": False,
     "workbench.layoutControl.enabled": False,
@@ -522,6 +526,9 @@ def ensure_editor_dir(
             current = None
         if isinstance(current, dict):
             merged = {**current, **window}
+            excluded = current.get("files.watcherExclude")
+            if isinstance(excluded, dict):
+                merged["files.watcherExclude"] = {**WATCHER_EXCLUDE, **excluded}
             if merged.get("workbench.colorTheme") == "Default Dark+":
                 merged["workbench.colorTheme"] = DARK_PLUS
             merged["workbench.colorCustomizations"] = _scoped_colors(
