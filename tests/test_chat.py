@@ -11,12 +11,15 @@ from workspace_agent.chat import (
     NOTICE_EMPTY,
     NOTICE_LIMIT,
     SPENDING_URL,
+    chip_label,
+    model_rows,
     render_markdown,
     thread_view,
 )
 from workspace_agent.copy_store import persist_copy, put_account, sign_out, write_conversations
 from workspace_agent.editor_settings import EditorSettings
 from workspace_agent.keys import read_platform_key
+from workspace_agent.models import ModelOption, ModelParam, ModelValue
 from workspace_agent.domain import AgentGone, Folder, KeyGate, KeyRecord, LocalRun, RunLine
 from workspace_agent.runs import RunRequest, Runs
 from workspace_agent.sdk_run import SdkPort, lines_from_message
@@ -858,6 +861,27 @@ def test_model_menu_has_search_auto_and_parameters() -> None:
     assert marked["parameters"][0]["value"] == "medium"
     assert marked["parameters"][0]["displayValue"] == "Medium"
     assert marked["parameters"][0]["kind"] == "menu"
+
+
+def test_auto_router_replaces_the_fixed_auto_row() -> None:
+    router = ModelOption(
+        "auto-smart",
+        "Auto",
+        (ModelParam("optimize_for", "Optimize for", (ModelValue("cost", "Cost"), ModelValue("balanced", "Balanced"))),),
+        {"optimize_for": "balanced"},
+    )
+    rows = model_rows([router], None)
+    assert [row["id"] for row in rows] == ["auto-smart"]
+    assert rows[0]["on"] is True
+    assert rows[0]["parameters"][0]["id"] == "optimize_for"
+    assert rows[0]["parameters"][0]["value"] == "balanced"
+    assert chip_label({"id": "auto-smart"}, [router]) == "Auto Balanced"
+    runs, _port = _runs()
+    runs.read_models = lambda: [router]
+    runs.editor_act({"action": "param", "id": "optimize_for", "value": "cost"})
+    assert runs._model_override == {"id": "auto-smart", "params": [{"id": "optimize_for", "value": "cost"}]}
+    runs.editor_act({"action": "model", "id": "auto"})
+    assert runs._model_override == {"id": "auto-smart", "params": [{"id": "optimize_for", "value": "balanced"}]}
 
 
 def test_second_agent_opens_while_a_run_is_going(tmp_path: Path) -> None:
