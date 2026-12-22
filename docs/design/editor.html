@@ -6428,10 +6428,7 @@
       }
       function escolheSlash(nome) {
         var texto = textoPedido().replace(/(^|\s)\/[^\s]*$/, "$1" + nome + " ");
-        pedido.innerHTML = esc(texto).replace(
-          /(^|\s)(\/[A-Za-z0-9-]+)/g,
-          '$1<span class="slash-cmd">$2</span>',
-        );
+        pedido.innerHTML = marcaPedido(texto);
         document.getElementById("menu-slash").hidden = true;
         var range = document.createRange();
         range.selectNodeContents(pedido);
@@ -6464,9 +6461,21 @@
         envia(event.altKey && trabalhando ? "queue" : "steer");
       });
       function marcaPedido(texto) {
+        // «/compact» é apelido de «/summarize» e o menu não o lista.
+        var conhecidos = SLASH.map(function (s) {
+          return s.name;
+        }).concat("/compact");
         return esc(texto).replace(
-          /(^|[^A-Za-z0-9_./-])(\/[A-Za-z0-9][A-Za-z0-9._-]*)/g,
-          '$1<span class="slash-cmd">$2</span>',
+          /(^|[^A-Za-z0-9_./-])(\/[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*)/g,
+          function (achado, antes, inteiro, inicio, todo) {
+            var nome = inteiro.replace(/\.+$/, "");
+            if (conhecidos.indexOf(nome) < 0 || todo[inicio + antes.length + nome.length] === "/") {
+              return achado;
+            }
+            return (
+              antes + '<span class="slash-cmd">' + nome + "</span>" + inteiro.slice(nome.length)
+            );
+          },
         );
       }
       function atualizaAcao() {

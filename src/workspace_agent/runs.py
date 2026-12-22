@@ -1310,11 +1310,13 @@ class Runs:
             if current is not None:
                 status = current.status
         pending = self.questions.pending(focus.agent_id) if focus is not None else None
+        slash = self._slash_items(folder, sources)
         view = thread_view(
             lines,
             status,
             pending={"title": pending.title, "items": pending.items} if pending is not None else None,
             image_url=self._image_url,
+            commands=frozenset(item["name"] for item in slash).union(SUMMARY_COMMANDS),
         )
         models = list(sources["models"])  # type: ignore[call-overload]
         prepared, blocked = self._prepare_model(sources=sources)
@@ -1344,7 +1346,7 @@ class Runs:
             "modelId": model_identity(prepared) or "auto",
             "models": model_rows(models, prepared),
             "contextUsage": usage,
-            "slash": self._slash_items(folder, sources),
+            "slash": slash,
             "search": SEARCH,
             "placeholder": PLACEHOLDER,
             "header": view["header"],

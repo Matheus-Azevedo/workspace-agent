@@ -1913,13 +1913,24 @@
         const hits = [];
         const slash =
           /(^|[^A-Za-z0-9_./-])(\/[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*)/g;
+        const conhecidos = new Set(
+          slashCache.map(function (item) {
+            return item.name;
+          }),
+        );
+        // «/compact» é apelido de «/summarize» e o menu não o lista.
+        if (conhecidos.has("/summarize")) conhecidos.add("/compact");
         let match;
         while ((match = slash.exec(raw))) {
+          const token = match[2].replace(/\.+$/, "");
+          const start = match.index + match[1].length;
+          const end = start + token.length;
+          if (!conhecidos.has(token) || raw[end] === "/") continue;
           hits.push({
-            start: match.index + match[1].length,
-            end: match.index + match[0].length,
+            start: start,
+            end: end,
             kind: "slash",
-            token: match[2],
+            token: token,
             prefix: match[1],
             prefixAt: match.index,
           });
@@ -3548,7 +3559,10 @@
           item.classList.toggle("on", item.getAttribute("data-mode") === chipModo.textContent);
         });
         modelosCache = data.models || [];
+        const semComandos = !slashCache.length;
         slashCache = Array.isArray(data.slash) ? data.slash : [];
+        // O rascunho é restaurado antes de a lista chegar.
+        if (semComandos && slashCache.length) pintaPedido();
         desenhaContexto(data.contextUsage || null);
         atualizaMenuSlash();
         const working = soMeta ? true : !!data.working;
