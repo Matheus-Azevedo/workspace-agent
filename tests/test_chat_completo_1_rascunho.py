@@ -470,11 +470,12 @@ def test_chat_html_context_usage_honesto() -> None:
     assert _tem('getElementById("contexto-vazio").hidden = !!usage', corpo)
     assert "typeof usage.percent" in corpo
     for sem_fonte in ("System prompt", "Tool definitions", "Subagent definitions"):
-        assert sem_fonte not in corpo
-        assert f'label: "{sem_fonte}"' not in DESIGN
+        assert sem_fonte not in corpo  # os rótulos vêm do documento, não da tela
     assert "256000" not in DESIGN
-    for rotulo in ("~Conversation", "~Skills"):
-        assert f'label: "{rotulo}"' in DESIGN
+    rotulos = ("System prompt", "Tool definitions", "Rules", "Skills", "MCP & dynamic tools", "Subagent definitions", "Conversation")
+    posicoes = [DESIGN.index(f'label: "{rotulo}"') for rotulo in rotulos]
+    assert posicoes == sorted(posicoes)
+    assert "Summarized conversation" not in DESIGN
 
 
 def _roda_desenha_contexto(casos: list[dict | None]) -> list[dict]:

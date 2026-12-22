@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import json
+import re
 import threading
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Mapping
 
 from workspace_agent.domain import AgentGone, RunLine
 from workspace_agent.questions import Questions, parse_items
@@ -34,7 +37,15 @@ DEADLINES = {
     "summarize": 120.0,
     # `reattach`: `get_run`, o `resume` que fecha a órfã e a segunda `get_run`, cada uma com o prazo interno do SDK.
     "attach": 90.0,
+    # Roda dentro de `editor_document`: curto, para a tela não esperar pelo cartão de contexto.
+    "context": 2.0,
 }
+# Idade, em segundos, a partir da qual o `tokenDetails` guardado de uma run em curso é pedido de novo.
+CONTEXT_STALE = 30.0
+# Quantas runs o cache do contexto guarda (ele sobrevive ao fim da run, para o cartão não voltar à estimativa).
+CONTEXT_KEPT = 64
+# A bridge do cursor-sdk 1.5.3 não declara nenhum destes no `sdk.v1`; ficam para a que passar a declarar.
+CONTEXT_METHODS = ("GetPromptContextUsage", "GetRunPromptContextUsage")
 # Quanto o `_read` espera `run.wait()` depois do stream (só quando o estado ainda não é conhecido), e quanto o cancelar
 # espera o fim do `_read`. `CONFIRM_WAIT` fica acima de `RESULT_WAIT`: o cancelar não perde a corrida para o `_result`.
 RESULT_WAIT = 5.0
@@ -294,6 +305,14 @@ def _skill_description(skills: list[dict[str, str]]) -> str:
     )
 
 
+SKILL_SCHEMA = {"type": "object", "properties": {"name": {"type": "string"}}}
+
+QUESTION_DESCRIPTION = (
+    "Faz à pessoa uma ou mais perguntas com alternativas no chat do editor e espera a "
+    "resposta. Use quando precisar que a pessoa escolha antes de seguir. A pessoa pode "
+    "escrever outra resposta ou pular."
+)
+
 QUESTION_SCHEMA = {
     "type": "object",
     "properties": {
@@ -313,6 +332,120 @@ QUESTION_SCHEMA = {
     },
     "required": ["questions"],
 }
+
+
+def tools_listing_text(skills: list[dict[str, str]]) -> str:
+    """As definições das ferramentas do processo (`SdkPort._tools`), sem a listagem das skills: ela é a linha Skills."""
+    described = _skill_description(skills)
+    listing = skills_listing(skills)
+    if listing:
+        described = described.replace(listing, "")
+    return "\n".join(
+        (
+            SKILL_TOOL,
+            described,
+            json.dumps(SKILL_SCHEMA),
+            QUESTION_TOOL,
+            QUESTION_DESCRIPTION,
+            json.dumps(QUESTION_SCHEMA),
+        )
+    )
+
+
+def _context_category(name: object) -> str:
+    """O id ou rótulo de uma categoria do SDK na linha do cartão; vazio quando não se reconhece."""
+    flat = re.sub(r"[^a-z]", "", str(name or "").lower())
+    # A ordem importa: «subagent definitions», «MCP & dynamic tools» e «system tools» têm mais de uma marca.
+    for mark, category in (
+        ("subagent", "subagents"),
+        ("mcp", "mcp"),
+        ("dynamic", "mcp"),
+        ("skill", "skills"),
+        ("rule", "rules"),
+        ("tool", "tools"),
+        ("system", "system"),
+        ("conversation", "conversation"),
+        ("summar", "conversation"),
+        ("message", "conversation"),
+    ):
+        if mark in flat:
+            return category
+    return ""
+
+
+def _first_count(source: object, *keys: str) -> int | None:
+    """O primeiro inteiro não negativo entre as chaves; o JSON do proto pode trazê-lo como texto."""
+    if not isinstance(source, Mapping):
+        return None
+    for key in keys:
+        value = source.get(key)
+        if isinstance(value, str) and value.isascii() and value.isdigit():
+            return int(value)
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+            return value
+    return None
+
+
+def _context_breakdown(raw: object) -> dict[str, int]:
+    """Categoria do cartão → tokens. Aceita `categories`/`parts`, `tree.nodes` (só as raízes), lista ou id → tokens."""
+    nodes = False
+    if isinstance(raw, Mapping):
+        nodes = isinstance(raw.get("nodes"), list)
+        inner = next((raw[key] for key in ("categories", "parts", "nodes") if isinstance(raw.get(key), list)), None)
+        if inner is None:
+            inner = [
+                {"id": key, **value} if isinstance(value, Mapping) else {"id": key, "tokens": value}
+                for key, value in raw.items()
+            ]
+        raw = inner
+    if not isinstance(raw, list):
+        return {}
+    found: dict[str, int] = {}
+    for item in raw:
+        if not isinstance(item, Mapping) or (nodes and (item.get("parentId") or item.get("parent_id"))):
+            continue
+        names = (item.get(key) for key in ("categoryId", "category_id", "category", "id", "label"))
+        category = next((hit for hit in map(_context_category, names) if hit), "")
+        count = _first_count(item, "estimatedTokens", "estimated_tokens", "tokens", "usedTokens", "used_tokens")
+        if category and count:
+            found[category] = found.get(category, 0) + count
+    return found
+
+
+_CONTEXT_WRAPPERS = (
+    "update",
+    "conversationState",
+    "conversation_state",
+    "checkpoint",
+    "promptContextUsage",
+    "prompt_context_usage",
+    "tokenDetails",
+    "token_details",
+)
+
+
+def parse_prompt_context(payload: object) -> dict[str, object] | None:
+    """`{used, max, breakdown}` do que a bridge mandar. `None` sem o par used/max e sem nenhuma categoria.
+
+    Só desce por chaves conhecidas: o resultado de uma ferramenta com um campo parecido não vira ocupação.
+    """
+    used = limit = None
+    breakdown: dict[str, int] = {}
+    queue: list[tuple[object, int]] = [(payload, 0)]
+    for source, depth in queue:
+        if not isinstance(source, Mapping):
+            continue
+        raw = source.get("breakdown") or source.get("parts") or source.get("tree")
+        used = used or _first_count(source, "usedTokens", "used_tokens")
+        limit = limit or _first_count(source, "maxTokens", "max_tokens")
+        used = used or _first_count(raw, "totalUsedTokens", "total_used_tokens")
+        limit = limit or _first_count(raw, "maxTokens", "max_tokens")
+        breakdown = breakdown or _context_breakdown(raw)
+        if depth < 4:
+            queue.extend((source[key], depth + 1) for key in _CONTEXT_WRAPPERS if key in source)
+    if not breakdown and not (used and limit):
+        return None
+    return {"used": used, "max": limit, "breakdown": breakdown}
 
 
 class SdkPort:
@@ -341,6 +474,10 @@ class SdkPort:
         self._replay: dict[str, _Replay] = {}
         self._attach_locks: dict[str, asyncio.Lock] = {}
         self._lock = threading.Lock()
+        # Ocupação do contexto por run, e quando ela foi recebida ou pedida pela última vez.
+        self._prompt_context: dict[str, dict[str, object]] = {}
+        self._context_at: dict[str, float] = {}
+        self._context_lock = threading.Lock()
         self._accounts: dict[str, str] = {}
         self.questions: Questions | None = None
         self.servers_for: Callable[[str], dict[str, dict[str, object]]] = lambda _account: {}
@@ -402,15 +539,11 @@ class SdkPort:
             SKILL_TOOL: CustomTool(
                 execute=skill,
                 description=_skill_description(self.skills_for()),
-                input_schema={"type": "object", "properties": {"name": {"type": "string"}}},
+                input_schema=SKILL_SCHEMA,
             ),
             QUESTION_TOOL: CustomTool(
                 execute=ask,
-                description=(
-                    "Faz à pessoa uma ou mais perguntas com alternativas no chat do editor e espera a "
-                    "resposta. Use quando precisar que a pessoa escolha antes de seguir. A pessoa pode "
-                    "escrever outra resposta ou pular."
-                ),
+                description=QUESTION_DESCRIPTION,
                 input_schema=QUESTION_SCHEMA,
             ),
         }
@@ -453,6 +586,28 @@ class SdkPort:
     def pull(self, agent_id: str, run_id: str) -> list[RunLine]:
         del agent_id
         return self._call(self._pull(run_id), DEADLINES["pull"])
+
+    def prompt_context(self, run_id: str) -> dict[str, object] | None:
+        """O último `tokenDetails` da run. Em curso e sem dado recente, pergunta à ponte; falha fica em silêncio."""
+        now = time.monotonic()
+        finish = self._done.get(run_id)
+        with self._context_lock:
+            seen = self._context_at.get(run_id)
+            wanted = finish is not None and not finish.is_set() and (seen is None or now - seen >= CONTEXT_STALE)
+            if wanted:
+                # Marcado antes de pedir: duas leituras juntas não pedem duas vezes, e a falha espera o mesmo prazo.
+                self._context_at[run_id] = now
+        if wanted:
+            slot = self._run_slots.get(run_id)
+            client = self._client(slot) if slot is not None else None
+            if client is not None:
+                try:
+                    self._call(self._fetch_prompt_context(client, run_id), DEADLINES["context"])
+                except Exception:
+                    pass
+        with self._context_lock:
+            found = self._prompt_context.get(run_id)
+            return None if found is None else {**found, "breakdown": dict(found["breakdown"])}  # type: ignore[call-overload]
 
     def offset_of(self, run_id: str) -> str | None:
         """O offset do último evento cujas linhas já saíram no `pull`. Opaco: nunca comparado nem cortado."""
@@ -908,6 +1063,43 @@ class SdkPort:
             bucket.extend(fresh)
             self.on_change()
 
+    async def _fetch_prompt_context(self, client: object, run_id: str) -> None:
+        """Tenta os RPCs candidatos. Chamada direta, fora do `_on_lane`: um erro aqui não derruba a ponte da run."""
+        unary = getattr(client, "_agent_unary", None)
+        if not callable(unary):
+            return
+        for method in CONTEXT_METHODS:
+            try:
+                response = await unary(method, {"runId": run_id})
+            except Exception:
+                continue
+            if self._note_context(run_id, response):
+                return
+
+    def _note_context(self, run_id: str, payload: object) -> bool:
+        fresh = parse_prompt_context(payload)
+        if fresh is None:
+            return False
+        with self._context_lock:
+            old = self._prompt_context.pop(run_id, None)
+            merged = {key: value or (old or {}).get(key) for key, value in fresh.items()}
+            self._prompt_context[run_id] = merged
+            self._context_at[run_id] = time.monotonic()
+            while len(self._prompt_context) > CONTEXT_KEPT:
+                gone = next(iter(self._prompt_context))
+                self._prompt_context.pop(gone)
+                self._context_at.pop(gone, None)
+        if merged != old:
+            self.on_change()
+        return True
+
+    def _note_update(self, run_id: str, event: object) -> None:
+        """O `tokenDetails` que vier num `interaction_update` cru (`UnknownInteractionUpdate` ou mapa)."""
+        update = getattr(event, "interaction_update", None)
+        payload = update if isinstance(update, Mapping) else getattr(update, "update", None)
+        if isinstance(payload, Mapping):
+            self._note_context(run_id, payload)
+
     def _remember(self, run_id: str, event: object) -> None:
         """Guarda o offset do evento já tratado (as linhas dele já estão no inbox). Opaco: só se for texto não vazio."""
         offset = getattr(event, "offset", None)
@@ -928,6 +1120,7 @@ class SdkPort:
             message = getattr(event, "sdk_message", None)
             if message is not None:
                 self._on_message(run_id, message, bucket)
+            self._note_update(run_id, event)
             # Depois das linhas: o offset nunca passa do que já está no inbox.
             self._remember(run_id, event)
 
@@ -947,6 +1140,7 @@ class SdkPort:
                     update = getattr(event, "interaction_update", None)
                     if update is not None:
                         replay.on_delta(update)
+                        self._note_update(run_id, event)
                     message = getattr(event, "sdk_message", None)
                     if message is not None:
                         self._on_message(run_id, message, bucket)

@@ -67,7 +67,7 @@ def test_thread_view_linha_summary_recolhida_com_tokens() -> None:
     assert f"<small>~{math.ceil(len(texto) / 4)} tokens</small>" in resumo
     assert '<div class="resumo-corpo md">' in resumo
     assert "<strong>health check</strong>" in resumo and "<li>a rota</li>" in resumo
-    # É o mesmo tamanho (chars/4) que o Context Usage usa para «~Summarized conversation».
+    # É o mesmo tamanho (chars/4) que o Context Usage soma em «~Conversation».
     assert len(blocos) == 3
 
 

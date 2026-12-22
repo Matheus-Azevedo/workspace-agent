@@ -1220,12 +1220,14 @@
       .dictation-bar .icon-btn {
         background: #3a3a3a;
       }
-      .context-menu {
-        width: 320px;
-        padding: 12px;
-        right: 8px;
-        left: auto;
-        bottom: 40px;
+      /* Seletor duplo: `.menu` vem depois e venceria a largura e a âncora. */
+      .menu.context-menu {
+        right: -1px;
+        bottom: calc(100% + 8px);
+        left: -1px;
+        width: auto;
+        padding: 8px 12px 12px;
+        border-radius: 12px;
       }
       .context-menu[hidden] {
         display: none !important;
@@ -1234,12 +1236,12 @@
         display: flex;
         align-items: center;
         gap: 8px;
-        margin-bottom: 10px;
+        margin-bottom: 6px;
       }
       .context-head strong {
-        font-weight: 600;
-        color: var(--strong);
-        font-size: 13px;
+        font-weight: 400;
+        color: var(--fg);
+        font-size: 12px;
       }
       .context-head a {
         color: var(--muted);
@@ -1252,25 +1254,25 @@
       .context-head .context-close {
         margin-left: auto;
         width: 22px;
-        height: 22px;
+        height: 18px;
         border: 0;
         border-radius: 4px;
         background: transparent;
         color: var(--muted);
         cursor: pointer;
         font: inherit;
-        line-height: 22px;
+        line-height: 18px;
       }
       .context-summary {
         display: flex;
         justify-content: space-between;
         gap: 8px;
-        margin-bottom: 8px;
+        margin-bottom: 6px;
         font-size: 12px;
-        color: var(--fg);
+        color: var(--muted);
       }
       .context-summary b {
-        font-weight: 600;
+        font-weight: 400;
       }
       .context-empty {
         margin: 0;
@@ -1282,31 +1284,32 @@
       }
       .context-bar {
         display: flex;
-        height: 6px;
-        border-radius: 999px;
-        overflow: hidden;
-        background: #3a3a3a;
+        gap: 2px;
+        height: 4px;
         margin-bottom: 12px;
       }
       .context-bar span {
         display: block;
         height: 100%;
-        min-width: 0;
+        min-width: 3px;
+        border-radius: 2px;
+        /* Só o espaço livre fica com este fundo; as partes trazem a cor no `style`. */
+        background: color-mix(in srgb, var(--fg) 10%, transparent);
       }
       .context-parts {
         display: grid;
-        gap: 6px;
+        gap: 8px;
       }
       .context-part {
         display: flex;
         align-items: center;
         gap: 8px;
         font-size: 12px;
-        color: var(--muted);
+        color: var(--fg);
       }
       .context-part i {
-        width: 8px;
-        height: 8px;
+        width: 10px;
+        height: 10px;
         border-radius: 2px;
         flex: none;
       }
@@ -1315,8 +1318,8 @@
         min-width: 0;
       }
       .context-part b {
-        color: var(--fg);
-        font-weight: 500;
+        color: var(--muted);
+        font-weight: 400;
       }
       .menu {
         position: absolute;
@@ -2567,13 +2570,6 @@
           empty.style.flex = String(Math.max(total - ((usage && usage.used) || 0), 0));
           bar.appendChild(empty);
         }
-      }
-
-      function posicionaMenuContexto() {
-        posicionaMenuChip(
-          document.getElementById("menu-contexto"),
-          document.getElementById("btn-contexto"),
-        );
       }
 
       function juntaFloats(parts) {
@@ -3951,7 +3947,6 @@
         ajustaAlturaPedido();
         if (!document.getElementById("menu-modelo").hidden) posicionaMenuModelo();
         if (!document.getElementById("menu-modo").hidden) posicionaMenuModo();
-        if (!document.getElementById("menu-contexto").hidden) posicionaMenuContexto();
       });
       document.getElementById("btn-contexto").addEventListener("click", function (event) {
         event.stopPropagation();
@@ -3962,7 +3957,6 @@
           if (contextoCache) desenhaContexto(contextoCache);
           menu.hidden = false;
           document.getElementById("btn-contexto").setAttribute("aria-expanded", "true");
-          posicionaMenuContexto();
         }
       });
       document.getElementById("contexto-fechar").addEventListener("click", function (event) {

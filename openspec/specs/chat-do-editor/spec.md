@@ -107,7 +107,7 @@ O chat SHALL usar abas, com uma conversa visível. No fim da faixa, mais SHALL f
 #### Scenario: Context Usage
 
 - **WHEN** a pessoa aciona o anel de contexto no compositor
-- **THEN** o menu Context Usage mostra o uso estimado do fio
+- **THEN** o menu Context Usage mostra a ocupação entregue pelo SDK ou, sem ela, a estimativa
 
 #### Scenario: Voice Input
 
@@ -283,7 +283,7 @@ Quando a tela não alcança o processo, ela SHALL mostrar a linha de status «Re
 
 ### Requirement: Context Usage sem conversa
 
-O menu Context Usage SHALL NOT mostrar percentual, tokens nem linhas de consumo enquanto a conversa em foco não tiver mensagem do usuário. Nesse estado o menu SHALL dizer «Sem uso ainda» e o anel SHALL ficar vazio. Com a primeira mensagem, o menu SHALL mostrar as linhas contáveis de «Context Usage só com o que se conta», com «~».
+O menu Context Usage SHALL NOT mostrar percentual, tokens nem linhas de consumo enquanto a conversa em foco não tiver mensagem do usuário. Nesse estado o menu SHALL dizer «Sem uso ainda» e o anel SHALL ficar vazio. Com a primeira mensagem, o menu SHALL mostrar as linhas de «Context Usage com as categorias do Cursor».
 
 #### Scenario: Chat novo
 
@@ -293,19 +293,21 @@ O menu Context Usage SHALL NOT mostrar percentual, tokens nem linhas de consumo 
 
 #### Scenario: Primeira mensagem
 
-- **WHEN** a conversa tem a primeira mensagem do usuário
+- **WHEN** a conversa tem a primeira mensagem do usuário e o SDK não entregou a ocupação
 - **THEN** o menu mostra «~Conversation» e as outras linhas que tenham fonte, todas com «~»
-- **THEN** o menu não mostra System prompt, Tool definitions nem Subagents
+- **THEN** o menu não mostra System prompt nem Subagent definitions
 
-### Requirement: Context Usage só com o que se conta
+### Requirement: Context Usage com as categorias do Cursor
 
-O menu Context Usage SHALL mostrar apenas linhas com fonte, todas com o rótulo precedido de «~»: Skills (a listagem `nome: resumo` que a run recebe, chars/4), Summarized conversation (o texto da última linha `summary`, chars/4) e Conversation (o texto do fio, chars/4: user, assistant, thinking, tool, plan e question, sem as linhas `status` e sem `summary`). Rules SHALL ficar fora enquanto o projeto não enviar regras ao Cursor: sem fonte, a linha SHALL NOT aparecer. System prompt, Tool definitions, Subagents e a base de MCP SHALL NOT ter constante, e uma linha com zero tokens SHALL NOT aparecer. O limite SHALL vir só do parâmetro `context` do modelo escolhido. Sem esse parâmetro, o menu SHALL mostrar «~N tokens» sem percentual e sem barra, o anel SHALL ficar vazio e SHALL NOT haver limite padrão. Com o parâmetro, o percentual SHALL ser calculado sobre esse limite. Um chat novo, sem mensagem do usuário, SHALL continuar a dizer «Sem uso ainda».
+O menu Context Usage SHALL usar as linhas do cartão do Cursor, em inglês e nesta ordem: System prompt (cinza), Tool definitions (roxo), Rules (verde), Skills (amarelo), MCP & dynamic tools (rosa), Subagent definitions (azul) e Conversation (laranja). Uma linha com zero tokens SHALL NOT aparecer, e nenhuma linha SHALL ter valor constante. SHALL NOT haver linha «Summarized conversation».
 
-#### Scenario: Só as linhas contáveis
+Sem a ocupação do SDK, o menu SHALL estimar (`approx: true`, chars/4), com «~» nos rótulos e no total, só o que tem texto de fonte: Tool definitions (as definições de `read_skill` e `ask_question`, sem a listagem das skills), Rules (os arquivos de `.cursor/rules` das raízes), Skills (a listagem `nome: resumo` que a run recebe), MCP & dynamic tools (os servidores MCP ligados da conta, serializados sem `env` nem `headers`) e Conversation (o texto do fio: user, assistant, thinking, tool, plan e question, sem as linhas `status`, somado ao texto da última linha `summary`). System prompt e Subagent definitions não têm fonte e SHALL NOT aparecer, salvo se um `breakdown` parcial do SDK os trouxer. O limite SHALL vir só do parâmetro `context` do modelo escolhido. Sem esse parâmetro, o menu SHALL mostrar «~N tokens» sem percentual e sem barra, o anel SHALL ficar vazio e SHALL NOT haver limite padrão. Com o parâmetro, o percentual SHALL ser calculado sobre esse limite.
 
-- **WHEN** a conversa tem uma mensagem do usuário de 400 caracteres, o modelo escolhido tem o parâmetro `context` e o menu é aberto
+#### Scenario: Só o que tem fonte
+
+- **WHEN** a conversa tem uma mensagem do usuário de 400 caracteres, sem outras fontes, o modelo escolhido tem o parâmetro `context` e o menu é aberto
 - **THEN** a linha «~Conversation» mostra cerca de 100 tokens
-- **THEN** o menu não tem System prompt, Tool definitions nem Subagents
+- **THEN** o menu não tem System prompt nem Subagent definitions
 - **THEN** o percentual é calculado sobre o limite do parâmetro `context`
 
 #### Scenario: Modelo sem limite
@@ -316,20 +318,22 @@ O menu Context Usage SHALL mostrar apenas linhas com fonte, todas com o rótulo 
 - **WHEN** o modelo escolhido passa a ter o parâmetro `context`
 - **THEN** o menu mostra o percentual sobre esse limite
 
-### Requirement: Context Usage com tokens reais do SDK (ponto a confirmar)
+### Requirement: Context Usage com a ocupação entregue pelo SDK
 
-Quando `run.conversation()` ou um evento da bridge entregar `used_tokens` e `max_tokens` (`tokenDetails`), o menu Context Usage SHALL usar esse par como total e como limite, sem «~» no total, e as linhas por categoria SHALL passar a ser o detalhe. Sem esses valores, o menu SHALL seguir «Context Usage só com o que se conta», sem nenhuma mudança. Esta regra depende do SDK real (tarefas 1.6 e 6.1) e ainda não está em vigor no código: `context_usage` aceita o par `real` e o ignora, e só a maquete (`docs/design/editor.html`) o desenha. O percentual SHALL NOT sair de `TokenUsage`, que é gasto por turno e não ocupação.
+Quando a bridge entregar a ocupação da run (`tokenDetails` ou `promptContextUsage` num `interaction_update` cru, ou a resposta de `GetPromptContextUsage`) com `used` e `max` inteiros positivos e um `breakdown` não vazio, o menu SHALL usar esses números (`approx: false`): as linhas na ordem do Cursor, sem «~» em rótulo nem total, e o percentual `used / max`. Faltando `used`, `max` ou `breakdown`, o menu SHALL estimar. O percentual SHALL NOT sair de `TokenUsage`, que é gasto por turno e não ocupação.
 
-#### Scenario: SDK entrega os tokens
+Com a run em curso e sem dado recebido há 30 s, o documento SHALL pedir a ocupação à bridge com prazo curto e sem a trava do estado; a falha SHALL NOT aparecer na tela nem derrubar a bridge. O último valor SHALL continuar valendo depois do fim da run, e SHALL NOT valer depois de um resumo. O `cursor-sdk` 1.5.3 não declara `GetPromptContextUsage` no `sdk.v1`: com o SDK real, o menu segue na estimativa até a bridge entregar o dado (ponto a confirmar na conta).
 
-- **WHEN** o SDK falso entrega `used_tokens` e `max_tokens` para a conversa
-- **THEN** o menu mostra o total sem «~» e o percentual `used_tokens / max_tokens`
-- **THEN** as linhas contáveis aparecem como detalhe
+#### Scenario: SDK entrega a ocupação
+
+- **WHEN** o SDK falso entrega `usedTokens`, `maxTokens` e `breakdown` para a run
+- **THEN** o menu mostra System prompt e as demais categorias sem «~»
+- **THEN** o percentual é `usedTokens / maxTokens`
 
 #### Scenario: SDK não entrega
 
-- **WHEN** o SDK falso não entrega `tokenDetails`
-- **THEN** o menu mostra o mesmo que em «Context Usage só com o que se conta»
+- **WHEN** a bridge não tem o RPC e nenhum evento traz `tokenDetails`
+- **THEN** o menu mostra a estimativa, com «~»
 - **THEN** `TokenUsage` da run não é usado como ocupação
 
 ### Requirement: Rascunho por aba
@@ -413,13 +417,13 @@ No espaço Cursor, como o SDK não tem rewind, editar uma mensagem SHALL abrir u
 
 ### Requirement: Resumir a conversa local
 
-O compositor SHALL reconhecer `/summarize` e `/compact` (Enter), e o menu `/` SHALL ter o item «Summarize», que só insere o chip (o Enter executa; `/compact` vale só digitado) e SHALL chamar `summarize()` do agente local sem enviar mensagem. Enquanto resume, o fio SHALL mostrar «Resumindo…». O resultado SHALL entrar no fio como uma linha `summary` com o texto-resumo, desenhada como o bloco recolhível «Resumo da conversa» com o tamanho em tokens, e a linha «Summarized conversation» do Context Usage SHALL passar a ter o tamanho desse texto. A linha `summary` SHALL NOT ir ao celular. Com a run em curso na conversa, o pedido SHALL ser recusado com «Pare a run antes de resumir.». Numa conversa sem mensagens, resumir SHALL NOT fazer nada e SHALL NOT abrir run.
+O compositor SHALL reconhecer `/summarize` e `/compact` (Enter), e o menu `/` SHALL ter o item «Summarize», que só insere o chip (o Enter executa; `/compact` vale só digitado) e SHALL chamar `summarize()` do agente local sem enviar mensagem. Enquanto resume, o fio SHALL mostrar «Resumindo…». O resultado SHALL entrar no fio como uma linha `summary` com o texto-resumo, desenhada como o bloco recolhível «Resumo da conversa» com o tamanho em tokens, e a estimativa de «~Conversation» no Context Usage SHALL passar a somar o tamanho desse texto. A linha `summary` SHALL NOT ir ao celular. Com a run em curso na conversa, o pedido SHALL ser recusado com «Pare a run antes de resumir.». Numa conversa sem mensagens, resumir SHALL NOT fazer nada e SHALL NOT abrir run.
 
 #### Scenario: Resumir
 
 - **WHEN** a conversa local tem mensagens, está parada e a pessoa envia `/summarize`
 - **THEN** o fio recebe uma linha `summary` com o texto-resumo e nenhuma mensagem do usuário é adicionada
-- **THEN** o Context Usage mostra «~Summarized conversation» com o tamanho do resumo
+- **THEN** o Context Usage soma o tamanho do resumo em «~Conversation»
 
 #### Scenario: Run em curso
 

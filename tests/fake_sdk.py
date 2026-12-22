@@ -737,6 +737,14 @@ class FakeClient:
                 raise error  # type: ignore[misc]
         self.calls.append(call)
 
+    async def _agent_unary(self, method: str, message: dict[str, object]) -> object:
+        """RPC cru. Sem roteiro (`prompt_context_script`), responde como a bridge 1.5.3: o método não existe."""
+        run_id = str(message.get("runId") or "")
+        self.sdk.unary_calls.append((method, run_id))
+        if method != "GetPromptContextUsage" or run_id not in self.sdk.prompt_contexts:
+            raise NotFoundError(f"unimplemented: {method}")
+        return copy.deepcopy(self.sdk.prompt_contexts[run_id])
+
     async def get_run(self, run_id: str, options: object = None) -> FakeRun:
         """Uma visão NOVA da run (o `RunSnapshot` do SDK), nunca o objeto em memória da run velha."""
         run = self.sdk.find_run(run_id)
@@ -814,6 +822,12 @@ class FakeSdk:
         self.get_run_options: list[object] = []  # as `options` de cada `get_run` que chegou à ponte (o produto manda `runtime`/`cwd`)
         self.summary: dict[str, object] = {}
         self.summarize_script()
+        self.prompt_contexts: dict[str, object] = {}
+        self.unary_calls: list[tuple[str, str]] = []  # (método, run_id) de cada `_agent_unary`
+
+    def prompt_context_script(self, run_id: str, payload: object) -> None:
+        """O que `GetPromptContextUsage` responde para essa run."""
+        self.prompt_contexts[run_id] = payload
 
     def hung_event(self, operation: str) -> threading.Event:
         return self.hung.setdefault(operation, threading.Event())
