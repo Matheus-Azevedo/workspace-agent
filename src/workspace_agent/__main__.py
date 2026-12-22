@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import shutil
@@ -15,9 +14,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from workspace_agent import shortcut, spaces
-from workspace_agent.claude_keys import claude_models
-from workspace_agent.claude_run import ClaudePort
-from workspace_agent.claude_spend import record_spend
 from workspace_agent.copy_store import (
     ConversationWriter,
     account_record,
@@ -28,7 +24,18 @@ from workspace_agent.copy_store import (
     secrets_in,
     write_conversations,
 )
-from workspace_agent.domain import DEFAULT_PROVIDER, Catalog, Process, Scope, Space, is_extension, mark_process_up, scope_of
+from workspace_agent.domain import (
+    DEFAULT_PROVIDER,
+    RETIRED_NOTE,
+    Catalog,
+    Process,
+    Scope,
+    Space,
+    is_extension,
+    is_retired,
+    mark_process_up,
+    scope_of,
+)
 from workspace_agent.folders import Folders, Pick, default_pick
 from workspace_agent.extension_account import DEFAULT_CONFIG, config_dir_of
 from workspace_agent import extension_install
@@ -44,14 +51,13 @@ from workspace_agent.models import (
     ModelChoice,
     fetch_models,
     load_choice,
-    read_model_list,
     save_choice,
     write_model_list,
 )
 from workspace_agent.phone import load_phone
 from workspace_agent.runs import Runs
 from workspace_agent.sdk_run import SdkPort, skills_listing
-from workspace_agent.spaces import SpaceBusy, SpaceLock, SpaceMissing
+from workspace_agent.spaces import SpaceBusy, SpaceLock, SpaceMissing, SpaceRetired
 from workspace_agent.tunnel import Link, Tunnel
 from workspace_agent.window import Launch, Which, open_window, window_environment, window_unset
 
@@ -76,79 +82,6 @@ def _period(listener: object, account: str) -> dict[str, object] | None:
     if not isinstance(period, dict):
         return None
     return period
-
-
-MODEL_TTL = 24 * 3600.0
-
-
-def _claude_model_reader(
-    stored: Path,
-    read_key: Callable[[], str | None],
-    fetch: object,
-    now: Callable[[], float] = time.time,
-) -> Callable[[], list[object]]:
-    """A lista de modelos Claude do espaço: a guardada em `modelos.json` ou, sem ela, a da conta.
-
-    A lista vale `MODEL_TTL` (24 h, contadas da leitura ou da data do arquivo) e some quando a chave Claude da conta
-    muda (Trocar) ou sai (Retirar): o cache e o `modelos.json` são da chave que os leu. Passado o prazo, uma leitura
-    que falha mantém a lista velha. A leitura que falha só se repete depois de um minuto: a janela pede a lista a
-    cada desenho, e nenhum desenho faz rede enquanto a lista vale.
-    """
-    cache: list[object] = []
-    loaded: list[float] = []
-    last_failure: list[float] = []
-    # A impressão da chave com que a lista foi lida; vazia antes da primeira leitura deste processo.
-    seen: list[str | None] = []
-
-    def forget() -> None:
-        cache.clear()
-        loaded.clear()
-        last_failure.clear()
-        try:
-            stored.unlink()
-        except OSError:
-            pass
-
-    def read() -> list[object]:
-        secret = read_key()
-        mark = hashlib.sha256(secret.encode("utf-8")).hexdigest() if secret else None
-        if seen and seen[0] != mark:
-            forget()
-        seen[:] = [mark]
-        if cache and loaded and now() - loaded[0] < MODEL_TTL:
-            return list(cache)
-        if not cache:
-            kept = read_model_list(stored)
-            if kept:
-                try:
-                    written = stored.stat().st_mtime
-                except OSError:
-                    written = 0.0
-                cache.extend(kept)
-                loaded[:] = [written]
-                if now() - written < MODEL_TTL:
-                    return list(cache)
-        if last_failure and time.monotonic() - last_failure[0] < 60:
-            return list(cache)
-        if secret is None:
-            return list(cache)
-        try:
-            listed = fetch(secret)  # type: ignore[operator]
-        except Exception:
-            listed = None
-        if listed:
-            cache[:] = list(listed)
-            loaded[:] = [now()]
-            last_failure.clear()
-            try:
-                write_model_list(stored, list(listed))
-            except OSError:
-                pass
-        else:
-            last_failure[:] = [time.monotonic()]
-        return list(cache)
-
-    return read
 
 
 def _no_tunnel(_port: int, _on_drop: Callable[[], None]) -> Link:
@@ -312,7 +245,6 @@ def start(
     phone_path: Path | None = None,
     run_port: object | None = None,
     list_models: object | None = None,
-    list_claude_models: object | None = None,
     launch_window: bool = True,
     space: str,
     data_root: Path | None = None,
@@ -330,6 +262,9 @@ def start(
     found = spaces.read_space(machine, space)
     if found is None:
         raise SpaceMissing(space)
+    # Antes do lock: o espaço descontinuado não ganha arquivo nenhum, nem `espaco.lock`.
+    if is_retired(found.provider):
+        raise SpaceRetired(space)
     root = spaces.space_dir(machine, space)
     lock = SpaceLock(root / LOCK_FILE)
     if not lock.acquire():
@@ -348,7 +283,6 @@ def start(
             phone_path=phone_path,
             run_port=run_port,
             list_models=list_models,
-            list_claude_models=list_claude_models,
             launch_window=launch_window,
             headless=headless,
             extension_client=extension_client,
@@ -376,7 +310,6 @@ def _start_locked(
     run_port: object | None,
     list_models: object | None,
     launch_window: bool,
-    list_claude_models: object | None = None,
     headless: bool = False,
     extension_client: GalleryClient | None = None,
     extension_loop_interval: float | None = None,
@@ -396,17 +329,11 @@ def _start_locked(
     keys.account = account
     # O segredo do celular é do guia: o runtime só lê o arquivo, para tirá-lo dos logs se ele aparecer.
     phone = load_phone(stored_phone)
-    # Quem fala com `api.cursor.com` (modelos, consumo, run do Cursor) só recebe a chave de conta do Cursor:
-    # num espaço Claude a chave é da Anthropic e não sai por esses caminhos.
-    claude_space = found.provider == "claude"
     extension_space = is_extension(found.provider)
-    # Só a conta do Cursor lê a chave desse caminho; a de extensão nem tem chave (D11).
+    # Quem fala com `api.cursor.com` (modelos, consumo, run) só recebe a chave de conta do Cursor, e a guarda é positiva:
+    # a conta descontinuada guarda uma chave da Anthropic, e a de extensão nem tem chave (D11).
     cursor_space = found.provider == DEFAULT_PROVIDER
     read_key = lambda: read_platform_key(keys.path, account) if cursor_space else None  # noqa: E731
-    # A run lê a chave da conta do espaço, do provedor dele: o Cursor nunca recebe a do Claude (`read_key`), nem o contrário.
-    run_key = lambda: read_platform_key(keys.path, account)  # noqa: E731
-    # A escolha do Cursor fica no topo de `model.json`; a do Claude, na chave `claude` (a do topo não vale num espaço Claude).
-    choice_key = "claude" if claude_space else None
     journal = Journal()
     journal.record("Processo no ar. A janela e a escuta local subiram.", part="Processo")
     credential = spaces.new_credential()
@@ -421,25 +348,24 @@ def _start_locked(
         )
         phone_routes = PhoneRoutes(runs, journal, hidden=lambda: [phone.secret or "", credential])
     else:
-        port_made = run_port if run_port is not None else (ClaudePort(root / "claude") if claude_space else SdkPort())
         runs = Runs(
             scope,
             keys.gate,
-            run_key,
+            read_key,
             folders.is_dir,
-            port_made,
-            lambda: load_choice(stored_model, choice_key).for_run(),
+            run_port if run_port is not None else SdkPort(),
+            lambda: load_choice(stored_model).for_run(),
         )
         runs.restore(root / "conversations.json")
 
         def _save_model(choice: object) -> None:
             if choice in (None, "auto", ""):
-                save_choice(stored_model, ModelChoice(None, ()), choice_key)
+                save_choice(stored_model, ModelChoice(None, ()))
                 return
             if isinstance(choice, dict):
                 model_id = choice.get("id")
                 if not isinstance(model_id, str) or model_id.strip() in {"", "auto"}:
-                    save_choice(stored_model, ModelChoice(None, ()), choice_key)
+                    save_choice(stored_model, ModelChoice(None, ()))
                     return
                 params: list[tuple[str, str]] = []
                 raw_params = choice.get("params")
@@ -451,20 +377,18 @@ def _start_locked(
                         value = item.get("value")
                         if isinstance(key, str) and isinstance(value, str) and key and value:
                             params.append((key, value))
-                save_choice(stored_model, ModelChoice(model_id.strip(), tuple(params)), choice_key)
+                save_choice(stored_model, ModelChoice(model_id.strip(), tuple(params)))
                 return
             if isinstance(choice, str):
-                save_choice(stored_model, ModelChoice(choice, ()), choice_key)
+                save_choice(stored_model, ModelChoice(choice, ()))
 
         runs.save_model = _save_model
         phone_routes = PhoneRoutes(
             runs,
             journal,
-            (list_claude_models if list_claude_models is not None else claude_models)
-            if claude_space
-            else (list_models if list_models is not None else fetch_models),
+            list_models if list_models is not None else fetch_models,
             stored_model,
-            run_key if claude_space else read_key,
+            read_key,
             hidden=lambda: [phone.secret or ""],
             on_models=lambda listed: write_model_list(root / MODEL_LIST, listed),
         )
@@ -513,44 +437,16 @@ def _start_locked(
         runs.image_query = f"credencial={credential}"
         port = runs.port
         settings = listener.editor_settings
-        if isinstance(port, (SdkPort, ClaudePort)):
+        if isinstance(port, SdkPort):
             port.questions = runs.questions
             port.servers_for = settings.servers_for_run
             port.skills_for = settings.run_skills
             port.read_skill = settings.read_skill
-        if isinstance(port, ClaudePort):
-            # As regras recebem as raízes atuais do espaço, lidas a cada run (o Início pode trocá-las).
-            port.append_text = lambda: settings.rules_append(runs._root_paths())
-            port.rules_for = lambda: settings.rules_for(runs._root_paths())
-            port.read_rule = lambda name: settings.read_rule(runs._root_paths(), name)
-            # Logs recebe só as frases fixas da porta; o texto de erro do SDK (traz `stderr`) nunca chega aqui.
-            port.log = lambda text: journal.record(text, error=True, part="Claude")
-            port.on_spend = lambda who, _session, spent: record_spend(
-                machine,
-                who or scope.account,
-                cost_usd=spent.cost_usd,
-                input_tokens=spent.input_tokens,
-                output_tokens=spent.output_tokens,
-                cache_read=spent.cache_read,
-                cache_write=spent.cache_write,
-            )
-        runs.provider = found.provider
         runs.skills_for = listener.editor_settings.run_skills
         runs.read_skill = listener.editor_settings.read_skill
         runs.worktrees = listener.editor_settings.trees
-        # O limite do período é do Cursor: o espaço Claude não lê o consumo dele.
-        runs.read_period = (lambda: None) if claude_space else (lambda: _period(listener, account))
+        runs.read_period = lambda: _period(listener, account)
         runs.read_models = lambda: list(listener._models or [])
-        if claude_space:
-            # No espaço Claude a lista da janela, a do /best-of-n e a do celular são a lista Claude.
-            claude_list = _claude_model_reader(
-                root / MODEL_LIST, run_key, list_claude_models if list_claude_models is not None else claude_models
-            )
-            runs.read_models = claude_list
-            runs.read_provider_models = claude_list
-            phone_routes.space_models = claude_list
-            phone_routes.choice_key = "claude"
-
         def _context_bits() -> dict[str, object]:
             settings = listener.editor_settings
             skills = settings.run_skills() if hasattr(settings, "run_skills") else []
@@ -927,6 +823,9 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(0)
     except SpaceMissing:
         print("workspace-agent: esse espaço não existe mais. O atalho pode ser apagado.", file=sys.stderr, flush=True)
+        sys.exit(2)
+    except SpaceRetired:
+        print(f"workspace-agent: {RETIRED_NOTE}", file=sys.stderr, flush=True)
         sys.exit(2)
     if args.headless:
         app.running.window_open = False

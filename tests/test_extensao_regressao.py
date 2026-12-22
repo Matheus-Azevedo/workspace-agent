@@ -1,7 +1,6 @@
-"""Regressão de `claude-extensao`: a conta de extensão nunca é lida como Cursor; Cursor e Claude por chave seguem iguais.
+"""Regressão de `claude-extensao`: a conta de extensão nunca é lida como Cursor; o Cursor segue igual.
 
-A conferência da janela (variáveis herdadas) chega com a task 3.6; `persist_copy`, `GET /comandos` e a porta `ClaudePort`
-fecham aqui, com as tasks 5.1 e 5.2.
+O `claude` legado (descontinuado) não abre nem cria espaço. `persist_copy` e `GET /comandos` fecham aqui, pelo Cursor.
 """
 
 from __future__ import annotations
@@ -82,22 +81,18 @@ def test_extensao_regressao_espaco_cursor_igual(tmp_path: Path) -> None:
     assert document["hasDefaultAccount"] is False
 
 
-def test_extensao_regressao_espaco_claude_por_chave_igual(tmp_path: Path) -> None:
+def test_extensao_regressao_conta_claude_legada_nao_cria_espaco(tmp_path: Path) -> None:
     from test_espacos import _create
     from test_extensao_conta import _folders, _lobby, _machine
 
     machine = _machine(tmp_path)
     put_account(machine / "accounts.json", "pessoal", "Pessoal", None, CLAUDE_KEY, active=True, provider="claude")
-    put_account(machine / "accounts.json", "ana", "Ana", None, CURSOR_KEY, active=False)
     adopted: list[str] = []
     lobby = _lobby(machine, adopt=lambda _machine, space, _bring: adopted.append(space.provider))
-    _create(lobby, "Claude", "pessoal", _folders(tmp_path, "claude"))
-    row = lobby.document()["spaces"][0]  # type: ignore[index]
-    assert row["provider"] == "claude" and row["providerLabel"] == "Claude"
-    assert row["noAccount"] is False and row["account"]["extension"] is False
-    assert adopted == ["claude"]
-    assert (machine / "browser" / "pessoal").is_dir()
-    # A conta Claude com chave segue com 0600 e a chave só nela.
+    refused = _create(lobby, "Claude", "pessoal", _folders(tmp_path, "claude"))
+    assert refused["refused"] == "discontinued" and refused["spaces"] == []
+    assert adopted == []
+    # A conta legada segue com 0600 e a chave só nela.
     assert (machine / "accounts.json").stat().st_mode & 0o777 == 0o600
 
 
@@ -135,35 +130,3 @@ def test_extensao_regressao_espaco_cursor_persist_copy_e_comandos(tmp_path: Path
         assert (folder / name).is_file(), name
     settings = json.loads((folder / "editor" / "User" / "settings.json").read_text(encoding="utf-8"))
     assert not [key for key in settings if key.startswith("claudeCode.") or key == "workspaceAgent.rightHalf"]
-
-
-def test_extensao_regressao_espaco_claude_por_chave_porta_e_comandos(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Task 5.1/5.2: o espaço Claude por chave segue com `ClaudePort`, `GET /comandos` e os arquivos de hoje."""
-    from test_espacos import _close, _dirs, _machine, _open_space
-    from workspace_agent.claude_run import ClaudePort
-    from workspace_agent.runs import Runs
-    from workspace_agent.spaces import create_space, space_dir
-
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setattr("workspace_agent.commands.user_commands_dir", lambda: tmp_path / "sem-comandos")
-    machine = _machine(tmp_path)
-    put_account(machine / "accounts.json", "pessoal", "Pessoal", None, CLAUDE_KEY, active=False, provider="claude")
-    space, error = create_space(machine, "Pesquisa", "pessoal", _dirs(tmp_path, "pesquisa"), provider="claude")
-    assert error is None and space is not None
-    commands = Path(space.folders[0].path) / ".claude" / "commands"
-    commands.mkdir(parents=True)
-    (commands / "revisar.md").write_text("Revise.\n", encoding="utf-8")
-    app = _open_space(machine, space, None)
-    try:
-        assert isinstance(app.running.runs, Runs)
-        assert isinstance(app.running.runs.port, ClaudePort)
-        assert app.running.writer is not None
-        listed = {item["name"] for item in _commands(app, "Pesquisa")}
-        assert "/revisar" in listed
-    finally:
-        _close(app)
-    folder = space_dir(machine, space.id)
-    for name in ("conversations.json", "mcp.json", "skills.json", "model.json"):
-        assert (folder / name).is_file(), name
-    settings = json.loads((folder / "editor" / "User" / "settings.json").read_text(encoding="utf-8"))
-    assert not [key for key in settings if key.startswith("claudeCode.")]

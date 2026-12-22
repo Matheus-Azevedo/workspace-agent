@@ -60,16 +60,13 @@ def default_model_path(key_path: Path) -> Path:
     return key_path.with_name("model.json")
 
 
-def load_choice(path: Path, key: str | None = None) -> ModelChoice:
-    """`key` é a chave do provedor no `model.json` (`claude`); sem ela vale a escolha do topo, a do Cursor."""
+def load_choice(path: Path) -> ModelChoice:
     if not path.is_file():
         return ModelChoice(None, ())
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError):
         return ModelChoice(None, ())
-    if key is not None and isinstance(data, dict):
-        data = data.get(key)
     if not isinstance(data, dict):
         return ModelChoice(None, ())
     model_id = data.get("id")
@@ -88,8 +85,7 @@ def load_choice(path: Path, key: str | None = None) -> ModelChoice:
     return ModelChoice(model_id.strip(), tuple(params))
 
 
-def save_choice(path: Path, choice: ModelChoice, key: str | None = None) -> None:
-    """Com `key`, grava só essa chave e preserva o resto do arquivo (a escolha do Cursor no topo)."""
+def save_choice(path: Path, choice: ModelChoice) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if choice.model_id is None:
         payload: dict[str, object] = {"id": "auto"}
@@ -98,15 +94,6 @@ def save_choice(path: Path, choice: ModelChoice, key: str | None = None) -> None
             "id": choice.model_id,
             "params": [{"id": name, "value": value} for name, value in choice.params],
         }
-    if key is not None:
-        whole: dict[str, object] = {}
-        try:
-            kept = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-            whole = kept if isinstance(kept, dict) else {}
-        except (OSError, UnicodeError, json.JSONDecodeError):
-            whole = {}
-        whole[key] = payload
-        payload = whole
     raw = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     temporary = path.with_suffix(".json.tmp")
     descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

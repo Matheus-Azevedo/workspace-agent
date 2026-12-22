@@ -464,7 +464,9 @@
           <h2>Lista de espaços</h2>
           <p>
             O que o atalho geral abre. Cada espaço mostra a cor, o nome, a conta, os diretórios e se
-            está aberto. Abrir abre o editor do espaço e fecha o Início.
+            está aberto. Abrir abre o editor do espaço e fecha o Início. Um espaço gravado com o
+            provedor Claude (ADR-008) aparece como descontinuado: não abre, e nele só há Apagar
+            espaço.
           </p>
         </header>
         <div class="win-frame">
@@ -533,6 +535,21 @@
                   >
                   <button class="acao" type="button">Abrir</button>
                   <button class="novo mais" type="button" aria-label="Mais">⋯</button>
+                </div>
+              </div>
+              <div class="work espaco">
+                <span class="cor" style="background: #6c3483"></span>
+                <div>
+                  <b>pesquisa</b><span class="tag">Descontinuado</span>
+                  <small>pessoal · Claude (descontinuado)</small>
+                  <small
+                    >O provedor Claude foi descontinuado. Crie um espaço com a Extensão do
+                    Claude.</small
+                  >
+                  <small class="mono">/home/ana/dev/pesquisa</small>
+                </div>
+                <div class="acts">
+                  <button class="fechar" type="button">Apagar espaço</button>
                 </div>
               </div>
             </div>
@@ -659,10 +676,11 @@
         <header class="vhead">
           <h2>Novo espaço — escolher ou adicionar conta</h2>
           <p>
-            A lista é a das contas da máquina, cada uma com o provedor (Cursor, Claude ou Extensão
-            do Claude; esta, sem chave). Adicionar conta abre o formulário ali mesmo e pergunta o
-            provedor antes dos campos; a chave é conferida no provedor antes de gravar e não aparece
-            de novo. O espaço criado usa o provedor da conta escolhida, e ele não muda depois.
+            A lista é a das contas da máquina, cada uma com o provedor (Cursor ou Extensão do
+            Claude; esta, sem chave). Conta descontinuada não entra na lista. Adicionar conta abre o
+            formulário ali mesmo e pergunta o provedor antes dos campos; a chave do Cursor é
+            conferida antes de gravar e não aparece de novo. O espaço criado usa o provedor da conta
+            escolhida, e ele não muda depois.
           </p>
         </header>
         <div class="win-frame">
@@ -684,8 +702,8 @@
               </div>
               <div class="menu" style="margin: -6px 0 10px 0; width: 100%">
                 <span>Ana · ana@neoron.example · Cursor</span
-                ><span>Ana · ana@example.com · Cursor</span><span>pessoal · Claude</span
-                ><span>Plano · Extensão do Claude</span><span class="on">Adicionar conta</span>
+                ><span>Ana · ana@example.com · Cursor</span><span>Plano · Extensão do Claude</span
+                ><span class="on">Adicionar conta</span>
               </div>
               <div class="work">
                 <label class="field" style="margin-top: 0"
@@ -704,54 +722,7 @@
         </div>
       </section>
 
-      <!-- 4b. Conta Claude no formulário -->
-      <section class="variant">
-        <header class="vhead">
-          <h2>Adicionar conta Claude — Contas e Novo espaço</h2>
-          <p>
-            Com o provedor Claude, o formulário pede só o nome da conta e a chave da API do Console
-            da Anthropic. Não há e-mail nem botão de entrar pelo navegador: a chave é conferida na
-            Anthropic antes de gravar, e chave recusada ou sem rede não grava nada e diz por quê.
-          </p>
-        </header>
-        <div class="win-frame">
-          <div class="win-title">
-            <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
-            <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
-          </div>
-          <div class="inicio">
-            <nav class="inicio-nav" aria-label="Início">
-              <span>Espaços</span><span class="on">Contas</span><span>Celular</span
-              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
-            </nav>
-            <div class="inicio-body">
-              <div class="work">
-                <label class="field" style="margin-top: 0"
-                  >Provedor
-                  <div class="select">Claude</div></label
-                >
-                <label class="field">Nome da conta <input value="pessoal" /></label>
-                <label class="field"
-                  >Chave da API <input value="••••••••••••••••" placeholder="sk-ant-"
-                /></label>
-                <small
-                  >Chave da API do Console da Anthropic. Conferida na Anthropic antes de gravar.
-                  Fica neste computador e não aparece de novo.</small
-                >
-                <span class="erro-texto" style="color: var(--falha)"
-                  >A Anthropic recusou essa chave. Nada foi gravado.</span
-                >
-                <div class="acts" style="margin-top: 10px">
-                  <button class="acao" type="button">Adicionar conta</button
-                  ><button class="novo" type="button">Cancelar</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- 4c. Conta de extensão no formulário -->
+      <!-- 4b. Conta de extensão no formulário -->
       <section class="variant">
         <header class="vhead">
           <h2>Adicionar conta — método Extensão do Claude</h2>
@@ -979,11 +950,11 @@
           <h2>Contas</h2>
           <p>
             As contas são da máquina: entra-se uma vez e vários espaços usam. Não há conta «em uso».
-            Cada conta mostra o provedor, Cursor, Claude ou Extensão do Claude. A conta de extensão
-            não tem chave, e-mail nem Sair: mostra se é a padrão da máquina ou de pasta própria e a
-            frase de «Account & Usage». Renovar a chave da mesma conta fica também em Detalhes, na
-            janela do espaço; na conta Claude, Trocar confere a chave e pede a confirmação de que é
-            da mesma organização.
+            Cada conta mostra o provedor, Cursor ou Extensão do Claude. A conta de extensão não tem
+            chave, e-mail nem Sair: mostra se é a padrão da máquina ou de pasta própria e a frase de
+            «Account & Usage». Renovar a chave da mesma conta fica também em Detalhes, na janela do
+            espaço. Uma conta Claude gravada antes (ADR-008) aparece como descontinuada, só com Sair
+            e Apagar; com chave Admin, avisa que Apagar a remove.
           </p>
         </header>
         <div class="win-frame">
@@ -1002,7 +973,7 @@
                   <h2>Contas</h2>
                   <p class="hint">
                     A chave fica neste computador e não aparece de novo. Cada conta é do Cursor ou
-                    do Claude.
+                    da Extensão do Claude.
                   </p>
                 </div>
                 <button class="acao" type="button">Adicionar conta</button>
@@ -1034,14 +1005,17 @@
               <div class="work conta">
                 <div class="who">
                   <span class="avatar" aria-hidden="true">P</span>
-                  <span><b>pessoal</b><small>Claude</small></span>
+                  <span><b>pessoal</b><small>Claude (descontinuado)</small></span>
                 </div>
                 <div class="acts">
-                  <button class="novo" type="button">Renomear</button
-                  ><button class="novo" type="button">Sair</button
+                  <button class="novo" type="button">Sair</button
                   ><button class="fechar" type="button">Apagar</button>
                 </div>
                 <small class="sub">Usada por pesquisa</small>
+                <small class="sub"
+                  >O provedor Claude foi descontinuado. Crie um espaço com a Extensão do Claude. Há
+                  uma chave Admin gravada nesta conta; Apagar a remove.</small
+                >
               </div>
               <div class="work conta">
                 <div class="who">
@@ -1080,8 +1054,8 @@
           <h2>Apagar conta usada por espaços</h2>
           <p>
             Mostra antes os espaços afetados. Eles ficam no disco, marcados sem conta, até receberem
-            outra. Na conta Claude só a chave sai deste computador; as conversas e a pasta claude/
-            do espaço ficam, e Escolher conta lista só contas Claude.
+            outra. Numa conta descontinuada saem a chave e a chave Admin; os espaços descontinuados
+            continuam no disco e não oferecem Escolher conta.
           </p>
         </header>
         <div class="win-frame">
