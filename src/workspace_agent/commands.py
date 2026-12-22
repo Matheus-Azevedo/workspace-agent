@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -101,7 +103,7 @@ def _dedupe_names(items: list[FolderCommand]) -> list[FolderCommand]:
                 stem = item.name[1:] if item.name.startswith("/") else item.name
                 unique.append(
                     FolderCommand(
-                        f"/{item.project}/{stem}",
+                        f"/{_ascii_slug(item.project)}/{stem}",
                         item.description,
                         item.body,
                         item.project,
@@ -110,6 +112,12 @@ def _dedupe_names(items: list[FolderCommand]) -> list[FolderCommand]:
             continue
         unique.append(group[0])
     return unique
+
+
+def _ascii_slug(name: str) -> str:
+    """Token de comando só com ASCII: `Justiça` → `Justica`, espaço e símbolo → `-`."""
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", plain).strip("-") or "projeto"
 
 
 def _project_name(folder_root: Path, commands_dir: Path) -> str:

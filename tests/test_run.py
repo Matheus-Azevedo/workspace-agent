@@ -899,6 +899,28 @@ def test_child_project_commands_are_listed_under_chosen_folder(
     assert expand_command(str(tmp_path / "Projetos"), "/Rastro/opsx-fluxo") == "Corpo do rastro."
 
 
+def test_command_prefix_of_accented_project_is_ascii(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workspace_agent.commands import expand_command, listed_commands
+
+    monkeypatch.setattr(
+        "workspace_agent.commands.user_commands_dir",
+        lambda: tmp_path / "sem-comandos-da-maquina",
+    )
+    for project, body in (("Justiça", "Corpo da justica."), ("Rastro", "Corpo do rastro.")):
+        folder = tmp_path / "Projetos" / project / ".cursor" / "commands"
+        folder.mkdir(parents=True)
+        (folder / "opsx-fluxo.md").write_text(
+            f"---\nname: /opsx-fluxo\ndescription: Fluxo\n---\n{body}\n", encoding="utf-8"
+        )
+
+    names = {item.name: item for item in listed_commands(str(tmp_path / "Projetos"))}
+    assert "/Justica/opsx-fluxo" in names
+    assert names["/Justica/opsx-fluxo"].project == "Justiça"
+    assert expand_command(str(tmp_path / "Projetos"), "/Justica/opsx-fluxo") == "Corpo da justica."
+
+
 def test_unknown_slash_stays_as_typed(tmp_path: Path) -> None:
     port = _Port()
     running = _up(tmp_path, port, key=_token("lida-"))
