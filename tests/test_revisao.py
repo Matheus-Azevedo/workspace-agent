@@ -439,6 +439,18 @@ def test_window_settings_are_written_on_every_launch(tmp_path: Path) -> None:
     assert set(WINDOW_SETTINGS) <= set(saved)
 
 
+def test_window_settings_keep_the_user_watcher_exclude(tmp_path: Path) -> None:
+    from workspace_agent.copy_store import ensure_editor_dir
+
+    settings = tmp_path / "User" / "settings.json"
+    settings.parent.mkdir(parents=True)
+    mine = {"**/dist/**": True, "**/node_modules/**": False}
+    settings.write_text(json.dumps({"files.watcherExclude": mine}), encoding="utf-8")
+    ensure_editor_dir(tmp_path)
+    saved = json.loads(settings.read_text(encoding="utf-8"))
+    assert saved["files.watcherExclude"] == {**mine, "**/.venv/**": True}
+
+
 def test_shell_trims_titles_files_and_status_bar() -> None:
     assert "wa-untitled" in SHELL_JS
     assert ".part.auxiliarybar > .title" in SHELL_JS
