@@ -1,8 +1,7 @@
 """Change `chat-completo`, Fase 2-F (tasks 2.8, 2.9, 2.10, 2.11, 2.13, 2.18): editar uma mensagem e reenviar.
 
 Sem rede e sem SDK de verdade. Os testes só de `Runs` usam a porta em Python puro (`_EditPort`); os de prazo, falha e
-transcrição no SDK rodam a porta de verdade (`SdkPort`) sobre o SDK falso (`fake_sdk`). O espaço Claude recusa a ação
-(tasks 2.14 e 2.15 abertas) e o teste confere que o fio não é tocado.
+transcrição no SDK rodam a porta de verdade (`SdkPort`) sobre o SDK falso (`fake_sdk`).
 """
 
 from __future__ import annotations
@@ -27,7 +26,6 @@ from workspace_agent.domain import Folder, KeyGate, KeyRecord, LocalRun, RunBoar
 from workspace_agent.runs import (
     CANCELLING,
     EDIT_CHANGED,
-    EDIT_CLAUDE,
     EDIT_RUNNING,
     EDIT_SUMMARIZING,
     MESSAGES,
@@ -236,22 +234,6 @@ def test_editar_durante_o_summarize_e_recusado() -> None:
         port.summarize_gate.set()
         thread.join(timeout=5)
     assert answers["summarize"].status == 200  # type: ignore[attr-defined]
-
-
-def test_editar_espaco_claude_recusa_sem_tocar_no_fio() -> None:
-    runs, port = _edit_runs()
-    runs.provider = "claude"
-    _talk(runs, agent="claude-1")
-    before = _snapshot(runs, "claude-1")
-    second = _user_at(runs, "claude-1", 1)
-    outcome = runs.edit("claude-1", second, "segunda pergunta", "novo texto")
-    assert outcome.status == 422 and outcome.body == EDIT_CLAUDE
-    # Também a primeira mensagem: o fork da sessão ainda não existe.
-    assert runs.edit("claude-1", 0, "primeira pergunta", "novo texto").body == EDIT_CLAUDE
-    document = runs.editor_act({"action": "edit", "line": second, "original": "segunda pergunta", "text": "novo texto"})
-    assert document["refused"] == EDIT_CLAUDE and document["error"] == ""
-    assert _snapshot(runs, "claude-1") == before
-    assert port.opened == [] and runs.retired == set() and document["focused"] == "claude-1"
 
 
 # -- 2.9: truncar o fio e a gravação ------------------------------------------------------------------

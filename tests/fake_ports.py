@@ -1,18 +1,17 @@
 """Os métodos novos dos portos em Python puro dos testes de `Runs` (`chat-completo`, tarefa 0.8).
 
 Os portos `_Port` (`tests/test_run.py`), `_ResumePort` (`tests/test_chat.py`) e `_FakePort` (`tests/test_melhorias.py`)
-NÃO mudam: o produto decide `summarize`, `reattach` e `rewind` pela PRESENÇA do método (`getattr(port, nome, None)`), então pôr
-os métodos na classe base daria a TODOS os testes de hoje um porto «com checkpoint». Em vez disso, cada teste que precisa da
+NÃO mudam: o produto decide `reattach` pela PRESENÇA do método (`getattr(port, nome, None)`), então pôr
+os métodos na classe base daria a TODOS os testes de hoje um porto «com reanexar». Em vez disso, cada teste que precisa da
 capacidade monta o porto com `port_with(...)`:
 
-    port = port_with(_ResumePort, SummarizeMixin, ReattachMixin, RewindMixin)()
+    port = port_with(_ResumePort, SummarizeMixin, ReattachMixin)()
 
-O porto sem o mixin continua sem o método (é o caso «porta sem `summarize`», «Claude sem `reattach`»).
+O porto sem o mixin continua sem o método (é o caso «porta sem `reattach`»).
 
-Os nomes seguem o code-spec da `chat-completo`: `summarize(request) -> str`, `reattach(request) -> None` e
-`rewind(request, user_message_uuid) -> None`. Cada mixin grava as chamadas, deixa o teste injetar falha e, opcionalmente,
-segura a chamada (`*_gate`) até o teste liberar, com um `threading.Event` de aviso de chegada (`summarizing`, `reattaching`,
-`rewinding`), para os testes de concorrência não dormirem.
+Os nomes seguem o code-spec da `chat-completo`: `summarize(request) -> str` e `reattach(request) -> None`. Cada mixin grava as chamadas, deixa o teste injetar falha e, opcionalmente,
+segura a chamada (`*_gate`) até o teste liberar, com um `threading.Event` de aviso de chegada (`summarizing`,
+`reattaching`), para os testes de concorrência não dormirem.
 """
 
 from __future__ import annotations
@@ -62,25 +61,6 @@ class ReattachMixin:
         outcome = self.reattach_errors.pop(0) if self.reattach_errors else None
         if outcome is not None:
             raise outcome
-
-
-class RewindMixin:
-    """`rewind(request, user_message_uuid) -> None`: restaura os arquivos ao ponto da mensagem (só o Claude)."""
-
-    def __init__(self, *args: object, **kwargs: object) -> None:
-        super().__init__(*args, **kwargs)  # type: ignore[call-arg]
-        self.rewound: list[tuple[object, str]] = []
-        self.rewind_error: BaseException | None = None
-        self.rewind_gate: threading.Event | None = None
-        self.rewinding = threading.Event()
-
-    def rewind(self, request: object, user_message_uuid: str) -> None:
-        self.rewound.append((request, user_message_uuid))
-        self.rewinding.set()
-        if self.rewind_gate is not None:
-            self.rewind_gate.wait(5)
-        if self.rewind_error is not None:
-            raise self.rewind_error
 
 
 def port_with(base: type, *mixins: type) -> type:

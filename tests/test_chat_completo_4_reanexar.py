@@ -30,7 +30,6 @@ from test_run import _Port
 from workspace_agent import runs as runs_module
 from workspace_agent import sdk_run
 from workspace_agent.chat import thread_view
-from workspace_agent.claude_run import ClaudePort
 from workspace_agent.copy_store import write_conversations
 from workspace_agent.domain import AgentGone, Folder, KeyGate, KeyRecord, RunLine
 from workspace_agent.runs import (
@@ -438,17 +437,6 @@ def test_registro_com_offset_vazio_ou_nao_texto_nao_reanexa(world: World) -> Non
         runs.restore(world.root / "conversations.json")
         item = runs.board.get("agent-1", "run-1")
         assert item is not None and item.status == "finished" and not item.reattach
-
-
-def test_claude_restore_nao_reanexa(tmp_path: Path) -> None:
-    assert getattr(ClaudePort, "reattach", None) is None
-    runs, port = _runs()
-    _write_record(tmp_path, "agent-1", "run-1", "seg-0003", account="pessoal", cwd="/tmp/repo")
-    runs.restore(tmp_path / "conversations.json")
-    runs.reattach()
-    item = runs.board.get("agent-1", "run-1")
-    assert item is not None and item.status == "finished" and not item.reattach
-    assert not runs.board.any_running() and port.opened == []
 
 
 def test_reanexar_take_e_cancelar_esperam_a_porta(tmp_path: Path) -> None:

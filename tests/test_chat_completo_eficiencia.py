@@ -328,8 +328,8 @@ def test_read_models_com_rede_pendurada_nao_trava_o_envio_noutra_aba() -> None:
     entered, release = threading.Event(), threading.Event()
     network = {"stuck": False}
 
-    def claude_list() -> list[object]:
-        # Como a lista Claude: o mesmo leitor que um dia vai à rede e pendura.
+    def network_list() -> list[object]:
+        # Um leitor de modelos que um dia vai à rede e pendura.
         if network["stuck"]:
             entered.set()
             release.wait(5)
@@ -337,7 +337,7 @@ def test_read_models_com_rede_pendurada_nao_trava_o_envio_noutra_aba() -> None:
 
     now = [0.0]
     runs.clock = lambda: now[0]
-    runs.read_models = claude_list
+    runs.read_models = network_list
     runs.editor_document()
     network["stuck"] = True
     now[0] += SOURCES_TTL + 1
@@ -480,7 +480,7 @@ def test_payload_volateis_sempre() -> None:
     first = wait("", "", False)  # type: ignore[operator]
     answer = wait(str(first["rev"]), "agent-1", False)  # type: ignore[operator]
     for field in ("working", "header", "sendLabel", "asking", "error", "runError", "notice", "refused", "focused", "rev",
-                  "folder", "account", "mode", "model", "modelId", "provider"):
+                  "folder", "account", "mode", "model", "modelId"):
         assert field in answer, field
     assert not set(TOP_FIELDS) & set(answer)
 
@@ -554,7 +554,7 @@ server.listen(0, "127.0.0.1", async () => {
 
 def _top(**changes: object) -> dict[str, object]:
     base: dict[str, object] = {field: [] for field in TOP_FIELDS}
-    base.update({"contextUsage": None, "placeholder": "p", "emptyText": "e", "search": "s", "modelsLabel": ""})
+    base.update({"contextUsage": None, "placeholder": "p", "emptyText": "e", "search": "s"})
     base.update(changes)
     return base
 

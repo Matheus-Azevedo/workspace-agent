@@ -433,7 +433,7 @@ def _extension_board(tmp_path: Path, provider: str = "claude-extension"):
     if provider == "claude-extension":
         put_extension_account(machine / "accounts.json", "plano", "Plano", "contas-claude/plano", active=True)
     else:
-        put_account(machine / "accounts.json", "plano", "Plano", None, "sk-ant-api03-de-mentira-123456", active=True, provider="claude")
+        put_account(machine / "accounts.json", "plano", "Plano", None, "crsr_de_mentira_123456", active=True)
     board = EditorSettings(space, machine_root=machine, account="plano")
     board.space = {"id": "plano", "name": "Plano", "color": "", "provider": provider}
     return board, space
@@ -458,10 +458,10 @@ def test_extensao_detalhes_com_aviso(tmp_path: Path) -> None:
     assert "adminKey" not in json.dumps(detail) and "Trocar" not in json.dumps(detail)
     page = (EXTENSION / "configuracoes.html").read_text(encoding="utf-8")
     assert "fichaExtensao" in page and "if (detail.extension) return fichaExtensao(detail)" in page
-    # O espaço Claude por chave segue com a ficha de hoje.
-    other, _ = _extension_board(tmp_path / "outro", "claude")
-    claude = _space_document(other)["detail"]
-    assert "extension" not in claude and "claude" in claude and claude["key"]["replace"] == "Trocar"  # type: ignore[index,operator]
+    # O espaço do Cursor segue com a ficha de hoje.
+    other, _ = _extension_board(tmp_path / "outro", "cursor")
+    cursor = _space_document(other)["detail"]
+    assert "extension" not in cursor and cursor["key"]["replace"] == "Trocar"  # type: ignore[index,operator]
 
 
 def test_extensao_detalhes_botao_abre_o_painel(tmp_path: Path) -> None:
@@ -493,7 +493,6 @@ def test_extensao_aba_mcp_com_aviso(tmp_path: Path) -> None:
         {"action": "toggleSkill", "name": "s"},
         {"action": "toggleServer", "name": "x"},
         {"action": "addSkill", "name": "s"},
-        {"action": "toggleCursorRules"},
     ):
         answer = board.apply(action, folders=None, phone=None, tunnel=None, pick=lambda: None)  # type: ignore[arg-type]
         assert answer == "extension", action
@@ -501,8 +500,8 @@ def test_extensao_aba_mcp_com_aviso(tmp_path: Path) -> None:
         assert not (space / absent).exists(), absent
     page = (EXTENSION / "configuracoes.html").read_text(encoding="utf-8")
     assert "if (doc.extension) return avisoExtensao(" in page
-    # Espaço Claude por chave: sem aviso, abas de hoje.
-    other, _ = _extension_board(tmp_path / "outro", "claude")
+    # Espaço do Cursor: sem aviso, abas de hoje.
+    other, _ = _extension_board(tmp_path / "outro", "cursor")
     assert _space_document(other)["extension"] is False and _space_document(other)["extensionNotice"] == ""
 
 
@@ -623,7 +622,7 @@ def test_extensao_credencial_variavel_herdada_na_conta_padrao(tmp_path: Path, mo
 
 
 def test_extensao_credencial_outros_espacos_mantem_o_ambiente(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Cursor e Claude por chave não perdem as variáveis herdadas."""
+    """O espaço do Cursor não perde as variáveis herdadas."""
     from test_espacos import _Launches, _close, _dirs, _fake_electron, _machine, _open_space, _space
 
     _fake_electron(tmp_path, monkeypatch)

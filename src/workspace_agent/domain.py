@@ -95,10 +95,14 @@ class Catalog:
 
 # `claude-extension` vem aqui antes de qualquer leitor: sem ele `provider_from` leria a conta como `cursor`.
 EXTENSION_PROVIDER = "claude-extension"
-PROVIDERS = ("cursor", "claude", EXTENSION_PROVIDER)
+# Os provedores com que se cria conta e espaço.
+PROVIDERS = ("cursor", EXTENSION_PROVIDER)
+# Descontinuado (ADR-008), mas ainda reconhecido no que já está gravado: lido como `cursor`, a chave da Anthropic da
+# conta antiga iria para `api.cursor.com`.
+RETIRED_PROVIDERS = ("claude",)
+# A frase do Início, do atalho e do celular para o que foi gravado com um provedor descontinuado.
+RETIRED_NOTE = "O provedor Claude foi descontinuado. Crie um espaço com a Extensão do Claude."
 DEFAULT_PROVIDER = "cursor"
-# O id de agente do adaptador Claude começa assim; o do Cursor não (`agent-…`).
-CLAUDE_AGENT_PREFIX = "claude-"
 # O id de agente de uma sessão da extensão do Claude, lida do disco, começa assim.
 EXTENSION_AGENT_PREFIX = "ext-"
 
@@ -108,14 +112,14 @@ def is_extension(provider: str) -> bool:
     return provider == EXTENSION_PROVIDER
 
 
-def agent_is_of(provider: str, agent_id: str) -> bool:
-    """O id é do adaptador do provedor? Conversa de outro provedor não vai à porta do espaço."""
-    return agent_id.startswith(CLAUDE_AGENT_PREFIX) == (provider == "claude")
+def is_retired(provider: str) -> bool:
+    """O espaço (ou a conta) é de um provedor descontinuado: não abre e nada dele é apagado nem regravado."""
+    return provider in RETIRED_PROVIDERS
 
 
 def provider_from(raw: object) -> str:
     """O provedor gravado; ausente ou desconhecido vale `cursor`, como o arquivo de antes da `claude-na-run`."""
-    return raw if isinstance(raw, str) and raw in PROVIDERS else DEFAULT_PROVIDER
+    return raw if isinstance(raw, str) and raw in PROVIDERS + RETIRED_PROVIDERS else DEFAULT_PROVIDER
 
 
 @dataclass(frozen=True, eq=False)

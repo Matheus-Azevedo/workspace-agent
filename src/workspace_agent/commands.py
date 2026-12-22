@@ -25,13 +25,11 @@ _MAX_DEPTH = 8
 
 
 class FolderCommand:
-    def __init__(self, name: str, description: str, body: str, project: str = "", rank: int = 0) -> None:
+    def __init__(self, name: str, description: str, body: str, project: str = "") -> None:
         self.name = name
         self.description = description
         self.body = body
         self.project = project
-        # 0 vem de `.cursor`, 1 de `.claude`: com o mesmo nome e projeto, `.claude` vence.
-        self.rank = rank
 
     @property
     def label(self) -> str:
@@ -45,36 +43,26 @@ def user_commands_dir() -> Path:
     return Path.home() / ".cursor" / "commands"
 
 
-def claude_commands_dir() -> Path:
-    return Path.home() / ".claude" / "commands"
-
-
 def roots_of(folder_path: Roots) -> list[str]:
     """Uma pasta ou as raízes de um espaço, na ordem, sem repetir e sem vazio."""
     raw = [folder_path] if isinstance(folder_path, str) else list(folder_path)
     return [item for item in dict.fromkeys(raw) if isinstance(item, str) and item.strip()]
 
 
-def listed_commands(folder_path: Roots, provider: str = "cursor") -> list[FolderCommand]:
+def listed_commands(folder_path: Roots) -> list[FolderCommand]:
     """`~/.cursor/commands` e cada `.cursor/commands` sob cada raiz do espaço.
 
     Inclui projetos filhos (ex. `workspace-agent/.cursor/commands`). Dentro de cada
     `commands/`, subpastas entram no nome (`ops/foo.md` → `/ops/foo`).
 
-    Com `provider == "claude"` soma `~/.claude/commands`, `.claude/commands` e as skills de
-    `.claude/skills/<nome>/SKILL.md` de cada diretório. Com `cursor`, nada de `.claude` é lido.
-
     Com o mesmo nome em mais de um projeto, o token fica `/{projeto}/opsx-fluxo`
     para todos com projeto, para a listagem e a expansão não se sobrescreverem.
     """
-    claude = provider == "claude"
     collected: list[FolderCommand] = list(_read_dir(user_commands_dir(), ""))
-    if claude:
-        collected.extend(_read_dir(claude_commands_dir(), "", 1))
     seen: set[Path] = set()
     for raw in roots_of(folder_path):
         root = Path(raw)
-        for found_dir, kind in _folder_dirs(root, claude):
+        for found_dir in _command_dirs(root):
             try:
                 key = found_dir.resolve()
             except OSError:
@@ -82,23 +70,16 @@ def listed_commands(folder_path: Roots, provider: str = "cursor") -> list[Folder
             if key in seen:
                 continue
             seen.add(key)
-            project = _project_name(root, found_dir)
-            if kind == "skills":
-                collected.extend(_read_skills(found_dir, project))
-            else:
-                collected.extend(_read_dir(found_dir, project, 1 if kind == "claude" else 0))
-    return sorted(_dedupe_names(_strongest(collected)), key=lambda item: item.name)
+            collected.extend(_read_dir(found_dir, _project_name(root, found_dir)))
+    return sorted(_dedupe_names(_first_of_project(collected)), key=lambda item: item.name)
 
 
-def _strongest(items: list[FolderCommand]) -> list[FolderCommand]:
-    """No mesmo projeto e nome, `.claude` vence `.cursor`."""
-    best: dict[tuple[str, str], FolderCommand] = {}
+def _first_of_project(items: list[FolderCommand]) -> list[FolderCommand]:
+    """No mesmo projeto e nome vale o primeiro."""
+    first: dict[tuple[str, str], FolderCommand] = {}
     for item in items:
-        key = (item.project, item.name)
-        current = best.get(key)
-        if current is None or item.rank > current.rank:
-            best[key] = item
-    return list(best.values())
+        first.setdefault((item.project, item.name), item)
+    return list(first.values())
 
 
 def _dedupe_names(items: list[FolderCommand]) -> list[FolderCommand]:
@@ -124,7 +105,6 @@ def _dedupe_names(items: list[FolderCommand]) -> list[FolderCommand]:
                         item.description,
                         item.body,
                         item.project,
-                        item.rank,
                     )
                 )
             continue
@@ -147,27 +127,22 @@ def _project_name(folder_root: Path, commands_dir: Path) -> str:
         return ""
 
 
-_KINDS = (("cursor", (".cursor", "commands")), ("claude", (".claude", "commands")), ("skills", (".claude", "skills")))
-
-
-def _folder_dirs(root: Path, claude: bool) -> list[tuple[Path, str]]:
-    """Pastas de comandos (e, no Claude, de skills) sob `root`, com o tipo de cada uma."""
+def _command_dirs(root: Path) -> list[Path]:
+    """As pastas `.cursor/commands` sob `root`."""
     try:
         resolved = root.resolve()
     except OSError:
         return []
     if not resolved.is_dir():
         return []
-    kinds = _KINDS if claude else _KINDS[:1]
-    found: list[tuple[Path, str]] = []
+    found: list[Path] = []
 
     def walk(current: Path, depth: int) -> None:
         if depth > _MAX_DEPTH:
             return
-        for kind, parts in kinds:
-            target = current.joinpath(*parts)
-            if target.is_dir():
-                found.append((target, kind))
+        target = current / ".cursor" / "commands"
+        if target.is_dir():
+            found.append(target)
         try:
             entries = list(current.iterdir())
         except OSError:
@@ -177,30 +152,10 @@ def _folder_dirs(root: Path, claude: bool) -> list[tuple[Path, str]]:
             walk(child, depth + 1)
 
     walk(resolved, 0)
-    return sorted(found, key=lambda pair: (len(pair[0].parts), str(pair[0]).lower()))
+    return sorted(found, key=lambda path: (len(path.parts), str(path).lower()))
 
 
-def _read_skills(skills_dir: Path, project: str) -> list[FolderCommand]:
-    """`<skills>/<nome>/SKILL.md` como comando `/nome`, com o texto inteiro do arquivo."""
-    try:
-        resolved = skills_dir.resolve()
-    except OSError:
-        return []
-    found: list[FolderCommand] = []
-    for path in sorted(resolved.glob("*/SKILL.md")):
-        try:
-            target = path.resolve()
-            if not target.is_relative_to(resolved):
-                continue
-            text = target.read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
-            continue
-        _name, description, _body = _parts(text, path.parent.name)
-        found.append(FolderCommand(f"/{path.parent.name}", description, text.strip(), project, 1))
-    return found
-
-
-def _read_dir(root: Path, project: str, rank: int = 0) -> list[FolderCommand]:
+def _read_dir(root: Path, project: str) -> list[FolderCommand]:
     try:
         resolved = root.resolve()
     except OSError:
@@ -223,16 +178,16 @@ def _read_dir(root: Path, project: str, rank: int = 0) -> list[FolderCommand]:
             continue
         relative = target.relative_to(resolved).with_suffix("").as_posix()
         name, description, body = _parts(text, relative)
-        found.append(FolderCommand(name, description, body, project, rank))
+        found.append(FolderCommand(name, description, body, project))
     return found
 
 
-def expand_command(folder_path: Roots, prompt: str, provider: str = "cursor") -> str:
+def expand_command(folder_path: Roots, prompt: str) -> str:
     stripped = prompt.strip()
     if not stripped.startswith("/"):
         return stripped
     token, _, extra = stripped.partition(" ")
-    match = next((item for item in listed_commands(folder_path, provider) if item.name == token), None)
+    match = next((item for item in listed_commands(folder_path) if item.name == token), None)
     if match is None or match.body == "":
         return stripped
     if extra.strip() == "":

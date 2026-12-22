@@ -458,11 +458,6 @@
       .user-linha:focus-within .user-editar:disabled {
         opacity: 0.55;
       }
-      /* No espaço Claude a edição ainda não existe: o botão não aparece (a classe vai no fio, o HTML
-         das mensagens não muda por provedor). */
-      .thread.sem-editar .user-editar {
-        display: none;
-      }
       .user-edicao {
         margin: 0;
       }
@@ -494,84 +489,6 @@
         margin: 4px 0 0;
         color: var(--muted);
         font-size: 12px;
-      }
-      /* chat-completo 4.10: «Restore checkpoint» (desenho: docs/design/editor.html). O botão nasce no
-         script, ao lado de «Editar»; só o Claude restaura, e a confirmação abre no lugar. */
-      .user-checkpoint {
-        position: absolute;
-        top: 4px;
-        right: 4px;
-        height: 22px;
-        padding: 0 8px;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: var(--field);
-        color: var(--fg);
-        font: inherit;
-        font-size: 12px;
-        cursor: pointer;
-        opacity: 0;
-      }
-      .thread:not(.sem-editar) .user-checkpoint {
-        right: 64px;
-      }
-      .user-linha:hover .user-checkpoint,
-      .user-linha:focus-within .user-checkpoint,
-      .user-linha.restaurando .user-checkpoint {
-        opacity: 1;
-      }
-      .user-checkpoint:hover:not(:disabled) {
-        background: var(--pick);
-        color: var(--strong);
-      }
-      .user-checkpoint:disabled {
-        color: var(--muted);
-        cursor: not-allowed;
-      }
-      .user-linha:hover .user-checkpoint:disabled,
-      .user-linha:focus-within .user-checkpoint:disabled {
-        opacity: 0.55;
-      }
-      .user-linha.restaurando .user-checkpoint:disabled {
-        opacity: 1;
-      }
-      .user-linha.editando .user-checkpoint {
-        display: none;
-      }
-      .user-restaurar {
-        margin: 6px 0 0;
-        padding: 8px 10px;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        background: var(--soft);
-        color: var(--fg);
-        font-size: 12px;
-      }
-      .user-restaurar p {
-        margin: 0 0 8px;
-      }
-      .user-restaurar-acoes {
-        display: flex;
-        justify-content: flex-end;
-        gap: 6px;
-      }
-      .user-restaurar button {
-        height: 24px;
-        padding: 0 10px;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: var(--field);
-        color: var(--fg);
-        font: inherit;
-        font-size: 12px;
-        cursor: pointer;
-      }
-      .user-restaurar button:hover {
-        background: var(--pick);
-        color: var(--strong);
-      }
-      .user-restaurar [data-restaurar-sim] {
-        border-color: var(--accent);
       }
       .shot {
         margin: 0 0 8px;
@@ -1478,14 +1395,6 @@
       .slash-menu[hidden] {
         display: none !important;
       }
-      .context-btn[hidden] {
-        display: none;
-      }
-      #modelos .menu-label {
-        padding: 6px 10px 2px;
-        font-size: 11px;
-        opacity: 0.7;
-      }
       .slash-menu .slash-notice {
         padding: 8px 10px;
         color: var(--muted);
@@ -1516,18 +1425,6 @@
       .menu-item.on small,
       .menu-item:hover small {
         color: var(--code);
-      }
-      /* chat-completo 2.1 (D): item desabilitado (Summarize no espaço Claude). O motivo ocupa o
-         lugar da descrição; não recebe o realce do hover nem do teclado. */
-      .slash-menu .menu-item[aria-disabled="true"],
-      .slash-menu .menu-item[aria-disabled="true"]:hover {
-        background: transparent;
-        color: var(--muted);
-        cursor: not-allowed;
-        opacity: 0.75;
-      }
-      .slash-menu .menu-item[aria-disabled="true"] small {
-        color: var(--muted);
       }
       .model-row {
         display: flex;
@@ -1953,12 +1850,6 @@
       let slashVisivel = [];
       let slashIndice = 0;
       let modeloMarcado = null;
-      // O provedor do espaço: no Claude o seletor tem o rótulo «Claude Agent», Padrão e nada do Cursor.
-      let provedor = "";
-      let rotuloModelos = "";
-      function nomePadrao() {
-        return provedor === "claude" ? "Padrão" : "Auto";
-      }
       let painelAtual = "";
       let contextoCache = null;
       // Rascunho por aba (chat-completo 1.8): id do agente -> {t: texto, em: instante em ms, ep:
@@ -1997,9 +1888,6 @@
       // Edição no lugar do balão: {agente, line, original, texto, enviando}. Vive aqui, e não no
       // rascunho do compositor: o fio é redesenhado por patch e o campo é remontado em cima dele.
       let edicao = null;
-      // Restore checkpoint: {agente, line, original, fase}, com fase «confirma» (painel aberto) ou
-      // «enviando» («Restaurando…»). Uma só por vez; o servidor refaz as recusas (run em curso, fio mudou).
-      let restaura = null;
       let copiadoTimer = 0;
       let copiadoId = "";
       // Falhas seguidas da extensão com o processo: a partir de 1 o fio mostra «Reconectando…»,
@@ -2490,7 +2378,7 @@
       }
 
       // `/summarize` e `/compact` exatos não são mensagem: viram a ação `summarize`, sem envio
-      // otimista e sem bloco do usuário. A recusa (Claude, run em curso) volta em `document.error`.
+      // otimista e sem bloco do usuário. A recusa (run em curso) volta em `document.error`.
       function ehComandoResumo(text) {
         return /^\/(summarize|compact)$/.test(String(text || "").trim());
       }
@@ -2775,25 +2663,6 @@
         agendaRascunho();
       }
 
-      // O item sob o realce do teclado, só se estiver habilitado.
-      function itemSlashAtual() {
-        const item = slashVisivel[slashIndice];
-        return item && !item.disabled ? item : null;
-      }
-
-      // Seta para cima ou para baixo: pula os itens desabilitados.
-      function moveSlash(passo) {
-        const total = slashVisivel.length;
-        for (let n = 1; n <= total; n += 1) {
-          const indice = (((slashIndice + passo * n) % total) + total) % total;
-          if (!slashVisivel[indice].disabled) {
-            slashIndice = indice;
-            break;
-          }
-        }
-        marcaItemSlash();
-      }
-
       function marcaItemSlash() {
         const menu = document.getElementById("menu-slash");
         if (!menu || menu.hidden) return;
@@ -2803,8 +2672,7 @@
           slashIndice = Math.max(0, Math.min(slashIndice, items.length - 1));
         }
         items.forEach(function (button, index) {
-          // O item desabilitado nunca recebe o realce do teclado.
-          const on = index === slashIndice && button.getAttribute("aria-disabled") !== "true";
+          const on = index === slashIndice;
           button.classList.toggle("on", on);
           button.setAttribute("aria-selected", String(on));
           if (on && typeof button.scrollIntoView === "function") {
@@ -2828,12 +2696,6 @@
           return !filter || token.toLowerCase().indexOf(filter.toLowerCase()) !== -1;
         });
         if (slashIndice >= slashVisivel.length) slashIndice = Math.max(0, slashVisivel.length - 1);
-        if (slashVisivel[slashIndice] && slashVisivel[slashIndice].disabled) {
-          const primeiro = slashVisivel.findIndex(function (item) {
-            return !item.disabled;
-          });
-          if (primeiro !== -1) slashIndice = primeiro;
-        }
         menu.textContent = "";
         if (!slashVisivel.length) {
           const notice = document.createElement("div");
@@ -2849,21 +2711,15 @@
             button.className = "menu-item";
             button.setAttribute("role", "option");
             button.setAttribute("aria-selected", "false");
-            // `disabled` (texto) desabilita o item: o motivo ocupa o lugar da descrição.
-            const motivo = typeof item.disabled === "string" ? item.disabled : "";
-            if (motivo) {
-              button.setAttribute("aria-disabled", "true");
-              button.title = motivo;
-            }
             const main = document.createElement("span");
             main.className = "slash-main";
             const name = document.createElement("span");
             name.className = "slash-name";
             name.textContent = item.name || "";
             main.appendChild(name);
-            if (motivo || item.description) {
+            if (item.description) {
               const small = document.createElement("small");
-              small.textContent = motivo || item.description;
+              small.textContent = item.description;
               main.appendChild(small);
             }
             button.appendChild(main);
@@ -2875,7 +2731,6 @@
             }
             button.addEventListener("mousedown", function (event) {
               event.preventDefault();
-              if (motivo) return;
               escolheSlash(item.name);
             });
             menu.appendChild(button);
@@ -3150,7 +3005,7 @@
         const modelValue = document.createElement("span");
         modelValue.className = "model-row-value";
         modelValue.textContent =
-          marked && marked.id !== "auto" ? marked.displayName || marked.id : nomePadrao();
+          marked && marked.id !== "auto" ? marked.displayName || marked.id : "Auto";
         const modelChev = document.createElement("span");
         modelChev.className = "chev";
         modelChev.textContent = "›";
@@ -3192,13 +3047,6 @@
         mostraPainelModelo("model");
         const box = document.getElementById("modelos");
         box.textContent = "";
-        if (rotuloModelos) {
-          const rotulo = document.createElement("div");
-          rotulo.className = "menu-label";
-          rotulo.id = "modelos-rotulo";
-          rotulo.textContent = rotuloModelos;
-          box.appendChild(rotulo);
-        }
         modelosCache.forEach(function (model) {
           const button = document.createElement("button");
           button.type = "button";
@@ -3327,8 +3175,6 @@
       // em curso ou durante o resumo) e o campo no lugar do balão da linha em edição. Roda depois de
       // cada redesenho do fio, que recria os nós e perderia o campo.
       function atualizaEdicao() {
-        fio.classList.toggle("sem-editar", provedor === "claude");
-        atualizaRestaura();
         const motivo = motivoSemEditar();
         fio.querySelectorAll(".user-editar").forEach(function (botao) {
           botao.disabled = !!motivo;
@@ -3391,132 +3237,6 @@
           campo.focus();
           campo.setSelectionRange(campo.value.length, campo.value.length);
         }
-      }
-
-      // Por que «Restore checkpoint» está desabilitado nesta linha (vazio: pode restaurar). O Cursor não
-      // tem checkpoint; no Claude a linha precisa do `data-checkpoint` (o servidor só o grava com `uuid`).
-      function motivoSemRestaurar(linha) {
-        if (provedor !== "claude") return "O SDK não oferece checkpoint";
-        if (agenteTrabalhando) return "Pare a run antes de restaurar";
-        if (!linha.hasAttribute("data-checkpoint")) return "Esta mensagem não tem checkpoint";
-        return "";
-      }
-
-      // Põe o botão «Restore checkpoint» de cada mensagem (criado aqui, o HTML do fio não muda por
-      // provedor) e a confirmação da linha em curso. Roda depois de cada redesenho do fio.
-      function atualizaRestaura() {
-        fio.querySelectorAll(".user-linha").forEach(function (linha) {
-          let botao = linha.querySelector(".user-checkpoint");
-          if (!botao) {
-            botao = document.createElement("button");
-            botao.type = "button";
-            botao.className = "user-checkpoint";
-            botao.setAttribute("data-restaurar", "");
-            linha.appendChild(botao);
-          }
-          const line = Number(linha.getAttribute("data-line"));
-          const vez =
-            restaura && restaura.agente === focoDoFio && restaura.line === line ? restaura : null;
-          const motivo = motivoSemRestaurar(linha);
-          const enviando = !!vez && vez.fase === "enviando";
-          linha.classList.toggle("restaurando", !!vez);
-          const estado = enviando ? "enviando" : "livre";
-          if (botao.getAttribute("data-estado") !== estado) {
-            botao.setAttribute("data-estado", estado);
-            botao.textContent = "";
-            if (enviando) {
-              const giro = document.createElement("i");
-              giro.className = "spin";
-              botao.appendChild(giro);
-              botao.appendChild(document.createTextNode("Restaurando…"));
-            } else {
-              botao.textContent = "Restore checkpoint";
-            }
-          }
-          botao.disabled = enviando || !!motivo;
-          botao.title = enviando ? "" : motivo || "Restaurar os arquivos ao ponto desta mensagem";
-          let caixa = linha.querySelector(".user-restaurar");
-          const confirma = !!vez && vez.fase === "confirma" && !motivo;
-          if (confirma && !caixa) {
-            caixa = document.createElement("div");
-            caixa.className = "user-restaurar";
-            caixa.setAttribute("role", "alertdialog");
-            caixa.setAttribute("aria-label", "Restaurar arquivos");
-            const aviso = document.createElement("p");
-            aviso.textContent =
-              "Restaurar os arquivos ao ponto desta mensagem? O que mudou depois dela será sobrescrito.";
-            const acoes = document.createElement("div");
-            acoes.className = "user-restaurar-acoes";
-            const nao = document.createElement("button");
-            nao.type = "button";
-            nao.setAttribute("data-restaurar-nao", "");
-            nao.textContent = "Cancelar";
-            const sim = document.createElement("button");
-            sim.type = "button";
-            sim.setAttribute("data-restaurar-sim", "");
-            sim.textContent = "Restaurar";
-            acoes.appendChild(nao);
-            acoes.appendChild(sim);
-            caixa.appendChild(aviso);
-            caixa.appendChild(acoes);
-            linha.appendChild(caixa);
-            sim.focus();
-          } else if (!confirma && caixa) {
-            linha.removeChild(caixa);
-          }
-        });
-      }
-
-      function abreRestaura(linha) {
-        if (!linha || motivoSemRestaurar(linha)) return;
-        const line = Number(linha.getAttribute("data-line"));
-        const balao = linha.querySelector("p.user");
-        if (!balao || !Number.isInteger(line)) return;
-        const cru = linha.getAttribute("data-original");
-        avisoInfo = "";
-        desenhaAviso();
-        restaura = {
-          agente: focoDoFio,
-          line: line,
-          original: cru === null ? balao.textContent : cru,
-          fase: "confirma",
-        };
-        atualizaRestaura();
-      }
-
-      function cancelaRestaura() {
-        restaura = null;
-        atualizaRestaura();
-      }
-
-      // «Restaurar» na confirmação: a ação `restoreCheckpoint`. O texto original vai junto, como no
-      // `edit`: o servidor só rebobina se a linha do índice ainda for essa (senão «O fio mudou»).
-      function enviaRestaura() {
-        if (!restaura || restaura.fase !== "confirma") return;
-        const linha = fio.querySelector('.user-linha[data-line="' + restaura.line + '"]');
-        const motivo = linha ? motivoSemRestaurar(linha) : "O fio mudou";
-        if (motivo) {
-          avisoInfo = motivo;
-          desenhaAviso();
-          restaura = null;
-          atualizaRestaura();
-          return;
-        }
-        restaura.fase = "enviando";
-        atualizaRestaura();
-        post({ action: "restoreCheckpoint", line: restaura.line, text: restaura.original });
-      }
-
-      // O documento fecha a restauração: a resposta da própria ação (com ou sem recusa; a recusa vai
-      // ao aviso do compositor) ou outra aba em foco.
-      function resolveRestaura(data) {
-        if (!restaura) return;
-        const foco = typeof data.focused === "string" ? data.focused : "";
-        if (foco && foco !== restaura.agente) {
-          restaura = null;
-          return;
-        }
-        if (restaura.fase === "enviando" && data.acao === "restoreCheckpoint") restaura = null;
       }
 
       function abreEdicao(linha) {
@@ -3597,7 +3317,6 @@
         avisoLimite = null;
         avisoInfo = "";
         edicao = null;
-        restaura = null;
         desenhaAviso();
         abas.textContent = "";
         historico.textContent = "";
@@ -3725,11 +3444,6 @@
             atualizaEdicao();
           }
           post({ action: "toast", text: "A edição não foi enviada.", error: true });
-        } else if (acao === "restoreCheckpoint") {
-          // A restauração não chegou: o botão volta e a pessoa decide de novo.
-          restaura = null;
-          atualizaRestaura();
-          post({ action: "toast", text: "A restauração não foi enviada.", error: true });
         } else if (acao === "summarize") {
           post({ action: "toast", text: "O pedido de resumo não foi enviado.", error: true });
         } else if (acao === "retry" || acao === "build") {
@@ -3757,7 +3471,6 @@
         carregando.hidden = true;
         trocaRascunho(data);
         resolveEdicao(data);
-        resolveRestaura(data);
         if (typeof data.focused === "string") focoDoFio = data.focused;
         const novaChaveAbas = JSON.stringify([data.tabs || [], data.focused || ""]);
         if (novaChaveAbas !== chaveAbas) {
@@ -3830,11 +3543,7 @@
 
       function desenhaResto(data, soMeta) {
         chipModo.textContent = data.mode || "Agente";
-        provedor = data.provider || "";
-        rotuloModelos = data.modelsLabel || "";
-        chipModelo.textContent = data.model || nomePadrao();
-        // O Context Usage estima o contexto do Cursor: sem número a mostrar, o botão some.
-        document.getElementById("btn-contexto").hidden = provedor === "claude";
+        chipModelo.textContent = data.model || "Auto";
         document.querySelectorAll("#menu-modo [data-mode]").forEach(function (item) {
           item.classList.toggle("on", item.getAttribute("data-mode") === chipModo.textContent);
         });
@@ -3864,11 +3573,7 @@
           antesDoEnvio = null;
           // O aviso de uso já cobre "Não há consumo."; não repetir abaixo do composer.
           const noticeText = data.notice && data.notice.text ? String(data.notice.text) : "";
-          if (
-            data.acao === "summarize" ||
-            data.acao === "edit" ||
-            data.acao === "restoreCheckpoint"
-          ) {
+          if (data.acao === "summarize" || data.acao === "edit") {
             // Recusa de uma ação sem texto a devolver: o aviso do compositor, e não o toast.
             avisoInfo = String(data.error);
             erroAvisado = String(data.error);
@@ -4099,12 +3804,16 @@
         const menuAberto = !document.getElementById("menu-slash").hidden;
         if (menuAberto && event.key === "ArrowDown") {
           event.preventDefault();
-          moveSlash(1);
+          if (!slashVisivel.length) return;
+          slashIndice = (slashIndice + 1) % slashVisivel.length;
+          marcaItemSlash();
           return;
         }
         if (menuAberto && event.key === "ArrowUp") {
           event.preventDefault();
-          moveSlash(-1);
+          if (!slashVisivel.length) return;
+          slashIndice = (slashIndice - 1 + slashVisivel.length) % slashVisivel.length;
+          marcaItemSlash();
           return;
         }
         if (menuAberto && event.key === "Escape") {
@@ -4114,8 +3823,7 @@
         }
         if (menuAberto && event.key === "Tab" && slashVisivel.length) {
           event.preventDefault();
-          const escolhido = itemSlashAtual();
-          if (escolhido) escolheSlash(escolhido.name);
+          escolheSlash(slashVisivel[slashIndice].name);
           return;
         }
         if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
@@ -4124,11 +3832,8 @@
           confirmaDictacao();
           return;
         }
-        // Só itens habilitados são escolhidos; com tudo desabilitado o Enter envia o texto, e o
-        // servidor recusa com o motivo.
-        const escolhido = menuAberto && slashVisivel.length ? itemSlashAtual() : null;
-        if (escolhido) {
-          escolheSlash(escolhido.name);
+        if (menuAberto && slashVisivel.length) {
+          escolheSlash(slashVisivel[slashIndice].name);
           return;
         }
         if (event.altKey && agenteTrabalhando) {
@@ -4270,28 +3975,10 @@
           enviaEdicao();
         }
       });
-      fio.addEventListener("keydown", function (event) {
-        if (event.key !== "Escape" || !restaura || restaura.fase !== "confirma") return;
-        event.preventDefault();
-        cancelaRestaura();
-      });
       fio.addEventListener("click", function (event) {
         const editar = event.target.closest("[data-editar]");
         if (editar) {
           abreEdicao(editar.closest(".user-linha"));
-          return;
-        }
-        const restaurar = event.target.closest("[data-restaurar]");
-        if (restaurar) {
-          abreRestaura(restaurar.closest(".user-linha"));
-          return;
-        }
-        if (event.target.closest("[data-restaurar-sim]")) {
-          enviaRestaura();
-          return;
-        }
-        if (event.target.closest("[data-restaurar-nao]")) {
-          cancelaRestaura();
           return;
         }
         const atividade = event.target.closest(".atividade-top, .resumo-top");
