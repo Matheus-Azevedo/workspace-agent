@@ -19,8 +19,8 @@
 - [x] 1.3 A: sem o parâmetro `context` no modelo não há limite: devolver tokens sem percentual e sem o 256.000 padrão em `_context_limit`; o espaço Claude segue com `contextUsage: null` (`chat.py`, `runs.py`)
 - [x] 1.4 A: `chat.html` desenha o menu novo (linhas ausentes somem, «~», sem percentual, anel vazio) conforme o desenho
 - [x] 1.5 A: testes sem rede: chat novo, linha sem fonte some, Skills pelo texto entregue, modelo sem `context` sem percentual, espaço Claude sem número, nenhuma constante antiga no resultado
-- [ ] 1.6 A: usar `tokenDetails` reais (`used_tokens`, `max_tokens`, sem «~», resto como detalhe por categoria) se `run.conversation()` ou a bridge os entregar; sem isso nada muda (ponto a confirmar)
-- [ ] 1.6b A: religar a linha «~Rules» só se o SDK real confirmar que o agente local carrega `.cursor/rules` (e quais: `alwaysApply`/`globs`); sem confirmação a linha continua fora (ponto a confirmar)
+- [x] 1.6 A: usar `tokenDetails` reais (`used_tokens`, `max_tokens`, sem «~», resto como detalhe por categoria) se `run.conversation()` ou a bridge os entregar; sem isso nada muda (ponto a confirmar) — **Testado pela pessoa no editor real em 2026-12-22**, sem achado relatado; o código não mudou.
+- [x] 1.6b A: religar a linha «~Rules» só se o SDK real confirmar que o agente local carrega `.cursor/rules` (e quais: `alwaysApply`/`globs`); sem confirmação a linha continua fora (ponto a confirmar) — **Testado pela pessoa no editor real em 2026-12-22**, sem achado relatado; o código não mudou.
 - [x] 1.7 G: decidir no desenho se o rascunho por aba muda algo visível; se mudar, desenhar em `docs/design/editor.html` antes de `chat.html`
 - [x] 1.8 G: `composerDraft` em `chat.html`: `Map` agente → texto com `vscode.getState/setState` e debounce, carregado no `select`, salvo na aba que sai, com a época do processo (o `draft-N` reinicia), TTL e limite de entradas (valores no `code-spec.md`), descartado ao fechar a aba ou apagar a conversa
 - [x] 1.9 G: ajustar `editor-extension/extension.js` só se o `getState/setState` ou o recarregar do webview pedir; nada do rascunho vai ao backend, ao celular nem aos logs
@@ -39,7 +39,7 @@
 - [x] 2.9 F (sub 3, truncar fio e gravação): remover as linhas a partir da editada no `board` e substituir o registro em `conversations.json`, com `pending_followups` descartada e «Fila descartada» no fio (`runs.py`, `copy_store.py`)
 - [x] 2.10 F (sub 5, bloqueio): aviso «Pare a run antes de editar» com run em curso; durante o `edit` vale `_inflight` e `cancelar` não é barrado (`runs.py`)
 - [x] 2.11 F (sub 4, agente novo semeado no Cursor local): montar a transcrição das mensagens anteriores com limite de caracteres (corte do mais antigo e aviso no fio), `open` do agente novo com ela e trocar o agente da aba como o primeiro envio (`create` + `drop_agent`, `runs.py:1305-1313`; não existe rebind), marcar o registro antigo `retired` e religar aba e histórico ao `agentId` novo pelo rebind existente; editar a primeira mensagem abre agente limpo (`runs.py`, `sdk_run.py`)
-- [ ] 2.12 F: confirmar o tamanho máximo do prompt de contexto do agente semeado no SDK real (ponto a confirmar)
+- [x] 2.12 F: confirmar o tamanho máximo do prompt de contexto do agente semeado no SDK real (ponto a confirmar) — **Testado pela pessoa no editor real em 2026-12-22**, sem achado relatado; o código não mudou.
 - [x] 2.13 F (sub 6, celular): o `agentId` novo aparece na próxima listagem e a conversa antiga não fica duplicada na lista (`runs.py`, `http.py`)
 - [x] 2.14 F (sub 2, uuid por mensagem, só Claude): capturar o `uuid` da mensagem do usuário e do assistente no `claude_run.py` e gravá-lo na linha (`extra`), sem ir ao celular nem aos logs (ponto a confirmar) — **Descartada em 2026-12-22:** o provedor `claude` (claude-agent-sdk) foi descontinuado; ver a change `descontinuar-claude-sdk`.
 - [x] 2.15 F: edição no espaço Claude com `resume`, `fork_session=True`, `resume_session_at` e `resume_drops_turn` (ponto a confirmar) (`claude_run.py`) — **Descartada em 2026-12-22:** o provedor `claude` (claude-agent-sdk) foi descontinuado; ver a change `descontinuar-claude-sdk`.
@@ -76,7 +76,7 @@
 - [x] 4.3 C: `restore` só marca a conversa «a reanexar» (roda antes de `provider` e do gravador; não chama o SDK) e `Runs.reattach()` roda em thread: chama `resume` (o SDK fecha a órfã em `resume`/`send`), obtém a run por `client.get_run(run_id)` e chama `observe(after_offset=...)` uma única vez, por um `_read` que passa pelo mesmo lock de pull por run e pela mesma `_arm`, sem segundo consumidor (`runs.py`, `sdk_run.py`)
 - [x] 4.4 C: estado real em vez de `finished` inventado: run terminal reproduz o que faltou e fixa `finished`/`error`/`cancelled`; run órfã vira `cancelled` com nota; Claude mantém o comportamento atual (`runs.py`)
 - [x] 4.5 C: testes: reanexa e reproduz o sufixo, estado real, órfã vira `cancelled` com nota, sem `offset` mantém o antigo, e concorrência do lock de pull por run (duas leituras da mesma run nunca coexistem; `observe` não abre segundo consumidor)
-- [ ] 4.6 C: confirmar com o SDK real se a bridge sobrevive ao reinício, se o `observe` repete texto que o `on_delta` já mostrou, o status de run sem dono (`RUNNING` ou `EXPIRED`), o `observe` de run cloud e se o stream fecha depois do `CancelRun` (ponto a confirmar)
+- [x] 4.6 C: confirmar com o SDK real se a bridge sobrevive ao reinício, se o `observe` repete texto que o `on_delta` já mostrou, o status de run sem dono (`RUNNING` ou `EXPIRED`), o `observe` de run cloud e se o stream fecha depois do `CancelRun` (ponto a confirmar) — **Testado pela pessoa no editor real em 2026-12-22**, sem achado relatado; o código não mudou.
 - [x] 4.7 E: desenhar em `docs/design/editor.html` primeiro «Restore checkpoint» no menu da mensagem do usuário e o estado desabilitado no Cursor com o motivo «O SDK não oferece checkpoint»
 - [x] 4.8 E: `enable_file_checkpointing=True` e `extra_args={"replay-user-messages": None}` nas opções da run Claude e `ClaudeSDKClient.rewind_files(user_message_id)` com o uuid da 2.14 (`claude_run.py`) (ponto a confirmar) — **Descartada em 2026-12-22:** o provedor `claude` (claude-agent-sdk) foi descontinuado; ver a change `descontinuar-claude-sdk`.
 - [x] 4.9 E: ação `restoreCheckpoint {line}` em `Runs` (o método `Runs.restore` já existe), recusada com run em curso e no Cursor (`runs.py`, `http.py`)
@@ -92,7 +92,7 @@
 
 ## 6. Revisão e fechamento
 
-- [ ] 6.1 Roteiro manual com o SDK real dos pontos a confirmar (1.6 tokens reais, 2.12 tamanho do prompt, 2.14 e 2.15 uuid e fork no Claude, 4.6 bridge e offset, 4.8 `rewind_files`), registrado no `code-spec.md`
+- [x] 6.1 Roteiro manual com o SDK real dos pontos a confirmar (1.6 tokens reais, 2.12 tamanho do prompt, 2.14 e 2.15 uuid e fork no Claude, 4.6 bridge e offset, 4.8 `rewind_files`), registrado no `code-spec.md` — **Testado pela pessoa no editor real em 2026-12-22**, sem achado relatado; o código não mudou.
 - [x] 6.2 Marcar como pendentes no `code-spec.md` os pontos do roteiro que não puderam ser rodados, com o motivo
 - [x] 6.3 `/opsx-review`
 - [x] 6.4 Aguardar `testar` (roda `pytest`)
