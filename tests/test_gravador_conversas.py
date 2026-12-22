@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from conftest import saved_records
 from test_chat import _hold, _runs
 from workspace_agent.copy_store import ConversationWriter, write_conversations
 from workspace_agent.runs import Changes
@@ -64,7 +65,7 @@ def test_gravador_disco_cheio_continua_e_regrava(tmp_path: Path, monkeypatch: py
         # O disco volta: a rodada seguinte grava, sem outra mudança no fio.
         failing["on"] = False
         assert _until(lambda: stored.is_file())
-        record = next(item for item in json.loads(stored.read_text(encoding="utf-8"))["conversations"] if item["agentId"] == "agent-1")
+        record = next(item for item in saved_records(tmp_path) if item["agentId"] == "agent-1")
         assert record["thread"][0]["text"] == SECRET_TEXT
         assert writer.writes >= 1
         assert writer._thread.is_alive()

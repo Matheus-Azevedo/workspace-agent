@@ -6,6 +6,7 @@ import functools
 import inspect
 import json
 import threading
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
@@ -51,6 +52,9 @@ BUILTIN_SLASH = (
 # O compositor não envia estes dois textos ao SDK: viram a ação `summarize`. O menu `/` só tem o primeiro.
 SUMMARY_COMMANDS = ("/summarize", "/compact")
 SUMMARY_ITEM = ("/summarize", "Resume a conversa para liberar contexto.")
+# Quanto vale a leitura das fontes do documento (modelos, regras, skills, comandos `/`). O menu `/` não dispara ação e
+# os comandos aninhados não mudam o `mtime` das raízes: o prazo curto é o que traz a edição feita fora do app.
+SOURCES_TTL = 2.0
 
 IsDir = Callable[[str], bool]
 ReadKey = Callable[[], str | None]
@@ -390,11 +394,18 @@ class Runs:
         self.worktrees = None
         # Caminho do repositório → checkout aberto por /worktree. Substitui só a raiz desse repositório.
         self._checkout: dict[str, str] = {}
-        # Avisado quando uma run termina, para gravar o fio na hora.
-        self.on_settled: Callable[[], None] = lambda: None
-        # Avisado quando linhas novas entram no quadro. O aviso da porta chega antes delas.
-        self.on_lines: Callable[[], None] = lambda: None
+        # Avisado com o agente quando uma run dele termina, para gravar o fio na hora. Roda com a trava do estado:
+        # quem grava em disco não pode fazê-lo aqui (o `__main__` liga o `settled` do gravador, que só marca e acorda).
+        self.on_settled: Callable[[str], None] = lambda _agent: None
+        # Avisado com o agente quando o fio dele muda no quadro. O aviso da porta chega antes das linhas.
+        self.on_lines: Callable[[str], None] = lambda _agent: None
         self._state = _State()
+        # Fontes do documento lidas em disco (ou na rede, no espaço Claude), sempre sem a trava do estado.
+        self._sources: tuple[float, dict[str, object]] | None = None
+        # Anda a cada invalidação: a leitura que começou antes dela não grava o resultado velho.
+        self._sources_generation = 0
+        self._sources_lock = threading.Lock()
+        self.clock: Callable[[], float] = time.monotonic
         # Um lock de pull por run: puxar uma run pendurada não impede as outras.
         self._pulls: dict[tuple[str, str], threading.Lock] = {}
         # Agentes com uma ação ao SDK em curso (enviar, steer, continuar): a segunda recebe 409.
@@ -561,7 +572,7 @@ class Runs:
             self.board.release(agent_id, run_id)
             self.questions.skip(agent_id)
             self._flush_followups(item)
-            self.on_settled()
+            self.on_settled(agent_id)
         return True
 
     def _prune_pulls(self) -> None:
@@ -587,7 +598,7 @@ class Runs:
                 continue
             absorb(item.lines, line)
         if fresh:
-            self.on_lines()
+            self.on_lines(agent_id)
 
     def _clean_error(self, agent_id: str, text: str) -> str:
         """O motivo do erro como vai ao fio e ao disco: sem a chave nem trechos do último pedido, e curto.
@@ -779,8 +790,8 @@ class Runs:
             self._inflight.discard(agent_id)
             self._summarizing.discard(agent_id)
         self.changes.bump()
-        self.on_lines()
-        self.on_settled()
+        self.on_lines(agent_id)
+        self.on_settled(agent_id)
         return _json(200, {"summarized": True})
 
     @_guarded
@@ -899,8 +910,9 @@ class Runs:
         finally:
             self._inflight.discard(agent_id)
         self.changes.bump()
-        self.on_lines()
-        self.on_settled()
+        # O agente velho sai do índice e o arquivo dele é apagado na mesma gravação (`retired`).
+        self.on_lines(agent_id)
+        self.on_settled(item.agent_id)
         return _json(201, {"agentId": item.agent_id, "runId": item.run_id, "status": item.status})
 
     @_guarded
@@ -952,7 +964,7 @@ class Runs:
             self.board.release(agent_id, item.run_id)
             item.lines.append(RunLine("status", state="cancelled"))
             self._prune_pulls()
-            self.on_settled()
+            self.on_settled(agent_id)
         self.changes.bump()
         return _json(200, {"status": item.status})
 
@@ -1025,6 +1037,7 @@ class Runs:
         if scope.account != self._scope.account or scope.space_name != self._scope.space_name:
             return False
         self._scope = scope
+        self.invalidate_sources()
         self.changes.bump()
         return True
 
@@ -1082,7 +1095,79 @@ class Runs:
         return self.snapshots.patch(agent, since)
 
     @_guarded
+    def stale_fields(self, agent: str, since: str) -> set[str] | None:
+        """Os campos do topo que mudaram depois de `since`; `None` quando o cliente precisa de tudo."""
+        return self.snapshots.stale(agent, since)
+
+    def _readers(self) -> tuple[object, ...]:
+        """Trocar um leitor (ou o escopo, ou o provedor) vale como invalidar: a leitura guardada é a do leitor antigo."""
+        return (
+            self.read_models,
+            self.context_bits,
+            self.read_model,
+            self.read_period,
+            self.skills_for,
+            self.is_dir,
+            self.provider,
+            self._scope,
+        )
+
+    def _known_sources(self) -> dict[str, object] | None:
+        """A última leitura das fontes, mesmo vencida, sem E/S: quem segura a trava (enviar, trocar modelo) usa esta."""
+        with self._sources_lock:
+            cached = self._sources
+        if cached is None or not _same(cached[1]["readers"], self._readers()):
+            return None
+        return cached[1]
+
+    def invalidate_sources(self) -> None:
+        """A próxima montagem do documento relê modelos, regras, skills e comandos (ação que os muda)."""
+        with self._sources_lock:
+            self._sources = None
+            self._sources_generation += 1
+
+    def _read_sources(self) -> dict[str, object]:
+        """O que o documento lê fora da memória, lido sem a trava do estado.
+
+        No espaço Claude a lista de modelos pode ir à rede; os comandos `/` percorrem as raízes. Duas leituras ao
+        mesmo tempo podem repetir o trabalho, nunca travar: o lock do cache só guarda e devolve o dicionário.
+        """
+        now = self.clock()
+        readers = self._readers()
+        with self._sources_lock:
+            cached = self._sources
+            generation = self._sources_generation
+        if cached is not None and now - cached[0] < SOURCES_TTL and _same(cached[1]["readers"], readers):
+            return cached[1]
+        models = list(self.read_models() or [])
+        bits = self.context_bits() if callable(self.context_bits) else {}
+        main = self._scope.main
+        commands = (
+            [(item.name, item.label) for item in listed_commands(self._root_paths(), self.provider)]
+            if main is not None and self.is_dir(main.path)
+            else []
+        )
+        skills = self.skills_for() if callable(self.skills_for) else []
+        sources: dict[str, object] = {
+            "models": models,
+            "bits": bits if isinstance(bits, dict) else {},
+            "stored": self.read_model(),
+            "period": None if self.provider == "claude" else self.read_period(),
+            "commands": commands,
+            "skills": list(skills or []),
+            "readers": readers,
+        }
+        with self._sources_lock:
+            if self._sources_generation == generation:
+                self._sources = (now, sources)
+        return sources
+
     def editor_document(self) -> dict[str, object]:
+        sources = self._read_sources()
+        with self._state:
+            return self._document(sources)
+
+    def _document(self, sources: dict[str, object]) -> dict[str, object]:
         self._ensure_tab()
         folder, account = self._key()
         items = [
@@ -1122,12 +1207,10 @@ class Runs:
             pending={"title": pending.title, "items": pending.items} if pending is not None else None,
             image_url=self._image_url,
         )
-        prepared, blocked = self._prepare_model()
-        models = list(self.read_models() or [])
+        models = list(sources["models"])  # type: ignore[call-overload]
+        prepared, blocked = self._prepare_model(sources=sources)
         notice = self._notice(blocked)
-        bits = self.context_bits() if callable(self.context_bits) else {}
-        if not isinstance(bits, dict):
-            bits = {}
+        bits: dict[str, object] = sources["bits"]  # type: ignore[assignment]
         claude = self.provider == "claude"
         # O Context Usage estima o contexto do Cursor; no espaço Claude não há número a mostrar.
         # Sem mensagem do usuário não há consumo a marcar (as skills e as regras sozinhas não contam como uso).
@@ -1158,7 +1241,7 @@ class Runs:
             if claude
             else model_rows(models, prepared),
             "contextUsage": usage,
-            "slash": self._slash_items(folder),
+            "slash": self._slash_items(folder, sources),
             "search": SEARCH,
             "placeholder": PLACEHOLDER,
             "header": view["header"],
@@ -1178,8 +1261,15 @@ class Runs:
         document["blocks"] = blocks
         return document
 
-    @_guarded
     def editor_act(self, action: dict[str, object]) -> dict[str, object]:
+        """A ação roda com a trava; o documento é montado depois de soltá-la (a leitura das fontes vai ao disco)."""
+        with self._state:
+            self._act(action)
+        if action.get("action") in {"model", "param"}:
+            self.invalidate_sources()
+        return self.editor_document()
+
+    def _act(self, action: dict[str, object]) -> None:
         self._refused = ""
         self._error = ""
         kind = action.get("action")
@@ -1223,7 +1313,6 @@ class Runs:
         elif kind == "edit":
             self._editor_edit(action)
         self.changes.bump()
-        return self.editor_document()
 
     @_guarded
     def image_file(self, index: int) -> Path | None:
@@ -1389,24 +1478,36 @@ class Runs:
             return False
         return not live(agent_id)
 
-    def _prepare_model(self, wanted: object | None = None) -> tuple[object, bool]:
-        """`wanted` vem do celular (chat novo) ou da conversa; sem ele, a escolha do espaço."""
+    def _prepare_model(self, wanted: object | None = None, sources: dict[str, object] | None = None) -> tuple[object, bool]:
+        """`wanted` vem do celular (chat novo) ou da conversa; sem ele, a escolha do espaço.
+
+        `sources` traz a escolha gravada, a lista e o consumo já lidos fora da trava (`_read_sources`).
+        """
         if wanted is not None:
             choice = wanted
+        elif self._model_override is not None:
+            choice = self._model_override
         else:
-            choice = self._model_override if self._model_override is not None else self.read_model()
+            choice = sources["stored"] if sources is not None else self.read_model()
         if self.provider == "claude":
             # O limite do período é do Cursor: no espaço Claude não há aviso, Composer nem bloqueio.
             return choice, False
-        model, notice, blocked = decide_model(choice, self.read_period(), self._composer_id())
+        # Fora do documento (enviar, chat novo) vale a última leitura da lista e do consumo: no espaço Claude a lista
+        # pode ir à rede, e aqui a trava está presa. A escolha gravada é um arquivo pequeno e segue lida na hora.
+        known = sources if sources is not None else self._known_sources()
+        if known is not None:
+            period, models = known["period"], known["models"]
+        else:
+            period, models = self.read_period(), None
+        model, notice, blocked = decide_model(choice, period, self._composer_id(models))  # type: ignore[arg-type]
         if notice == NOTICE_LIMIT and not self.notice_hidden:
             self.notice = notice
         elif notice == NOTICE_EMPTY:
             self.notice = notice
         return model, blocked
 
-    def _composer_id(self) -> str:
-        for model in self.read_models() or []:
+    def _composer_id(self, models: list[object] | None = None) -> str:
+        for model in (models if models is not None else self.read_models()) or []:
             ident = getattr(model, "id", "")
             name = getattr(model, "display_name", "")
             if isinstance(ident, str) and is_composer(ident):
@@ -1496,13 +1597,15 @@ class Runs:
             item.mode = mode
 
     def _set_model(self, model_id: str, params: object = None) -> None:
-        models = list(self.read_models() or [])
+        known = self._known_sources()
+        models = list(known["models"] if known is not None else self.read_models() or [])  # type: ignore[call-overload]
         choice: object = merge_model_choice(model_id, params, models)
         if self.provider == "claude":
             # O limite do período é do Cursor: no espaço Claude a escolha vale como veio, sem aviso nem Composer.
             notice, blocked = None, False
         else:
-            model, notice, blocked = decide_model(choice, self.read_period(), self._composer_id())
+            period = known["period"] if known is not None else self.read_period()
+            model, notice, blocked = decide_model(choice, period, self._composer_id(models))
         if notice == NOTICE_LIMIT:
             self.notice_hidden = False
             self.notice = notice
@@ -1799,7 +1902,8 @@ class Runs:
             return owned.cwd
         return self._effective_roots()[0]
 
-    def _slash_items(self, folder_name: str) -> list[dict[str, str]]:
+    def _slash_items(self, folder_name: str, sources: dict[str, object] | None = None) -> list[dict[str, str]]:
+        """O menu `/`. Com `sources`, os comandos e as skills vêm da leitura feita fora da trava."""
         items: list[dict[str, str]] = []
         seen: set[str] = set()
         for name, description in BUILTIN_SLASH:
@@ -1813,19 +1917,21 @@ class Runs:
             summary_item["disabled"] = MESSAGES["claude"]
         items.append(summary_item)
         main = self._space_main(folder_name)
-        if main is not None and self.is_dir(main.path):
-            for command in listed_commands(self._root_paths(), self.provider):
-                if command.name in seen:
-                    continue
-                items.append(
-                    {
-                        "name": command.name,
-                        "description": command.label,
-                        "kind": "command",
-                    }
-                )
-                seen.add(command.name)
-        skills = self.skills_for() if callable(self.skills_for) else []
+        if sources is not None:
+            commands: list[tuple[str, str]] = list(sources["commands"]) if main is not None else []  # type: ignore[call-overload]
+            skills: list[dict[str, str]] = list(sources["skills"])  # type: ignore[call-overload]
+        else:
+            commands = (
+                [(item.name, item.label) for item in listed_commands(self._root_paths(), self.provider)]
+                if main is not None and self.is_dir(main.path)
+                else []
+            )
+            skills = self.skills_for() if callable(self.skills_for) else []
+        for name, label in commands:
+            if name in seen:
+                continue
+            items.append({"name": name, "description": label, "kind": "command"})
+            seen.add(name)
         for skill in sorted(skills, key=lambda item: str(item.get("name") or "")):
             name = str(skill.get("name") or "").strip()
             if not name:
@@ -1861,6 +1967,10 @@ class Runs:
         if extra.strip() == "":
             return body
         return f"{body}\n\n{extra.strip()}"
+
+
+def _same(old: object, new: tuple[object, ...]) -> bool:
+    return all(before is now for before, now in zip(old, new))  # type: ignore[call-overload]
 
 
 def _seed_messages(kept: list[RunLine]) -> list[tuple[str, str]]:

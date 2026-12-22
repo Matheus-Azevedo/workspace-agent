@@ -74,6 +74,21 @@ const PRAZO_DA_ACAO = {
   summarize: "summarize",
 };
 const ACOES_ENTREGUES = Object.keys(PRAZO_DA_ACAO);
+// Os campos que a escuta omite quando não mudaram (`TOP_FIELDS` em `chat.py`). O webview recebe sempre o
+// documento completo: o ausente é preenchido aqui com o último valor recebido.
+const CAMPOS_DO_TOPO = [
+  "models",
+  "modes",
+  "slash",
+  "search",
+  "tabs",
+  "history",
+  "steps",
+  "contextUsage",
+  "placeholder",
+  "emptyText",
+  "modelsLabel",
+];
 
 function prazoDe(action) {
   return ACOES_ENTREGUES.includes(action)
@@ -258,6 +273,8 @@ class ChatPage {
     // O que o webview mostra: a revisão do documento e a conversa. A escuta manda só o
     // sufixo de blocos que mudou depois dessa revisão (patch), ou o fio inteiro (blocks).
     let shown = { rev: "", agent: "" };
+    // Último valor de cada campo do topo: a escuta só manda o campo que mudou depois de `shown.rev`.
+    let topo = {};
     let polling = false;
     let alive = true;
     const revNumber = (rev) => {
@@ -278,7 +295,22 @@ class ChatPage {
         const incoming = revNumber(data.rev);
         if (now.epoch === incoming.epoch && incoming.n < now.n) return false;
       }
-      if (data.rev) shown = { rev: String(data.rev), agent: String(data.focused || "") };
+      if (data.rev) {
+        // Só a resposta com `patch` omite campos; o documento inteiro traz todos.
+        const ausentes = data.patch ? CAMPOS_DO_TOPO.filter((campo) => !(campo in data)) : [];
+        if (ausentes.some((campo) => !(campo in topo))) {
+          // Campo ausente sem valor guardado: o próximo ciclo, sem revisão, traz o documento inteiro.
+          shown = { rev: "", agent: "" };
+          topo = {};
+          return false;
+        }
+        data = { ...data };
+        for (const campo of CAMPOS_DO_TOPO) {
+          if (campo in data) topo[campo] = data[campo];
+          else if (campo in topo) data[campo] = topo[campo];
+        }
+        shown = { rev: String(data.rev), agent: String(data.focused || "") };
+      }
       webviewView.webview.postMessage(
         acao === "edit" || acao === "summarize" ? { ...data, acao } : data,
       );
@@ -332,6 +364,7 @@ class ChatPage {
       if (!message || message.action === "load") {
         // Webview novo (ou recarregado ao reabrir / trocar conta): pede o fio inteiro.
         shown = { rev: "", agent: "" };
+        topo = {};
         const data = await requestJson(base + "editor/chat", null, {
           timeoutMs: CONEXAO.prazos.padrao,
           offline: true,

@@ -11,7 +11,7 @@ import socket
 from pathlib import Path
 from urllib.parse import urlencode
 
-from conftest import CREDENTIAL
+from conftest import CREDENTIAL, saved_text
 from test_espacos import _close, _done_port, _machine, _open_space, _space, _until
 from workspace_agent.spaces import space_dir
 
@@ -776,7 +776,7 @@ def test_guia_run_longa(tmp_path: Path) -> None:
         port.finish()
         assert idle_over(app, idle) is True
         _close(app)
-        stored = (space_dir(machine, inova.id) / "conversations.json").read_text(encoding="utf-8")
+        stored = saved_text(space_dir(machine, inova.id))
         assert "pronto no fim" in stored
     finally:
         port.finish()
