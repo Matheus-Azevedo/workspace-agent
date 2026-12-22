@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import threading
 from collections.abc import Callable
 
 from workspace_agent.domain import AgentGone, RunLine
 from workspace_agent.questions import Questions, parse_items
-from workspace_agent.runs import RUN_FAILED, Opened, RunRequest, explain
+from workspace_agent.runs import ORPHAN_CODE, REATTACH_FAILED, RUN_FAILED, Opened, RunRequest, explain
 
 SDK_NAME = "cursor-sdk"
 RUNTIME = "local"
@@ -31,12 +32,16 @@ DEADLINES = {
     "cancel": 15.0,
     "pull": 5.0,
     "summarize": 120.0,
+    # `reattach`: `get_run`, o `resume` que fecha a órfã e a segunda `get_run`, cada uma com o prazo interno do SDK.
+    "attach": 90.0,
 }
 # Quanto o `_read` espera `run.wait()` depois do stream (só quando o estado ainda não é conhecido), e quanto o cancelar
 # espera o fim do `_read`. `CONFIRM_WAIT` fica acima de `RESULT_WAIT`: o cancelar não perde a corrida para o `_result`.
 RESULT_WAIT = 5.0
 CONFIRM_WAIT = 10.0
 CLOSE_WAIT = 5.0
+# Teto do replay (`observe`) de uma run que já terminou: um stream que não fecha não prende a run, e o estado vem do snapshot.
+REPLAY_WAIT = 30.0
 
 
 class RunStartError(Exception):
@@ -83,6 +88,20 @@ def _text_of(value: object) -> str:
     return value if isinstance(value, str) else ""
 
 
+def _error_line(result: object) -> RunLine:
+    """A linha `status` de erro com o motivo e o código do `RunResult` (ou do snapshot) do SDK."""
+    message = getattr(result, "error_message", None)
+    return RunLine(
+        "status",
+        text=message if isinstance(message, str) else "",
+        state="error",
+        extra={
+            "code": _text_of(getattr(result, "error_code", None)),
+            "request_id": _text_of(getattr(result, "request_id", None)),
+        },
+    )
+
+
 def _is_network(exc: BaseException) -> bool:
     return "NetworkError" in _names(exc)
 
@@ -100,6 +119,23 @@ class _Finish(asyncio.Event):
     """Disparado no fim do `_read` da run. `state` é o estado final que o `_read` achou."""
 
     state = ""
+
+
+class _Replay:
+    """O que o `_read` de uma run reanexada precisa: de onde reproduzir e com quem falar.
+
+    `terminal`: a run já tinha acabado no `get_run` (o replay tem teto, `REPLAY_WAIT`). `on_delta` é o do par próprio da
+    run: o `observe` devolve eventos crus, sem passar pelo `_handle_event` do SDK que o chamaria.
+    """
+
+    def __init__(
+        self, client: object, offset: str, options: dict[str, str], on_delta: Callable[[object], None], terminal: bool
+    ) -> None:
+        self.client = client
+        self.offset = offset
+        self.options = options
+        self.on_delta = on_delta
+        self.terminal = terminal
 
 
 def slot_for(account: str, cwd: str) -> tuple[str, str]:
@@ -298,6 +334,12 @@ class SdkPort:
         self._reads: dict[str, asyncio.Task[None]] = {}
         # Um por slot, criado na thread do laço: `_ensure_slot` e `_launch` não lançam duas pontes.
         self._slot_locks: dict[tuple[str, str], asyncio.Lock] = {}
+        # Offset (opaco) do último evento que o `_read` leu, e o que já saiu no `pull` junto das linhas (só este é gravado).
+        self._offsets: dict[str, str] = {}
+        self._pulled: dict[str, str] = {}
+        # Runs reanexadas: o `_read` delas reproduz com `observe(after_offset=...)` em vez de `events()`.
+        self._replay: dict[str, _Replay] = {}
+        self._attach_locks: dict[str, asyncio.Lock] = {}
         self._lock = threading.Lock()
         self._accounts: dict[str, str] = {}
         self.questions: Questions | None = None
@@ -411,6 +453,19 @@ class SdkPort:
     def pull(self, agent_id: str, run_id: str) -> list[RunLine]:
         del agent_id
         return self._call(self._pull(run_id), DEADLINES["pull"])
+
+    def offset_of(self, run_id: str) -> str | None:
+        """O offset do último evento cujas linhas já saíram no `pull`. Opaco: nunca comparado nem cortado."""
+        return self._pulled.get(run_id)
+
+    def reattach(self, request: RunRequest) -> None:
+        """Religa a leitura de uma run que sobreviveu ao reinício do app (`request.run_id`, a partir de `request.offset`).
+
+        Idempotente por run: com a run já registrada, não toca o SDK. Nunca repete sozinha (quem chama decide, com recuo).
+        """
+        slot = slot_for(request.account, request.cwd)
+        self._ensure_slot(slot)
+        self._call(self._on_lane(slot, lambda _reached: self._reattach(request, slot)), DEADLINES["attach"])
 
     def cancel(self, agent_id: str, run_id: str) -> str:
         """Pede o cancelamento e espera o término confirmado pelo SDK. Devolve o estado final da run.
@@ -707,6 +762,50 @@ class SdkPort:
         self._arm(run.id, slot)
         return run.id
 
+    async def _get_run(self, client: object, run_id: str, options: dict[str, str]) -> object:
+        """O snapshot da run. Run ou agente que o SDK não conhece vira `AgentGone`: não há o que reanexar."""
+        try:
+            return await client.get_run(run_id, options)  # type: ignore[attr-defined]
+        except Exception as exc:
+            if _names(exc) & {"AgentNotFoundError", "NotFoundError"}:
+                raise AgentGone() from exc
+            raise
+
+    async def _reattach(self, request: RunRequest, slot: tuple[str, str]) -> None:
+        run_id = request.run_id
+        if not run_id:
+            raise AgentGone()
+        # Uma chamada por run de cada vez: as outras esperam aqui e, ao entrar, acham a run já registrada.
+        async with self._attach_locks.setdefault(run_id, asyncio.Lock()):
+            await self._reattach_locked(request, slot)
+
+    async def _reattach_locked(self, request: RunRequest, slot: tuple[str, str]) -> None:
+        run_id = request.run_id
+        if run_id in self._readers or run_id in self._runs:
+            # Já religada (outra chamada chegou antes): um só consumidor por run, sem tocar o SDK de novo.
+            return
+        client = self._client(slot)
+        if client is None:
+            raise RunStartError
+        options = {"runtime": RUNTIME, "cwd": request.cwd}
+        run = await self._get_run(client, run_id, options)
+        if getattr(run, "status", "") == "running" and request.agent_id not in self._agents:
+            # Run «em curso» sem dono: o SDK só a fecha como órfã ao reabrir o agente (`resume`), não em `get_run`.
+            # Com o dono vivo (`busy`) a run segue de verdade e o `observe` a acompanha.
+            try:
+                agent, _servers = await self._wake(request, slot)
+            except Exception as exc:
+                if classify(exc) != "busy":
+                    raise
+            else:
+                self._agents[request.agent_id] = agent
+                run = await self._get_run(client, run_id, options)
+        on_delta, bind = self._delta_pair()
+        bind(run_id)
+        self._runs[run_id] = run
+        self._replay[run_id] = _Replay(client, request.offset, options, on_delta, getattr(run, "status", "") != "running")
+        self._arm(run_id, slot)
+
     async def _summarize(
         self, request: RunRequest, slot: tuple[str, str], reached: dict[str, bool] | None = None
     ) -> str:
@@ -791,6 +890,107 @@ class SdkPort:
         except Exception:
             return None
 
+    def _on_message(self, run_id: str, message: object, bucket: list[RunLine]) -> None:
+        """Uma mensagem do stream vira linhas no inbox. Igual no stream ao vivo e no replay."""
+        kind = getattr(message, "type", None)
+        streamed = self._streamed.get(run_id, set())
+        # on_delta já mostrou o texto; messages() repetiria e gerava 1212 / dois "Pensou".
+        if kind == "assistant" and "assistant" in streamed:
+            return
+        if kind == "thinking" and "thinking" in streamed:
+            duration = getattr(message, "thinking_duration_ms", None)
+            if isinstance(duration, int):
+                bucket.append(RunLine("thinking", text="", extra={"ms": duration}))
+                self.on_change()
+            return
+        fresh = lines_from_message(message)
+        if fresh:
+            bucket.extend(fresh)
+            self.on_change()
+
+    def _remember(self, run_id: str, event: object) -> None:
+        """Guarda o offset do evento já tratado (as linhas dele já estão no inbox). Opaco: só se for texto não vazio."""
+        offset = getattr(event, "offset", None)
+        if isinstance(offset, str) and offset:
+            self._offsets[run_id] = offset
+
+    async def _stream(self, run_id: str, run: object, bucket: list[RunLine]) -> None:
+        """O stream ao vivo da run: `events()` (o `on_delta` dispara dentro dele), com o offset de cada evento.
+
+        Sem `events` (bridge antiga, fake simples) cai em `messages()` e não guarda offset: a run não será reanexada.
+        """
+        events = getattr(run, "events", None)
+        if not callable(events):
+            async for message in run.messages():  # type: ignore[attr-defined]
+                self._on_message(run_id, message, bucket)
+            return
+        async for event in events():
+            message = getattr(event, "sdk_message", None)
+            if message is not None:
+                self._on_message(run_id, message, bucket)
+            # Depois das linhas: o offset nunca passa do que já está no inbox.
+            self._remember(run_id, event)
+
+    async def _read_replay(
+        self, run_id: str, run: object, replay: _Replay, bucket: list[RunLine]
+    ) -> tuple[str, RunLine | None]:
+        """Reproduz o que veio depois do offset (`observe`, um stream só, por este `_read`) e acha o estado real."""
+        observe = getattr(run, "observe", None)
+        if callable(observe):
+            stream = observe(after_offset=replay.offset)
+            if inspect.isawaitable(stream):
+                stream = await stream
+
+            async def drain() -> None:
+                async for event in stream:  # type: ignore[union-attr]
+                    # O `observe` não passa pelo `_handle_event` do SDK: o `on_delta` é chamado aqui.
+                    update = getattr(event, "interaction_update", None)
+                    if update is not None:
+                        replay.on_delta(update)
+                    message = getattr(event, "sdk_message", None)
+                    if message is not None:
+                        self._on_message(run_id, message, bucket)
+                    self._remember(run_id, event)
+
+            try:
+                if replay.terminal:
+                    try:
+                        await asyncio.wait_for(drain(), REPLAY_WAIT)
+                    except TimeoutError:
+                        # Um stream que não fecha numa run terminal não a prende: o snapshot diz como acabou.
+                        pass
+                else:
+                    await drain()
+            finally:
+                closer = getattr(stream, "aclose", None)
+                if callable(closer):
+                    try:
+                        await closer()
+                    except Exception:
+                        pass
+        return await self._replay_final(run_id, replay)
+
+    async def _replay_final(self, run_id: str, replay: _Replay) -> tuple[str, RunLine | None]:
+        """O estado depois do stream, pelo `get_run`. Run ainda `running` com o stream fechado vira erro, não `finished`."""
+        snapshot = await replay.client.get_run(run_id, replay.options)  # type: ignore[attr-defined]
+        state = getattr(snapshot, "status", "")
+        state = state if isinstance(state, str) else ""
+        info: object = snapshot
+        if state in {"error", "cancelled"} and not isinstance(getattr(snapshot, "error_code", None), str):
+            # O `AsyncRun` do `get_run` guarda só o status: o código e o motivo vêm de `wait()`.
+            info = await self._result(snapshot) or snapshot
+        if state == "finished":
+            return "finished", None
+        if state == "error":
+            return "error", _error_line(info)
+        if state == "cancelled":
+            if getattr(info, "error_code", None) == ORPHAN_CODE:
+                return "cancelled", RunLine("status", state="cancelled", extra={"code": ORPHAN_CODE})
+            return "cancelled", None
+        if state == "expired":
+            return "cancelled", None
+        return "error", RunLine("status", text=REATTACH_FAILED, state="error", extra={"code": "reattach"})
+
     async def _read(self, run_id: str) -> None:
         run = self._runs.get(run_id)
         bucket = self._inbox.setdefault(run_id, [])
@@ -805,46 +1005,27 @@ class SdkPort:
             return
         error: RunLine | None = None
         network = False
+        replay = self._replay.get(run_id)
         try:
-            async for message in run.messages():  # type: ignore[attr-defined]
-                kind = getattr(message, "type", None)
-                streamed = self._streamed.get(run_id, set())
-                # on_delta já mostrou o texto; messages() repetiria e gerava 1212 / dois "Pensou".
-                if kind == "assistant" and "assistant" in streamed:
-                    continue
-                if kind == "thinking" and "thinking" in streamed:
-                    duration = getattr(message, "thinking_duration_ms", None)
-                    if isinstance(duration, int):
-                        bucket.append(RunLine("thinking", text="", extra={"ms": duration}))
-                        self.on_change()
-                    continue
-                fresh = lines_from_message(message)
-                if fresh:
-                    bucket.extend(fresh)
-                    self.on_change()
-            # Só o `_read` consome o stream. `wait()` depois dele devolve o estado final e o motivo do erro.
-            state = getattr(run, "status", "")
-            result = None
-            if not isinstance(state, str) or state in {"", "running", "error"}:
-                # Estado ainda não conhecido (ou erro, que precisa do motivo): pergunta ao SDK. Estado terminal sem
-                # erro já basta: o cancelar não espera o `wait()` à toa.
-                result = await self._result(run)
-                state = getattr(result, "status", None)
+            if replay is not None:
+                # Run reanexada: o estado vem do snapshot, nunca de um `finished` presumido.
+                state, error = await self._read_replay(run_id, run, replay, bucket)
+            else:
+                await self._stream(run_id, run, bucket)
+                # Só o `_read` consome o stream. `wait()` depois dele devolve o estado final e o motivo do erro.
+                state = getattr(run, "status", "")
+                result = None
+                if not isinstance(state, str) or state in {"", "running", "error"}:
+                    # Estado ainda não conhecido (ou erro, que precisa do motivo): pergunta ao SDK. Estado terminal sem
+                    # erro já basta: o cancelar não espera o `wait()` à toa.
+                    result = await self._result(run)
+                    state = getattr(result, "status", None)
+                    if not isinstance(state, str) or state in {"", "running"}:
+                        state = getattr(run, "status", "")
                 if not isinstance(state, str) or state in {"", "running"}:
-                    state = getattr(run, "status", "")
-            if not isinstance(state, str) or state in {"", "running"}:
-                state = "finished"
-            if state == "error":
-                message = getattr(result, "error_message", None)
-                error = RunLine(
-                    "status",
-                    text=message if isinstance(message, str) else "",
-                    state="error",
-                    extra={
-                        "code": _text_of(getattr(result, "error_code", None)),
-                        "request_id": _text_of(getattr(result, "request_id", None)),
-                    },
-                )
+                    state = "finished"
+                if state == "error":
+                    error = _error_line(result)
         except Exception as exc:
             # A mensagem é a fixa do tipo: o texto do SDK pode trazer o prompt.
             state = "error"
@@ -872,9 +1053,14 @@ class SdkPort:
         self._arm(run_id)
         await asyncio.sleep(0)
         bucket = self._inbox.setdefault(run_id, [])
+        # Sem `await` daqui até a cópia: o offset é lido antes das linhas, e as linhas de um evento entram no inbox antes de o
+        # offset dele andar. Logo, offset entregue ≤ linhas entregues (cair aqui só repete linhas depois, nunca perde).
+        offset = self._offsets.get(run_id)
         lines = bucket[:]
         # on_delta pode vir de outra thread: tira só o que foi copiado.
         del bucket[: len(lines)]
+        if offset is not None:
+            self._pulled[run_id] = offset
         finish = self._done.get(run_id)
         if finish is not None and finish.is_set():
             # A linha final já saiu: a run acabou e nada mais a consulta. O estado dela não fica no porto.
@@ -889,6 +1075,10 @@ class SdkPort:
         self._done.pop(run_id, None)
         self._reads.pop(run_id, None)
         self._run_slots.pop(run_id, None)
+        self._offsets.pop(run_id, None)
+        self._pulled.pop(run_id, None)
+        self._replay.pop(run_id, None)
+        self._attach_locks.pop(run_id, None)
 
     async def _cancel(self, run_id: str) -> str:
         run = self._runs.get(run_id)

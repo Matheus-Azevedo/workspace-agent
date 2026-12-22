@@ -367,7 +367,8 @@ def test_aviso_info_e_o_mesmo_componente_sem_acao() -> None:
     # O X do aviso dispensa a recusa; ela não vira toast quando a resposta vem da própria ação.
     assert _tem('else if (modoAviso === "info") { avisoInfo = ""; }', CHAT_HTML)
     resto = _function_body(CHAT_HTML, "desenhaResto")
-    assert 'data.acao === "summarize" || data.acao === "edit"' in resto and "avisoInfo = String(data.error)" in resto
+    recusa = resto[resto.index('data.acao === "summarize"') : resto.index("avisoInfo = String(data.error)")]
+    assert 'data.acao === "edit"' in recusa
 
 
 # -- 2.17: «Editar» e a edição no lugar do balão ------------------------------------------------------------------------
@@ -526,8 +527,8 @@ def test_editar_botao_escondido_no_claude_e_visivel_no_cursor() -> None:
             ("atualizaEdicao",),
             "const classes = {}; const fio = { classList: { toggle: (n, on) => { classes[n] = on; } }, querySelectorAll: () => [], querySelector: () => null };"
             f"let provedor = {json.dumps(provedor)}, edicao = null, agenteTrabalhando = false, resumindo = false;"
-            "const motivoSemEditar = () => '';",
-            "atualizaEdicao(); return classes;",
+                "const motivoSemEditar = () => ''; const atualizaRestaura = () => {};",
+                "atualizaEdicao(); return classes;",
         )
         assert visto == {"sem-editar": escondido}, provedor
     # O HTML do servidor é o mesmo nos dois provedores (o patch por sufixo não se invalida).

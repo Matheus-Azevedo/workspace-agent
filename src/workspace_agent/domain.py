@@ -247,6 +247,12 @@ class LocalRun:
         self.lines: list[RunLine] = []
         # Textos que o SDK pediu para mandar como follow-up (revert_to_followup).
         self.pending_followups: list[str] = []
+        # Até onde o stream da run foi lido: string opaca do SDK, nunca comparada nem cortada. Só vale com a run em curso.
+        self.offset: str | None = None
+        # A run voltou do disco em curso e ainda não foi reanexada ao SDK (`Runs.reattach`); `reattach_failures` conta
+        # as tentativas que falharam na rede.
+        self.reattach = False
+        self.reattach_failures = 0
 
 
 class RunBoard:
@@ -303,6 +309,8 @@ class RunBoard:
         if item is None:
             return None
         item.run_id = new_run_id
+        # O offset era do stream da run antiga: a nova tem outro `_read`.
+        item.offset = None
         self._runs[(agent_id, new_run_id)] = item
         if self._active.get(agent_id) == old_run_id:
             self._active[agent_id] = new_run_id
