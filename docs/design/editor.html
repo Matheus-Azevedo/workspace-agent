@@ -2863,22 +2863,23 @@
         transform: translateX(8px);
       }
       .context-menu {
-        right: 8px;
-        bottom: 40px;
-        left: auto;
-        width: 280px;
-        padding: 12px;
+        right: -1px;
+        bottom: calc(100% + 8px);
+        left: -1px;
+        width: auto;
+        padding: 8px 12px 12px;
+        border-radius: 12px;
       }
       .context-head {
         display: flex;
         align-items: center;
         gap: 8px;
-        margin-bottom: 10px;
+        margin-bottom: 6px;
       }
       .context-head strong {
-        color: var(--strong);
-        font-size: 13px;
-        font-weight: 600;
+        color: var(--fg);
+        font-size: 12px;
+        font-weight: 400;
       }
       .context-head a {
         color: var(--muted);
@@ -2890,7 +2891,7 @@
       }
       .context-close {
         width: 22px;
-        height: 22px;
+        height: 18px;
         margin-left: auto;
         border: 0;
         border-radius: 4px;
@@ -2903,8 +2904,12 @@
         display: flex;
         justify-content: space-between;
         gap: 8px;
-        margin-bottom: 8px;
+        margin-bottom: 6px;
+        color: var(--muted);
         font-size: 12px;
+      }
+      .context-summary b {
+        font-weight: 400;
       }
       .context-empty {
         margin: 0;
@@ -2919,35 +2924,39 @@
       }
       .context-bar {
         display: flex;
-        height: 6px;
+        gap: 2px;
+        height: 4px;
         margin-bottom: 12px;
-        overflow: hidden;
-        border-radius: 999px;
-        background: #3a3a3a;
+      }
+      .context-bar span {
+        min-width: 3px;
+        border-radius: 2px;
+        /* Só o espaço livre fica com este fundo; as partes trazem a cor no `style`. */
+        background: color-mix(in srgb, var(--fg) 10%, transparent);
       }
       .context-parts {
         display: grid;
-        gap: 6px;
+        gap: 8px;
       }
       .context-part {
         display: flex;
         align-items: center;
         gap: 8px;
-        color: var(--muted);
+        color: var(--fg);
         font-size: 12px;
       }
       .context-part i {
         flex: none;
-        width: 8px;
-        height: 8px;
+        width: 10px;
+        height: 10px;
         border-radius: 2px;
       }
       .context-part span {
         flex: 1;
       }
       .context-part b {
-        color: var(--fg);
-        font-weight: 500;
+        color: var(--muted);
+        font-weight: 400;
       }
       .chat-loading {
         position: absolute;
@@ -3753,23 +3762,21 @@
                   <button class="context-close" id="contexto-fechar" type="button">─</button>
                 </div>
                 <!--
-                  chat-completo 1.1: Context Usage honesto. Estados do menu, escolhidos por quem
-                  chama (no produto, pelo contextUsage do documento; nesta maquete, pelo modelo, pelo
+                  Context Usage igual ao cartão do Cursor. Estados do menu, escolhidos por quem chama
+                  (no produto, pelo contextUsage do documento; nesta maquete, pelo modelo, pelo
                   espaço e pelo fio):
-                  1. com limite (modelo com o parâmetro `context`, ex. Grok 4.7): «N% Full» e
-                     «~X / 256K Tokens», barra e linhas, anel proporcional;
-                  2. sem limite (Auto e os sem `context`): só «~X tokens», sem percentual, barra
-                     oculta, linhas mantidas, anel VAZIO;
+                  1. estimativa com limite (modelo com o parâmetro `context`, ex. Grok 4.7):
+                     «N% Full» e «~X / 256K Tokens», barra e linhas com «~», anel proporcional;
+                  2. estimativa sem limite (Auto e os sem `context`): só «~X tokens», sem percentual,
+                     barra oculta, linhas mantidas, anel VAZIO;
                   3. «Sem uso ainda» (conversa sem mensagem do usuário): anel vazio, sem resumo,
                      sem barra e sem linhas;
-                  4. tokens reais do SDK (1.6, ponto a confirmar): total sem «~», «N% Full» sobre o
-                     max_tokens do SDK; as linhas «~» viram o detalhe. Na maquete: peça «tokens».
-                  Só aparece linha com fonte e tokens > 0: «~Skills» e «~Conversation» (nesta
-                  ordem). Sem System prompt, Tool definitions, Subagents nem MCP; «~Rules» só se a
-                  tarefa de Rules (ponto a confirmar) for confirmada. «~Summarized conversation»
-                  (fase 2, 2.1) vem depois, em vermelho (var(--falha)), com o tamanho do texto da
-                  linha `summary`; o texto do resumo sai de «~Conversation». Na maquete, envie
-                  /summarize num chat Cursor com mensagens.
+                  4. números do SDK (breakdown + used + max): sem «~» em lugar nenhum, as sete linhas.
+                     Na maquete: escreva «tokens» no pedido.
+                  Ordem fixa: System prompt, Tool definitions, Rules, Skills, MCP & dynamic tools,
+                  Subagent definitions, Conversation. Linha com zero tokens não aparece. Na
+                  estimativa não há System prompt nem Subagent definitions (sem fonte), e o texto do
+                  resumo (/summarize) entra em «~Conversation».
                 -->
                 <p class="context-empty" id="contexto-vazio" hidden>Sem uso ainda</p>
                 <div class="context-summary" id="contexto-resumo">
@@ -6610,7 +6617,6 @@
         if (!abrir) return;
         menu.hidden = false;
         desenhaContexto();
-        posicionaMenuChip(menu, this);
       });
       document.getElementById("contexto-fechar").addEventListener("click", function () {
         document.getElementById("menu-contexto").hidden = true;
@@ -6643,35 +6649,46 @@
         porId("contexto-nota").hidden = true;
         var pct = 0;
         if (!sem) {
-          // Só linhas com fonte e tokens > 0. Fonte de ~Conversation: o texto do fio (mais o
-          // que a maquete finge ter de um fio longo).
-          // chat-completo 2.1: a linha `summary` não entra em ~Conversation; ela vira
-          // ~Summarized conversation, com o tamanho do texto da ÚLTIMA linha `summary`.
+          // Estimativa (chars/4, daí o «~»): só linhas com fonte e tokens > 0. ~Conversation é o
+          // texto do fio (mais o que a maquete finge ter de um fio longo); o bloco `summary`
+          // recolhido conta pelo corpo do resumo.
           var textoFio = fio.textContent.length;
-          var resumoTokens = 0;
           fio.querySelectorAll(".resumo").forEach(function (r) {
-            textoFio -= r.textContent.length;
-            resumoTokens = Math.ceil(r.querySelector(".resumo-corpo").textContent.length / 4);
+            textoFio += r.querySelector(".resumo-corpo").textContent.length - r.textContent.length;
           });
           var conversaTokens = ((c && c.tokens) || 0) + Math.ceil(textoFio / 4);
-          var partes = [
-            { label: "~Skills", tokens: 320, color: "#e2c541" },
-            { label: "~Conversation", tokens: conversaTokens, color: "#f0883e" },
-            { label: "~Summarized conversation", tokens: resumoTokens, color: "var(--falha)" },
-          ].filter(function (p) {
-            return p.tokens > 0;
-          });
-          var usado = partes.reduce(function (soma, p) {
-            return soma + p.tokens;
-          }, 0);
+          // Mesma ordem e cores do cartão do Cursor.
+          var linhas = [
+            { label: "System prompt", estimado: 0, real: 1900, color: "#979797" },
+            { label: "Tool definitions", estimado: 390, real: 8100, color: "#b180d7" },
+            { label: "Rules", estimado: 120, real: 511, color: "#89d185" },
+            { label: "Skills", estimado: 320, real: 7900, color: "#cca700" },
+            { label: "MCP & dynamic tools", estimado: 80, real: 6300, color: "#bc3fbc" },
+            { label: "Subagent definitions", estimado: 0, real: 2200, color: "#2472c8" },
+            { label: "Conversation", estimado: conversaTokens, real: 2300, color: "#db7526" },
+          ];
+          var real = tokensReais ? { used: 29211, max: 300000, display: "300K" } : null;
+          var partes = linhas
+            .map(function (l) {
+              return real
+                ? { label: l.label, tokens: l.real, color: l.color }
+                : { label: "~" + l.label, tokens: l.estimado, color: l.color };
+            })
+            .filter(function (p) {
+              return p.tokens > 0;
+            });
+          var usado = real
+            ? real.used
+            : partes.reduce(function (soma, p) {
+                return soma + p.tokens;
+              }, 0);
           var limite = limiteContexto();
-          var real = tokensReais ? { used: 41230, max: 200000 } : null;
           var max = real ? real.max : limite && limite.max;
-          pct = max ? Math.min(100, Math.round((100 * (real ? real.used : usado)) / max)) : 0;
+          pct = max ? Math.min(100, Math.round((100 * usado) / max)) : 0;
           porId("contexto-pct").hidden = !max;
           porId("contexto-pct").textContent = pct + "% Full";
           porId("contexto-tokens").textContent = real
-            ? formataTokens(real.used) + " / 200K Tokens"
+            ? formataTokens(real.used) + " / " + real.display + " Tokens"
             : max
               ? "~" + formataTokens(usado) + " / " + limite.display + " Tokens"
               : "~" + formataTokens(usado) + " tokens";
@@ -6699,7 +6716,7 @@
             .join("");
           if (real) {
             porId("contexto-nota").textContent =
-              "Maquete: tokens reais do SDK (tarefa 1.6, ponto a confirmar). Total sem «~»; as linhas são o detalhe.";
+              "Maquete: números entregues pelo SDK (sem «~»). Sem eles, o menu mostra a estimativa.";
             porId("contexto-nota").hidden = false;
           }
         }
@@ -6860,7 +6877,7 @@
         atualizaAcao();
         clearTimeout(timerRun);
         // Maquete: «erro» no pedido faz a run falhar; «rede» derruba a conexão; «tokens» mostra o
-        // Context Usage com os tokens reais do SDK (1.6, ponto a confirmar).
+        // Context Usage com os números do SDK.
         var minusculo = texto.toLowerCase();
         if (!reenviando) tokensReais = minusculo.indexOf("tokens") >= 0;
         if (!reenviando && minusculo.indexOf("erro") >= 0) {

@@ -380,7 +380,7 @@ class Runs:
         self.read_model = read_model if read_model is not None else (lambda: "auto")
         self.read_period = lambda: None
         self.read_models = lambda: []
-        self.context_bits = lambda: {"skillsText": "", "rulesText": ""}
+        self.context_bits = lambda: {"skillsText": "", "rulesText": "", "toolsText": "", "mcpText": ""}
         self.skills_for: Callable[[], list[dict[str, str]]] = lambda: []
         self.read_skill: Callable[[str], str | None] = lambda _name: None
         self.save_model = None
@@ -1271,12 +1271,27 @@ class Runs:
                 self._sources = (now, sources)
         return sources
 
+    def _read_prompt_context(self) -> tuple[str, dict[str, object] | None]:
+        """A ocupação que o SDK informou da run mais recente do chat em foco. Chama a porta sem a trava do estado."""
+        reader = getattr(self.port, "prompt_context", None)
+        if not callable(reader):
+            return "", None
+        with self._state:
+            focus = self._focused()
+            if focus is None:
+                return "", None
+            run_id = (self.board.active(focus.agent_id) or focus).run_id
+        return run_id, reader(run_id)
+
     def editor_document(self) -> dict[str, object]:
         sources = self._read_sources()
+        context = self._read_prompt_context()
         with self._state:
-            return self._document(sources)
+            return self._document(sources, context)
 
-    def _document(self, sources: dict[str, object]) -> dict[str, object]:
+    def _document(
+        self, sources: dict[str, object], context: tuple[str, dict[str, object] | None]
+    ) -> dict[str, object]:
         self._ensure_tab()
         folder, account = self._key()
         items = [
@@ -1330,13 +1345,25 @@ class Runs:
         bits: dict[str, object] = sources["bits"]  # type: ignore[assignment]
         # Sem mensagem do usuário não há consumo a marcar (as skills e as regras sozinhas não contam como uso).
         started = any(line.kind == "user" for line in lines)
+        # O número do SDK é de uma run: não vale para outro chat, nem depois de um resumo encolher a conversa.
+        run_id, real = context
+        if focus is None or run_id != (self.board.active(focus.agent_id) or focus).run_id:
+            real = None
+        for line in reversed(lines):
+            if line.kind in {"user", "summary"}:
+                if line.kind == "summary":
+                    real = None
+                break
         usage = None if not started else context_usage(
             lines,
             prepared,
             models,
             skills_text=str(bits.get("skillsText") or ""),
             rules_text=str(bits.get("rulesText") or ""),
+            mcp_text=str(bits.get("mcpText") or ""),
+            tools_text=str(bits.get("toolsText") or ""),
             summary_text=last_summary(lines),
+            real=real,
         )
         document: dict[str, object] = {
             "folder": folder,

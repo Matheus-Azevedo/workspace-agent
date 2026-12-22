@@ -20,6 +20,7 @@ from workspace_agent.domain import RunLine, Space
 from workspace_agent.models import ModelOption, ModelParam, ModelValue
 from workspace_agent.sdk_run import _skill_description, skills_listing
 
+# Sem texto de fonte na estimativa (o `_runs` não tem `toolsText` nem `mcpText`), estas linhas não aparecem.
 _OLD_IDS = {"system", "tools", "mcp", "subagents"}
 
 
@@ -91,7 +92,7 @@ def test_context_usage_sem_constantes_antigas() -> None:
     _hold(runs, "agent-1", "repo", "pessoal", "uma mensagem qualquer")
     usage = _usage_of(runs)
     ids = [part["id"] for part in usage["parts"]]
-    assert set(ids) <= {"rules", "skills", "summary", "conversation"}
+    assert set(ids) <= {"rules", "skills", "conversation"}
     assert sum(part["tokens"] for part in usage["parts"]) == usage["used"]
     source = inspect.getsource(chat.context_usage) + inspect.getsource(chat._context_limit)
     for constant in ("690", "4500", "1400", "7500", "256_000", "256000", "800"):
@@ -107,17 +108,17 @@ def test_context_usage_linha_sem_fonte_some() -> None:
     runs.context_bits = lambda: {"skillsText": "", "rulesText": "x" * 40}
     rules = {part["id"]: part for part in _usage_of(runs)["parts"]}["rules"]
     assert rules["tokens"] == 10 and rules["label"] == "~Rules"
-    # Ordem fixa das partes: rules, skills, summary, conversation.
-    runs.context_bits = lambda: {"skillsText": "y" * 8, "rulesText": "x" * 8}
-    assert [part["id"] for part in _usage_of(runs)["parts"]] == ["rules", "skills", "conversation"]
+    # Ordem fixa das partes, a do cartão do Cursor.
+    runs.context_bits = lambda: {"skillsText": "y" * 8, "rulesText": "x" * 8, "toolsText": "t" * 8, "mcpText": "m" * 8}
+    assert [part["id"] for part in _usage_of(runs)["parts"]] == ["tools", "rules", "skills", "mcp", "conversation"]
 
 
-def test_context_usage_summary_text_entra_e_some_com_zero() -> None:
-    lines = [RunLine("user", text="oi")]
-    assert "summary" not in {part["id"] for part in context_usage(lines, "auto", [])["parts"]}
+def test_context_usage_summary_text_entra_em_conversation() -> None:
+    lines = [RunLine("user", text="u" * 7)]
     usage = context_usage(lines, "auto", [], summary_text="r" * 20)
-    summary = {part["id"]: part for part in usage["parts"]}["summary"]
-    assert summary["label"] == "~Summarized conversation" and summary["tokens"] == 5
+    assert [part["id"] for part in usage["parts"]] == ["conversation"]
+    # 7 + 1 (quebra de linha) + 20 = 28 caracteres.
+    assert usage["parts"][0]["tokens"] == 7 and usage["parts"][0]["label"] == "~Conversation"
 
 
 def test_context_usage_sem_nenhuma_parte_devolve_none() -> None:
@@ -151,8 +152,8 @@ def test_context_usage_skills_pelo_texto_entregue(tmp_path: Path, monkeypatch: p
         stop(running)
 
 
-def test_context_bits_rules_fora_por_padrao(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Decisão A: o projeto não envia regras ao Cursor, então `.cursor/rules` do disco não alimenta a linha Rules."""
+def test_context_bits_rules_e_ferramentas(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`.cursor/rules` do disco alimenta Rules; as definições das ferramentas próprias, Tool definitions."""
     import fake_sdk
 
     fake_sdk.install(monkeypatch)
@@ -163,7 +164,21 @@ def test_context_bits_rules_fora_por_padrao(tmp_path: Path, monkeypatch: pytest.
     (rules / "estilo.mdc").write_text("sempre responder em português " * 50, encoding="utf-8")
     running = _up(machine, found)
     try:
-        assert running.runs.context_bits()["rulesText"] == ""
+        monkeypatch.setattr(
+            running.listener.editor_settings,
+            "servers_for_run",
+            lambda _account: {"docs": {"command": "npx", "env": {"TOKEN": "segredo"}, "headers": {"A": "segredo"}}},
+        )
+        monkeypatch.setattr(
+            running.listener.editor_settings,
+            "run_skills",
+            lambda provider=None: [{"name": "revisar", "summary": "Revisa o diff.", "path": "x"}],
+        )
+        bits = running.runs.context_bits()
+        assert "sempre responder em português" in bits["rulesText"]
+        assert "read_skill" in bits["toolsText"] and "ask_question" in bits["toolsText"]
+        assert "Revisa o diff." not in bits["toolsText"]  # a listagem é a linha Skills
+        assert "docs" in bits["mcpText"] and "segredo" not in bits["mcpText"]
     finally:
         stop(running)
 

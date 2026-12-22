@@ -56,7 +56,7 @@ from workspace_agent.models import (
 )
 from workspace_agent.phone import load_phone
 from workspace_agent.runs import Runs
-from workspace_agent.sdk_run import SdkPort, skills_listing
+from workspace_agent.sdk_run import SdkPort, skills_listing, tools_listing_text
 from workspace_agent.spaces import SpaceBusy, SpaceLock, SpaceMissing, SpaceRetired
 from workspace_agent.tunnel import Link, Tunnel
 from workspace_agent.window import Launch, Which, open_window, window_environment, window_unset
@@ -450,9 +450,18 @@ def _start_locked(
         def _context_bits() -> dict[str, object]:
             settings = listener.editor_settings
             skills = settings.run_skills() if hasattr(settings, "run_skills") else []
-            # Rules fica fora por padrão: o projeto não envia regras ao Cursor (`sdk_run._local_options`), então a linha
-            # não tem fonte contável. `rules_text` segue em `context_usage` e em `rules_text(roots)` para a task 1.6b.
-            return {"skillsText": skills_listing(skills), "rulesText": ""}
+            servers = settings.servers_for_run(account) if hasattr(settings, "servers_for_run") else {}
+            # `env` e `headers` não vão ao modelo (e levam segredo): ficam fora da conta.
+            shown = {
+                name: {key: value for key, value in config.items() if key not in {"env", "headers"}}
+                for name, config in servers.items()
+            }
+            return {
+                "skillsText": skills_listing(skills),
+                "rulesText": rules_text(runs._root_paths()),
+                "toolsText": tools_listing_text(skills),
+                "mcpText": json.dumps(shown, sort_keys=True) if shown else "",
+            }
 
         runs.context_bits = _context_bits
 

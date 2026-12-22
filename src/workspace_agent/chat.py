@@ -317,9 +317,20 @@ def default_params_for(model: object) -> list[dict[str, str]]:
 
 CONVERSATION_KINDS = frozenset({"user", "assistant", "thinking", "tool", "plan", "question"})
 
+# Ordem, rótulos e cores do cartão «Context Usage» do Cursor.
+CONTEXT_ROWS = (
+    ("system", "System prompt", "#979797"),
+    ("tools", "Tool definitions", "#b180d7"),
+    ("rules", "Rules", "#89d185"),
+    ("skills", "Skills", "#cca700"),
+    ("mcp", "MCP & dynamic tools", "#bc3fbc"),
+    ("subagents", "Subagent definitions", "#2472c8"),
+    ("conversation", "Conversation", "#db7526"),
+)
+
 
 def last_summary(lines: Sequence[object]) -> str:
-    """O texto da linha `summary` mais recente do fio (a fonte de «~Summarized conversation»); vazio sem resumo."""
+    """O texto da linha `summary` mais recente do fio (entra em «~Conversation» na estimativa); vazio sem resumo."""
     for line in reversed(lines):
         if getattr(line, "kind", "") == "summary":
             return str(getattr(line, "text", "") or "")
@@ -372,6 +383,10 @@ def _context_limit(choice: object, models: Sequence[object]) -> int | None:
     return None
 
 
+def _is_count(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
 def context_usage(
     lines: Sequence[object],
     choice: object,
@@ -379,49 +394,68 @@ def context_usage(
     *,
     skills_text: str = "",
     rules_text: str = "",
+    mcp_text: str = "",
+    tools_text: str = "",
+    subagents_text: str = "",
     summary_text: str = "",
-    real: tuple[int, int] | None = None,
+    real: dict[str, object] | None = None,
 ) -> dict[str, object] | None:
-    """Só o que se conta (chars/4, daí o «~»): cada parte tem texto de fonte; sem fonte, sem linha.
+    """O cartão «Context Usage»: as linhas do Cursor, na ordem dele; linha com zero não aparece.
 
-    `real` (tokens do SDK, task 1.6) ainda não tem efeito.
+    `real` é o que o SDK entregou (`used`, `max`, `breakdown` por categoria). Com os três, os números são dele
+    (`approx=False`, sem «~»). Sem isso, estimativa por chars/4 do texto de cada fonte (`approx=True`, com «~»), e o
+    `breakdown` parcial, se houver, preenche o que não tem texto de fonte.
     """
-    # O que o modelo vê da conversa: as linhas `status` (erro da run, fila descartada) ficam fora.
-    conversation = "\n".join(
-        str(getattr(line, "text", "") or "")
-        for line in lines
-        if getattr(line, "kind", "") in CONVERSATION_KINDS and getattr(line, "text", "")
-    )
-    parts = [
-        ("rules", "~Rules", "#7dcea0", _tokens_of(rules_text)),
-        ("skills", "~Skills", "#e6c35c", _tokens_of(skills_text)),
-        ("summary", "~Summarized conversation", "#e8a0a0", _tokens_of(summary_text)),
-        ("conversation", "~Conversation", "#e67e22", _tokens_of(conversation)),
+    measured = real.get("breakdown") if real else None
+    measured = measured if isinstance(measured, dict) else {}
+    measured = {key: value for key, value in measured.items() if _is_count(value)}
+    used = real.get("used") if real else None
+    limit = real.get("max") if real else None
+    exact = bool(measured) and _is_count(used) and _is_count(limit)
+    if exact:
+        counts = measured
+    else:
+        # O que o modelo vê da conversa: as linhas `status` (erro da run, fila descartada) ficam fora.
+        spoken = [
+            str(getattr(line, "text", "") or "")
+            for line in lines
+            if getattr(line, "kind", "") in CONVERSATION_KINDS and getattr(line, "text", "")
+        ]
+        if summary_text:
+            spoken.append(summary_text)
+        texts = {
+            "tools": tools_text,
+            "rules": rules_text,
+            "skills": skills_text,
+            "mcp": mcp_text,
+            "subagents": subagents_text,
+            "conversation": "\n".join(spoken),
+        }
+        counts = {key: _tokens_of(text) for key, text in texts.items()}
+        counts.update(measured)
+    mark = "" if exact else "~"
+    rows = [
+        {
+            "id": key,
+            "label": f"{mark}{label}",
+            "color": color,
+            "tokens": counts[key],
+            "display": _format_tokens(counts[key]),
+        }
+        for key, label, color in CONTEXT_ROWS
+        if counts.get(key, 0) > 0
     ]
-    rows = []
-    used = 0
-    for key, label, color, count in parts:
-        if count <= 0:
-            continue
-        rows.append(
-            {
-                "id": key,
-                "label": label,
-                "color": color,
-                "tokens": count,
-                "display": _format_tokens(count),
-            }
-        )
-        used += count
     if not rows:
         return None
-    limit = _context_limit(choice, models)
+    if not exact:
+        used = sum(row["tokens"] for row in rows)
+        limit = _context_limit(choice, models)
     return {
-        "approx": True,
+        "approx": not exact,
         "percent": None if limit is None else min(100, int(round(100 * used / limit))),
         "used": used,
         "limit": limit,
-        "usedDisplay": f"~{_format_tokens(used)}",
+        "usedDisplay": f"{mark}{_format_tokens(used)}",
         "limitDisplay": None if limit is None else _format_tokens(limit),
         "parts": rows,
         "reportHref": "https://cursor.com/dashboard?tab=usage",

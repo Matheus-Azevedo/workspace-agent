@@ -368,23 +368,19 @@ def test_summarize_linha_alimenta_o_context_usage() -> None:
     assert [part["id"] for part in before["parts"]] == ["conversation"]
     assert runs.summarize("agent-1").status == 200
     usage = runs.editor_document()["contextUsage"]
-    parts = {part["id"]: part for part in usage["parts"]}
-    assert parts["summary"]["label"] == "~Summarized conversation"
-    assert parts["summary"]["tokens"] == math.ceil(len("resumo") / 4)
-    # O texto do resumo não conta duas vezes: a linha `summary` fica fora de `~Conversation`.
-    assert parts["conversation"]["tokens"] == 10
-    assert usage["used"] == parts["summary"]["tokens"] + 10
+    assert [part["id"] for part in usage["parts"]] == ["conversation"]
+    # O texto do resumo entra em `~Conversation` uma vez só: 40 + quebra de linha + o resumo.
+    assert usage["used"] == math.ceil((40 + 1 + len("resumo")) / 4)
     # O resumo mais recente vale.
     runs.port.summary_text = "y" * 80  # type: ignore[attr-defined]
     assert runs.summarize("agent-1").status == 200
-    parts = {part["id"]: part for part in runs.editor_document()["contextUsage"]["parts"]}
-    assert parts["summary"]["tokens"] == 20 and parts["conversation"]["tokens"] == 10
+    assert runs.editor_document()["contextUsage"]["used"] == math.ceil((40 + 1 + 80) / 4)
 
 
-def test_summarize_sem_resumo_nao_tem_linha_de_resumo_no_context_usage() -> None:
+def test_summarize_sem_resumo_conta_so_o_fio_no_context_usage() -> None:
     runs, _port, _item = _with_summary()
     usage = runs.editor_document()["contextUsage"]
-    assert "summary" not in {part["id"] for part in usage["parts"]}
+    assert [part["id"] for part in usage["parts"]] == ["conversation"]
 
 
 # -- privacidade e celular -----------------------------------------------------------------------------
