@@ -117,6 +117,10 @@ _NOW = {"now", "inprogress", "in_progress", "running"}
 _CANCEL = {"cancelled", "canceled"}
 
 
+# O Auto com modos (Router) que o SDK lista como modelo; vale como Auto, não como modelo nomeado.
+AUTO_ROUTER = "auto-smart"
+
+
 def model_identity(choice: object) -> str | None:
     if choice is None or choice == "auto":
         return None
@@ -148,7 +152,7 @@ def decide_model(choice: object, period: object, composer_id: str) -> tuple[obje
     other_full = isinstance(other, int) and other >= 100
     auto_full = isinstance(auto, int) and auto >= 100
     ident = model_identity(choice)
-    named = ident is not None and not is_composer(ident)
+    named = ident is not None and ident != AUTO_ROUTER and not is_composer(ident)
     if other_full and auto_full:
         return choice, NOTICE_EMPTY, named
     if other_full and named:
@@ -221,7 +225,7 @@ def _effort_label(choice: object, model: object) -> str:
     defaults = getattr(model, "defaults", {}) or {}
     for param in getattr(model, "parameters", ()) or ():
         param_id = str(getattr(param, "id", ""))
-        if param_id not in {"effort", "reasoning_effort"} and "effort" not in param_id:
+        if param_id != "optimize_for" and "effort" not in param_id:
             continue
         values = _param_values(param)
         value = current.get(param_id, defaults.get(param_id, values[0]["value"] if values else ""))
@@ -238,6 +242,8 @@ def chip_label(choice: object, models: Sequence[object]) -> str:
             name = str(getattr(model, "display_name", "") or ident)
             effort = _effort_label(choice, model)
             return f"{name} {effort}".strip() if effort else name
+    if ident == AUTO_ROUTER:
+        return "Auto"
     if is_composer(ident):
         return "Composer"
     return ident
@@ -264,6 +270,9 @@ def model_rows(models: Sequence[object], marked: object) -> list[dict[str, objec
         ]
         model_id = str(getattr(model, "id", ""))
         display = str(getattr(model, "display_name", "") or model_id)
+        if model_id == AUTO_ROUTER:
+            rows[0].update(id=model_id, parameters=params, on=ident in {None, model_id})
+            continue
         if model_id.lower() in {"auto", "default"} or display.lower() == "auto":
             continue
         rows.append(

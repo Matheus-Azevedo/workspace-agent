@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from workspace_agent.chat import (
+    AUTO_ROUTER,
     ACCOUNT_URL,
     EMPTY,
     MODES,
@@ -1684,6 +1685,8 @@ class Runs:
     def _set_model(self, model_id: str, params: object = None) -> None:
         known = self._known_sources()
         models = list(known["models"] if known is not None else self.read_models() or [])  # type: ignore[call-overload]
+        if model_id == "auto" and any(getattr(model, "id", None) == AUTO_ROUTER for model in models):
+            model_id = AUTO_ROUTER
         choice: object = merge_model_choice(model_id, params, models)
         period = known["period"] if known is not None else self.read_period()
         model, notice, blocked = decide_model(choice, period, self._composer_id(models))
@@ -1709,9 +1712,7 @@ class Runs:
         if not param_id or not value:
             return
         prepared, _blocked = self._prepare_model()
-        ident = model_identity(prepared)
-        if ident is None:
-            return
+        ident = model_identity(prepared) or "auto"
         current = choice_param_map(prepared)
         current[param_id] = value
         self._set_model(ident, [{"id": key, "value": val} for key, val in current.items()])
