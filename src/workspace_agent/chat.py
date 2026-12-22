@@ -836,6 +836,14 @@ def _user_row(index: int, text: str, commands: frozenset[str] | None) -> str:
     )
 
 
+def _queued_row(text: str, commands: frozenset[str] | None, waiting: bool) -> str:
+    """A mensagem «Na fila». «Enviar já» só sai enquanto o pedido ainda espera na fila da run em curso."""
+    button = (
+        f'<button class="fila-agora" type="button" data-send-now="{_raw_attr(text)}">Enviar já</button>' if waiting else ""
+    )
+    return f'<p class="steer-mark fila">{QUEUE_MARK}{button}</p><p class="user">{_user_html(text, commands)}</p>'
+
+
 def _summary(text: str) -> str:
     """A linha `summary`: bloco recolhido «Resumo da conversa» com o texto em markdown e o tamanho em tokens (chars/4)."""
     return (
@@ -926,8 +934,12 @@ def thread_view(
     image_url: Callable[[str], str] | None = None,
     line_cache: object = _DEFAULT_CACHE,
     commands: frozenset[str] | None = None,
+    waiting: Sequence[object] = (),
 ) -> dict[str, object]:
-    """O fio em blocos HTML. `line_cache=None` refaz tudo (o teste compara as duas vistas)."""
+    """O fio em blocos HTML. `line_cache=None` refaz tudo (o teste compara as duas vistas).
+
+    `waiting` são as linhas «Na fila» que ainda estão na fila da run em curso.
+    """
     cache: LineCache | None = LINE_CACHE if line_cache is _DEFAULT_CACHE else line_cache  # type: ignore[assignment]
 
     def piece(key: tuple[object, ...] | None, build: Callable[[], str]) -> str:
@@ -979,12 +991,8 @@ def thread_view(
             )
             index += 1
         elif kind == "user" and getattr(line, "state", "") == "queued":
-            pieces.append(
-                piece(
-                    ("queued", text, commands),
-                    lambda: f'<p class="steer-mark">{QUEUE_MARK}</p><p class="user">{_user_html(text, commands)}</p>',
-                )
-            )
+            held = line in waiting
+            pieces.append(piece(("queued", text, commands, held), lambda: _queued_row(text, commands, held)))
             index += 1
         elif kind == "user" and getattr(line, "state", "") == "":
             # O `data-line` grava a posição da linha no HTML: o índice entra na chave.

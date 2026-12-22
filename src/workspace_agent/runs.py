@@ -1311,12 +1311,18 @@ class Runs:
                 status = current.status
         pending = self.questions.pending(focus.agent_id) if focus is not None else None
         slash = self._slash_items(folder, sources)
+        waiting: list[RunLine] = []
+        if focus is not None:
+            current = self.board.active(focus.agent_id)
+            if current is not None and current.status == "running":
+                waiting = self._waiting_lines(focus.agent_id, current.pending_followups)
         view = thread_view(
             lines,
             status,
             pending={"title": pending.title, "items": pending.items} if pending is not None else None,
             image_url=self._image_url,
             commands=frozenset(item["name"] for item in slash).union(SUMMARY_COMMANDS),
+            waiting=waiting,
         )
         models = list(sources["models"])  # type: ignore[call-overload]
         prepared, blocked = self._prepare_model(sources=sources)
@@ -1405,6 +1411,8 @@ class Runs:
             )
         elif kind == "stop":
             self._editor_stop()
+        elif kind == "sendNow":
+            self._editor_send_now(str(action.get("text") or ""))
         elif kind == "answer":
             raw = action.get("answers")
             answers = [str(item) for item in raw] if isinstance(raw, list) else None
@@ -1488,6 +1496,68 @@ class Runs:
             {"agentId": agent_id, "runId": active.run_id, "status": "running"},
         )
 
+    def _waiting_lines(self, agent_id: str, waiting: list[str]) -> list[RunLine]:
+        """As linhas «Na fila» dos textos de `waiting`. Casa de trás para a frente, como em `_drop_queue`."""
+        left = list(waiting)
+        found: list[RunLine] = []
+        for line in reversed(self.board.thread(agent_id)):
+            if line.kind == "user" and line.state in {"queued", "steer"} and line.extra.get("followup") and line.text in left:
+                left.remove(line.text)
+                if line.state == "queued":
+                    found.append(line)
+        return found[::-1]
+
+    def _take_line(self, agent_id: str, line: RunLine) -> tuple[LocalRun, int] | None:
+        """Tira a linha do fio e devolve a run e a posição em que estava; `None` se ela já não está lá."""
+        for run in self.board.runs_of(agent_id):
+            if line in run.lines:
+                index = run.lines.index(line)
+                del run.lines[index]
+                return run, index
+        return None
+
+    @_guarded
+    def send_now(self, agent_id: str, text: str) -> Outcome:
+        """«Enviar já»: tira um pedido da fila da run em curso e o direciona. Fora da fila, não faz nada."""
+        active = self.board.active(agent_id)
+        line = None
+        if active is not None and active.status == "running" and text in active.pending_followups:
+            waiting = self._waiting_lines(agent_id, active.pending_followups)
+            line = next((entry for entry in waiting if entry.text == text), None)
+        if active is None or line is None:
+            return _json(200, {"sent": False})
+        if agent_id in self._inflight:
+            return _text(409, SENDING)
+        if agent_id in self._cancelling:
+            return _text(409, CANCELLING)
+        position = active.pending_followups.index(text)
+        del active.pending_followups[position]
+        taken = self._take_line(agent_id, line)
+        self._inflight.add(agent_id)
+        try:
+            outcome = self._steer(agent_id, active, text)
+            current = self.board.active(agent_id) or active
+            if outcome.status >= 400:
+                # Não entrou: o pedido volta à fila, ou fica descartado se a run foi cancelada na espera.
+                if taken is not None:
+                    taken[0].lines.insert(taken[1], line)
+                if agent_id in self._cancelling or current.status == "cancelled":
+                    line.state = "dropped"
+                else:
+                    current.pending_followups.insert(position, text)
+            elif text in current.pending_followups:
+                # O SDK pediu para esperar a run acabar: «já» ainda é o primeiro da fila.
+                current.pending_followups.remove(text)
+                current.pending_followups.insert(0, text)
+            if current.status != "running":
+                # A run acabou durante a chamada, e o flush dela deixou a fila por causa do `_inflight`.
+                self._flush_followups(current, marked=True)
+        finally:
+            self._inflight.discard(agent_id)
+        self.changes.bump()
+        self.on_lines(agent_id)
+        return outcome
+
     def _flush_followups(self, finished: LocalRun, marked: bool = False) -> None:
         """Depois que a run acaba, manda o que o SDK pediu como follow-up.
 
@@ -1532,10 +1602,15 @@ class Runs:
                 self._inflight.discard(agent_id)
         if not self.board.knows(agent_id):
             return
+        sent = next((line for line in self._waiting_lines(agent_id, pending) if line.text == text), None)
         item = self.board.record(agent_id, run_id, "running", finished.folder)
         _carry(finished, item)
         item.pending_followups = rest + item.pending_followups
-        # A linha do usuário já entrou no fio no momento do steer.
+        # A linha do usuário já entrou no fio. A que saiu da fila vira mensagem comum, na run que a atende.
+        if sent is not None and self._take_line(agent_id, sent) is not None:
+            sent.state = ""
+            sent.extra.pop("followup", None)
+            item.lines.append(sent)
         self.changes.bump()
 
     def _continue(self, agent_id: str, prompt: str, model: object, owned: LocalRun | None) -> str:
@@ -1800,6 +1875,12 @@ class Runs:
             return
         outcome = self.cancel(focus.agent_id, active.run_id)
         self._keep(outcome)
+
+    def _editor_send_now(self, text: str) -> None:
+        focus = self._focused()
+        if focus is None:
+            return
+        self._keep(self.send_now(focus.agent_id, text))
 
     def _answer(self, option: str, other: str, answers: list[str] | None = None) -> None:
         focus = self._focused()

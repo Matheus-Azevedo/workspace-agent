@@ -17,7 +17,7 @@ A IDE SHALL seguir `docs/design/editor.html` à risca. Ordem, cópia, cores e o 
 
 ### Requirement: Chat como o Cursor
 
-O chat SHALL usar abas, com uma conversa visível. No fim da faixa, mais SHALL ficar na frente do ícone de histórico. Mais SHALL abrir outra aba. Fechar SHALL fechar só aquela aba. O compositor SHALL ter o pedido, o modo, o modelo e o envio. Com a run parada, enviar SHALL continuar o mesmo agente. Com a run em curso na conversa em foco, enviar (Enter) SHALL direcionar essa run chamando `steer` da run: a mensagem entra nela, a resposta atual cede e outro agente SHALL NOT ser aberto nessa conversa. O compositor em curso SHALL oferecer Direcionar, Enfileirar e Paralelo: Enfileirar SHALL guardar o texto para depois da run sem chamar `steer` e marcar Na fila; Paralelo SHALL abrir outra aba com outro agente e outra run, mantendo a run anterior. O envio em curso SHALL NOT receber a recusa de run já existente. Se a conta recusar o `steer`, a tela SHALL dizer isso e SHALL NOT tratar a mensagem como entregue. Com uma conversa a trabalhar, enviar noutra aba (ou Novo chat) SHALL abrir outro agente e outra run. Parar SHALL cancelar só a run da conversa em foco; as outras SHALL continuar. Cada aba em curso SHALL mostrar o próprio Trabalhando. O menu slash SHALL seguir o estado da conversa em foco e SHALL poder abrir numa conversa parada mesmo com outra a trabalhar. Cada conta SHALL ter o seu cliente do SDK. Trocar de conta ou de pasta SHALL NOT reutilizar o cliente da primeira run. Com duas runs ao mesmo tempo, cada agente SHALL usar o cliente da sua conta e pasta. Enquanto a run trabalha, o fio SHALL receber os eventos na hora e SHALL mostrar Trabalhando, o passo que está acontecendo e o texto à medida que chega. O fio SHALL NOT esperar a run acabar para mostrar esse texto. O passo concluído SHALL permanecer na lista. Ao terminar, Trabalhando SHALL recolher em Pensou. O modo SHALL abrir Agente, Plan, Debug e Ask. O modelo SHALL abrir a busca, Auto e os modelos da conta, com os parâmetros do modelo marcado. O comando `/` chamado no fio SHALL aparecer como o chip amarelo do Cursor (não com a cor de link). Os links do fio SHALL usar a cor `textLink` do tema, sem sublinhado em repouso e com sublinhado no hover.
+O chat SHALL usar abas, com uma conversa visível. No fim da faixa, mais SHALL ficar na frente do ícone de histórico. Mais SHALL abrir outra aba. Fechar SHALL fechar só aquela aba. O compositor SHALL ter o pedido, o modo, o modelo e o envio. Com a run parada, enviar SHALL continuar o mesmo agente. Com a run em curso na conversa em foco, enviar (Enter ou o botão de enviar) SHALL enfileirar: o texto fica para depois da run sem chamar `steer`, marcado Na fila, e o fio SHALL continuar em Trabalhando. Alt+Enter SHALL direcionar essa run chamando `steer`: a mensagem entra nela, a resposta atual cede e outro agente SHALL NOT ser aberto nessa conversa. O compositor SHALL NOT ter menu de modos de envio; outra run em paralelo se abre por outra aba. A mensagem que ainda espera na fila SHALL ter a ação «Enviar já», que a tira da fila e a direciona pelo mesmo `steer`; acionada quando o pedido já saiu da fila, SHALL NOT fazer nada. Ao sair da fila no fim da run, a mensagem SHALL perder a marca Na fila e passar a ser a mensagem da run que a atende. Com a run em curso, a mensagem em processamento (a última fora da fila) SHALL ter no balão o botão Parar, no lugar de «Editar», com o mesmo efeito do Parar do compositor. O envio em curso SHALL NOT receber a recusa de run já existente. Se a conta recusar o `steer`, a tela SHALL dizer isso e SHALL NOT tratar a mensagem como entregue. Com uma conversa a trabalhar, enviar noutra aba (ou Novo chat) SHALL abrir outro agente e outra run. Parar SHALL cancelar só a run da conversa em foco; as outras SHALL continuar. Cada aba em curso SHALL mostrar o próprio Trabalhando. O menu slash SHALL seguir o estado da conversa em foco e SHALL poder abrir numa conversa parada mesmo com outra a trabalhar. Cada conta SHALL ter o seu cliente do SDK. Trocar de conta ou de pasta SHALL NOT reutilizar o cliente da primeira run. Com duas runs ao mesmo tempo, cada agente SHALL usar o cliente da sua conta e pasta. Enquanto a run trabalha, o fio SHALL receber os eventos na hora e SHALL mostrar Trabalhando, o passo que está acontecendo e o texto à medida que chega. O fio SHALL NOT esperar a run acabar para mostrar esse texto. O passo concluído SHALL permanecer na lista. Ao terminar, Trabalhando SHALL recolher em Pensou. O modo SHALL abrir Agente, Plan, Debug e Ask. O modelo SHALL abrir a busca, Auto e os modelos da conta, com os parâmetros do modelo marcado. O comando `/` chamado no fio SHALL aparecer como o chip amarelo do Cursor (não com a cor de link). Os links do fio SHALL usar a cor `textLink` do tema, sem sublinhado em repouso e com sublinhado no hover.
 
 #### Scenario: Modo
 
@@ -25,30 +25,35 @@ O chat SHALL usar abas, com uma conversa visível. No fim da faixa, mais SHALL f
 - **THEN** o menu mostra Agente, Plan, Debug e Ask
 - **THEN** escolher um modo troca o nome do botão
 
+#### Scenario: Enfileirar enquanto trabalha
+
+- **WHEN** a run está em curso e a pessoa envia outra mensagem com Enter
+- **THEN** a mensagem fica na fila sem chamar steer
+- **THEN** o fio marca Na fila, com «Enviar já», e segue em Trabalhando
+- **THEN** outro agente não é aberto
+
 #### Scenario: Direcionar a run em curso
 
-- **WHEN** a run está em curso e a pessoa envia outra mensagem
+- **WHEN** a run está em curso e a pessoa envia outra mensagem com Alt+Enter
 - **THEN** essa mensagem entra na run em curso
 - **THEN** o fio marca Direcionamento e segue em Trabalhando
 - **THEN** outro agente não é aberto
 
-#### Scenario: Enfileirar enquanto trabalha
+#### Scenario: Enviar já um pedido da fila
 
-- **WHEN** a run está em curso e a pessoa escolhe Enfileirar
-- **THEN** a mensagem fica na fila sem chamar steer
-- **THEN** o fio marca Na fila e segue em Trabalhando
-- **THEN** outro agente não é aberto
+- **WHEN** a pessoa aciona «Enviar já» numa mensagem Na fila
+- **THEN** ela sai da fila e entra na run em curso, uma só vez
+- **THEN** as outras mensagens continuam na fila
 
-#### Scenario: Paralelo enquanto trabalha
+#### Scenario: Parar pelo balão
 
-- **WHEN** a run está em curso e a pessoa escolhe Paralelo
-- **THEN** abre outra aba com outro agente e outra run
-- **THEN** a run anterior continua
-- **THEN** o foco passa para a aba nova
+- **WHEN** a run está em curso e a pessoa aciona Parar no balão da mensagem em processamento
+- **THEN** só a run dessa conversa é cancelada
+- **THEN** o botão sai do balão e «Editar» volta
 
 #### Scenario: Conta recusa o direcionamento
 
-- **WHEN** a run está em curso, a pessoa envia outra mensagem e a conta recusa o steer
+- **WHEN** a run está em curso, a pessoa direciona uma mensagem e a conta recusa o steer
 - **THEN** a tela diz que a mensagem não entrou
 - **THEN** outro agente não é aberto
 
@@ -369,7 +374,7 @@ A mensagem do usuário SHALL ter a ação «Editar», visível ao passar o ponte
 
 ### Requirement: Editar recusado
 
-A ação de editar SHALL ficar desabilitada com a run em curso na conversa, com o motivo visível, e o backend SHALL recusar a ação `edit` com 409 e o aviso «Pare a run antes de editar». Durante um resumo, a ação SHALL ser recusada com 409 («Aguarde o resumo antes de editar»). A ação `edit` SHALL levar o índice da linha e o texto original da linha; se o texto da linha nesse índice não bater, o backend SHALL recusar com o aviso «O fio mudou» e SHALL NOT truncar. Durante um `edit` em andamento, Parar SHALL continuar aceito.
+A ação de editar SHALL ficar desabilitada com a run em curso na conversa, com o motivo visível (na mensagem em processamento, o botão Parar toma o lugar dela), e o backend SHALL recusar a ação `edit` com 409 e o aviso «Pare a run antes de editar». Durante um resumo, a ação SHALL ser recusada com 409 («Aguarde o resumo antes de editar»). A ação `edit` SHALL levar o índice da linha e o texto original da linha; se o texto da linha nesse índice não bater, o backend SHALL recusar com o aviso «O fio mudou» e SHALL NOT truncar. Durante um `edit` em andamento, Parar SHALL continuar aceito.
 
 #### Scenario: Run em curso
 

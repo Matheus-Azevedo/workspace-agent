@@ -376,6 +376,53 @@
         color: var(--muted);
         font-size: 12px;
       }
+      .steer-mark.fila {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .fila-agora {
+        height: 22px;
+        padding: 0 8px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--field);
+        color: var(--fg);
+        font: inherit;
+        cursor: pointer;
+      }
+      .fila-agora:hover {
+        background: var(--pick);
+        color: var(--strong);
+      }
+      .user.em-curso {
+        position: relative;
+        padding-right: 40px;
+      }
+      .user-parar {
+        position: absolute;
+        right: 8px;
+        bottom: 7px;
+        display: inline-grid;
+        place-items: center;
+        width: 22px;
+        height: 22px;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        color: var(--fg);
+        cursor: pointer;
+      }
+      .user-parar:hover {
+        color: var(--strong);
+      }
+      .user-parar svg {
+        display: block;
+        width: 18px;
+        height: 18px;
+      }
       /* chat-completo 2.1/2.7: linha `summary`, «Editar» e a edição no lugar do balão (o desenho é o
          contrato: docs/design/editor.html). O wrapper `.user-linha` leva o `data-line`. */
       .resumo {
@@ -1136,29 +1183,6 @@
       .send:hover {
         filter: brightness(1.05);
       }
-      .send-group {
-        display: inline-flex;
-        align-items: center;
-        gap: 2px;
-        position: relative;
-      }
-      .send-more {
-        width: 18px;
-        min-width: 18px;
-        max-width: 18px;
-        border-radius: 999px;
-        background: var(--send-bg);
-        color: var(--send-fg);
-      }
-      .send-more[hidden] {
-        display: none;
-      }
-      .send-menu {
-        right: 0;
-        bottom: calc(100% + 6px);
-        left: auto;
-        min-width: 220px;
-      }
       .dictation-bar {
         display: flex;
         align-items: center;
@@ -1663,17 +1687,6 @@
             Ask<small>Responde sem editar.</small>
           </button>
         </div>
-        <div class="menu send-menu" id="menu-envio" hidden>
-          <button class="menu-item" type="button" data-delivery="steer">
-            Direcionar<small>Entra na run em curso.</small>
-          </button>
-          <button class="menu-item" type="button" data-delivery="queue">
-            Enfileirar<small>Espera a run atual terminar.</small>
-          </button>
-          <button class="menu-item" type="button" data-delivery="parallel">
-            Paralelo<small>Abre outra aba e outra run.</small>
-          </button>
-        </div>
         <div class="menu model-menu" id="menu-modelo" hidden>
           <div class="model-home" id="modelo-home"></div>
           <div class="model-side" id="modelo-panel" hidden>
@@ -1878,46 +1891,18 @@
                 <rect x="4.5" y="4.5" width="7" height="7" rx="1" fill="currentColor"></rect>
               </svg>
             </button>
-            <div class="send-group">
-              <button
-                class="send"
-                id="chat-enviar"
-                type="button"
-                aria-label="Enviar"
-                title="Enviar"
-              >
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.7"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="M8 12.25V3.75M4.75 7L8 3.75 11.25 7"
-                  ></path>
-                </svg>
-              </button>
-              <button
-                class="send send-more"
-                id="chat-envio-mais"
-                type="button"
-                aria-label="Opções de envio"
-                title="Opções de envio"
-                aria-expanded="false"
-                hidden
-              >
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.7"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="M4.5 6.25L8 9.75l3.5-3.5"
-                  ></path>
-                </svg>
-              </button>
-            </div>
+            <button class="send" id="chat-enviar" type="button" aria-label="Enviar" title="Enviar">
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M8 12.25V3.75M4.75 7L8 3.75 11.25 7"
+                ></path>
+              </svg>
+            </button>
           </div>
         </div>
       </form>
@@ -1933,7 +1918,6 @@
       const chipModo = document.getElementById("chip-modo");
       const chipModelo = document.getElementById("chip-modelo");
       const enviar = document.getElementById("chat-enviar");
-      const envioMais = document.getElementById("chat-envio-mais");
       const parar = document.getElementById("chat-parar");
       const pedido = document.getElementById("pedido");
 
@@ -2187,7 +2171,7 @@
       function blocoUsuario(text, delivery) {
         const mark =
           delivery === "queue"
-            ? '<p class="steer-mark">Na fila</p>'
+            ? '<p class="steer-mark fila">Na fila</p>'
             : delivery === "steer" && agenteTrabalhando
               ? '<p class="steer-mark">Direcionamento</p>'
               : "";
@@ -2305,12 +2289,6 @@
 
       function mostraEnvioOtimista(text, delivery) {
         antesDoEnvio = { blocos: blocos.slice(), trabalhando: agenteTrabalhando };
-        if (delivery === "parallel") {
-          agenteTrabalhando = true;
-          atualizaAcaoComposer();
-          vazio.hidden = true;
-          return;
-        }
         const user = blocoUsuario(text, delivery);
         const working = blocoTrabalhando();
         const semWorking = blocos.filter(function (item) {
@@ -2321,7 +2299,7 @@
         });
         const base = jaTem ? semWorking : semWorking.concat([user]);
         const desde = Math.min(blocos.length, base.length - (jaTem ? 0 : 1));
-        blocos = delivery === "queue" ? base : base.concat([working]);
+        blocos = base.concat([working]);
         marcaFio(Math.max(0, desde));
         agenteTrabalhando = true;
         atualizaReconectando();
@@ -2508,7 +2486,9 @@
           fechaMenus();
           return;
         }
-        const modo = delivery || (agenteTrabalhando ? "steer" : "steer");
+        // Com pergunta aberta a run espera a resposta: enfileirar travaria o pedido.
+        const perguntaAberta = !!document.querySelector(".ask:not(.done)");
+        const modo = delivery || (agenteTrabalhando && !perguntaAberta ? "queue" : "steer");
         envioPendente = text;
         aguardandoEnvio = true;
         mostraEnvioOtimista(text, modo);
@@ -2519,6 +2499,9 @@
       }
       const ICONE_ENVIAR =
         '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M8 12.25V3.75M4.75 7L8 3.75 11.25 7"></path></svg>';
+
+      const ICONE_PARAR_BALAO =
+        '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.3"></circle><rect x="5.5" y="5.5" width="5" height="5" rx="1" fill="currentColor"></rect></svg>';
 
       function post(message) {
         vscode.postMessage(message);
@@ -2704,11 +2687,6 @@
         mic.setAttribute("aria-label", ditando ? "Stop Voice Input" : "Voice Input");
         mic.title = ditando ? "Stop and insert text" : "Voice Input";
         parar.hidden = !agenteTrabalhando || ditando;
-        envioMais.hidden = !agenteTrabalhando || ditando;
-        if (!agenteTrabalhando || ditando) {
-          document.getElementById("menu-envio").hidden = true;
-          envioMais.setAttribute("aria-expanded", "false");
-        }
         ajustaAlturaPedido();
         if (ditando) {
           enviar.setAttribute("aria-label", "Confirm dictation");
@@ -2717,8 +2695,8 @@
             '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M3.75 8.25l2.75 2.75 5.75-5.75"></path></svg>';
           return;
         }
-        enviar.setAttribute("aria-label", agenteTrabalhando ? "Direcionar" : "Enviar");
-        enviar.title = agenteTrabalhando ? "Direcionar (Enter). Alt+Enter enfileira." : "Enviar";
+        enviar.setAttribute("aria-label", agenteTrabalhando ? "Enfileirar" : "Enviar");
+        enviar.title = agenteTrabalhando ? "Enfileirar (Enter). Alt+Enter envia já." : "Enviar";
         enviar.innerHTML = ICONE_ENVIAR;
         atualizaMenuSlash();
       }
@@ -3353,6 +3331,37 @@
         campo.style.height = Math.min(campo.scrollHeight + 2, 200) + "px";
       }
 
+      // Com a run em curso, a última mensagem fora da fila ganha Parar dentro do balão, no lugar do
+      // «Editar». O botão que já está no balão certo fica: recriá-lo a cada documento comeria o clique.
+      function atualizaPararDoBalao() {
+        const baloes = Array.from(fio.querySelectorAll("p.user")).filter(function (balao) {
+          const marca = balao.previousElementSibling;
+          return !(marca && marca.classList.contains("fila"));
+        });
+        const atual = agenteTrabalhando ? baloes[baloes.length - 1] : undefined;
+        let parado = null;
+        fio.querySelectorAll(".user-parar").forEach(function (botao) {
+          if (botao.parentNode === atual) parado = botao;
+          else botao.remove();
+        });
+        fio.querySelectorAll("p.user.em-curso").forEach(function (balao) {
+          if (balao !== atual) balao.classList.remove("em-curso");
+        });
+        fio.querySelectorAll(".user-linha:not(.editando) .user-editar").forEach(function (botao) {
+          botao.hidden = !!atual && botao.parentNode === atual.parentNode;
+        });
+        if (!atual || parado) return;
+        const botao = document.createElement("button");
+        botao.type = "button";
+        botao.className = "user-parar";
+        botao.setAttribute("data-parar", "");
+        botao.setAttribute("aria-label", "Parar");
+        botao.title = "Parar";
+        botao.innerHTML = ICONE_PARAR_BALAO;
+        atual.classList.add("em-curso");
+        atual.appendChild(botao);
+      }
+
       // Põe o fio de acordo com o estado: o botão «Editar» de cada mensagem (desabilitado com a run
       // em curso ou durante o resumo) e o campo no lugar do balão da linha em edição. Roda depois de
       // cada redesenho do fio, que recria os nós e perderia o campo.
@@ -3362,6 +3371,7 @@
           botao.disabled = !!motivo;
           botao.title = motivo || "Editar mensagem";
         });
+        atualizaPararDoBalao();
         fio.querySelectorAll(".user-linha.editando").forEach(function (linha) {
           if (edicao && Number(linha.getAttribute("data-line")) === edicao.line) return;
           const caixa = linha.querySelector(".user-edicao");
@@ -3628,7 +3638,7 @@
           post({ action: "toast", text: "A edição não foi enviada.", error: true });
         } else if (acao === "summarize") {
           post({ action: "toast", text: "O pedido de resumo não foi enviado.", error: true });
-        } else if (acao === "retry" || acao === "build") {
+        } else if (acao === "retry" || acao === "build" || acao === "sendNow") {
           // Sem texto a devolver: a ação sai do botão do fio ou do aviso, que continuam lá.
           post({ action: "toast", text: "A mensagem não foi enviada.", error: true });
         }
@@ -3753,8 +3763,10 @@
         desenhaContexto(data.contextUsage || null);
         atualizaMenuSlash();
         const working = soMeta ? true : !!data.working;
+        const mudou = working !== agenteTrabalhando;
         agenteTrabalhando = working;
         atualizaAcaoComposer();
+        if (mudou) atualizaEdicao();
         avisoLimite = data.notice && data.notice.text ? data.notice : null;
         runErro =
           data.runError && data.runError.message
@@ -3921,16 +3933,15 @@
         document.getElementById("menu-modo").hidden = true;
         document.getElementById("menu-modelo").hidden = true;
         document.getElementById("menu-contexto").hidden = true;
-        document.getElementById("menu-envio").hidden = true;
         fechaMenuSlash();
         chipModo.setAttribute("aria-expanded", "false");
         chipModelo.setAttribute("aria-expanded", "false");
         document.getElementById("btn-contexto").setAttribute("aria-expanded", "false");
-        envioMais.setAttribute("aria-expanded", "false");
         fechaPainelModelo();
       }
       document.addEventListener("click", function (event) {
-        if (!event.target.closest(".menu, .chip, .context-btn, #pedido, .send-group")) fechaMenus();
+        if (!event.target.closest(".menu, .chip, .context-btn, #pedido, #chat-enviar"))
+          fechaMenus();
         if (!event.target.closest("#chat-history, #chat-hist")) {
           historico.hidden = true;
           document.getElementById("chat-hist").setAttribute("aria-expanded", "false");
@@ -4041,10 +4052,10 @@
           return;
         }
         if (event.altKey && agenteTrabalhando) {
-          enviaPedido("queue");
+          enviaPedido("steer");
           return;
         }
-        enviaPedido("steer");
+        enviaPedido();
       });
       window.addEventListener("keydown", function (event) {
         if (ditando && event.key === "Escape") {
@@ -4130,23 +4141,7 @@
           confirmaDictacao();
           return;
         }
-        enviaPedido("steer");
-      });
-      envioMais.addEventListener("click", function (event) {
-        event.stopPropagation();
-        if (envioMais.hidden) return;
-        const menu = document.getElementById("menu-envio");
-        const abrir = menu.hidden;
-        fechaMenus();
-        if (abrir) {
-          menu.hidden = false;
-          envioMais.setAttribute("aria-expanded", "true");
-        }
-      });
-      document.getElementById("menu-envio").addEventListener("click", function (event) {
-        const button = event.target.closest("[data-delivery]");
-        if (!button) return;
-        enviaPedido(button.getAttribute("data-delivery") || "steer");
+        enviaPedido();
       });
       fio.addEventListener("change", function (event) {
         const name = event.target.name || "";
@@ -4183,6 +4178,15 @@
         }
       });
       fio.addEventListener("click", function (event) {
+        if (event.target.closest("[data-parar]")) {
+          post({ action: "stop" });
+          return;
+        }
+        const agora = event.target.closest("[data-send-now]");
+        if (agora) {
+          post({ action: "sendNow", text: agora.getAttribute("data-send-now") });
+          return;
+        }
         const editar = event.target.closest("[data-editar]");
         if (editar) {
           abreEdicao(editar.closest(".user-linha"));
