@@ -1930,6 +1930,261 @@
         vertical-align: -1px;
         animation: giro 0.8s linear infinite;
       }
+      /* Terminais da run: o bloco de cada comando no fio e a faixa acima do compositor. */
+      .terminal {
+        min-width: 0;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--soft);
+        font-size: 13px;
+      }
+      .terminal + .terminal {
+        margin-top: 6px;
+      }
+      .terminal > summary {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 12px;
+        list-style: none;
+        cursor: pointer;
+      }
+      .terminal > summary::-webkit-details-marker {
+        display: none;
+      }
+      .terminal > summary .spin {
+        flex: none;
+        margin: 0;
+      }
+      .term-ico {
+        flex: none;
+        color: var(--muted);
+        font-family: ui-monospace, monospace;
+        font-size: 12px;
+      }
+      .term-titulo {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .term-status {
+        flex: none;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .terminal.erro .term-status,
+      .term-erro {
+        color: var(--falha);
+      }
+      /* `column-reverse` deixa a rolagem presa no fim: o que se vê é a cauda. */
+      .term-saida {
+        display: flex;
+        flex-direction: column-reverse;
+        max-height: 220px;
+        overflow: auto;
+        border-top: 1px solid var(--line);
+      }
+      .term-saida pre {
+        flex: none;
+        margin: 0;
+        padding: 8px 12px;
+        font-family: ui-monospace, monospace;
+        font-size: 12px;
+        line-height: 1.45;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .term-cmd {
+        color: var(--muted);
+      }
+      .term-erro {
+        margin: 0;
+        padding: 0 12px 8px;
+        overflow-wrap: anywhere;
+      }
+      .terminais {
+        flex: none;
+        /* Encostada no compositor: desfaz o `gap` do `.chat`. */
+        margin: 0 24px -14px;
+        border: 1px solid var(--edge);
+        border-bottom: 0;
+        border-radius: 10px 10px 0 0;
+        font-size: 12px;
+      }
+      .terminais[hidden] {
+        display: none;
+      }
+      .terminais-topo {
+        width: 100%;
+        padding: 6px 10px;
+        border: 0;
+        background: none;
+        color: var(--muted);
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .terminais-topo::before {
+        content: "› ";
+      }
+      .terminais-topo[aria-expanded="true"]::before {
+        content: "⌄ ";
+      }
+      .terminais ul {
+        max-height: 130px;
+        margin: 0;
+        padding: 0 0 4px;
+        overflow: auto;
+        list-style: none;
+      }
+      .terminais-topo[aria-expanded="false"] + ul {
+        display: none;
+      }
+      .terminais li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 3px 10px;
+      }
+      .terminais-nome {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .terminais li small {
+        flex: none;
+        color: var(--muted);
+      }
+      .terminais-parar {
+        flex: none;
+        padding: 1px 6px;
+        border: 0;
+        border-radius: 4px;
+        background: none;
+        color: var(--muted);
+        font: inherit;
+        cursor: pointer;
+      }
+      .terminais-parar:hover:not(:disabled),
+      .terminais-parar:focus-visible {
+        background: var(--soft);
+        color: var(--fg);
+      }
+      .terminais-parar:disabled {
+        cursor: default;
+        opacity: 0.6;
+      }
+      /* Subagentes (ferramenta `task`): um bloco por subagente, consecutivos agrupados. */
+      .subagentes {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin: 0;
+      }
+      .subagentes-top {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .subagentes-top small {
+        margin-left: 8px;
+        color: var(--muted);
+        font-weight: 400;
+      }
+      .subagente {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--soft);
+        font-size: 13px;
+      }
+      .subagente > summary {
+        display: grid;
+        grid-template-columns: 12px minmax(0, 1fr);
+        column-gap: 8px;
+        align-items: baseline;
+        padding: 8px 12px;
+        list-style: none;
+        cursor: pointer;
+      }
+      .subagente > summary::-webkit-details-marker {
+        display: none;
+      }
+      .subagente > summary .spin {
+        margin: 0;
+      }
+      .sub-ico {
+        color: var(--muted);
+        font-style: normal;
+        text-align: center;
+      }
+      .subagente.feito .sub-ico {
+        color: #89d185;
+      }
+      .subagente.erro .sub-ico,
+      .subagente.erro .sub-estado {
+        color: var(--falha);
+      }
+      .sub-titulo {
+        font-weight: 600;
+        overflow-wrap: anywhere;
+      }
+      .sub-titulo::after {
+        content: " ›";
+        color: var(--muted);
+        font-weight: 400;
+      }
+      .subagente[open] .sub-titulo::after {
+        content: " ⌄";
+      }
+      .sub-meta {
+        display: flex;
+        flex-wrap: wrap;
+        grid-column: 2;
+        gap: 0 10px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .sub-corpo {
+        padding: 8px 12px 10px;
+        border-top: 1px solid var(--line);
+      }
+      .sub-corpo > * {
+        margin: 0;
+      }
+      .sub-corpo > * + * {
+        margin-top: 8px;
+      }
+      .sub-prompt summary,
+      .sub-rotulo,
+      .sub-vazio {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .sub-prompt summary {
+        cursor: pointer;
+      }
+      .sub-prompt pre {
+        max-height: 240px;
+        margin: 6px 0 0;
+        overflow: auto;
+        font-family: ui-monospace, monospace;
+        font-size: 12px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .sub-relatorio .md {
+        margin-top: 4px;
+        overflow-wrap: anywhere;
+      }
+      .sub-erro {
+        color: var(--falha);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
       .steer-mark {
         margin: 12px 0 4px;
         color: var(--muted);
@@ -3712,6 +3967,16 @@
                 <button class="aviso-primario" id="aviso-retry" type="button"></button>
               </div>
             </div>
+            <section class="terminais" id="terminais" aria-label="Terminais" hidden>
+              <button
+                class="terminais-topo"
+                id="terminais-topo"
+                type="button"
+                aria-expanded="true"
+                aria-controls="terminais-lista"
+              ></button>
+              <ul id="terminais-lista"></ul>
+            </section>
             <form class="composer" onsubmit="return false;">
               <div class="menu mode-menu" id="menu-modo" hidden>
                 <button class="menu-item on" type="button" data-mode="Agente">
@@ -5725,6 +5990,29 @@
             '<p class="user">O checkout demora quando o estoque responde vazio.</p>',
             '<section class="atividade" data-atividade="1"><button class="atividade-top" type="button" aria-expanded="false"><div><b>Explorou 1 arquivo</b></div></button><ul class="atividade-lista"><li class="tool">Leu src/checkout.ts</li></ul></section>',
             '<div class="assistant md"><p>O atraso está na espera do estoque. O próximo passo é limitar esse tempo.</p></div>',
+            '<p class="user">Divide a investigação em dois subagentes.</p>',
+            // Subagentes no fio: um concluído (expandido) e um rodando.
+            '<section class="subagentes"><p class="subagentes-top">2 subagentes<small>1 rodando</small></p>' +
+              '<details class="subagente feito" data-sub="call-1" open><summary><i class="sub-ico" aria-hidden="true">✓</i><span class="sub-titulo">Mapear a espera do estoque</span><span class="sub-meta"><span class="sub-estado">Concluído</span><span>explore</span><span>composer-2.5</span><span>42s</span></span></summary>' +
+              '<div class="sub-corpo"><details class="sub-prompt" data-sub="call-1:prompt"><summary>Prompt</summary><pre>Ache onde o checkout espera o estoque e diga o tempo limite atual.</pre></details>' +
+              '<div class="sub-relatorio"><p class="sub-rotulo">Relatório</p><div class="md"><p>A espera está em <code>src/checkout.ts</code>, sem tempo limite.</p><ul><li>Uma chamada por item.</li><li>Sem repetição.</li></ul></div></div></div></details>' +
+              '<details class="subagente rodando" data-sub="call-2"><summary><i class="spin"></i><span class="sub-titulo">Medir a resposta vazia</span><span class="sub-meta"><span class="sub-estado">Rodando</span><span>generalPurpose</span></span></summary>' +
+              '<div class="sub-corpo"><details class="sub-prompt" data-sub="call-2:prompt"><summary>Prompt</summary><pre>Meça o tempo do checkout quando o estoque responde vazio.</pre></details>' +
+              '<p class="sub-vazio">O relatório chega quando o subagente terminar.</p></div></details></section>',
+            // Terminais no fio: um que voltou deixando o servidor para trás e um com erro (expandido).
+            '<details class="terminal feito" data-call="sh-1"><summary><span class="term-ico" aria-hidden="true">&gt;_</span><span class="term-titulo">nohup python3 -m http.server 8000 > /tmp/estoque.log 2>&amp;1 &amp;</span></summary>' +
+              '<div class="term-saida"><pre><span class="term-cmd">$ nohup python3 -m http.server 8000 > /tmp/estoque.log 2>&amp;1 &amp;</span></pre></div></details>' +
+              '<details class="terminal erro" data-call="sh-2" open><summary><span class="term-ico" aria-hidden="true">&gt;_</span><span class="term-titulo">pnpm test checkout</span><span class="term-status">código 1</span></summary>' +
+              '<div class="term-saida"><pre><span class="term-cmd">$ pnpm test checkout</span>\n ✓ soma os itens\n ✗ espera o estoque\n   tempo limite de 5000 ms estourado</pre></div></details>',
+          ],
+          // A faixa acima do compositor: o servidor do primeiro bloco segue vivo.
+          terminais: [
+            {
+              id: "bg:1",
+              title: "python3 -m http.server 8000",
+              state: "background",
+              call: "sh-1",
+            },
           ],
         },
         {
@@ -5952,10 +6240,55 @@
         var atual = conversa(focoChat);
         vazio.hidden = !!atual;
         fio.innerHTML = atual ? atual.blocks.join("") : "";
+        desenhaTerminais(atual ? atual.terminais || [] : []);
         decoraFio();
         trocaRascunho();
         conduzComposer();
       }
+      var terminais = document.getElementById("terminais");
+      var terminaisTopo = document.getElementById("terminais-topo");
+      var terminaisLista = document.getElementById("terminais-lista");
+      // A faixa «N terminais em segundo plano» / «N terminais rodando», uma linha por terminal ativo.
+      function desenhaTerminais(itens) {
+        var n = itens.length;
+        var fundo = itens.every(function (t) {
+          return t.state === "background";
+        });
+        terminais.hidden = !n;
+        terminaisTopo.textContent =
+          n + (n === 1 ? " terminal " : " terminais ") + (fundo ? "em segundo plano" : "rodando");
+        terminaisLista.innerHTML = itens
+          .map(function (t) {
+            var roda = t.state === "running";
+            return (
+              '<li><span class="term-ico" aria-hidden="true">&gt;_</span><span class="terminais-nome">' +
+              esc(t.title) +
+              "</span>" +
+              (!fundo && !roda ? "<small>em segundo plano</small>" : "") +
+              '<button class="terminais-parar" type="button" data-parar-terminal="' +
+              t.id +
+              '" title="' +
+              (roda ? "Para a run" : "Encerra o processo") +
+              '">Parar</button></li>'
+            );
+          })
+          .join("");
+      }
+      terminaisTopo.addEventListener("click", function () {
+        terminaisTopo.setAttribute(
+          "aria-expanded",
+          String(terminaisTopo.getAttribute("aria-expanded") !== "true"),
+        );
+      });
+      terminaisLista.addEventListener("click", function (event) {
+        var botao = event.target.closest("[data-parar-terminal]");
+        if (!botao) return;
+        var atual = conversa(focoChat);
+        atual.terminais = atual.terminais.filter(function (t) {
+          return t.id !== botao.getAttribute("data-parar-terminal");
+        });
+        desenhaTerminais(atual.terminais);
+      });
       // chat-completo 2.7: cada mensagem do usuário (state "", sem a marca de steer ou de fila antes)
       // ganha o wrapper `.user-linha[data-line]`, com o `<p class="user">` intacto dentro e o botão
       // «Editar». `data-line` é a posição da linha no fio (aqui, o índice do bloco). Na edição o

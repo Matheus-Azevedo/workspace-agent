@@ -223,7 +223,7 @@ def test_fio_tem_pedido_ignora_sobra_de_espaco_e_quebra() -> None:
 
 _PRELUDE_ENVIO = r"""
 let compositor = cenario.compositor, agenteTrabalhando = !!cenario.trabalhando, avisoInfo = "x";
-let envioPendente = "", aguardandoEnvio = false;
+let envioPendente = "", aguardandoEnvio = false, perguntaAberta = false;
 const posts = [], otimistas = [], pedidos = [];
 const textoPedido = () => compositor;
 const definePedido = (texto) => { pedidos.push(texto); compositor = texto; };

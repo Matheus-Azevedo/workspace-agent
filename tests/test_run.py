@@ -125,6 +125,8 @@ def test_domain_records_run_without_sdk(monkeypatch: pytest.MonkeyPatch) -> None
         raise AssertionError("o domínio abriu um socket")
 
     monkeypatch.setattr(socket, "socket", refuse_socket)
+    # Outro teste da mesma sessão pode ter importado o SDK: o que vale é o domínio não importar.
+    monkeypatch.delitem(sys.modules, "cursor_sdk", raising=False)
     key = _token("lida-")
     port = _Port()
     runs = Runs(

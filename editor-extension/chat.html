@@ -371,6 +371,261 @@
           transform: rotate(360deg);
         }
       }
+      /* Terminais da run: o bloco de cada comando no fio e a faixa acima do compositor. */
+      .terminal {
+        min-width: 0;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--soft);
+        font-size: 13px;
+      }
+      .terminal + .terminal {
+        margin-top: 6px;
+      }
+      .terminal > summary {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 12px;
+        list-style: none;
+        cursor: pointer;
+      }
+      .terminal > summary::-webkit-details-marker {
+        display: none;
+      }
+      .terminal > summary .spin {
+        flex: none;
+        margin: 0;
+      }
+      .term-ico {
+        flex: none;
+        color: var(--muted);
+        font-family: ui-monospace, monospace;
+        font-size: 12px;
+      }
+      .term-titulo {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .term-status {
+        flex: none;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .terminal.erro .term-status,
+      .term-erro {
+        color: var(--falha);
+      }
+      /* `column-reverse` deixa a rolagem presa no fim: o que se vê é a cauda. */
+      .term-saida {
+        display: flex;
+        flex-direction: column-reverse;
+        max-height: 220px;
+        overflow: auto;
+        border-top: 1px solid var(--line);
+      }
+      .term-saida pre {
+        flex: none;
+        margin: 0;
+        padding: 8px 12px;
+        font-family: ui-monospace, monospace;
+        font-size: 12px;
+        line-height: 1.45;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .term-cmd {
+        color: var(--muted);
+      }
+      .term-erro {
+        margin: 0;
+        padding: 0 12px 8px;
+        overflow-wrap: anywhere;
+      }
+      .terminais {
+        flex: none;
+        /* Encostada no compositor: desfaz o `gap` do `.chat`. */
+        margin: 0 24px -14px;
+        border: 1px solid var(--edge);
+        border-bottom: 0;
+        border-radius: 10px 10px 0 0;
+        font-size: 12px;
+      }
+      .terminais[hidden] {
+        display: none;
+      }
+      .terminais-topo {
+        width: 100%;
+        padding: 6px 10px;
+        border: 0;
+        background: none;
+        color: var(--muted);
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .terminais-topo::before {
+        content: "› ";
+      }
+      .terminais-topo[aria-expanded="true"]::before {
+        content: "⌄ ";
+      }
+      .terminais ul {
+        max-height: 130px;
+        margin: 0;
+        padding: 0 0 4px;
+        overflow: auto;
+        list-style: none;
+      }
+      .terminais-topo[aria-expanded="false"] + ul {
+        display: none;
+      }
+      .terminais li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 3px 10px;
+      }
+      .terminais-nome {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .terminais li small {
+        flex: none;
+        color: var(--muted);
+      }
+      .terminais-parar {
+        flex: none;
+        padding: 1px 6px;
+        border: 0;
+        border-radius: 4px;
+        background: none;
+        color: var(--muted);
+        font: inherit;
+        cursor: pointer;
+      }
+      .terminais-parar:hover:not(:disabled),
+      .terminais-parar:focus-visible {
+        background: var(--soft);
+        color: var(--fg);
+      }
+      .terminais-parar:disabled {
+        cursor: default;
+        opacity: 0.6;
+      }
+      /* Subagentes (ferramenta `task`): um bloco por subagente, consecutivos agrupados. */
+      .subagentes {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin: 0;
+      }
+      .subagentes-top {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .subagentes-top small {
+        margin-left: 8px;
+        color: var(--muted);
+        font-weight: 400;
+      }
+      .subagente {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--soft);
+        font-size: 13px;
+      }
+      .subagente > summary {
+        display: grid;
+        grid-template-columns: 12px minmax(0, 1fr);
+        column-gap: 8px;
+        align-items: baseline;
+        padding: 8px 12px;
+        list-style: none;
+        cursor: pointer;
+      }
+      .subagente > summary::-webkit-details-marker {
+        display: none;
+      }
+      .subagente > summary .spin {
+        margin: 0;
+      }
+      .sub-ico {
+        color: var(--muted);
+        font-style: normal;
+        text-align: center;
+      }
+      .subagente.feito .sub-ico {
+        color: #89d185;
+      }
+      .subagente.erro .sub-ico,
+      .subagente.erro .sub-estado {
+        color: var(--falha);
+      }
+      .sub-titulo {
+        font-weight: 600;
+        overflow-wrap: anywhere;
+      }
+      .sub-titulo::after {
+        content: " ›";
+        color: var(--muted);
+        font-weight: 400;
+      }
+      .subagente[open] .sub-titulo::after {
+        content: " ⌄";
+      }
+      .sub-meta {
+        display: flex;
+        flex-wrap: wrap;
+        grid-column: 2;
+        gap: 0 10px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .sub-corpo {
+        padding: 8px 12px 10px;
+        border-top: 1px solid var(--line);
+      }
+      .sub-corpo > * {
+        margin: 0;
+      }
+      .sub-corpo > * + * {
+        margin-top: 8px;
+      }
+      .sub-prompt summary,
+      .sub-rotulo,
+      .sub-vazio {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .sub-prompt summary {
+        cursor: pointer;
+      }
+      .sub-prompt pre {
+        max-height: 240px;
+        margin: 6px 0 0;
+        overflow: auto;
+        font-family: ui-monospace, monospace;
+        font-size: 12px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .sub-relatorio .md {
+        margin-top: 4px;
+        overflow-wrap: anywhere;
+      }
+      .sub-erro {
+        color: var(--falha);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
       .steer-mark {
         margin: 12px 0 4px;
         color: var(--muted);
@@ -1675,6 +1930,16 @@
           <button class="aviso-primario" id="aviso-retry" type="button"></button>
         </div>
       </div>
+      <section class="terminais" id="terminais" aria-label="Terminais" hidden>
+        <button
+          class="terminais-topo"
+          id="terminais-topo"
+          type="button"
+          aria-expanded="true"
+          aria-controls="terminais-lista"
+        ></button>
+        <ul id="terminais-lista"></ul>
+      </section>
       <form class="composer">
         <div class="menu mode-menu" id="menu-modo" hidden>
           <button class="menu-item" type="button" data-mode="Agente">
@@ -1956,12 +2221,32 @@
       let gravacao = null;
       let ditando = false;
       let agenteTrabalhando = false;
+      // `document.asking`: há pergunta da run esperando resposta.
+      let perguntaAberta = false;
       let envioPendente = "";
       let aguardandoEnvio = false;
       let contaAtual = "";
       let pastaAtual = "";
       let erroAvisado = "";
       let pedindoComposicao = false;
+      // Desfazer próprio do compositor: repintar o innerHTML inutiliza a pilha nativa.
+      const DESFAZER_MAX = 200;
+      const DESFAZER_PAUSA = 500;
+      let passosDesfazer = [{ texto: "", cursor: 0 }];
+      let passoAtual = 0;
+      // `inputType` e hora da digitação que o próximo caractere pode continuar; "" fecha o grupo.
+      let tipoDesfazer = "";
+      let quandoDesfazer = 0;
+      let selecaoAntes = false;
+      const terminais = document.getElementById("terminais");
+      const terminaisTopo = document.getElementById("terminais-topo");
+      const terminaisLista = document.getElementById("terminais-lista");
+      let listaTerminais = [];
+      let chaveTerminais = "";
+      // Ids com «Parar» pedido: o botão fica desligado até a resposta.
+      const parandoTerminais = new Set();
+      // O que a pessoa abriu ou fechou nos blocos de terminal do fio, por `data-call`.
+      const escolhaTerminal = new Map();
       // O aviso acima do compositor é um só. Prioridade: erro da run, falha de conexão, limite.
       let runErro = null;
       let avisoLimite = null;
@@ -2149,12 +2434,68 @@
         }
       }
 
-      function definePedido(text) {
+      function definePedido(text, reiniciaDesfazer) {
         const plain = String(text || "");
         pedido.innerHTML = plain ? marcaPedidoHtml(plain) : "";
         colocaOffsetPedido(plain.length);
         ajustaAlturaPedido();
         agendaRascunho();
+        if (reiniciaDesfazer) zeraDesfazer(plain);
+        else registraDesfazer(plain, plain.length);
+      }
+
+      function zeraDesfazer(texto) {
+        passosDesfazer = [{ texto: texto, cursor: texto.length }];
+        passoAtual = 0;
+        tipoDesfazer = "";
+      }
+
+      // Texto igual ao do passo atual não empilha: é o que deixa o desfazer usar `definePedido`.
+      function registraDesfazer(texto, cursor, tipo, separa) {
+        if (texto === passosDesfazer[passoAtual].texto) return;
+        const agora = Date.now();
+        const continua =
+          !separa && !!tipo && tipo === tipoDesfazer && agora - quandoDesfazer < DESFAZER_PAUSA;
+        if (continua) passosDesfazer.pop();
+        else passosDesfazer.length = passoAtual + 1;
+        passosDesfazer.push({ texto: texto, cursor: cursor });
+        if (passosDesfazer.length > DESFAZER_MAX) passosDesfazer.shift();
+        passoAtual = passosDesfazer.length - 1;
+        tipoDesfazer = tipo || "";
+        quandoDesfazer = agora;
+      }
+
+      // Antes da edição: guarda onde o cursor estava, para o desfazer voltar a ele.
+      function anotaCursorDesfazer() {
+        const passo = passosDesfazer[passoAtual];
+        const cursor = offsetPedido();
+        if (cursor !== passo.cursor) tipoDesfazer = "";
+        passo.cursor = cursor;
+        const sel = window.getSelection();
+        selecaoAntes = !!sel && !sel.isCollapsed;
+      }
+
+      function registraDigitacao(inputType, data) {
+        const quebra = inputType === "insertLineBreak" || inputType === "insertParagraph";
+        let tipo = "";
+        if (quebra || inputType === "insertText") tipo = "insertText";
+        else if (/^deleteContent/.test(inputType) && !selecaoAntes) tipo = inputType;
+        const separa = quebra || selecaoAntes || /\s/.test(data || "");
+        selecaoAntes = false;
+        registraDesfazer(textoPedido(), offsetPedido(), tipo, separa);
+      }
+
+      // `direcao`: -1 desfaz, 1 refaz.
+      function andaDesfazer(direcao) {
+        const passo = passosDesfazer[passoAtual + direcao];
+        if (!passo) return;
+        passoAtual += direcao;
+        tipoDesfazer = "";
+        const cursor = passo.cursor;
+        definePedido(passo.texto);
+        colocaOffsetPedido(cursor);
+        slashIndice = 0;
+        atualizaAcaoComposer();
       }
 
       function pintaPedido() {
@@ -2458,9 +2799,9 @@
         // é da aba nova. O mesmo vale para o primeiro documento, se já havia texto.
         const adota =
           saiu === undefined || saiu === "" || (saiuSumiu && String(saiu).indexOf("draft-") === 0);
-        if (entrada) definePedido(entrada.t);
+        if (entrada) definePedido(entrada.t, true);
         else if (adota && texto.trim()) agendaRascunho();
-        else definePedido("");
+        else definePedido("", true);
       }
 
       // Apagar a conversa descarta o rascunho dela (fechar a aba é tratado em `trocaRascunho`, pela
@@ -2484,19 +2825,18 @@
           avisoInfo = "";
           desenhaAviso();
           post({ action: "summarize" });
-          definePedido("");
+          definePedido("", true);
           atualizaAcaoComposer();
           fechaMenus();
           return;
         }
         // Com pergunta aberta a run espera a resposta: enfileirar travaria o pedido.
-        const perguntaAberta = !!document.querySelector(".ask:not(.done)");
         const modo = delivery || (agenteTrabalhando && !perguntaAberta ? "queue" : "steer");
         envioPendente = text;
         aguardandoEnvio = true;
         mostraEnvioOtimista(text, modo);
         post({ action: "send", text: text, delivery: modo });
-        definePedido("");
+        definePedido("", true);
         atualizaAcaoComposer();
         fechaMenus();
       }
@@ -2748,6 +3088,7 @@
         pedido.focus();
         atualizaAcaoComposer();
         agendaRascunho();
+        registraDesfazer(next, pos);
       }
 
       function marcaItemSlash() {
@@ -3278,6 +3619,18 @@
         const resumos = Array.from(fio.querySelectorAll(".resumo-top")).map(function (item) {
           return item.getAttribute("aria-expanded") === "true";
         });
+        const subagentes = Array.from(fio.querySelectorAll("details[data-sub][open]")).map(
+          function (item) {
+            return item.getAttribute("data-sub");
+          },
+        );
+        // Saída de terminal que a pessoa rolou para cima (`column-reverse`: o fim é 0).
+        const rolagens = new Map();
+        fio.querySelectorAll("details.terminal[data-call]").forEach(function (item) {
+          const saida = item.querySelector(".term-saida");
+          if (saida && saida.scrollTop)
+            rolagens.set(item.getAttribute("data-call"), saida.scrollTop);
+        });
         const noFim = fio.scrollHeight - fio.scrollTop - fio.clientHeight < 40;
         nodosBlocos.slice(desde).forEach(function (nodes) {
           nodes.forEach(function (node) {
@@ -3310,6 +3663,14 @@
         });
         fio.querySelectorAll(".resumo-top").forEach(function (item, index) {
           if (resumos[index]) item.setAttribute("aria-expanded", "true");
+        });
+        fio.querySelectorAll("details[data-sub]").forEach(function (item) {
+          if (subagentes.indexOf(item.getAttribute("data-sub")) !== -1) item.open = true;
+        });
+        fio.querySelectorAll("details.terminal[data-call]").forEach(function (item) {
+          const call = item.getAttribute("data-call");
+          if (escolhaTerminal.has(call)) item.open = escolhaTerminal.get(call);
+          if (rolagens.has(call)) item.querySelector(".term-saida").scrollTop = rolagens.get(call);
         });
         atualizaEdicao();
         if (noFim) fio.scrollTop = fio.scrollHeight;
@@ -3495,6 +3856,79 @@
         }
       }
 
+      // A faixa «N terminais em segundo plano» / «N terminais rodando», uma linha por terminal ativo.
+      function desenhaTerminais(lista) {
+        listaTerminais = lista;
+        parandoTerminais.forEach(function (id) {
+          if (
+            !lista.some(function (item) {
+              return item.id === id;
+            })
+          )
+            parandoTerminais.delete(id);
+        });
+        const chave = JSON.stringify([lista, Array.from(parandoTerminais)]);
+        // Sem mudança não recria: um botão refeito entre o apertar e o soltar perde o clique.
+        if (chave === chaveTerminais) return;
+        chaveTerminais = chave;
+        terminais.hidden = !lista.length;
+        const fundo = lista.every(function (item) {
+          return item.state === "background";
+        });
+        terminaisTopo.textContent =
+          lista.length +
+          (lista.length === 1 ? " terminal " : " terminais ") +
+          (fundo ? "em segundo plano" : "rodando");
+        terminaisLista.textContent = "";
+        lista.forEach(function (item) {
+          const linha = document.createElement("li");
+          const icone = document.createElement("span");
+          icone.className = "term-ico";
+          icone.setAttribute("aria-hidden", "true");
+          icone.textContent = ">_";
+          const nome = document.createElement("span");
+          nome.className = "terminais-nome";
+          nome.textContent = item.title || "";
+          nome.title = item.title || "";
+          linha.append(icone, nome);
+          if (!fundo && item.state === "background") {
+            const nota = document.createElement("small");
+            nota.textContent = "em segundo plano";
+            linha.appendChild(nota);
+          }
+          const botao = document.createElement("button");
+          botao.type = "button";
+          botao.className = "terminais-parar";
+          botao.setAttribute("data-parar-terminal", item.id);
+          botao.title = item.state === "running" ? "Para a run" : "Encerra o processo";
+          botao.disabled = parandoTerminais.has(item.id);
+          botao.textContent = botao.disabled ? "Parando…" : "Parar";
+          linha.appendChild(botao);
+          terminaisLista.appendChild(linha);
+        });
+      }
+
+      function liberaPararTerminal() {
+        if (!parandoTerminais.size) return;
+        parandoTerminais.clear();
+        desenhaTerminais(listaTerminais);
+      }
+
+      terminaisTopo.addEventListener("click", function () {
+        terminaisTopo.setAttribute(
+          "aria-expanded",
+          String(terminaisTopo.getAttribute("aria-expanded") !== "true"),
+        );
+      });
+      terminaisLista.addEventListener("click", function (event) {
+        const botao = event.target.closest("[data-parar-terminal]");
+        if (!botao || botao.disabled) return;
+        const id = botao.getAttribute("data-parar-terminal");
+        parandoTerminais.add(id);
+        desenhaTerminais(listaTerminais);
+        post({ action: "stopTerminal", id: id });
+      });
+
       function limpaEscopo() {
         chaveAbas = "";
         chaveHistorico = "";
@@ -3505,7 +3939,11 @@
         avisoLimite = null;
         avisoInfo = "";
         edicao = null;
+        perguntaAberta = false;
         desenhaAviso();
+        parandoTerminais.clear();
+        escolhaTerminal.clear();
+        desenhaTerminais([]);
         abas.textContent = "";
         historico.textContent = "";
         historico.hidden = true;
@@ -3621,7 +4059,8 @@
           // Enquanto o envio estava pendente o `desenha` não aplicou o fio e a extensão já avançou a
           // revisão: o rollback usa um fio velho. Pede o fio inteiro de novo.
           post({ action: "load" });
-        } else if (acao === "stop") {
+        } else if (acao === "stop" || acao === "stopTerminal") {
+          liberaPararTerminal();
           post({ action: "toast", text: "Não foi possível parar. Tente de novo.", error: true });
         } else if (acao === "answer") {
           post({ action: "toast", text: "A resposta não foi enviada.", error: true });
@@ -3670,6 +4109,8 @@
           chaveHistorico = novaChaveHistorico;
           desenhaHistorico(data);
         }
+        if (data.error || data.refused) liberaPararTerminal();
+        if (Array.isArray(data.terminals)) desenhaTerminais(data.terminals);
         if (aguardandoEnvio && envioPendente && !data.error && !fioTemPedido(data, envioPendente)) {
           desenhaResto(data, true);
           return;
@@ -3761,6 +4202,7 @@
         const working = soMeta ? true : !!data.working;
         const mudou = working !== agenteTrabalhando;
         agenteTrabalhando = working;
+        perguntaAberta = !!data.asking;
         atualizaAcaoComposer();
         if (mudou) atualizaEdicao();
         avisoLimite = data.notice && data.notice.text ? data.notice : null;
@@ -3984,19 +4426,42 @@
         event.stopPropagation();
         confirmaDictacao();
       });
+      // O «Desfazer» do editor chega como `execCommand`, que não dispara `beforeinput`.
+      const execNativo = document.execCommand;
+      document.execCommand = function (comando) {
+        const nome = String(comando).toLowerCase();
+        if ((nome === "undo" || nome === "redo") && document.activeElement === pedido) {
+          if (!pedindoComposicao) andaDesfazer(nome === "undo" ? -1 : 1);
+          return true;
+        }
+        return execNativo.apply(document, arguments);
+      };
+      pedido.addEventListener("beforeinput", function (event) {
+        if (event.inputType === "historyUndo" || event.inputType === "historyRedo") {
+          event.preventDefault();
+          if (!pedindoComposicao) andaDesfazer(event.inputType === "historyUndo" ? -1 : 1);
+          return;
+        }
+        if (!pedindoComposicao) anotaCursorDesfazer();
+      });
       pedido.addEventListener("compositionstart", function () {
+        anotaCursorDesfazer();
         pedindoComposicao = true;
       });
-      pedido.addEventListener("compositionend", function () {
+      pedido.addEventListener("compositionend", function (event) {
         pedindoComposicao = false;
         slashIndice = 0;
         pintaPedido();
+        registraDigitacao("insertText", event.data);
         atualizaAcaoComposer();
         agendaRascunho();
       });
-      pedido.addEventListener("input", function () {
+      pedido.addEventListener("input", function (event) {
         slashIndice = 0;
-        if (!pedindoComposicao) pintaPedido();
+        if (!pedindoComposicao) {
+          pintaPedido();
+          registraDigitacao(event.inputType, event.data);
+        }
         atualizaAcaoComposer();
         agendaRascunho();
       });
@@ -4010,6 +4475,17 @@
         atualizaMenuSlash();
       });
       pedido.addEventListener("keydown", function (event) {
+        const tecla = String(event.key || "").toLowerCase();
+        const desfaz = tecla === "z" && !event.shiftKey;
+        const refaz = (tecla === "z" && event.shiftKey) || (tecla === "y" && event.ctrlKey);
+        if ((event.ctrlKey || event.metaKey) && !event.altKey && (desfaz || refaz)) {
+          if (pedindoComposicao || event.isComposing) return;
+          event.preventDefault();
+          // Sem isto o editor também recebe a tecla e desfaz uma segunda vez.
+          event.stopPropagation();
+          andaDesfazer(desfaz ? -1 : 1);
+          return;
+        }
         const menuAberto = !document.getElementById("menu-slash").hidden;
         if (menuAberto && event.key === "ArrowDown") {
           event.preventDefault();
@@ -4192,6 +4668,13 @@
             "aria-expanded",
             String(atividade.getAttribute("aria-expanded") !== "true"),
           );
+          return;
+        }
+        const terminal = event.target.closest(".terminal > summary");
+        if (terminal) {
+          // O clique vem antes de o `<details>` virar: guarda o estado que ele vai ter.
+          const bloco = terminal.parentNode;
+          escolhaTerminal.set(bloco.getAttribute("data-call"), !bloco.open);
           return;
         }
         const think = event.target.closest(".think");

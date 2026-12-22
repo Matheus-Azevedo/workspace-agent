@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import importlib
 import inspect
 import json
 import re
+import secrets
 import threading
 import time
 from collections.abc import Callable, Mapping
+from contextvars import ContextVar
 
-from workspace_agent.domain import AgentGone, RunLine
+from workspace_agent import terminals
+from workspace_agent.domain import AgentGone, RunLine, output_tail
 from workspace_agent.questions import Questions, parse_items
 from workspace_agent.runs import ORPHAN_CODE, REATTACH_FAILED, RUN_FAILED, Opened, RunRequest, explain
 
@@ -153,6 +158,35 @@ def slot_for(account: str, cwd: str) -> tuple[str, str]:
     return (account, cwd)
 
 
+# O marcador da ponte que está subindo (ver `_mark_bridge_env`). Por contexto: duas pontes não trocam o marcador.
+_BRIDGE_MARK: ContextVar[str] = ContextVar("workspace_agent_bridge_mark", default="")
+
+
+def _mark_bridge_env() -> None:
+    """Põe o marcador no ambiente só do processo da ponte; os comandos dela o herdam (`terminals.MARK`).
+
+    É o que ainda liga à ponte um `cmd &` adotado pelo init. O SDK 1.5.3 não aceita `env` no `launch_bridge`: troca a
+    função privada que monta o ambiente. Sem ela (outra versão, fake), só os descendentes diretos são reconhecidos.
+    """
+    try:
+        module = importlib.import_module("cursor_sdk._async_bridge")
+    except Exception:
+        return
+    original = getattr(module, "_bridge_subprocess_env", None)
+    if not callable(original) or getattr(original, "marks", False):
+        return
+
+    def marked() -> dict[str, str]:
+        env = dict(original())
+        mark = _BRIDGE_MARK.get()
+        if mark:
+            env[terminals.MARK] = mark
+        return env
+
+    marked.marks = True  # type: ignore[attr-defined]
+    module._bridge_subprocess_env = marked  # type: ignore[attr-defined]
+
+
 def _local_options(factory: Callable[..., object], request: RunRequest, tools: dict[str, object]) -> object:
     """`cwd` é a raiz principal (escopa o armazém do agente); `dirs`, as outras raízes, sem repetir."""
     dirs = [item for item in dict.fromkeys(request.dirs) if item and item != request.cwd]
@@ -208,7 +242,114 @@ def lines_from_delta(update: object) -> list[RunLine]:
         if isinstance(duration, int):
             return [RunLine("thinking", text="", extra={"ms": duration})]
         return []
+    if kind == "shell-tool-call-delta":
+        call = getattr(update, "call_id", "")
+        content = getattr(update, "content", "")
+        if isinstance(call, str) and call and isinstance(content, str) and content:
+            extra = {"call": call, "output": output_tail(content)}
+            return [RunLine("tool", name="shell", state="running", delta=True, extra=extra)]
     return []
+
+
+# Teto, em caracteres, do comando de um shell no fio e no disco (a saída usa `SHELL_OUTPUT_LIMIT`).
+COMMAND_LIMIT = 4000
+
+
+def _shell_line(args: object, result: object, state: str, call: str) -> RunLine:
+    """A linha de um comando do agente. Só entram as chaves com valor, todas no primeiro nível do `extra`."""
+    args = args if isinstance(args, dict) else {}
+    result = result if isinstance(result, dict) else {}
+    value = result.get("value") if isinstance(result.get("value"), dict) else {}
+    error = result.get("error") if isinstance(result.get("error"), dict) else {}
+    command = _text_of(args.get("command")) or _text_of(error.get("command"))
+    extra: dict[str, object] = {}
+    for key, text in (
+        ("call", call),
+        ("command", command[:COMMAND_LIMIT]),
+        ("cwd", _text_of(args.get("workingDirectory"))),
+        ("description", _text_of(args.get("description"))[:200]),
+        ("output", output_tail("".join(_text_of(value.get(key)) for key in ("stdout", "stderr")))),
+        ("signal", _text_of(value.get("signal"))),
+        ("error", _text_of(error.get("message"))[:500]),
+    ):
+        if text:
+            extra[key] = text
+    for key, source in (("exit", "exitCode"), ("ms", "executionTime")):
+        number = value.get(source)
+        if isinstance(number, (int, float)) and not isinstance(number, bool):
+            extra[key] = int(number)
+    failed = state == "error" or result.get("status") == "error"
+    return RunLine("tool", text=command[:COMMAND_LIMIT], name="shell", state="error" if failed else state, extra=extra)
+
+
+# Teto, em caracteres, do prompt, do relatório e do erro de um subagente no fio e no disco.
+SUBAGENT_LIMIT = 20_000
+
+
+def _clip(value: object) -> str:
+    if not isinstance(value, str):
+        return ""
+    return value if len(value) <= SUBAGENT_LIMIT else value[: SUBAGENT_LIMIT - 1] + "…"
+
+
+def _agent_type(raw: object) -> str:
+    """`subagentType` é `{kind, name?}`; no `custom` vale o nome."""
+    if not isinstance(raw, dict):
+        return ""
+    kind = raw.get("kind")
+    if kind == "custom" and isinstance(raw.get("name"), str) and raw["name"]:
+        return raw["name"]
+    return kind if isinstance(kind, str) and kind != "unspecified" else ""
+
+
+def _subagent_report(value: dict[str, object]) -> str:
+    """O último `assistantMessage` dos passos do subagente; sem passos, o `resultSuffix`."""
+    steps = value.get("conversationSteps")
+    for step in reversed(steps if isinstance(steps, list) else []):
+        if not isinstance(step, dict):
+            continue
+        # A ponte manda o JSON do protobuf (`{assistantMessage: …}`); o tipo do SDK TS é `{type, message}`.
+        message = step.get("message") if step.get("type") == "assistantMessage" else step.get("assistantMessage")
+        if isinstance(message, dict) and isinstance(message.get("text"), str) and message["text"].strip():
+            return message["text"]
+    suffix = value.get("resultSuffix")
+    return suffix if isinstance(suffix, str) else ""
+
+
+def _task_line(args: object, result: object, state: str, call: str) -> RunLine:
+    """A linha de um subagente. Só entram as chaves com valor: o fim sem `args` não apaga o prompt do começo.
+
+    `prompt` e `report` ficam como texto no primeiro nível do `extra`, onde a gravação tira os segredos.
+    """
+    args = args if isinstance(args, dict) else {}
+    result = result if isinstance(result, dict) else {}
+    value = result.get("value") if isinstance(result.get("value"), dict) else {}
+    error = result.get("error") if isinstance(result.get("error"), dict) else {}
+    description = args.get("description")
+    extra: dict[str, object] = {}
+    for key, text in (
+        ("call", call),
+        ("agentType", _agent_type(args.get("subagentType"))),
+        ("model", args.get("model")),
+        ("prompt", _clip(args.get("prompt"))),
+        ("report", _clip(_subagent_report(value))),
+        ("error", _clip(error.get("message"))),
+    ):
+        if isinstance(text, str) and text:
+            extra[key] = text
+    ms = value.get("durationMs")
+    if isinstance(ms, (int, float)) and not isinstance(ms, bool) and ms >= 0:
+        extra["ms"] = int(ms)
+    if isinstance(value.get("isBackground"), bool):
+        extra["background"] = value["isBackground"]
+    failed = state == "error" or result.get("status") == "error"
+    return RunLine(
+        "tool",
+        text=description if isinstance(description, str) else "",
+        name="task",
+        state="error" if failed else state,
+        extra=extra,
+    )
 
 
 def _tool_lines(message: object) -> list[RunLine]:
@@ -220,6 +361,10 @@ def _tool_lines(message: object) -> list[RunLine]:
     result = getattr(message, "result", None)
     call = getattr(message, "call_id", "")
     call = call if isinstance(call, str) else ""
+    if name == "task":
+        return [_task_line(args, result, state, call)]
+    if name == "shell":
+        return [_shell_line(args, result, state, call)]
     own = name
     if name == "mcp" and isinstance(args, dict) and isinstance(args.get("toolName"), str):
         own = args["toolName"]
@@ -465,6 +610,8 @@ class SdkPort:
         self._run_slots: dict[str, tuple[str, str]] = {}
         # A tarefa `_read` de cada run: `close()` as cancela, para nenhuma ficar pendente com o laço parado.
         self._reads: dict[str, asyncio.Task[None]] = {}
+        # Base do marcador de cada ponte: nova a cada processo do app.
+        self._mark_seed = secrets.token_hex(8)
         # Um por slot, criado na thread do laço: `_ensure_slot` e `_launch` não lançam duas pontes.
         self._slot_locks: dict[tuple[str, str], asyncio.Lock] = {}
         # Offset (opaco) do último evento que o `_read` leu, e o que já saiu no `pull` junto das linhas (só este é gravado).
@@ -692,6 +839,20 @@ class SdkPort:
         except Exception as exc:
             raise typed(exc) from exc
 
+    def _mark_of(self, slot: tuple[str, str]) -> str:
+        return hashlib.sha256("\0".join((self._mark_seed, *slot)).encode()).hexdigest()[:24]
+
+    def terminal_host(self, account: str, cwd: str) -> terminals.Host:
+        """Quem é dono dos comandos da conversa: o pid da ponte do slot (se viva) e o marcador dela.
+
+        O SDK não expõe o processo: `AsyncClient._owned_bridge.process` é privado, lido com `getattr`.
+        """
+        slot = slot_for(account, cwd)
+        lane = self._lanes.get(slot)
+        owned = getattr(lane.get("bridge") if lane else None, "_owned_bridge", None)
+        pid = getattr(getattr(owned, "process", None), "pid", None)
+        return terminals.Host(pid if isinstance(pid, int) else None, self._mark_of(slot))
+
     def _client(self, slot: tuple[str, str]) -> object | None:
         lane = self._lanes.get(slot)
         if lane is None:
@@ -710,6 +871,8 @@ class SdkPort:
             if slot in self._lanes:
                 return
             # Falha de rede ao lançar é falha antes do envio: tenta mais uma vez. O resto sobe com o código dele.
+            _mark_bridge_env()
+            _BRIDGE_MARK.set(self._mark_of(slot))
             for attempt in (0, 1):
                 try:
                     bridge = await AsyncClient.launch_bridge(workspace=workspace)

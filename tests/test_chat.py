@@ -192,6 +192,21 @@ def test_composer_contenteditable_paints_slash_and_links() -> None:
     assert "<textarea" not in CHAT_HTML
 
 
+def test_composer_has_its_own_undo_stack() -> None:
+    """Repintar o compositor inutiliza o desfazer nativo: atalho e `execCommand` vão para a pilha própria."""
+    keydown = CHAT_HTML[CHAT_HTML.index('pedido.addEventListener("keydown"') :]
+    undo = keydown[: keydown.index("const menuAberto")]
+    assert 'tecla === "z"' in undo and "event.ctrlKey || event.metaKey" in undo
+    assert "event.preventDefault()" in undo and "event.stopPropagation()" in undo
+    assert "andaDesfazer(" in undo
+    before = CHAT_HTML[
+        CHAT_HTML.index('pedido.addEventListener("beforeinput"') : CHAT_HTML.index('pedido.addEventListener("compositionstart"')
+    ]
+    assert '"historyUndo"' in before and '"historyRedo"' in before and "event.preventDefault()" in before
+    # O `execCommand` do editor não passa pelo `beforeinput`.
+    assert "document.execCommand = function" in CHAT_HTML
+
+
 def test_editor_document_lists_slash_commands_and_skills(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "workspace_agent.commands.user_commands_dir",
@@ -350,7 +365,8 @@ def test_composer_keeps_send_and_has_stop_button() -> None:
     assert 'enviar.setAttribute("aria-label", "Parar")' not in CHAT_HTML
     for gone in ('id="chat-envio-mais"', 'id="menu-envio"', "data-delivery="):
         assert gone not in CHAT_HTML and gone not in DESIGN
-    assert _tem('delivery || (agenteTrabalhando ? "queue" : "steer")', CHAT_HTML)
+    # Com pergunta aberta a run espera a resposta: o envio entra nela em vez de ir para a fila.
+    assert _tem('delivery || (agenteTrabalhando && !perguntaAberta ? "queue" : "steer")', CHAT_HTML)
     assert _tem('if (event.altKey && agenteTrabalhando) { enviaPedido("steer");', CHAT_HTML)
     clicks = CHAT_HTML[CHAT_HTML.index('fio.addEventListener("click"') :]
     assert _tem('closest("[data-parar]")) { post({ action: "stop" })', clicks)

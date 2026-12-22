@@ -2,6 +2,7 @@
 
 import re
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import PurePath
 
@@ -200,6 +201,38 @@ def space_id_for(name: str, taken_ids: tuple[str, ...] = ()) -> str:
     while f"{base}-{number}" in taken:
         number += 1
     return f"{base}-{number}"
+
+
+# Teto, em caracteres, da saída de um comando do agente no fio e no disco: vale a cauda.
+SHELL_OUTPUT_LIMIT = 8000
+# Estados com que a linha `status` fecha uma run.
+RUN_END = frozenset({"finished", "completed", "error", "cancelled", "expired"})
+# Estados com que uma ferramenta termina.
+TOOL_END = frozenset({"completed", "error"})
+
+
+def output_tail(text: str) -> str:
+    """A cauda da saída. O corte cai num começo de linha, para não partir um segredo que a gravação tiraria."""
+    if len(text) <= SHELL_OUTPUT_LIMIT:
+        return text
+    cut = text[-(SHELL_OUTPUT_LIMIT - 2) :]
+    newline = cut.find("\n")
+    if 0 <= newline < len(cut) - 1:
+        cut = cut[newline + 1 :]
+    return "…\n" + cut
+
+
+def live_tools(lines: Sequence[object], name: str) -> list[object]:
+    """As ferramentas `name` sem fim da run em curso, na ordem do fio. As de uma run anterior ficaram interrompidas."""
+    live: list[object] = []
+    for line in reversed(lines):
+        kind, state = getattr(line, "kind", ""), getattr(line, "state", "")
+        # A run em curso começa no último pedido (ou depois do fim da anterior).
+        if (kind == "user" and state == "") or (kind == "status" and state in RUN_END):
+            break
+        if kind == "tool" and getattr(line, "name", "") == name and state not in TOOL_END:
+            live.append(line)
+    return live[::-1]
 
 
 class AgentGone(Exception):
