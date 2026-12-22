@@ -440,7 +440,7 @@ class GuideRoutes:
                 if isinstance(listed, list):
                     return [item for item in listed if isinstance(item, dict)]
         found: list[dict[str, object]] = []
-        for item in read_conversations(spaces.space_dir(self.root, space.id) / "conversations.json"):
+        for item in read_conversations(spaces.space_dir(self.root, space.id) / "conversations.json", threads=False):
             agent = item.get("agentId")
             if not isinstance(agent, str) or not agent or agent.startswith("draft-"):
                 continue

@@ -15,7 +15,7 @@ from pathlib import Path
 import fake_sdk
 import pytest
 
-from conftest import space_scope
+from conftest import saved_records, saved_text, space_scope
 from test_chat import _hold, _runs
 from test_run import _Port
 from workspace_agent import sdk_run
@@ -110,9 +110,9 @@ def test_run_erro_sobrevive_ao_reinicio(stack, tmp_path: Path) -> None:
     item = _settle(runs, agent, run)
     assert KEY not in item.lines[-1].text and PROMPT not in item.lines[-1].text
     write_conversations(tmp_path, runs, "ana", (KEY,))
-    stored = (tmp_path / "conversations.json").read_text(encoding="utf-8")
+    stored = saved_text(tmp_path)
     assert KEY not in stored
-    record = json.loads(stored)["conversations"][0]["thread"][-1]
+    record = saved_records(tmp_path)[0]["thread"][-1]
     # O pedido continua no fio como linha do usuário; a linha de erro não o repete.
     assert record["state"] == "error" and PROMPT not in record["text"]
 
@@ -558,8 +558,7 @@ def test_chat_dispensar_e_reabrir(tmp_path: Path) -> None:
     document = runs.editor_act({"action": "dismissError"})
     assert document["runError"] is None
     write_conversations(tmp_path, runs, "pessoal", ())
-    stored = json.loads((tmp_path / "conversations.json").read_text(encoding="utf-8"))
-    marks = {item["agentId"]: item["thread"][-1]["extra"]["dismissed"] for item in stored["conversations"]}
+    marks = {item["agentId"]: item["thread"][-1]["extra"]["dismissed"] for item in saved_records(tmp_path)}
     assert marks == {"agent-1": True, "agent-2": False}
 
     again, _other = _runs()

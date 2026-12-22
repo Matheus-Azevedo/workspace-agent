@@ -40,7 +40,7 @@ from workspace_agent.editor_shell import (
     zoom_to,
 )
 from workspace_agent.keys import read_platform_key, write_key
-from conftest import with_credential
+from conftest import saved_text, with_credential
 
 ROOT = Path(__file__).resolve().parents[1]
 EXTENSION = ROOT / "editor-extension"
@@ -384,7 +384,7 @@ def test_close_keeps_the_key_out_of_conversations(tmp_path: Path) -> None:
     finally:
         stop(running)
 
-    stored = (running.copy_root / "conversations.json").read_text(encoding="utf-8")
+    stored = saved_text(running.copy_root)
     assert key not in stored
     assert "agente-1" in stored
     assert path.stat().st_mode & 0o777 == 0o600

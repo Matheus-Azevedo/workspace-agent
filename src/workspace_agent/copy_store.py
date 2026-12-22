@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import logging
 import os
+import re
 import shutil
 import threading
 from collections.abc import Callable, Iterator
@@ -214,9 +216,16 @@ def secrets_in(path: Path) -> tuple[str, ...]:
     return tuple(found)
 
 
+def _encode(payload: dict[str, object]) -> bytes:
+    return (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
 def _write(path: Path, payload: dict[str, object], private: bool) -> None:
+    _write_bytes(path, _encode(payload), private)
+
+
+def _write_bytes(path: Path, raw: bytes, private: bool) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    raw = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     temporary = path.with_suffix(".json.tmp")
     mode = 0o600 if private else 0o644
     descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
@@ -555,7 +564,67 @@ def _redact(text: str, redactions: tuple[str, ...]) -> str:
 _HIDDEN = {"key", "secret", "token", "api_key", "apiKey"}
 
 
-def read_conversations(path: Path) -> list[dict[str, object]]:
+# `conversations.json` é o índice (metadados, `threadFile`); o fio de cada conversa fica em `conversations/<nome>.json`.
+# Registro com `thread` inline é o formato antigo, lido como sempre e convertido na primeira gravação.
+CONVERSATIONS_DIR = "conversations"
+_FILE_NAME = re.compile(r"^[A-Za-z0-9._-]{1,120}$")
+_INDEX = "\0index"
+
+
+def conversation_file(root: Path, agent_id: str) -> Path:
+    """O arquivo do fio de uma conversa. Um `agentId` fora do padrão vira `x-<sha256>`: o nome nunca sai da pasta."""
+    if _FILE_NAME.match(agent_id) and not agent_id.startswith("."):
+        name = agent_id
+    else:
+        name = "x-" + hashlib.sha256(agent_id.encode("utf-8")).hexdigest()[:32]
+    return root / CONVERSATIONS_DIR / f"{name}.json"
+
+
+def _without_hidden(line: object) -> object:
+    if not isinstance(line, dict):
+        return line
+    clean = {key: value for key, value in line.items() if key not in _HIDDEN}
+    extra = clean.get("extra")
+    if isinstance(extra, dict):
+        clean["extra"] = {key: value for key, value in extra.items() if key not in _HIDDEN}
+    return clean
+
+
+def _read_thread(root: Path, agent_id: str) -> list[object] | None:
+    """O fio do arquivo da conversa. Ausente: fio vazio (o agente do SDK guarda a memória dele).
+
+    Corrompido (JSON inválido, bytes fora do UTF-8, de outro agente) vai para `<nome>.corrompido`, para a próxima
+    gravação não apagar o resto. Erro de leitura passageiro (permissão, E/S): `None`, e a conversa fica fora desta
+    subida com o arquivo intacto. O log leva só o tipo do erro, nunca o conteúdo.
+    """
+    target = conversation_file(root, agent_id)
+    try:
+        raw = target.read_bytes()
+    except FileNotFoundError:
+        _LOG.warning("Arquivo de uma conversa ausente; abre com o fio vazio.")
+        return []
+    except OSError as exc:
+        _LOG.warning("Não leu o arquivo de uma conversa (%s); fica para a próxima subida.", type(exc).__name__)
+        return None
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError):
+        data = None
+    if not isinstance(data, dict) or data.get("agentId") != agent_id or not isinstance(data.get("thread"), list):
+        _LOG.warning("Arquivo de uma conversa corrompido; guardado à parte.")
+        try:
+            os.replace(target, target.with_suffix(".corrompido"))
+        except OSError:
+            pass
+        return []
+    return [_without_hidden(line) for line in data["thread"]]
+
+
+def read_conversations(path: Path, *, threads: bool = True) -> list[dict[str, object]]:
+    """Os registros do índice. Com `threads`, o fio de cada conversa vem em `thread`, do arquivo dela ou inline.
+
+    Quem só precisa dos metadados (o guia, o Início) passa `threads=False` e não abre os arquivos das conversas.
+    """
     if not path.is_file():
         return []
     try:
@@ -574,7 +643,14 @@ def read_conversations(path: Path) -> list[dict[str, object]]:
         agent_id = item.get("agentId")
         if not isinstance(agent_id, str) or not agent_id:
             continue
-        kept.append({key: value for key, value in item.items() if key not in _HIDDEN})
+        record = {key: value for key, value in item.items() if key not in _HIDDEN}
+        if threads and "thread" not in record and "threadFile" in record:
+            thread = _read_thread(path.parent, agent_id)
+            if thread is None:
+                # Fora do quadro, o gravador mantém o registro do índice como está e não toca o arquivo.
+                continue
+            record["thread"] = thread
+        kept.append(record)
     return kept
 
 
@@ -604,8 +680,7 @@ def _line_record(line: object, redactions: tuple[str, ...]) -> dict[str, object]
     return record
 
 
-def _conversation_record(item: object, board: object, account_id: str | None, redactions: tuple[str, ...]) -> dict[str, object]:
-    lines = board.thread(item.agent_id) if board is not None else item.lines
+def _index_record(item: object, account_id: str | None, redactions: tuple[str, ...]) -> dict[str, object]:
     params = [{"id": key, "value": value} for key, value in getattr(item, "model_params", ()) or ()]
     return {
         "agentId": item.agent_id,
@@ -620,11 +695,41 @@ def _conversation_record(item: object, board: object, account_id: str | None, re
         "status": item.status,
         "cwd": getattr(item, "cwd", "") or "",
         "dirs": list(getattr(item, "dirs", ()) or ()),
-        "thread": [_line_record(line, redactions) for line in lines],
     }
 
 
-def _write_conversations(root: Path, runs: object | None, account_id: str | None, redactions: tuple[str, ...]) -> None:
+def _put_thread(root: Path, agent_id: str, lines: list[object], digests: dict[str, str] | None) -> bool:
+    """Grava o arquivo de uma conversa (tmp, fsync, replace). Mesmos bytes da última gravação: não toca o disco."""
+    target = conversation_file(root, agent_id)
+    try:
+        raw = _encode({"agentId": agent_id, "thread": lines})
+        digest = hashlib.sha256(raw).hexdigest()
+        if digests is not None and digests.get(agent_id) == digest and target.is_file():
+            return True
+        _write_bytes(target, raw, False)
+    except (OSError, ValueError) as exc:
+        # Só o tipo e o errno: nunca o conteúdo da conversa.
+        _LOG.warning("Não gravou uma conversa (%s, errno %s).", type(exc).__name__, getattr(exc, "errno", None))
+        return False
+    if digests is not None:
+        digests[agent_id] = digest
+    return True
+
+
+def _write_conversations(
+    root: Path,
+    runs: object | None,
+    account_id: str | None,
+    redactions: tuple[str, ...],
+    only: set[str] | None = None,
+    digests: dict[str, str] | None = None,
+) -> set[str]:
+    """Grava os arquivos das conversas e, por último, o índice. Devolve as conversas cujo arquivo falhou.
+
+    `only` limita às conversas marcadas (as outras ficam no índice como estão); `digests` guarda o hash dos bytes
+    gravados, para não regravar o que não mudou. O índice nunca aponta para um arquivo que não foi gravado: a conversa
+    nova cujo arquivo falhou fica fora dele nesta rodada. Falha do índice sobe (`OSError`), e a rodada inteira volta.
+    """
     path = root / "conversations.json"
     listed = ()
     board = None
@@ -634,24 +739,66 @@ def _write_conversations(root: Path, runs: object | None, account_id: str | None
             listed = tuple(item for item in board.listed() if not item.agent_id.startswith("draft-"))
     if not listed:
         _ensure(path, {"conversations": []}, False)
-        return
-    # Agentes que uma edição substituiu: o registro velho não volta do arquivo (a mescla o traria de volta).
+        return set()
+    # Agentes que uma edição substituiu: o registro velho não volta do índice e o arquivo dele é apagado.
     retired = {agent for agent in (getattr(runs, "retired", None) or ()) if isinstance(agent, str)}
+    previous = read_conversations(path, threads=False)
+    if any("thread" in record for record in previous):
+        # Formato antigo: a primeira gravação converte tudo.
+        only = None
     order: list[str] = []
     by_id: dict[str, dict[str, object]] = {}
-    for item in read_conversations(path):
-        agent = item.get("agentId")
+    for record in previous:
+        agent = record.get("agentId")
         if isinstance(agent, str) and agent not in by_id and agent not in retired and not agent.startswith("draft-"):
             order.append(agent)
-            by_id[agent] = item
-    for item in listed:
-        if item.agent_id in retired:
+            by_id[agent] = record
+    current = {item.agent_id: item for item in listed if item.agent_id not in retired}
+    failed: set[str] = set()
+    for agent in list(order):
+        record = by_id[agent]
+        if agent in current or not isinstance(record.get("thread"), list):
             continue
-        record = _conversation_record(item, board, account_id, redactions)
-        if item.agent_id not in by_id:
-            order.append(item.agent_id)
-        by_id[item.agent_id] = record
-    _write(path, {"conversations": [by_id[agent] for agent in order]}, False)
+        # Conversa só no índice (fora do quadro), ainda inline: o fio vai para o arquivo.
+        if _put_thread(root, agent, record["thread"], digests):  # type: ignore[arg-type]
+            by_id[agent] = {
+                **{key: value for key, value in record.items() if key != "thread"},
+                "threadFile": conversation_file(root, agent).name,
+            }
+        else:
+            failed.add(agent)
+    for agent, item in current.items():
+        old = by_id.get(agent)
+        if only is not None and agent not in only and old is not None and "threadFile" in old:
+            continue
+        meta = _index_record(item, account_id, redactions)
+        lines = list(board.thread(agent)) if board is not None else list(item.lines)
+        if _put_thread(root, agent, [_line_record(line, redactions) for line in lines], digests):
+            meta["threadFile"] = conversation_file(root, agent).name
+        elif old is not None and "threadFile" in old:
+            failed.add(agent)
+            meta["threadFile"] = old["threadFile"]
+        else:
+            # Arquivo novo que falhou: o índice segue com o registro antigo (inline) ou sem a conversa.
+            failed.add(agent)
+            continue
+        if agent not in by_id:
+            order.append(agent)
+        by_id[agent] = meta
+    raw = _encode({"conversations": [by_id[agent] for agent in order]})
+    digest = hashlib.sha256(raw).hexdigest()
+    if digests is None or digests.get(_INDEX) != digest or not path.is_file():
+        _write_bytes(path, raw, False)
+        if digests is not None:
+            digests[_INDEX] = digest
+    for agent in retired:
+        try:
+            conversation_file(root, agent).unlink(missing_ok=True)
+        except OSError as exc:
+            _LOG.warning("Não apagou o arquivo de uma conversa editada (%s).", type(exc).__name__)
+        if digests is not None:
+            digests.pop(agent, None)
+    return failed
 
 
 def write_conversations(
@@ -659,9 +806,11 @@ def write_conversations(
     runs: object | None,
     account_id: str | None,
     redactions: tuple[str, ...],
-) -> None:
-    """`conversations.json` do espaço: `tmp`, `fsync` e `os.replace`, sem chave nem credencial."""
-    _write_conversations(root, runs, account_id, redactions)
+    only: set[str] | None = None,
+    digests: dict[str, str] | None = None,
+) -> set[str]:
+    """As conversas do espaço: um arquivo por conversa e o índice `conversations.json`, sem chave nem credencial."""
+    return _write_conversations(root, runs, account_id, redactions, only, digests)
 
 
 def persist_copy(
@@ -698,9 +847,11 @@ def persist_copy(
 
 
 class ConversationWriter:
-    """Grava `conversations.json` a cada mudança do fio: no máximo uma vez por segundo, no fim de cada run e ao fechar.
+    """Grava as conversas a cada mudança do fio: no máximo uma vez por segundo, no fim de cada run e ao fechar.
 
-    O runtime é o único escritor do arquivo do seu espaço (lock do espaço). A troca é atômica, com `fsync`.
+    O runtime é o único escritor dos arquivos do seu espaço (lock do espaço). A troca é atômica, com `fsync`.
+    Com `write_some(lote)` (lote `None` = todas), grava só as conversas marcadas e devolve as que falharam, que
+    continuam marcadas. A gravação roda na thread do gravador: `settled` só marca e acorda, nunca toca o disco.
     """
 
     def __init__(
@@ -710,30 +861,67 @@ class ConversationWriter:
         *,
         interval: float = 1.0,
         clock: Callable[[], float] | None = None,
+        write_some: Callable[[set[str] | None], set[str]] | None = None,
     ) -> None:
         import time
 
         self._write = write
+        self._write_some = write_some
         self._changes = changes
         self.interval = interval
         self._clock = clock if clock is not None else time.monotonic
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._marked = threading.Event()
+        self._urgent = threading.Event()
+        # As conversas a gravar. `_everything`: uma mudança sem agente (`changes`), vale como todas. Lock só do conjunto,
+        # nunca retido durante a cópia do fio nem a escrita.
+        self._dirty: set[str] = set()
+        self._everything = False
+        self._dirty_lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._last = float("-inf")
         self.writes = 0
 
-    def flush(self) -> None:
-        """Grava agora. Nunca levanta por erro de disco: `flush` é o `on_settled` do chat e do cancelar.
+    def _take(self, agent: str | None, everything: bool) -> set[str] | None:
+        with self._dirty_lock:
+            if everything or self._everything:
+                batch: set[str] | None = None
+            else:
+                batch = set(self._dirty)
+                if agent:
+                    batch.add(agent)
+            self._dirty.clear()
+            self._everything = False
+        return batch
+
+    def _rearm(self, batch: set[str] | None) -> None:
+        with self._dirty_lock:
+            if batch is None:
+                self._everything = True
+            else:
+                self._dirty.update(batch)
+        self._marked.set()
+
+    def flush(self, agent: str | None = None) -> None:
+        """Grava agora: tudo, ou o que está marcado mais `agent`. Nunca levanta por erro de disco.
 
         Se não gravou, rearma a gravação: o `_loop` tenta de novo na rodada seguinte, sem esperar outra mudança.
         """
+        self._run(self._take(agent, agent is None))
+
+    def _run(self, batch: set[str] | None) -> None:
+        if batch is not None and not batch:
+            return
         with self._lock:
             saved = False
+            failed: set[str] = set()
             for _attempt in range(3):
                 try:
-                    self._write()
+                    if self._write_some is not None:
+                        failed = set(self._write_some(batch) or ())
+                    else:
+                        self._write()
                     saved = True
                     break
                 except RuntimeError:
@@ -750,12 +938,24 @@ class ConversationWriter:
             self._last = self._clock()
             if saved:
                 self.writes += 1
+                if failed:
+                    self._rearm(failed)
             else:
-                self._marked.set()
+                self._rearm(batch)
 
-    def mark(self) -> None:
-        """O fio mudou sem passar por `changes` (linhas puxadas da porta): grava na próxima volta."""
+    def mark(self, agent: str | None = None) -> None:
+        """O fio de `agent` mudou (sem agente: qualquer um): grava na próxima volta."""
+        with self._dirty_lock:
+            if agent:
+                self._dirty.add(agent)
+            else:
+                self._everything = True
         self._marked.set()
+
+    def settled(self, agent: str | None = None) -> None:
+        """A run de `agent` terminou: grava já, na thread do gravador (quem avisa segura a trava do estado)."""
+        self.mark(agent)
+        self._urgent.set()
 
     def start(self) -> None:
         if self._thread is not None:
@@ -769,25 +969,28 @@ class ConversationWriter:
         while not self._stop.is_set():
             count = self._changes.wait(seen, 0.25)  # type: ignore[attr-defined]
             if count != seen:
+                # A mudança não diz de que conversa é: todas são candidatas, e o hash dos bytes poupa as iguais.
                 seen = count
-                dirty = True
+                self.mark()
             if self._marked.is_set():
                 self._marked.clear()
                 dirty = True
             if not dirty:
                 continue
             wait = self._last + self.interval - self._clock()
-            if wait > 0:
+            if wait > 0 and not self._urgent.is_set():
                 self._stop.wait(min(wait, 0.25))
                 continue
+            self._urgent.clear()
             dirty = False
+            batch = self._take(None, False)
             try:
-                self.flush()
+                self._run(batch)
             except Exception as exc:
                 # Cinto: a thread de gravação não morre por nada que `flush` deixe passar.
                 _LOG.warning("Gravação das conversas falhou (%s).", type(exc).__name__)
                 self._last = self._clock()
-                self._marked.set()
+                self._rearm(batch)
 
     def stop(self) -> None:
         self._stop.set()

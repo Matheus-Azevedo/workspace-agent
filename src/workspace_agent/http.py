@@ -30,7 +30,7 @@ from workspace_agent import spaces
 from workspace_agent.copy_store import account_of, secrets_in
 from workspace_agent.claude_keys import confirm_admin_key, confirm_claude_key
 from workspace_agent.keys import PlatformKeys, confirm_account, read_platform_key
-from workspace_agent.chat import merge_model_choice
+from workspace_agent.chat import TOP_FIELDS, merge_model_choice
 from workspace_agent.models import (
     ModelChoice,
     ModelOption,
@@ -552,9 +552,15 @@ class Listener:
         return runs.editor_act(action)
 
     CHAT_WAIT = 10.0
+    # Depois de acordar, o long-poll espera este tanto (fora da trava do `Runs`) para juntar os deltas que vêm atrás.
+    # Lida como `Listener.CHAT_COALESCE`: os testes chamam `chat_wait` com outro objeto no lugar do listener.
+    CHAT_COALESCE = 0.06
 
     def chat_payload(self, document: dict[str, object], since: str, agent: str) -> dict[str, object]:
-        """O webview desenha por blocos. Com a revisão que ele mostra, vai só o sufixo que mudou."""
+        """O webview desenha por blocos. Com a revisão que ele mostra, vai só o sufixo que mudou.
+
+        Dos campos do topo (`TOP_FIELDS`) vão só os que mudaram depois dessa revisão; o ausente vale o que o cliente tem.
+        """
         runs = self.chat_runs
         if runs is None or "blocks" not in document:
             return document
@@ -564,6 +570,12 @@ class Listener:
         if patch is not None:
             out.pop("blocks", None)
             out["patch"] = patch
+            reader = getattr(runs, "stale_fields", None)
+            stale = reader(agent, since) if reader is not None else None
+            if stale is not None:
+                for field in TOP_FIELDS:
+                    if field not in stale:
+                        out.pop(field, None)
         return out
 
     def chat_wait(self, since: str, agent: str, wait: bool) -> dict[str, object]:
@@ -581,8 +593,9 @@ class Listener:
         deadline = time.monotonic() + self.CHAT_WAIT
         while True:
             remaining = deadline - time.monotonic()
-            if remaining > 0:
-                runs.changes.wait(seen, remaining)
+            if remaining > 0 and runs.changes.wait(seen, remaining) != seen:
+                # Um delta raramente vem só: a janela junta os seguintes numa montagem e numa resposta.
+                time.sleep(max(0.0, min(Listener.CHAT_COALESCE, deadline - time.monotonic())))
             seen = runs.changes.count
             document = self.chat_document()
             if remaining <= 0 or Listener._chat_mark(document) != mark:
@@ -653,6 +666,7 @@ class Listener:
             pick=self.pick,
             home_port=self.home_port,
         )
+        self._sources_changed()
         self._refresh_gate()
         document = self.settings_document()
         package = self._icon_package(action)
@@ -710,11 +724,18 @@ class Listener:
         except Exception:
             listed = None
         self._models = listed if listed is not None else []
+        self._sources_changed()
         if listed is not None and self.on_models is not None:
             try:
                 self.on_models(listed)
             except OSError:
                 pass
+
+    def _sources_changed(self) -> None:
+        """Modelos, skills ou MCP mudaram: o chat relê as fontes na próxima montagem, sem esperar o prazo do cache."""
+        invalidate = getattr(getattr(self, "chat_runs", None), "invalidate_sources", None)
+        if invalidate is not None:
+            invalidate()
 
     def _cursor_key(self) -> str | None:
         """A chave que vai a `api.cursor.com`: só a de conta do Cursor, nunca a de outro provedor."""

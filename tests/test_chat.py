@@ -20,7 +20,7 @@ from workspace_agent.keys import read_platform_key
 from workspace_agent.domain import AgentGone, Folder, KeyGate, KeyRecord, LocalRun, RunLine
 from workspace_agent.runs import RunRequest, Runs
 from workspace_agent.sdk_run import SdkPort, lines_from_message
-from conftest import space_scope
+from conftest import saved_records, saved_text, space_scope
 from test_espacos import _apply
 from test_run import _Port, _home, _token, _up
 
@@ -946,15 +946,15 @@ def test_chat_conversa_sem_segredo(tmp_path: Path) -> None:
         assert status == 201
         agent = json.loads(body)["agentId"]
         assert _until(lambda: stored.is_file() and agent in stored.read_text(encoding="utf-8"), 3.0)
-        during = stored.read_text(encoding="utf-8")
+        during = saved_text(stored.parent)
     finally:
         _close(app)
-    after = stored.read_text(encoding="utf-8")
+    after = saved_text(stored.parent)
     for text in (during, after):
         assert ANA_KEY not in text
         assert credential not in text
         assert secret not in text
-    record = next(item for item in json.loads(after)["conversations"] if item["agentId"] == agent)
+    record = next(item for item in saved_records(stored.parent) if item["agentId"] == agent)
     assert record["folder"] == "workspace-neoron"
     assert record["account"] == "ana"
     assert record["cwd"] == space.main.path
@@ -984,10 +984,11 @@ def test_chat_queda_do_processo(tmp_path: Path) -> None:
         assert status == 200
         assert "texto parcial da run" in thread
         # O runtime cai aqui: sem `stop` e sem fechar a janela. O gravador já pôs o texto no disco.
-        assert _until(lambda: stored.is_file() and "texto parcial da run" in stored.read_text(encoding="utf-8"), 3.0)
+        assert _until(lambda: "texto parcial da run" in saved_text(root), 3.0)
         assert app.running.process.running is True
         assert app.running.runs.board.any_running()
         assert not (root / "conversations.json.tmp").exists()
+        assert not list((root / "conversations").glob("*.tmp"))
         # No máximo uma gravação por segundo, mesmo com muitas mudanças seguidas.
         writer = app.running.writer
         before = writer.writes
@@ -1317,7 +1318,7 @@ def test_chat_sair_e_entrar_de_novo_acha_as_conversas(tmp_path: Path) -> None:
     _hold(runs, "agent-pessoal", "repo", "pessoal", "fio pessoal")
     sign_out(tmp_path, "pessoal")
     write_conversations(tmp_path, runs, "pessoal", ("chave-pessoal-123456",))
-    stored = (tmp_path / "conversations.json").read_text(encoding="utf-8")
+    stored = saved_text(tmp_path)
     assert "agent-pessoal" in stored
     assert "chave-pessoal-123456" not in stored
     put_account(tmp_path / "accounts.json", "pessoal", "Ana", None, "chave-pessoal-654321")

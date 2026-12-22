@@ -6,6 +6,8 @@ import html
 import json
 import re
 import secrets
+import threading
+from collections import OrderedDict
 from functools import lru_cache
 from collections.abc import Callable, Sequence
 
@@ -819,12 +821,84 @@ def _state(value: object) -> str:
     return ""
 
 
+class LineCache:
+    """O HTML de cada peça do fio pela chave do seu conteúdo. A chave carrega tudo o que a peça grava no HTML.
+
+    Devolve o mesmo objeto `str` a cada acerto: `ThreadSnapshots.update` compara bloco a bloco e fecha por identidade.
+    """
+
+    def __init__(self, limit: int = 2048) -> None:
+        self.limit = limit
+        self._items: OrderedDict[tuple[object, ...], str] = OrderedDict()
+        self._lock = threading.Lock()
+        self.hits = 0
+        self.misses = 0
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    def get(self, key: tuple[object, ...], build: Callable[[], str]) -> str:
+        with self._lock:
+            found = self._items.get(key)
+            if found is not None:
+                self._items.move_to_end(key)
+                self.hits += 1
+                return found
+        built = build()
+        with self._lock:
+            self.misses += 1
+            self._items[key] = built
+            self._items.move_to_end(key)
+            while len(self._items) > self.limit:
+                self._items.popitem(last=False)
+        return built
+
+    def clear(self) -> None:
+        with self._lock:
+            self._items.clear()
+            self.hits = 0
+            self.misses = 0
+
+
+LINE_CACHE = LineCache()
+_DEFAULT_CACHE = object()
+
+
+def _extra_key(line: object) -> str:
+    extra = getattr(line, "extra", {}) or {}
+    return json.dumps(extra, sort_keys=True, ensure_ascii=False, default=str)
+
+
+def _line_key(line: object) -> tuple[object, ...]:
+    return (
+        getattr(line, "kind", ""),
+        getattr(line, "state", ""),
+        getattr(line, "text", ""),
+        getattr(line, "name", ""),
+        _extra_key(line),
+    )
+
+
+def _live_markdown(text: str) -> str:
+    """O texto que ainda chega: renderizado direto, sem entrar no LRU do markdown (cada delta seria uma chave nova)."""
+    return _blocks(text.replace("\r\n", "\n").split("\n"))
+
+
 def thread_view(
     lines: Sequence[object],
     status: str,
     pending: dict[str, object] | None = None,
     image_url: Callable[[str], str] | None = None,
+    line_cache: object = _DEFAULT_CACHE,
 ) -> dict[str, object]:
+    """O fio em blocos HTML. `line_cache=None` refaz tudo (o teste compara as duas vistas)."""
+    cache: LineCache | None = LINE_CACHE if line_cache is _DEFAULT_CACHE else line_cache  # type: ignore[assignment]
+
+    def piece(key: tuple[object, ...] | None, build: Callable[[], str]) -> str:
+        if cache is None or key is None:
+            return build()
+        return cache.get(key, build)
+
     running = status == "running"
     steps = []
     tools = [line for line in lines if getattr(line, "kind", "") == "tool"]
@@ -862,25 +936,38 @@ def thread_view(
         text = getattr(line, "text", "")
         if kind == "user" and getattr(line, "state", "") == "steer":
             pieces.append(
-                f'<p class="steer-mark">{STEER_MARK}</p><p class="user">{_user_html(text)}</p>'
+                piece(
+                    ("steer", text),
+                    lambda: f'<p class="steer-mark">{STEER_MARK}</p><p class="user">{_user_html(text)}</p>',
+                )
             )
             index += 1
         elif kind == "user" and getattr(line, "state", "") == "queued":
             pieces.append(
-                f'<p class="steer-mark">{QUEUE_MARK}</p><p class="user">{_user_html(text)}</p>'
+                piece(
+                    ("queued", text),
+                    lambda: f'<p class="steer-mark">{QUEUE_MARK}</p><p class="user">{_user_html(text)}</p>',
+                )
             )
             index += 1
         elif kind == "user" and getattr(line, "state", "") == "":
-            pieces.append(_user_row(index, text))
+            # O `data-line` grava a posição da linha no HTML: o índice entra na chave.
+            row = index
+            pieces.append(piece(("user", row, text), lambda: _user_row(row, text)))
             index += 1
         elif kind == "user":
-            pieces.append(f'<p class="user">{_user_html(text)}</p>')
+            pieces.append(piece(("user-x", text), lambda: f'<p class="user">{_user_html(text)}</p>'))
             index += 1
         elif kind == "summary" and text.strip():
-            pieces.append(_summary(text))
+            pieces.append(piece(("summary", text), lambda: _summary(text)))
             index += 1
         elif kind == "assistant" and text:
-            pieces.append('<div class="assistant md">' + render_markdown(text) + "</div>")
+            if running and index == last_real:
+                pieces.append('<div class="assistant md">' + _live_markdown(text) + "</div>")
+            else:
+                pieces.append(
+                    piece(("assistant", text), lambda: '<div class="assistant md">' + render_markdown(text) + "</div>")
+                )
             index += 1
         elif kind in {"tool", "thinking"}:
             # Como no Cursor: um resumo de ferramentas e no máximo um «Pensou»
@@ -897,26 +984,44 @@ def thread_view(
                 cursor += 1
             live_here = running and last_real >= index and last_real < cursor
             if tools_batch:
-                pieces.append(_activity_box(tools_batch, current_tool, activity, running))
+                # A caixa grava o próprio número e marca a ferramenta em curso pela posição dentro do lote.
+                batch, box_id = tools_batch, activity
+                current_pos = next((spot for spot, item in enumerate(batch) if item is current_tool), -1)
+                pieces.append(
+                    piece(
+                        ("box", box_id, current_pos, tuple(_line_key(item) for item in batch)),
+                        lambda: _activity_box(batch, current_tool, box_id, running),
+                    )
+                )
                 activity += 1
             merged = _merge_thinking(thoughts)
             if merged is not None:
                 thinking_live = live_here and getattr(lines[last_real], "kind", "") == "thinking"
-                pieces.append(_thinking(merged, index, thinking_live))
+                thought, think_at = merged, index
+                if thinking_live:
+                    pieces.append(_thinking(thought, think_at, True))
+                else:
+                    pieces.append(
+                        piece(
+                            ("think", think_at, getattr(thought, "text", ""), _extra_key(thought)),
+                            lambda: _thinking(thought, think_at, False),
+                        )
+                    )
             index = cursor
         elif kind == "plan":
-            pieces.append(_plan(line, todo_states))
+            todo_key = tuple(sorted(todo_states.items()))
+            pieces.append(piece(("plan", _line_key(line), todo_key), lambda: _plan(line, todo_states)))
             index += 1
         elif kind == "todos" and index == last_todos:
-            pieces.append(_todos(line))
+            pieces.append(piece(("todos", _line_key(line)), lambda: _todos(line)))
             index += 1
         elif kind == "todos":
             index += 1
         elif kind == "question":
             if getattr(line, "state", "") in {"answered", "skipped"}:
-                pieces.append(_answered(line))
+                pieces.append(piece(("answered", _line_key(line)), lambda: _answered(line)))
             else:
-                pieces.append(_question(line))
+                pieces.append(piece(("question", _line_key(line)), lambda: _question(line)))
             index += 1
         elif kind == "image":
             pieces.append(_image(line, image_url))
@@ -947,6 +1052,23 @@ def thread_view(
     }
 
 
+# Campos do documento que só vão ao cliente em dia quando mudaram; ausentes, valem os que ele já tem.
+# Os outros (estado da run, avisos, conta, pasta, modelo escolhido) vão sempre.
+TOP_FIELDS = (
+    "models",
+    "modes",
+    "slash",
+    "search",
+    "tabs",
+    "history",
+    "steps",
+    "contextUsage",
+    "placeholder",
+    "emptyText",
+    "modelsLabel",
+)
+
+
 class ThreadSnapshots:
     """Revisão do documento do chat e a revisão em que cada bloco do fio mudou.
 
@@ -964,6 +1086,17 @@ class ThreadSnapshots:
         self._blocks: list[str] = []
         self._revs: list[int] = []
         self._sig = ""
+        # Campo do topo → revisão em que mudou, e a assinatura dele; a conta e a pasta junto do agente.
+        self._fields: dict[str, int] = {}
+        self._fsig: dict[str, str] = {}
+        self._place: tuple[object, object] = (None, None)
+
+    def _mark_fields(self, document: dict[str, object], everything: bool) -> None:
+        for field in TOP_FIELDS:
+            sig = json.dumps(document.get(field), sort_keys=True, ensure_ascii=False, default=str)
+            if everything or self._fsig.get(field) != sig:
+                self._fields[field] = self._rev
+                self._fsig[field] = sig
 
     def token(self) -> str:
         return f"{self.epoch}.{self._rev}"
@@ -975,6 +1108,7 @@ class ThreadSnapshots:
             ensure_ascii=False,
             default=str,
         )
+        place = (document.get("account"), document.get("folder"))
         if agent != self._agent:
             self._rev += 1
             self._agent = agent
@@ -982,6 +1116,8 @@ class ThreadSnapshots:
             self._blocks = list(blocks)
             self._revs = [self._rev] * len(blocks)
             self._sig = sig
+            self._place = place
+            self._mark_fields(document, True)
             return self.token()
         old = self._blocks
         changed = [index for index, block in enumerate(blocks) if index >= len(old) or old[index] != block]
@@ -993,8 +1129,21 @@ class ThreadSnapshots:
                 revs[index] = self._rev
             self._revs = revs
             self._blocks = list(blocks)
+            if sig != self._sig:
+                self._mark_fields(document, place != self._place)
+            self._place = place
             self._sig = sig
         return self.token()
+
+    def stale(self, agent: object, token: str) -> set[str] | None:
+        """Os campos do topo que mudaram depois da revisão `token`. `None`: revisão desconhecida, vai tudo."""
+        epoch, _, raw = str(token or "").partition(".")
+        if agent != self._agent or epoch != self.epoch or not raw.isdigit():
+            return None
+        seen = int(raw)
+        if seen < self._since or seen > self._rev:
+            return None
+        return {field for field in TOP_FIELDS if self._fields.get(field, 0) > seen}
 
     def patch(self, agent: object, token: str) -> dict[str, object] | None:
         epoch, _, raw = str(token or "").partition(".")
