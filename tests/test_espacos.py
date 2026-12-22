@@ -15,6 +15,7 @@ from workspace_agent.copy_store import put_account
 from workspace_agent.domain import Folder, Space, space_id_for, validate_space
 from workspace_agent.editor_settings import EditorSettings
 from workspace_agent.spaces import create_space, list_spaces, read_space, space_dir, workspace_file
+from conftest import saved_text
 
 
 def _dirs(tmp_path: Path, *names: str) -> tuple[Folder, ...]:
@@ -646,7 +647,7 @@ def test_espaco_fechar_com_run_em_curso(tmp_path: Path) -> None:
     assert port.closed is True
     assert not (root / "runtime.json").exists()
     assert lock_is_free(root / "espaco.lock")
-    stored = (root / "conversations.json").read_text(encoding="utf-8")
+    stored = saved_text(root)
     assert "pronto no fim" in stored
     notes = " ".join(note.text for note in app.running.listener.journal.entries())
     assert "run em curso" in notes

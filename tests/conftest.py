@@ -53,6 +53,19 @@ def space_scope(*folders: Folder, name: str | None = None, account: str = "", sp
     return Scope(space_id, shown, account, tuple(folders))
 
 
+def saved_text(root: Path) -> str:
+    """Tudo o que o espaço gravou das conversas: o índice `conversations.json` e o arquivo de cada uma."""
+    parts = [root / "conversations.json", *sorted((root / "conversations").glob("*.json"))]
+    return "\n".join(path.read_text(encoding="utf-8") for path in parts if path.is_file())
+
+
+def saved_records(root: Path) -> list[dict[str, object]]:
+    """Os registros do índice com o fio de cada conversa em `thread`, venha do arquivo dela ou inline."""
+    from workspace_agent.copy_store import read_conversations
+
+    return read_conversations(root / "conversations.json")
+
+
 def with_credential(raw: bytes) -> bytes:
     """O pedido da janela leva a credencial interna; pedido que já traz `Authorization` fica igual."""
     head, sep, body = raw.partition(b"\r\n\r\n")

@@ -766,7 +766,7 @@ class Lobby:
 
     def _other_account_conversations(self, space: Space, account_id: str) -> int:
         """Conversas do espaço que guardam outra conta que não a escolhida: somem da lista, sem apagar."""
-        found = read_conversations(spaces.space_dir(self.root, space.id) / "conversations.json")
+        found = read_conversations(spaces.space_dir(self.root, space.id) / "conversations.json", threads=False)
         return sum(1 for item in found if isinstance(item.get("account"), str) and item["account"] and item["account"] != account_id)
 
     def _rename_account(self, action: dict[str, object]) -> dict[str, object]:
