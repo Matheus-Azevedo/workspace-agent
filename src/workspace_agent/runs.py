@@ -14,6 +14,7 @@ from pathlib import Path
 
 from workspace_agent.chat import (
     ACCOUNT_URL,
+    CHECKPOINT_NOTE,
     EMPTY,
     MODES,
     NOTICE_EMPTY,
@@ -81,6 +82,9 @@ class RunRequest:
         self.account = ""
         self.agent_id = ""
         self.mode = ""
+        # Só o `reattach`: a run a religar e o offset (opaco) até onde o fio dela já foi gravado.
+        self.run_id = ""
+        self.offset = ""
 
 
 class Opened:
@@ -128,6 +132,8 @@ MESSAGES = {
     "empty": "Ainda não há conversa a resumir.",
     "no_summary": "O resumo não veio. Tente de novo.",
     "claude": "Não há resumo neste espaço.",
+    # `restoreCheckpoint`: a porta Claude não conseguiu o `rewind_files` (o texto do SDK traz `stderr` e nunca sai).
+    "rewind": "Não foi possível restaurar os arquivos.",
 }
 SUMMARY_RUNNING = "Pare a run antes de resumir."
 # `edit`: só estas frases. O aviso do espaço Claude vale enquanto o fork da sessão (tasks 2.14 e 2.15) não existe.
@@ -135,6 +141,10 @@ EDIT_RUNNING = "Pare a run antes de editar."
 EDIT_CHANGED = "O fio mudou."
 EDIT_SUMMARIZING = "Aguarde o resumo antes de editar."
 EDIT_CLAUDE = "Editar ainda não está disponível neste espaço."
+# `restoreCheckpoint` (Restore checkpoint, só no espaço Claude): só estas frases.
+CHECKPOINT_UNAVAILABLE = "O SDK não oferece checkpoint"
+CHECKPOINT_RUNNING = "Pare a run antes de restaurar"
+CHECKPOINT_NONE = "Esta mensagem não tem checkpoint"
 # Aviso no fio quando a transcrição semeada perdeu as trocas mais antigas.
 SEED_NOTICE = "Conversa anterior cortada"
 # Limite, em caracteres, das mensagens anteriores que o agente novo recebe no primeiro prompt. Sem fonte no SDK
@@ -146,6 +156,15 @@ SEED_HEAD = (
 )
 SEED_TAIL = "Mensagem atual do usuário (responda a esta):"
 RUN_FAILED = "A run terminou com erro."
+# Reanexar a run depois de reiniciar o app (tasks 4.3 e 4.4). Redação e prazos escolhidos aqui (TBD do code-spec).
+REATTACH_FAILED = "Não foi possível reconectar a esta run depois de reiniciar."
+ORPHAN_NOTE = "A run perdeu o processo dono ao reiniciar e foi cancelada."
+REATTACHING = "Reconectando a run. Tente de novo em instantes."
+# `error_code` com que o SDK fecha a run cujo processo dono morreu (lido no bundle do SDK).
+ORPHAN_CODE = "orphaned_process"
+# Tentativas de reanexar quando a rede falha (a primeira mais as repetições) e o recuo, em segundos, antes de cada repetição.
+REATTACH_TRIES = 3
+REATTACH_BACKOFF = (2.0, 5.0)
 CANCEL_TIMEOUT = "O Cursor não confirmou o cancelamento. Tente de novo."
 SENDING = "Enviando…"
 CANCELLING = "Cancelando…"
@@ -215,7 +234,7 @@ def absorb(lines: list[RunLine], line: RunLine) -> None:
             if old.extra.get("call") == call:
                 lines[index] = line
                 return
-    previous = next((old for old in reversed(lines) if old.kind != "status"), None)
+    previous = next((old for old in reversed(lines) if old.kind not in {"status", "checkpoint"}), None)
     if line.delta and previous is not None and previous.kind == line.kind:
         # Token do stream: concatena tal como veio. A heurística abaixo é para mensagens
         # completas (eco de messages() e histórico) e apagaria tokens repetidos.
@@ -406,6 +425,8 @@ class Runs:
         self._sources_generation = 0
         self._sources_lock = threading.Lock()
         self.clock: Callable[[], float] = time.monotonic
+        # O recuo entre as tentativas de `reattach`: os testes trocam por um que não dorme.
+        self.pause: Callable[[float], None] = time.sleep
         # Um lock de pull por run: puxar uma run pendurada não impede as outras.
         self._pulls: dict[tuple[str, str], threading.Lock] = {}
         # Agentes com uma ação ao SDK em curso (enviar, steer, continuar): a segunda recebe 409.
@@ -533,6 +554,9 @@ class Runs:
         item = self.board.get(agent_id, run_id)
         if item is None or item.status != "running":
             return True
+        if item.reattach:
+            # A run voltou do disco e ainda não existe na porta: o `pull` levantaria erro. `reattach()` religa e puxa.
+            return True
         gate = self._pulls.setdefault((agent_id, run_id), threading.Lock())
         if not gate.acquire(blocking=False):
             if not patient:
@@ -544,11 +568,15 @@ class Runs:
         settled = False
         try:
             item = self.board.get(agent_id, run_id)
-            if item is None or item.status != "running":
+            if item is None or item.status != "running" or item.reattach:
                 return True
+            offset: object = None
             try:
                 with self._io():
                     fresh = coalesce(list(self.port.pull(agent_id, run_id)))  # type: ignore[attr-defined]
+                    # Logo depois do pull, com o lock de pull preso: é o offset das linhas que acabaram de sair.
+                    offset_of = getattr(self.port, "offset_of", None)
+                    offset = offset_of(run_id) if callable(offset_of) else None
             except Exception as exc:
                 if failed is not None:
                     failed.append(exc)
@@ -563,6 +591,11 @@ class Runs:
             else:
                 was_running = item.status == "running"
                 self._apply_lines(agent_id, item, fresh)
+                # Depois das linhas: quem grava lê o offset antes do fio, e o offset nunca passa do que já entrou nele.
+                if item.status != "running":
+                    item.offset = None
+                elif isinstance(offset, str) and offset:
+                    item.offset = offset
                 settled = was_running and item.status != "running"
         finally:
             gate.release()
@@ -585,6 +618,10 @@ class Runs:
     def _apply_lines(self, agent_id: str, item: LocalRun, fresh: list[RunLine]) -> None:
         folder = self._path_of(agent_id)
         for line in fresh:
+            if line.kind == "checkpoint":
+                # O eco do prompt (Claude): o `uuid` vai à linha `user` do turno e a linha em si não entra no fio.
+                self._bind_checkpoint(item, line)
+                continue
             if line.kind == "image" and isinstance(line.extra.get("path"), str) and folder:
                 path = Path(str(line.extra["path"]))
                 line.extra["path"] = str(path if path.is_absolute() else Path(folder) / path)
@@ -592,6 +629,9 @@ class Runs:
                 if line.state == "error":
                     line.text = self._clean_error(agent_id, line.text)
                     line.extra.setdefault("dismissed", False)
+                elif line.state == "cancelled" and line.extra.get("code") == ORPHAN_CODE:
+                    # Run reanexada cujo processo dono morreu: não é erro, e o fio diz o que houve (`thread_view` a desenha).
+                    line.text = ORPHAN_NOTE
                 item.lines.append(line)
                 if line.state:
                     item.status = line.state
@@ -599,6 +639,18 @@ class Runs:
             absorb(item.lines, line)
         if fresh:
             self.on_lines(agent_id)
+
+    @staticmethod
+    def _bind_checkpoint(item: LocalRun, line: RunLine) -> None:
+        """Grava o `uuid` do prompt na última linha `user` (sem marca) da run que ainda não tem um."""
+        uuid = line.extra.get("uuid")
+        if not isinstance(uuid, str) or not uuid:
+            return
+        for entry in reversed(item.lines):
+            if entry.kind == "user" and entry.state == "":
+                if not entry.extra.get("uuid"):
+                    entry.extra["uuid"] = uuid
+                return
 
     def _clean_error(self, agent_id: str, text: str) -> str:
         """O motivo do erro como vai ao fio e ao disco: sem a chave nem trechos do último pedido, e curto.
@@ -665,12 +717,12 @@ class Runs:
             item = self.board.get(agent_id, run_id) or item
             if not item.lines or item.lines[-1].kind != "status":
                 item.lines.append(RunLine("status", state=item.status))
-        # A linha `summary` e o aviso de transcrição cortada são do editor: o celular não os recebe
-        # (`render_line` os mostraria como `status`).
+        # A linha `summary`, o aviso de transcrição cortada e a nota do checkpoint são do editor: o celular não os
+        # recebe (`render_line` os mostraria como `status`).
         body = "\n".join(
             render_line(line)
             for line in self.board.thread(agent_id)
-            if line.kind != "summary" and line.state != "seed_trimmed"
+            if line.kind != "summary" and line.state not in {"seed_trimmed", "checkpoint_restored"}
         )
         if body:
             body += "\n"
@@ -922,6 +974,9 @@ class Runs:
             return _text(404, "Essa run não existe.")
         if item.status != "running":
             return _text(409, "Essa run já não pode ser cancelada.")
+        if item.reattach:
+            # A porta ainda não tem esta run: o cancelar falharia sem dizer por quê.
+            return _text(409, REATTACHING)
         if agent_id in self._cancelling:
             return _text(409, CANCELLING)
         self._cancelling.add(agent_id)
@@ -989,11 +1044,23 @@ class Runs:
             if not isinstance(run_id, str) or not run_id:
                 run_id = agent_id
             status = raw.get("status") if isinstance(raw.get("status"), str) else "finished"
-            if status == "running":
+            offset = raw.get("offset")
+            # Só marca «a reanexar»: não chama o SDK (o boot segue só de memória). Sem offset, ou numa porta sem
+            # `reattach` (Claude), a run em curso vira `finished`, como sempre.
+            reattach = (
+                status == "running"
+                and isinstance(offset, str)
+                and bool(offset)
+                and getattr(self.port, "reattach", None) is not None
+            )
+            if status == "running" and not reattach:
                 status = "finished"
             folder = raw.get("folder") if isinstance(raw.get("folder"), str) else ""
             account = raw.get("account") if isinstance(raw.get("account"), str) else ""
             item = LocalRun(agent_id, run_id, status, folder, account)
+            if reattach:
+                item.offset = offset  # type: ignore[assignment]
+                item.reattach = True
             title = raw.get("title")
             item.title = title if isinstance(title, str) and title else agent_id
             item.tab_open = raw.get("open") is not False
@@ -1019,6 +1086,98 @@ class Runs:
                     if parsed is not None:
                         item.lines.append(parsed)
             self.board.hold(item)
+
+    @_guarded
+    def reattach(self) -> None:
+        """Religa à porta as runs que `restore` marcou «a reanexar». Roda em thread (`__main__`), nunca no boot.
+
+        O SDK diz o estado real de cada run: terminal reproduz o que faltou no fio e fixa `finished`, `error` ou
+        `cancelled`; a órfã vira `cancelled` com a nota. Falha de rede repete até `REATTACH_TRIES`; o resto, ou as
+        tentativas esgotadas, deixa a run em `error` com `REATTACH_FAILED`. Nunca inventa `finished`.
+        """
+        pending = [(item.agent_id, item.run_id) for item in self.board.listed() if item.reattach and item.status == "running"]
+        for agent_id, run_id in pending:
+            try:
+                self._reattach_one(agent_id, run_id)
+            except Exception:
+                # A thread não morre por nada que a porta deixe passar: a run sai de `running` com o erro.
+                self._reattach_failed(agent_id, run_id)
+
+    def _reattach_one(self, agent_id: str, run_id: str) -> None:
+        item = self.board.get(agent_id, run_id)
+        if item is None or not item.reattach or item.status != "running":
+            return
+        gate = self._pulls.setdefault((agent_id, run_id), threading.Lock())
+        # Nunca esperar o lock de pull com a trava do estado: quem o segura precisa dela para aplicar as linhas.
+        with self._io():
+            got = gate.acquire(timeout=PULL_WAIT)
+        if not got:
+            return
+        outcome = ""
+        try:
+            while True:
+                item = self.board.get(agent_id, run_id)
+                # Com o lock de pull, reconfere: dois `reattach()` seguidos chamam o SDK uma vez.
+                if item is None or item.status != "running" or not item.reattach:
+                    break
+                request = self._reattach_request(item)
+                try:
+                    with self._io():
+                        self.port.reattach(request)  # type: ignore[attr-defined]
+                except AgentGone:
+                    outcome = "failed"
+                    break
+                except Exception as exc:
+                    item = self.board.get(agent_id, run_id)
+                    if item is None or item.status != "running":
+                        break
+                    if getattr(exc, "code", "other") in {"network", "timeout"}:
+                        item.reattach_failures += 1
+                        if item.reattach_failures < REATTACH_TRIES:
+                            pause = REATTACH_BACKOFF[min(item.reattach_failures, len(REATTACH_BACKOFF)) - 1]
+                            with self._io():
+                                self.pause(pause)
+                            continue
+                    outcome = "failed"
+                    break
+                item = self.board.get(agent_id, run_id)
+                if item is not None and item.status == "running":
+                    item.reattach = False
+                    outcome = "ok"
+                break
+        finally:
+            gate.release()
+        if outcome == "ok":
+            # A leitura segue pelo caminho de sempre, pelo mesmo lock de pull.
+            self._take(agent_id, run_id, patient=True)
+        elif outcome == "failed":
+            self._reattach_failed(agent_id, run_id)
+
+    def _reattach_request(self, item: LocalRun) -> "RunRequest":
+        """O pedido como o `_continue` o monta, sem o prompt e sem `_prepare_model` (que lê o período de uso)."""
+        cwd, dirs = self._resume_roots(item)
+        request = RunRequest(self.read_key() or "", cwd, "", dirs)
+        model = _conversation_model(item)
+        request.model = model if model is not None else "auto"
+        request.account = item.account or self._scope.account
+        request.agent_id = item.agent_id
+        request.mode = self._sdk_mode(item.mode)
+        request.run_id = item.run_id
+        request.offset = item.offset or ""
+        return request
+
+    def _reattach_failed(self, agent_id: str, run_id: str) -> None:
+        item = self.board.get(agent_id, run_id)
+        if item is None or item.status != "running":
+            return
+        item.reattach = False
+        line = RunLine("status", text=REATTACH_FAILED, state="error", extra={"code": "reattach"})
+        self._apply_lines(agent_id, item, [line])
+        self.board.release(agent_id, run_id)
+        self.questions.skip(agent_id)
+        self._prune_pulls()
+        self.changes.bump()
+        self.on_settled(agent_id)
 
     @_guarded
     def drop_account(self, account_id: str) -> None:
@@ -1312,6 +1471,8 @@ class Runs:
             self._editor_summarize()
         elif kind == "edit":
             self._editor_edit(action)
+        elif kind == "restoreCheckpoint":
+            self._rewind(action)
         self.changes.bump()
 
     @_guarded
@@ -1659,6 +1820,76 @@ class Runs:
             self._refused = outcome.body
         else:
             self._keep(outcome)
+
+    def _rewind(self, action: dict[str, object]) -> None:
+        """A ação `restoreCheckpoint {line, text}` da conversa em foco (ou de `agent`). A recusa vai a `document["error"]`."""
+        focus = self._focused()
+        agent = action.get("agent")
+        agent_id = agent if isinstance(agent, str) and agent else (focus.agent_id if focus is not None else "")
+        if not agent_id:
+            return
+        self._keep(self._restore_checkpoint(agent_id, action.get("line"), str(action.get("text") or "")))
+
+    def _restore_checkpoint(self, agent_id: str, line: object, text: str) -> Outcome:
+        """Devolve os arquivos ao ponto de uma mensagem do usuário (`rewind_files`, só no espaço Claude).
+
+        Sobrescreve arquivos: por isso a linha é achada por índice E texto (senão «O fio mudou») e só a que tem
+        `uuid` vale. Usa `_inflight` e `_io()` como o `send`; a trava de estado fica solta durante o SDK e o cancelar
+        de outra conversa não espera. O fio de mensagens não é cortado: entra só a nota.
+        """
+        rewinder = getattr(self.port, "rewind", None)
+        if self.provider != "claude" or rewinder is None:
+            return _text(409, CHECKPOINT_UNAVAILABLE)
+        if not self.board.knows(agent_id):
+            return _text(404, "Essa run não existe.")
+        if not agent_is_of(self.provider, agent_id):
+            return _text(404, "O agente salvo não foi encontrado.")
+        if agent_id in self._inflight:
+            return _text(409, SENDING)
+        active = self.board.active(agent_id)
+        if active is not None and active.status == "running":
+            return _text(409, CHECKPOINT_RUNNING)
+        thread = self.board.thread(agent_id)
+        index = _line_index(line)
+        if index is None or not 0 <= index < len(thread):
+            return _text(409, EDIT_CHANGED)
+        target = thread[index]
+        if target.kind != "user" or target.state != "" or target.text.strip() != text.strip():
+            return _text(409, EDIT_CHANGED)
+        checkpoint = target.extra.get("uuid")
+        if not isinstance(checkpoint, str) or not checkpoint:
+            return _text(409, CHECKPOINT_NONE)
+        key = self.read_key()
+        if key is None:
+            return _text(409, "Sem chave gravada, uma run local não começa.")
+        owned = next((item for item in self.board.listed() if item.agent_id == agent_id), None)
+        cwd, dirs = self._resume_roots(owned)
+        request = RunRequest(key, cwd, "", dirs)
+        model = _conversation_model(owned)
+        if model is not None:
+            request.model = model
+        request.account = (owned.account if owned is not None else "") or self._scope.account
+        request.agent_id = agent_id
+        request.mode = self._sdk_mode(owned.mode if owned is not None else "Agente")
+        self._inflight.add(agent_id)
+        try:
+            try:
+                with self._io():
+                    rewinder(request, checkpoint)
+            except AgentGone:
+                return _text(404, "O agente salvo não foi encontrado.")
+            except Exception as exc:
+                return _text(502, explain(exc))
+            # Com a trava de volta, a conversa pode ter saído do quadro (conta apagada, espaço trocado).
+            owned = next((item for item in self.board.listed() if item.agent_id == agent_id), None)
+            if owned is None:
+                return _text(404, "Essa run não existe.")
+            owned.lines.append(RunLine("status", text=CHECKPOINT_NOTE, state="checkpoint_restored"))
+            self.changes.bump()
+            self.on_lines(agent_id)
+            return _json(200, {"restored": True})
+        finally:
+            self._inflight.discard(agent_id)
 
     def _editor_send(self, text: str, delivery: str = "steer") -> None:
         if text.strip() in SUMMARY_COMMANDS:

@@ -26,6 +26,8 @@ WORKSPACE_SERVER = "workspace"
 _TARGETS = ("file_path", "path", "pattern", "command", "url", "query", "description")
 # SPIKE-1.5: quanto tempo o Parar espera a resposta fechar depois do `interrupt()`.
 DRAIN_SECONDS = 5.0
+# Quanto o `rewind` espera (conectar o cliente parado e `rewind_files`). A extensão espera mais (`restoreCheckpoint`).
+REWIND_WAIT = 30.0
 
 MISSING_BINARY = "O Claude Agent não foi encontrado nesta máquina."
 NOT_INSTALLED = "O pacote claude-agent-sdk não está instalado nesta máquina."
@@ -37,6 +39,8 @@ DUPLICATE_SERVER = "Dois servidores têm o mesmo nome para o Claude Agent: só o
 RESERVED_SERVER = "Um servidor chamado workspace não entrou na run Claude: o nome é reservado."
 DRAIN_FAILED = "O Claude Agent não esvaziou a resposta depois de Parar: a sessão foi solta e volta pelo resume."
 PLAN_DENIED = "O plano foi mostrado; espere Construir."
+REWIND_FAILED = "O Claude Agent não restaurou os arquivos."
+REWIND_TIMEOUT = "O Claude Agent não restaurou os arquivos a tempo."
 
 
 # ---------------------------------------------------------------------------
@@ -54,6 +58,8 @@ class StreamState:
     tools: dict[str, RunLine] = field(default_factory=dict)
     # Nome que o SDK dá ao servidor (`meu_servidor`) para o nome da aba (`meu.servidor`).
     servers: dict[str, str] = field(default_factory=dict)
+    # O turno ainda espera o eco do prompt (`UserMessage.uuid`, só com `replay-user-messages`): o primeiro basta.
+    await_uuid: bool = True
 
 
 def lines_from_stream_event(event: object, state: StreamState) -> list[RunLine]:
@@ -136,12 +142,32 @@ def lines_from_claude(message: object, state: StreamState) -> list[RunLine]:
         return lines
     if name == "UserMessage":
         content = getattr(message, "content", None)
+        marker = _prompt_marker(message, content, state)
+        if marker:
+            return marker
         if not isinstance(content, list):
             return []
         return [line for block in content if type(block).__name__ == "ToolResultBlock" for line in _tool_result_lines(block, state)]
     if name == "ResultMessage":
         return [RunLine("status", state="error" if getattr(message, "is_error", False) else "finished")]
     return []
+
+
+def _prompt_marker(message: object, content: object, state: StreamState) -> list[RunLine]:
+    """O eco do prompt do turno vira uma linha `checkpoint` com o `uuid` que o `rewind_files` aceita.
+
+    Resultado de ferramenta e mensagem de subagente (`parent_tool_use_id`) não contam. A linha não vai ao fio:
+    `Runs` a consome e grava o `uuid` na linha `user` do turno.
+    """
+    uuid_ = getattr(message, "uuid", None)
+    if not state.await_uuid or not isinstance(uuid_, str) or not uuid_:
+        return []
+    if getattr(message, "parent_tool_use_id", None):
+        return []
+    if isinstance(content, list) and any(type(block).__name__ == "ToolResultBlock" for block in content):
+        return []
+    state.await_uuid = False
+    return [RunLine("checkpoint", extra={"uuid": uuid_})]
 
 
 def _tool_use_lines(block: object, state: StreamState) -> list[RunLine]:
@@ -402,6 +428,15 @@ class ClaudePort:
         self._ensure_loop()
         return self._call(self._resume(request))
 
+    def rewind(self, request: RunRequest, user_message_uuid: str) -> None:
+        """Restore checkpoint: devolve os arquivos ao estado da mensagem do usuário (`rewind_files`).
+
+        Sessão parada (viva ou reconectada por `resume`); com run em curso levanta `RunStartError`, e sem sessão
+        `AgentGone`. O texto de uma falha do SDK (traz `stderr`) nunca sai daqui.
+        """
+        self._ensure_loop()
+        self._call(self._rewind(request, user_message_uuid))
+
     def live(self, agent_id: str) -> bool:
         return agent_id in self._sessions
 
@@ -535,6 +570,10 @@ class ClaudePort:
             # para passar por `can_use_tool`.
             "allowed_tools": servers.allowed,
             "can_use_tool": self._permission(sdk, agent_id, live),
+            # `rewind_files` (Restore checkpoint) exige as duas: o CLI guarda os arquivos de cada mensagem e devolve o
+            # eco do prompt com o `uuid` (`client.py` do SDK). Ponto a confirmar com o SDK real (E1 a E3).
+            "enable_file_checkpointing": True,
+            "extra_args": {"replay-user-messages": None},
             **session,
         }
         if live.model is not None:
@@ -732,6 +771,60 @@ class ClaudePort:
             raise
         self._sessions[request.agent_id] = session
         return run_id
+
+    async def _rewind(self, request: RunRequest, user_message_uuid: str) -> None:
+        sdk = self._sdk()
+        if not request.agent_id.startswith(AGENT_PREFIX):
+            raise AgentGone()
+        session = self._sessions.get(request.agent_id)
+        if session is not None and not (session.finished or session.cancelled):
+            # Run em curso: o cliente está lendo a resposta; rebobinar os arquivos agora os trocaria por baixo dela.
+            raise RunStartError("rewind")
+        try:
+            await asyncio.wait_for(self._rewind_files(sdk, request, session, user_message_uuid), REWIND_WAIT)
+        except asyncio.TimeoutError as exc:
+            self.log(REWIND_TIMEOUT)
+            raise RunStartError("rewind") from exc
+
+    async def _rewind_files(
+        self, sdk: object, request: RunRequest, session: _Session | None, user_message_uuid: str
+    ) -> None:
+        if session is not None:
+            if not await self._settle(session):
+                # Depois do Parar o fluxo antigo não esvaziou: solta o cliente; a próxima mensagem usa `resume`.
+                self.log(DRAIN_FAILED)
+                self._sessions.pop(request.agent_id, None)
+                await self._drop([session])
+                raise RunStartError("rewind")
+            await self._rewind_client(session.client, user_message_uuid)
+            return
+        # Sem sessão (depois de reiniciar ou fora de foco): um cliente novo com `resume`, sem pedir turno.
+        live = _Live(permission_mode(request.mode), _model_id(request.model))
+        servers = self._servers(sdk, request.account)
+        identity = request.agent_id[len(AGENT_PREFIX) :]
+        options = self._options(sdk, request, request.agent_id, {"resume": identity}, live, servers)
+        try:
+            client = await self._connect(sdk, options)
+        except RunStartError as exc:
+            # `_connect` já registrou a frase fixa (binário ausente, falha de abertura).
+            raise RunStartError("rewind") from exc
+        kept = False
+        try:
+            await self._rewind_client(client, user_message_uuid)
+            if self._focus == request.agent_id:
+                # D22: só a conversa em foco guarda o cliente parado.
+                self._sessions[request.agent_id] = _Session(request.agent_id, client, live, request.account, servers.names)
+                kept = True
+        finally:
+            if not kept:
+                await self._disconnect(client)
+
+    async def _rewind_client(self, client: object, user_message_uuid: str) -> None:
+        try:
+            await client.rewind_files(user_message_uuid)  # type: ignore[attr-defined]
+        except Exception as exc:
+            self.log(REWIND_FAILED)
+            raise RunStartError("rewind") from exc
 
     async def _settle(self, session: _Session) -> bool:
         """Espera a leitura anterior esvaziar o fluxo por completo (depois de Parar). Falso se não esvaziou a tempo."""

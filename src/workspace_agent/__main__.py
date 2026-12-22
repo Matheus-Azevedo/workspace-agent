@@ -577,6 +577,8 @@ def _start_locked(
         runs.on_settled = writer.settled
         runs.on_lines = writer.mark
         writer.start()
+        # `restore` só marcou as runs em curso «a reanexar» (sem chamar o SDK); religar à porta é E/S e roda fora do boot.
+        threading.Thread(target=runs.reattach, name="workspace-agent-reanexar", daemon=True).start()
     listener.extensions_dir = profile / "extensions"
     listener.editor_settings.extensions_dir = listener.extensions_dir
     listener.gallery_client = OpenVsxClient()

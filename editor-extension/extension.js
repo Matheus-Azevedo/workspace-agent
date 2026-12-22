@@ -49,6 +49,8 @@ const keepAlive = new http.Agent({ keepAlive: true, maxSockets: 4 });
 //   edit: abre um agente novo (launch 45 s + open 90 s = 135 s), o mesmo pior caso do `send`, logo 150 s.
 //   summarize: acorda o agente e espera o resumo do modelo (DEADLINES["summarize"] = 120 s no backend,
 //   mais o launch de 45 s), logo 180 s.
+//   restore: Restore checkpoint reconecta o cliente parado e chama `rewind_files` (REWIND_WAIT = 30 s no
+//   backend), logo 45 s.
 // O objeto é exportado e lido a cada uso: o teste reduz os valores.
 const CONEXAO = {
   prazos: {
@@ -58,6 +60,7 @@ const CONEXAO = {
     padrao: 15000,
     poll: 20000,
     summarize: 180000,
+    restore: 45000,
   },
   recuo: [500, 1000, 2000, 4000, 5000],
 };
@@ -72,6 +75,7 @@ const PRAZO_DA_ACAO = {
   answer: "answer",
   edit: "send",
   summarize: "summarize",
+  restoreCheckpoint: "restore",
 };
 const ACOES_ENTREGUES = Object.keys(PRAZO_DA_ACAO);
 // Os campos que a escuta omite quando não mudaram (`TOP_FIELDS` em `chat.py`). O webview recebe sempre o
@@ -312,7 +316,9 @@ class ChatPage {
         shown = { rev: String(data.rev), agent: String(data.focused || "") };
       }
       webviewView.webview.postMessage(
-        acao === "edit" || acao === "summarize" ? { ...data, acao } : data,
+        acao === "edit" || acao === "summarize" || acao === "restoreCheckpoint"
+          ? { ...data, acao }
+          : data,
       );
       return true;
     };
