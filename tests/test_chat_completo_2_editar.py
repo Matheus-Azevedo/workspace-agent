@@ -17,7 +17,7 @@ import fake_sdk
 import pytest
 from fake_ports import SummarizeMixin, port_with
 
-from conftest import space_scope
+from conftest import saved_text, space_scope
 from test_chat import _hold, _ResumePort, _runs
 from test_chat_confiavel import KEY, WORKSPACE, _settle
 from workspace_agent import runs as runs_module
@@ -276,7 +276,7 @@ def test_editar_trunca_fio_e_gravacao(tmp_path: Path) -> None:
     assert not runs.board.knows("agent-1")
     # O disco perde o que foi removido, sem esperar a rodada do gravador (`on_settled` roda no fim do `edit`).
     write_conversations(tmp_path, runs, "pessoal", (KEY,))
-    saved = (tmp_path / "conversations.json").read_text(encoding="utf-8")
+    saved = saved_text(tmp_path)
     for removed in ("segunda pergunta", "terceira", "quarta"):
         assert removed not in saved
     assert "segunda reescrita" in saved
@@ -632,14 +632,14 @@ def test_editar_prazo_open_nao_muda_o_fio(stack, monkeypatch: pytest.MonkeyPatch
     _old(runs)
     write_conversations(tmp_path, runs, "ana", (KEY,))
     before = _snapshot(runs, "agent-velho")
-    stored = (tmp_path / "conversations.json").read_text(encoding="utf-8")
+    stored = saved_text(tmp_path)
     sdk.hang("create")
     outcome = runs.edit("agent-velho", _user_at(runs, "agent-velho", 1), "segunda pergunta", "texto novo")
     assert outcome.status == 502 and outcome.body == MESSAGES["timeout"]
     assert _snapshot(runs, "agent-velho") == before
     assert runs.board.knows("agent-velho") and runs.retired == set() and runs._inflight == set()
     write_conversations(tmp_path, runs, "ana", (KEY,))
-    assert (tmp_path / "conversations.json").read_text(encoding="utf-8") == stored
+    assert saved_text(tmp_path) == stored
 
 
 def test_editar_cancelar_noutra_conversa_com_open_pendurado(stack, monkeypatch: pytest.MonkeyPatch) -> None:

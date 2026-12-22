@@ -566,11 +566,15 @@ def _start_locked(
                 hidden.append(phone.secret)
             return tuple(hidden)
 
+        # Hash dos bytes de cada arquivo gravado nesta subida: a conversa que não mudou não volta ao disco.
+        digests: dict[str, str] = {}
         writer = ConversationWriter(
-            lambda: write_conversations(root, runs, account, _redactions()),
+            lambda: write_conversations(root, runs, account, _redactions(), digests=digests),
             runs.changes,
+            write_some=lambda batch: write_conversations(root, runs, account, _redactions(), batch, digests),
         )
-        runs.on_settled = writer.flush
+        # `on_settled` roda com a trava do estado: `settled` só marca e acorda a thread do gravador.
+        runs.on_settled = writer.settled
         runs.on_lines = writer.mark
         writer.start()
     listener.extensions_dir = profile / "extensions"

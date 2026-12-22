@@ -18,7 +18,7 @@ import fake_sdk
 import pytest
 from fake_ports import SummarizeMixin, port_with
 
-from conftest import space_scope
+from conftest import saved_records, saved_text, space_scope
 from test_chat import _hold, _runs
 from test_chat_confiavel import KEY, PROMPT, WORKSPACE, _create, _settle
 from test_run import _Port
@@ -439,9 +439,9 @@ def test_summarize_mensagem_sem_chave_nem_texto_da_conversa(stack, caplog, tmp_p
     sdk.summarize_script(text=f"o usuário colou {KEY} aqui")
     assert runs.summarize(agent).status == 200
     write_conversations(tmp_path, runs, "ana", (KEY,))
-    saved = (tmp_path / "conversations.json").read_text(encoding="utf-8")
+    saved = saved_text(tmp_path)
     assert KEY not in saved
-    [record] = json.loads(saved)["conversations"]
+    [record] = saved_records(tmp_path)
     assert [line["text"] for line in record["thread"] if line["kind"] == "summary"][-1].endswith(" aqui")
 
 

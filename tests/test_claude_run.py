@@ -33,6 +33,7 @@ from workspace_agent.domain import Folder, KeyGate, KeyRecord, RunLine
 from workspace_agent.journal import Journal
 from workspace_agent.questions import SKIPPED
 from workspace_agent.runs import Runs, absorb
+from conftest import saved_text
 
 KEY = "chave-claude-de-teste-0001"
 ADMIN = "chave-admin-de-teste-0002"
@@ -262,7 +263,7 @@ def test_log_e_conversas_sem_chave_claude(setup: _Setup) -> None:
 
     # Sem a camada que apaga segredos: a chave nunca chegou ao fio nem aos Logs.
     write_conversations(setup.root, setup.runs, "pessoal", ())
-    saved = (setup.root / "conversations.json").read_text(encoding="utf-8")
+    saved = saved_text(setup.root)
     logged = " ".join(note.text for note in setup.journal.entries())
     assert KEY not in saved and KEY not in logged
     assert logged
