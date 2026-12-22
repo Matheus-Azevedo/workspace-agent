@@ -1175,3 +1175,69 @@ Validação só estática (`py_compile`, `node --check`, Prettier, ESLint) e lei
 - **Editar:** identidade da linha = índice em `board.thread` + texto cru (`data-original` no wrapper `.user-linha`); sem id estável. Recusas por regra em `document["refused"]` (aviso `info` na tela); falha do SDK, 404, 403 e 400 em `document["error"]`. `RunBoard.replace_agent` troca o agente mantendo a posição da aba. `retired` fica só em memória (`Runs.retired`) e `_write_conversations` o ignora ao ler e ao escrever. O prompt semeado fica em `Runs._seeds` (memória), nunca no fio nem no disco. Corte da transcrição: remove trocas inteiras desde a mais antiga e acrescenta a linha `status` «Conversa anterior cortada» (`state="seed_trimmed"`).
 - **Espaço Claude:** o botão «Editar» fica escondido (decisão da pessoa; classe `sem-editar` no fio) e o servidor recusa `edit` (422) enquanto 2.14 e 2.15 estiverem abertas.
 - **Para a Fase 3:** o índice da linha `user` entra na chave do cache por linha (3.4); o gravador por conversa apaga o arquivo das conversas `retired` (3.11/3.12).
+
+### Fase 3 — B (apply de 2026-12-22)
+
+Validação: `py_compile`, `node --check`, Prettier e ESLint no `extension.js`, um teste de fumaça avulso (fora do pytest) das funções novas, o probe da extensão em Node rodado à mão e uma revisão Bugbot, que achou dois defeitos já corrigidos (abaixo). «testar» em 2026-12-22: `tests/test_chat_completo_eficiencia.py` 47 passed; suíte inteira 1064 passed e 3 failed, só as três conhecidas e fora do escopo (`test_12_5`, `test_domain_records_run_without_sdk` e o teste de «Ativa» em `test_extensoes.py`). O `test_medidores_antes_depois` imprimiu os mesmos números da tabela abaixo.
+
+**Medidores (3.1/3.17).** O «antes» é a mesma medida pelo caminho antigo: sem cache, janela 0, documento inteiro, gravar tudo. Medido em 2026-12-22 com o script dos ajudantes de `test_medidores_antes_depois`:
+
+| Medida                                                                                     | Antes         | Depois      |
+| ------------------------------------------------------------------------------------------ | ------------- | ----------- |
+| Peças refeitas por delta, num fio de 202 linhas (markdown + `_user_row` + `_activity_box`) | 102 (0,94 ms) | 1 (0,52 ms) |
+| Documentos montados até o cliente ter 10 deltas seguidos                                   | 20            | 2           |
+| Payload com só `contextUsage` mudado (documento de teste, lista de modelos vazia)          | 2.166 bytes   | 833 bytes   |
+| Bytes gravados com 1 de 3 conversas mudada (60 respostas cada)                             | 30.703        | 10.027      |
+
+O ganho de tempo das peças é pequeno porque o LRU do markdown já poupava o texto fechado; o cache por linha poupa o resto do HTML e faz `ThreadSnapshots.update` fechar por identidade. Com a lista real de modelos, o payload enxuto poupa mais.
+
+**3.2/3.3 — E/S fora da trava.**
+
+- `Runs._read_sources()` lê, sem `_state`: `read_models`, `context_bits`, `read_model`, `read_period` (o consumo, que vai à rede no Cursor) e, no lugar de `_slash_items`, `listed_commands` e `skills_for`.
+- O cache vale `SOURCES_TTL = 2.0 s`. A chave guarda a identidade dos leitores, do `is_dir`, do provedor e do escopo: trocar um deles vale como invalidar.
+- `invalidate_sources()` é chamada pelas ações `model`/`param`, por `rescope`, por `Listener.apply_settings` e por `Listener._load_models` (`_sources_changed`). Sem esta última, o `modelsPending` acordaria o long-poll com a lista vazia guardada.
+- Um contador de geração impede que uma leitura começada antes da invalidação grave o resultado velho (achado do Bugbot).
+- `editor_document` = `_read_sources()` fora da trava + `_document(sources)` com a trava. `editor_act` roda a ação (`_act`) com a trava e monta o documento depois de soltá-la. Aceito o que o risco já previa: o documento pós-ação pode trazer mudança de outra thread.
+- **Além do code-spec:** `send`/`create`/`summarize`/`edit` chamavam `_composer_id()` → `read_models()` com a trava presa. Isso é rede no espaço Claude. Agora `_prepare_model` e `_set_model` usam `_known_sources()`, a última leitura (mesmo vencida) com os mesmos leitores. Só sem leitura nenhuma vão ao leitor. A escolha gravada (`read_model`, um arquivo pequeno) segue lida na hora fora do documento, para não servir modelo velho a um envio.
+- O desvio da spec («mtime ou ação») registrado no §6 foi decidido como TTL + ação.
+
+**3.4/3.5 — cache por linha.**
+
+- `chat.LineCache`: `OrderedDict` com lock e limite de 2.048 entradas; `LINE_CACHE` é o do processo. `thread_view(..., line_cache=None)` refaz tudo.
+- A chave inclui o índice na linha `user` (`data-line`), o número da caixa e a posição de `current` no lote de ferramentas, o índice e o texto do «Pensou», e `todo_states` no plano.
+- A linha viva não entra no cache nem no LRU do markdown (`_live_markdown`): a última linha real com run em curso, e o «Pensando». Imagem, marcas de status, formulário de pergunta e rodapé também não entram (são baratos).
+- `_activity_box` não mudou de assinatura: a chave usa a posição, a peça continua decidindo por identidade, e as duas coincidem.
+
+**3.6/3.7 — coalescer.** `Listener.CHAT_COALESCE = 0.06`, lido pela classe por causa do holder de `_waiter`. Só dorme quando `changes.wait` voltou por mudança. Cliente atrasado e `wait=False` respondem na hora. `Changes` e o gravador não mudaram.
+
+**3.8–3.10 — topo enxuto.**
+
+- `chat.TOP_FIELDS` traz as 11 chaves.
+- `ThreadSnapshots` guarda a revisão em que cada campo mudou (`_fields`) e a assinatura dele (`_fsig`). Troca de agente, conta ou pasta marca todos.
+- `stale(agent, token)` tem a mesma validação de `patch`; `patch()` não mudou. `Runs.stale_fields` é guardado pela trava.
+- `chat_payload` só tira campos quando há `patch`; sem `rev`, ou com `rev` de outra época ou de outro agente, vai tudo. `editor_document()` continua completo.
+- `extension.js` guarda `topo` e, na resposta com `patch`, preenche o ausente. Se faltar campo sem valor guardado, zera `shown` e o próximo ciclo pede tudo. `paint(null)`/`load` zera `topo`. O documento sem `patch` não é mesclado (os fixtures antigos do probe mandam documento sem os campos). `chat.html` não mudou: recebe sempre o documento completo.
+
+**3.11–3.16 — gravação por conversa.**
+
+- **Disco:** índice `conversations.json` com `threadFile`, e fio em `conversations/<nome>.json` = `{agentId, thread}`. `conversation_file(root, agentId)`: o nome é o `agentId` se casar `^[A-Za-z0-9._-]{1,120}$` e não começar por `.`; senão, `x-<sha256[:32]>`. `_write_bytes` (tmp, fsync, replace) por arquivo; `_redact`/`_HIDDEN` por linha (`_line_record`) e na leitura (`_without_hidden`).
+- **`write_conversations(root, runs, account, redactions, only=None, digests=None) -> set[str]`:**
+  - Ordem: arquivos das conversas, depois o índice; os aposentados (`Runs.retired`) são apagados por último.
+  - Conversa nova cujo arquivo falhou fica fora do índice. Falha do índice sobe (`OSError`).
+  - Índice com algum registro inline força a rodada inteira (migração). A conversa só no índice e ainda inline também vai para arquivo.
+  - `digests` (hash dos bytes por arquivo, e do índice) faz pular o que não mudou.
+- **Decisão — `dirty` por agente e o `changes`:** `ConversationWriter` ganhou `_dirty` + `_dirty_lock`, `mark(agent=None)`, `settled(agent=None)`, `flush(agent=None)` e `write_some(lote)`.
+  - O `bump` de `changes` não diz o agente, então marca todos como candidatos. O hash é o que garante que só o arquivo alterado vai ao disco. Por isso não foi preciso o `_touch` nos ~20 pontos de mutação do §1: uma marca esquecida não perde gravação.
+  - Falha de arquivo devolve o agente ao `_dirty`; falha da rodada devolve o lote inteiro.
+  - Sem `write_some`, o gravador se comporta como antes (os 4 testes de erro do gravador seguem válidos).
+- **3.11b:** no `__main__`, `runs.on_settled = writer.settled`. Só marca e acorda o `_loop` (`_urgent` pula o intervalo); a gravação roda na thread do gravador, nunca com `_state`. `on_lines`/`on_settled` recebem o `agent_id`. No `edit`, o agente velho vai em `on_lines` e o novo em `on_settled`.
+- **Leitura:** `read_conversations(path, *, threads=True)`. O padrão resolve o fio, ao contrário do code-spec, para os chamadores e testes de hoje seguirem válidos. `guide.py` e `lobby.py` passam `threads=False`. `migration.py` não mudou: grava registros inline, que a leitura por registro aceita.
+  - Arquivo ausente: fio vazio.
+  - JSON inválido, bytes fora do UTF-8 ou outro `agentId`: o arquivo vai para `<nome>.corrompido` e a conversa abre com fio vazio.
+  - Erro de leitura passageiro (`OSError`): a conversa fica fora desta subida e o arquivo intacto. É o achado do Bugbot; antes, a gravação seguinte trocaria o fio bom por um vazio.
+- **Não feito:** `ConversationWriter.forget`/`Runs.on_forget` não foram criados. O caso que os pedia (agente velho ao editar) é resolvido pelo `retired` dentro de `write_conversations`.
+- **Decisão — `Runs._seeds` continua só em memória.** O prompt semeado serve só a `_clean_error` da primeira run do agente novo e sai no `send` seguinte. Depois de um reinício essa run já não está em curso (`restore` a fixa como `finished` até a fase 4). Persistir poria texto da conversa em mais um lugar do disco sem ganho.
+- **Opcional (motivo do erro na linha `status`) não feito.** `_apply_lines` já grava o texto limpo do erro quando o SDK o manda. Os erros sem texto do espaço Estudos vêm de uma linha `status` sem motivo na origem. Diagnosticar isso pede o SDK real (fica para o roteiro 6.1).
+- **Downgrade:** uma versão anterior do app lendo o índice novo vê as conversas sem fio (os arquivos ficam intactos). Fica para a 5.3, em `docs/CONVENCOES-APP.md`.
+
+**Testes antigos ajustados** (leem o fio pelo arquivo da conversa): `test_chat.py`, `test_chat_completo_2_editar.py`, `test_chat_completo_2_summarize.py`, `test_chat_confiavel.py`, `test_claude_run.py`, `test_espacos.py`, `test_gravador_conversas.py`, `test_guia.py` e `test_janela.py`. Ganharam os ajudantes `saved_text`/`saved_records` em `tests/conftest.py`.

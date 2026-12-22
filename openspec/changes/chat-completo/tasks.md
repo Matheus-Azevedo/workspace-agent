@@ -50,24 +50,24 @@
 
 ## 3. Fase 3 — B
 
-- [ ] 3.1 Medidores e testes de linha de base, escritos para falhar antes de mexer: contadores de `_blocks`, de `chat_document`, bytes de payload e bytes gravados (`tests/`)
-- [ ] 3.2 E/S de `editor_document` fora da trava `_state`: `_slash_items`, `context_bits` (`rules_text`, `run_skills`, `servers_for_run`) e `read_models` (no espaço Claude faz rede síncrona sob `_state`) cacheados com invalidação por mtime ou por ação, ou lidos fora da trava (`runs.py`, `chat.py`)
-- [ ] 3.3 Testes de concorrência da 3.2: duas leituras de `editor_document` simultâneas; cancelar noutra conversa enquanto a E/S está pendurada
-- [ ] 3.4 Cache por linha no `thread_view` (função pura, chave `(kind, state, text, name, extra serializado, live)`; blocos que agrupam usam a tupla dos itens mais `current`); o LRU do markdown fica e só o texto fechado é cacheado (`chat.py`)
-- [ ] 3.5 Testes do cache: linha inalterada não é refeita, linha alterada é, estado parcial do streaming não fica guardado, saída idêntica à anterior
-- [ ] 3.6 Coalescer no `chat_wait`: depois de acordar espera 50–100 ms fora de `_state` para juntar o resto; `Changes.bump` e o gravador ficam como estão (`runs.py`, `http.py`)
-- [ ] 3.7 Testes do coalescer: vários deltas seguidos dão um refazer só, latência até a janela, gravador não afetado
-- [ ] 3.8 Servidor manda `top` só com os campos cuja assinatura mudou (`models`, `modes`, `slash`, `search`, `tabs`, `history`, `steps`, `contextUsage`, `placeholder`, `emptyText`, `modelsLabel`); os voláteis seguem sempre; cliente sem `rev` recebe tudo (`chat.py`, `http.py`)
-- [ ] 3.9 Testes do servidor: campo inalterado ausente, campo alterado presente, voláteis sempre, cliente sem `rev`
-- [ ] 3.10 Front: campo ausente em `top` significa «igual» (`chat.html`, `extension.js`); teste em node com payload parcial
-- [ ] 3.11 Gravação por conversa (por último): `conversations.json` vira índice com os metadados e o fio de cada conversa vai para `espacos/<id>/conversations/<agentId>.json`, troca atômica por arquivo (tmp, fsync, replace); `_redact` e `_HIDDEN` valem em cada arquivo (`copy_store.py`)
-- [ ] 3.11b `on_settled = writer.flush` deixa de rodar com `_state` preso (`runs.py:531`, `:725`): o flush é chamado depois de soltar a trava; teste de concorrência (gravar enquanto outra conversa recebe delta)
-- [ ] 3.12 `dirty` por `agent_id` com lock pequeno próprio (não `_state`); `on_lines` e `on_settled` dizem qual agente mudou; falha de disco mantém o `dirty` armado (`copy_store.py`, `runs.py`)
-- [ ] 3.13 Leitura retrocompatível em `read_conversations`: aceita o arquivo antigo com `thread` inline e o novo só com índice (`copy_store.py`)
-- [ ] 3.14 Migração na primeira gravação: arquivos das conversas antes, índice por último (`copy_store.py`)
-- [ ] 3.15 Os quatro leitores passam por `read_conversations` e leem os dois formatos: `Runs.restore`, `guide.py`, `lobby.py`, `migration.py`
-- [ ] 3.16 Testes: arquivo antigo, arquivo novo, migração interrompida antes do índice, falha de disco mantém `dirty`, segredo e `_HIDDEN` em cada arquivo, grava só a conversa alterada (bytes menores que a linha de base), duas gravações simultâneas de conversas diferentes, os quatro leitores
-- [ ] 3.17 Rodar os medidores da 3.1 contra o código novo e registrar o antes e o depois no `code-spec.md`
+- [x] 3.1 Medidores e testes de linha de base, escritos para falhar antes de mexer: contadores de `_blocks`, de `chat_document`, bytes de payload e bytes gravados (`tests/`)
+- [x] 3.2 E/S de `editor_document` fora da trava `_state`: `_slash_items`, `context_bits` (`rules_text`, `run_skills`, `servers_for_run`) e `read_models` (no espaço Claude faz rede síncrona sob `_state`) cacheados com invalidação por mtime ou por ação, ou lidos fora da trava (`runs.py`, `chat.py`)
+- [x] 3.3 Testes de concorrência da 3.2: duas leituras de `editor_document` simultâneas; cancelar noutra conversa enquanto a E/S está pendurada
+- [x] 3.4 Cache por linha no `thread_view` (função pura, chave `(kind, state, text, name, extra serializado, live)`; blocos que agrupam usam a tupla dos itens mais `current`); o LRU do markdown fica e só o texto fechado é cacheado (`chat.py`)
+- [x] 3.5 Testes do cache: linha inalterada não é refeita, linha alterada é, estado parcial do streaming não fica guardado, saída idêntica à anterior
+- [x] 3.6 Coalescer no `chat_wait`: depois de acordar espera 50–100 ms fora de `_state` para juntar o resto; `Changes.bump` e o gravador ficam como estão (`runs.py`, `http.py`)
+- [x] 3.7 Testes do coalescer: vários deltas seguidos dão um refazer só, latência até a janela, gravador não afetado
+- [x] 3.8 Servidor manda `top` só com os campos cuja assinatura mudou (`models`, `modes`, `slash`, `search`, `tabs`, `history`, `steps`, `contextUsage`, `placeholder`, `emptyText`, `modelsLabel`); os voláteis seguem sempre; cliente sem `rev` recebe tudo (`chat.py`, `http.py`)
+- [x] 3.9 Testes do servidor: campo inalterado ausente, campo alterado presente, voláteis sempre, cliente sem `rev`
+- [x] 3.10 Front: campo ausente em `top` significa «igual» (`chat.html`, `extension.js`); teste em node com payload parcial
+- [x] 3.11 Gravação por conversa (por último): `conversations.json` vira índice com os metadados e o fio de cada conversa vai para `espacos/<id>/conversations/<agentId>.json`, troca atômica por arquivo (tmp, fsync, replace); `_redact` e `_HIDDEN` valem em cada arquivo (`copy_store.py`)
+- [x] 3.11b `on_settled = writer.flush` deixa de rodar com `_state` preso (`runs.py:531`, `:725`): o flush é chamado depois de soltar a trava; teste de concorrência (gravar enquanto outra conversa recebe delta)
+- [x] 3.12 `dirty` por `agent_id` com lock pequeno próprio (não `_state`); `on_lines` e `on_settled` dizem qual agente mudou; falha de disco mantém o `dirty` armado (`copy_store.py`, `runs.py`)
+- [x] 3.13 Leitura retrocompatível em `read_conversations`: aceita o arquivo antigo com `thread` inline e o novo só com índice (`copy_store.py`)
+- [x] 3.14 Migração na primeira gravação: arquivos das conversas antes, índice por último (`copy_store.py`)
+- [x] 3.15 Os quatro leitores passam por `read_conversations` e leem os dois formatos: `Runs.restore`, `guide.py`, `lobby.py`, `migration.py`
+- [x] 3.16 Testes: arquivo antigo, arquivo novo, migração interrompida antes do índice, falha de disco mantém `dirty`, segredo e `_HIDDEN` em cada arquivo, grava só a conversa alterada (bytes menores que a linha de base), duas gravações simultâneas de conversas diferentes, os quatro leitores
+- [x] 3.17 Rodar os medidores da 3.1 contra o código novo e registrar o antes e o depois no `code-spec.md`
 
 ## 4. Fase 4 — C e E
 
