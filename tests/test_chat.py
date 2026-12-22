@@ -345,15 +345,18 @@ def test_working_header_and_stop() -> None:
 def test_composer_keeps_send_and_has_stop_button() -> None:
     assert 'id="chat-parar"' in CHAT_HTML
     assert 'id="chat-enviar"' in CHAT_HTML
-    assert 'id="chat-envio-mais"' in CHAT_HTML
-    assert 'id="menu-envio"' in CHAT_HTML
-    assert 'data-delivery="steer"' in CHAT_HTML
-    assert 'data-delivery="queue"' in CHAT_HTML
-    assert 'data-delivery="parallel"' in CHAT_HTML
     assert CHAT_HTML.find('id="chat-parar"') < CHAT_HTML.find('id="chat-enviar"')
     assert "parar.hidden = !agenteTrabalhando" in CHAT_HTML
-    assert "envioMais.hidden = !agenteTrabalhando" in CHAT_HTML
     assert 'enviar.setAttribute("aria-label", "Parar")' not in CHAT_HTML
+    for gone in ('id="chat-envio-mais"', 'id="menu-envio"', "data-delivery="):
+        assert gone not in CHAT_HTML and gone not in DESIGN
+    assert _tem('delivery || (agenteTrabalhando ? "queue" : "steer")', CHAT_HTML)
+    assert _tem('if (event.altKey && agenteTrabalhando) { enviaPedido("steer");', CHAT_HTML)
+    clicks = CHAT_HTML[CHAT_HTML.index('fio.addEventListener("click"') :]
+    assert _tem('closest("[data-parar]")) { post({ action: "stop" })', clicks)
+    for page in (CHAT_HTML, DESIGN):
+        assert "data-parar" in page and "data-send-now" in page
+    assert "Enviar já" in DESIGN
 
 
 def test_editor_send_while_running_steers_the_run() -> None:
@@ -402,6 +405,41 @@ def test_editor_queue_while_running_waits_for_flush() -> None:
     assert active is not None
     assert active.run_id == "run-2"
     assert active.pending_followups == []
+    # A mensagem que saiu da fila passa a ser a da run nova, sem a marca.
+    assert [(line.text, line.state) for line in active.lines if line.kind == "user"] == [("depois", "")]
+    assert "Na fila" not in after["threadHtml"]
+
+
+def test_editor_send_now_takes_the_item_from_the_queue_and_steers_once() -> None:
+    runs, port = _runs()
+    item = _hold(runs, "agent-1", "repo", "pessoal", "primeiro", status="running")
+    item.run_id = "run-1"
+    runs.board.hold(item)
+    runs.editor_act({"action": "send", "text": "um", "delivery": "queue"})
+    queued = runs.editor_act({"action": "send", "text": "dois", "delivery": "queue"})
+    assert 'data-send-now="dois"' in queued["threadHtml"]
+    document = runs.editor_act({"action": "sendNow", "text": "dois"})
+    assert port.steered == [("agent-1", "run-1", "dois")]
+    assert item.pending_followups == ["um"]
+    assert [(line.text, line.state) for line in item.lines[1:]] == [("um", "queued"), ("dois", "steer")]
+    assert 'data-send-now="dois"' not in document["threadHtml"]
+    again = runs.editor_act({"action": "sendNow", "text": "dois"})
+    assert len(port.steered) == 1
+    assert again["error"] == "" and again["refused"] == ""
+
+
+def test_editor_send_now_refused_keeps_the_item_queued() -> None:
+    runs, port = _runs()
+    port.accept_steer = False
+    item = _hold(runs, "agent-1", "repo", "pessoal", "primeiro", status="running")
+    item.run_id = "run-1"
+    runs.board.hold(item)
+    runs.editor_act({"action": "send", "text": "um", "delivery": "queue"})
+    runs.editor_act({"action": "send", "text": "dois", "delivery": "queue"})
+    document = runs.editor_act({"action": "sendNow", "text": "um"})
+    assert document["refused"]
+    assert item.pending_followups == ["um", "dois"]
+    assert [(line.text, line.state) for line in item.lines[1:]] == [("um", "queued"), ("dois", "queued")]
 
 
 def test_editor_parallel_while_running_opens_another_agent() -> None:

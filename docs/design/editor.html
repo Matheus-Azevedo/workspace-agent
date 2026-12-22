@@ -1935,6 +1935,55 @@
         color: var(--muted);
         font-size: 12px;
       }
+      .steer-mark.fila {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .fila-agora {
+        height: 22px;
+        padding: 0 8px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--field);
+        color: var(--fg);
+        font: inherit;
+        cursor: pointer;
+      }
+      .fila-agora:hover {
+        background: var(--pick);
+        color: var(--strong);
+      }
+      /* Balão da mensagem em processamento: parar a run no canto direito, dentro do balão, como no
+         Cursor. Só com a run em curso, na última mensagem que não está na fila. */
+      .user.em-curso {
+        position: relative;
+        padding-right: 40px;
+      }
+      .user-parar {
+        position: absolute;
+        right: 8px;
+        bottom: 7px;
+        display: inline-grid;
+        place-items: center;
+        width: 22px;
+        height: 22px;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        color: var(--fg);
+        cursor: pointer;
+      }
+      .user-parar:hover {
+        color: var(--strong);
+      }
+      .user-parar svg {
+        display: block;
+        width: 18px;
+        height: 18px;
+      }
       /* chat-completo 2.1 (D): linha `summary` do fio. Bloco recolhível como Atividade e
          Pensamento, mas com a barra à esquerda em var(--accent): é o único bloco do fio que não é
          fala nem ferramenta. TBD de tom: o Cursor não foi lido neste ponto. */
@@ -2537,17 +2586,6 @@
         background: var(--send-bg);
         color: var(--send-fg);
       }
-      .send-group {
-        position: relative;
-        display: inline-flex;
-        align-items: center;
-        gap: 2px;
-      }
-      .send-more {
-        flex-basis: 18px;
-        width: 18px;
-        border-radius: 999px;
-      }
       .menu {
         position: absolute;
         z-index: 3;
@@ -2567,12 +2605,6 @@
         bottom: 40px;
         left: 0;
         width: 250px;
-      }
-      .send-menu {
-        right: 0;
-        bottom: calc(100% + 6px);
-        left: auto;
-        min-width: 220px;
       }
       .menu-item.on::after {
         content: "✓";
@@ -3647,7 +3679,10 @@
                 desabilitado, com o motivo no title, com a run em curso ou resumindo). Enter envia,
                 Esc cancela. Com o campo aberto, envie um pedido no compositor e dê Enter no campo
                 para ver «Pare a run antes de editar»; um texto com «mudou» mostra «O fio mudou».
-                «Fila descartada» aparece se houve «Na fila» (run em curso, Alt+Enter ou o menu).
+                «Fila descartada» aparece se houve «Na fila» (run em curso, Enter).
+              - Run em curso: Enter e o botão enviar enfileiram («Na fila», com «Enviar já»);
+                Alt+Enter direciona já. A mensagem em processamento tem o botão Parar no balão, no
+                lugar de «Editar».
               - Resumir: digite /summarize ou /compact e Enter num chat Cursor com mensagens
                 («Resumindo…», depois a linha `summary` recolhível). Com a run em curso:
                 «Pare a run antes de resumir.». Chat sem mensagem do usuário: não faz nada e não
@@ -3681,17 +3716,6 @@
                 </button>
                 <button class="menu-item" type="button" data-mode="Ask">
                   Ask<small>Responde sem editar.</small>
-                </button>
-              </div>
-              <div class="menu send-menu" id="menu-envio" hidden>
-                <button class="menu-item" type="button" data-delivery="steer">
-                  Direcionar<small>Entra na run em curso.</small>
-                </button>
-                <button class="menu-item" type="button" data-delivery="queue">
-                  Enfileirar<small>Espera a run atual terminar.</small>
-                </button>
-                <button class="menu-item" type="button" data-delivery="parallel">
-                  Paralelo<small>Abre outra aba e outra run.</small>
                 </button>
               </div>
               <div class="menu model-menu" id="menu-modelo" hidden>
@@ -3852,39 +3876,18 @@
                       <rect x="4.5" y="4.5" width="7" height="7" rx="1" fill="currentColor" />
                     </svg>
                   </button>
-                  <div class="send-group">
-                    <button class="send" id="chat-enviar" type="button" aria-label="Enviar">
-                      <svg viewBox="0 0 16 16" aria-hidden="true">
-                        <path
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="1.7"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          d="M8 12.25V3.75M4.75 7L8 3.75 11.25 7"
-                        />
-                      </svg>
-                    </button>
-                    <button
-                      class="send send-more"
-                      id="chat-envio-mais"
-                      type="button"
-                      aria-label="Opções de envio"
-                      aria-expanded="false"
-                      hidden
-                    >
-                      <svg viewBox="0 0 16 16" aria-hidden="true">
-                        <path
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="1.7"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          d="M4.5 6.25L8 9.75l3.5-3.5"
-                        />
-                      </svg>
-                    </button>
-                  </div>
+                  <button class="send" id="chat-enviar" type="button" aria-label="Enviar">
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                      <path
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M8 12.25V3.75M4.75 7L8 3.75 11.25 7"
+                      />
+                    </svg>
+                  </button>
                 </div>
               </div>
             </form>
@@ -5852,7 +5855,6 @@
       var chipModo = document.getElementById("chip-modo");
       var chipModelo = document.getElementById("chip-modelo");
       var enviar = document.getElementById("chat-enviar");
-      var envioMais = document.getElementById("chat-envio-mais");
       var parar = document.getElementById("chat-parar");
       var focoChat = "health";
       var tokensReais = false;
@@ -6006,6 +6008,28 @@
             );
           }
         });
+        decoraParar();
+      }
+      var ICONE_PARAR_BALAO =
+        '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="5.5" y="5.5" width="5" height="5" rx="1" fill="currentColor"/></svg>';
+      // A mensagem em processamento (a última fora da fila) troca «Editar» por Parar no balão.
+      function decoraParar() {
+        if (!trabalhando) return;
+        var baloes = Array.prototype.filter.call(fio.querySelectorAll("p.user"), function (el) {
+          var antes = el.previousElementSibling;
+          return !(antes && antes.classList.contains("fila"));
+        });
+        var atual = baloes[baloes.length - 1];
+        if (!atual) return;
+        var editar = atual.parentNode.querySelector(".user-editar");
+        if (editar) editar.hidden = true;
+        atual.classList.add("em-curso");
+        atual.insertAdjacentHTML(
+          "beforeend",
+          '<button class="user-parar" type="button" data-parar aria-label="Parar" title="Parar">' +
+            ICONE_PARAR_BALAO +
+            "</button>",
+        );
       }
       function ajustaCampo(campo) {
         campo.style.height = "auto";
@@ -6058,7 +6082,7 @@
         desenhaChat();
         timerEdicao = setTimeout(function () {
           var tinhaFila = c.blocks.some(function (b) {
-            return b.indexOf('steer-mark">Na fila') >= 0;
+            return b.indexOf('steer-mark fila">') >= 0;
           });
           c.blocks = c.blocks.slice(0, line);
           if (tinhaFila) c.blocks.push('<p class="steer-mark descartada">Fila descartada</p>');
@@ -6303,11 +6327,9 @@
         conduzComposer();
       });
       function fechaMenus() {
-        ["menu-modo", "menu-modelo", "menu-contexto", "menu-envio", "menu-slash"].forEach(
-          function (id) {
-            document.getElementById(id).hidden = true;
-          },
-        );
+        ["menu-modo", "menu-modelo", "menu-contexto", "menu-slash"].forEach(function (id) {
+          document.getElementById(id).hidden = true;
+        });
         fechaPainelModelo();
         chipModo.setAttribute("aria-expanded", "false");
         chipModelo.setAttribute("aria-expanded", "false");
@@ -6755,7 +6777,7 @@
         if (event.key === "Escape") menu.hidden = true;
         if (event.key !== "Enter" || event.shiftKey) return;
         event.preventDefault();
-        envia(event.altKey && trabalhando ? "queue" : "steer");
+        envia(event.altKey && trabalhando ? "steer" : undefined);
       });
       function marcaPedido(texto) {
         // «/compact» é apelido de «/summarize» e o menu não o lista.
@@ -6777,9 +6799,8 @@
       }
       function atualizaAcao() {
         parar.hidden = !trabalhando;
-        envioMais.hidden = !trabalhando;
-        enviar.setAttribute("aria-label", trabalhando ? "Direcionar" : "Enviar");
-        if (!trabalhando) document.getElementById("menu-envio").hidden = true;
+        enviar.setAttribute("aria-label", trabalhando ? "Enfileirar" : "Enviar");
+        enviar.title = trabalhando ? "Enfileirar (Enter). Alt+Enter envia já." : "Enviar";
       }
       function terminaRun(c) {
         trabalhando = false;
@@ -6802,7 +6823,8 @@
         }
         avisoTexto = "";
         var c = conversa(focoChat);
-        if (entrega === "parallel" || !c) {
+        entrega = entrega || (trabalhando ? "queue" : "steer");
+        if (!c) {
           novos += 1;
           c = {
             id: "novo-" + novos,
@@ -6818,7 +6840,7 @@
         if (c.title === "Novo chat") c.title = texto.slice(0, 28);
         var marca =
           entrega === "queue"
-            ? '<p class="steer-mark">Na fila</p>'
+            ? '<p class="steer-mark fila">Na fila<button class="fila-agora" type="button" data-send-now>Enviar já</button></p>'
             : trabalhando
               ? '<p class="steer-mark">Direcionamento</p>'
               : "";
@@ -6860,7 +6882,7 @@
       function reenviaPedido() {
         pedido.textContent = ultimoPedido;
         reenviando = true;
-        envia("steer");
+        envia();
         reenviando = false;
       }
       // O erro é um aviso acima do compositor, não um bloco do fio; a run deixa de trabalhar.
@@ -6906,8 +6928,28 @@
         });
         if (c.id === focoChat) desenhaChat();
       }
+      // «Enviar já»: o pedido sai da fila e direciona a run.
+      function enviaJa(botao) {
+        var c = conversa(focoChat);
+        var nth = Array.prototype.indexOf.call(fio.querySelectorAll("[data-send-now]"), botao);
+        var onde = c.blocks
+          .map(function (b, i) {
+            return b.indexOf("data-send-now") >= 0 ? i : -1;
+          })
+          .filter(function (i) {
+            return i >= 0;
+          })[nth];
+        if (onde === undefined) return;
+        var balao = c.blocks.splice(onde, 2)[1];
+        c.blocks = c.blocks.filter(function (b) {
+          return !ehWorking(b);
+        });
+        c.blocks.push('<p class="steer-mark">Direcionamento</p>', balao, HTML_TRABALHANDO);
+        desenhaChat();
+        fio.scrollTop = fio.scrollHeight;
+      }
       enviar.addEventListener("click", function () {
-        envia("steer");
+        envia();
       });
       parar.addEventListener("click", function (event) {
         event.stopPropagation();
@@ -6927,17 +6969,6 @@
         desenhaChat();
         atualizaAcao();
       });
-      envioMais.addEventListener("click", function (event) {
-        event.stopPropagation();
-        var menu = document.getElementById("menu-envio");
-        var abrir = menu.hidden;
-        fechaMenus();
-        menu.hidden = !abrir;
-      });
-      document.getElementById("menu-envio").addEventListener("click", function (event) {
-        var item = event.target.closest("[data-delivery]");
-        if (item) envia(item.getAttribute("data-delivery"));
-      });
       document.getElementById("btn-anexo").addEventListener("click", function (event) {
         event.stopPropagation();
       });
@@ -6946,7 +6977,7 @@
         this.classList.toggle("on");
       });
       document.addEventListener("click", function (event) {
-        if (!event.target.closest(".menu, .chip, #btn-contexto, #pedido, .send-group"))
+        if (!event.target.closest(".menu, .chip, #btn-contexto, #pedido, #chat-enviar"))
           fechaMenus();
         if (!event.target.closest("#chat-history, #chat-hist")) historico.hidden = true;
         if (!event.target.closest(".quick, .cmd, .ide-status")) fechaQuick();
@@ -6972,6 +7003,15 @@
         item.querySelector(".ask-other").hidden = event.target.value !== "outro";
       });
       fio.addEventListener("click", function (event) {
+        if (event.target.closest("[data-parar]")) {
+          parar.click();
+          return;
+        }
+        var agora = event.target.closest("[data-send-now]");
+        if (agora) {
+          enviaJa(agora);
+          return;
+        }
         var editar = event.target.closest("[data-editar]");
         if (editar) {
           abreEdicao(editar.closest(".user-linha"));

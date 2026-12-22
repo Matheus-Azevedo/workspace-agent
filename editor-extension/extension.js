@@ -68,6 +68,7 @@ const PRAZO_DA_ACAO = {
   send: "send",
   retry: "send",
   build: "send",
+  sendNow: "send",
   stop: "stop",
   answer: "answer",
   edit: "send",
