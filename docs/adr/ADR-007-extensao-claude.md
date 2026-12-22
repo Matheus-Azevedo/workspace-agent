@@ -3,6 +3,8 @@
 **Estado:** aceito  
 **Data:** 2026-12-19
 
+Desde 2026-12-22 o provedor `claude` está descontinuado ([ADR-008](ADR-008-descontinuar-provedor-claude.md)): o que este ADR diz do ADR-005 e das contas com chave da Anthropic é histórico.
+
 ## Contexto
 
 O [ADR-005](ADR-005-claude-agent-sdk.md) trouxe o Claude pela chave da API e recusou a extensão Claude Code. A pessoa quer também o chat da extensão `Anthropic.claude-code`, com o login do plano dela, dentro do Code-OSS. O app não pode oferecer login do claude.ai nem guardar essa credencial. A RNF-003 diz que o processo não lê a conversa já aberta no editor, mas o celular precisa listar essas conversas.
@@ -31,6 +33,6 @@ O [ADR-005](ADR-005-claude-agent-sdk.md) trouxe o Claude pela chave da API e rec
 
 ## Referências
 
-- [ADR-005](ADR-005-claude-agent-sdk.md), [ADR-006](ADR-006-espacos.md)
+- [ADR-005](ADR-005-claude-agent-sdk.md), [ADR-006](ADR-006-espacos.md), [ADR-008](ADR-008-descontinuar-provedor-claude.md)
 - [02 — requisitos](../02-requisitos.md) (RNF-003)
 - `openspec/changes/archive/2026-12-19-claude-extensao/`

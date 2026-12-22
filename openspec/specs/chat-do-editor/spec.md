@@ -220,54 +220,6 @@ O histórico SHALL listar as conversas do espaço, inclusive aba já fechada, e 
 - **THEN** ela vê as conversas sem o fio
 - **THEN** os arquivos em `conversations/` ficam intactos
 
-### Requirement: Conversa Claude no mesmo chat
-
-A conversa de um espaço Claude SHALL usar a mesma metade do chat: abas, histórico, modos, fio, Parar, cópia e citação. A janela SHALL NOT abrir outro painel de agente nem ganhar ícone na faixa. Toda conversa de um espaço SHALL ser do provedor do espaço e SHALL NOT mudar de provedor.
-
-#### Scenario: Espaço Claude
-
-- **WHEN** a pessoa abre a janela de um espaço Claude e envia um prompt
-- **THEN** o chat mostra a conversa nas mesmas abas e no mesmo histórico
-- **THEN** o id do agente começa com `claude-`
-- **THEN** a faixa tem os mesmos ícones de um espaço Cursor
-
-#### Scenario: Dois espaços nos mesmos diretórios
-
-- **WHEN** o espaço Cursor Loja e o espaço Claude Loja Claude têm o mesmo diretório e os dois estão abertos
-- **THEN** cada janela mostra só as conversas do seu espaço
-- **THEN** as conversas de Loja continuam no Cursor e as de Loja Claude no Claude
-
-### Requirement: Modelos do espaço Claude
-
-Num espaço Claude, o seletor de modelos SHALL listar Padrão e os modelos que a Anthropic devolve para a chave da conta do espaço, com o rótulo «Claude Agent» no topo da lista. Padrão SHALL abrir a run sem modelo nomeado. A escolha SHALL ficar em `model.json` do espaço, na chave `claude`, e uma escolha do Cursor no mesmo arquivo SHALL NOT valer na run Claude. O seletor SHALL NOT mostrar parâmetros nesta change. Sem a lista, o seletor SHALL dizer que a lista de modelos não veio e Padrão SHALL continuar.
-
-#### Scenario: Lista Claude
-
-- **WHEN** o espaço é Claude e a pessoa abre o seletor
-- **THEN** vê «Claude Agent», Padrão e os modelos da Anthropic
-- **THEN** não vê Auto, Composer nem os modelos do Cursor
-
-#### Scenario: Escolha do Cursor copiada
-
-- **WHEN** o `model.json` do espaço Claude tem no topo uma escolha do Cursor e não tem `claude`
-- **THEN** o seletor mostra Padrão
-- **THEN** a run Claude abre sem modelo nomeado
-
-### Requirement: Limite do Cursor fora do espaço Claude
-
-Num espaço Claude, o chat SHALL NOT mostrar o aviso de limite do período, SHALL NOT trocar para o Composer e SHALL NOT bloquear a run por esse período. Context Usage SHALL NOT mostrar número inventado para a conversa Claude.
-
-#### Scenario: Sem aviso de limite
-
-- **WHEN** o espaço é Claude e uma conta Cursor desta máquina tem o período esgotado
-- **THEN** a run Claude abre
-- **THEN** o aviso de limite não aparece
-
-#### Scenario: Escolher modelo sem limite
-
-- **WHEN** o espaço é Claude e a pessoa escolhe um modelo Claude
-- **THEN** a escolha não passa pelo limite do período nem vira Composer
-
 ### Requirement: Erro da run como no Cursor
 
 Quando a run termina em erro, a tela SHALL mostrar o erro como o Cursor: um aviso ancorado acima do compositor da conversa em foco, com a largura do compositor e o mesmo componente do aviso de troca de modelo. O aviso SHALL ter título, a mensagem com o motivo, o botão de dispensar e uma linha de ações. Na linha de ações, «Tentar de novo» SHALL ficar à direita como ação primária e «Copiar pedido (<id>)» SHALL ficar à esquerda como ação de texto, quando o erro trouxer `request_id`. «Copiar pedido» SHALL virar «Copiado!» por dois segundos. «Tentar de novo» SHALL reenviar o último pedido da conversa no mesmo agente. O erro SHALL ser gravado com a conversa: reabrir a conversa SHALL mostrar o aviso de novo até a pessoa dispensar ou enviar outro pedido. O erro da run SHALL NOT aparecer só como aviso passageiro do editor. O aviso SHALL NOT pintar o fundo de vermelho.
@@ -342,7 +294,7 @@ O menu Context Usage SHALL NOT mostrar percentual, tokens nem linhas de consumo 
 
 ### Requirement: Context Usage só com o que se conta
 
-O menu Context Usage SHALL mostrar apenas linhas com fonte, todas com o rótulo precedido de «~»: Skills (a listagem `nome: resumo` que a run recebe, chars/4), Summarized conversation (o texto da última linha `summary`, chars/4) e Conversation (o texto do fio, chars/4: user, assistant, thinking, tool, plan e question, sem as linhas `status` e sem `summary`). Rules SHALL ficar fora enquanto o projeto não enviar regras ao Cursor: sem fonte, a linha SHALL NOT aparecer. System prompt, Tool definitions, Subagents e a base de MCP SHALL NOT ter constante, e uma linha com zero tokens SHALL NOT aparecer. O limite SHALL vir só do parâmetro `context` do modelo escolhido. Sem esse parâmetro, o menu SHALL mostrar «~N tokens» sem percentual e sem barra, o anel SHALL ficar vazio e SHALL NOT haver limite padrão. Com o parâmetro, o percentual SHALL ser calculado sobre esse limite. No espaço Claude o botão do Context Usage SHALL ficar oculto e SHALL NOT mostrar número. Um chat novo, sem mensagem do usuário, SHALL continuar a dizer «Sem uso ainda».
+O menu Context Usage SHALL mostrar apenas linhas com fonte, todas com o rótulo precedido de «~»: Skills (a listagem `nome: resumo` que a run recebe, chars/4), Summarized conversation (o texto da última linha `summary`, chars/4) e Conversation (o texto do fio, chars/4: user, assistant, thinking, tool, plan e question, sem as linhas `status` e sem `summary`). Rules SHALL ficar fora enquanto o projeto não enviar regras ao Cursor: sem fonte, a linha SHALL NOT aparecer. System prompt, Tool definitions, Subagents e a base de MCP SHALL NOT ter constante, e uma linha com zero tokens SHALL NOT aparecer. O limite SHALL vir só do parâmetro `context` do modelo escolhido. Sem esse parâmetro, o menu SHALL mostrar «~N tokens» sem percentual e sem barra, o anel SHALL ficar vazio e SHALL NOT haver limite padrão. Com o parâmetro, o percentual SHALL ser calculado sobre esse limite. Um chat novo, sem mensagem do usuário, SHALL continuar a dizer «Sem uso ainda».
 
 #### Scenario: Só as linhas contáveis
 
@@ -358,11 +310,6 @@ O menu Context Usage SHALL mostrar apenas linhas com fonte, todas com o rótulo 
 - **THEN** o anel está vazio e nenhum limite padrão é usado
 - **WHEN** o modelo escolhido passa a ter o parâmetro `context`
 - **THEN** o menu mostra o percentual sobre esse limite
-
-#### Scenario: Espaço Claude
-
-- **WHEN** o espaço é Claude
-- **THEN** o botão do Context Usage fica oculto e nenhum número, percentual ou linha de consumo aparece
 
 ### Requirement: Context Usage com tokens reais do SDK (ponto a confirmar)
 
@@ -459,21 +406,6 @@ No espaço Cursor, como o SDK não tem rewind, editar uma mensagem SHALL abrir u
 - **WHEN** a pessoa edita a primeira mensagem do usuário
 - **THEN** o agente novo abre só com o texto editado, sem transcrição
 
-### Requirement: Editar no espaço Claude usa fork_session (ponto a confirmar)
-
-No espaço Claude, editar uma mensagem SHALL retomar a sessão com `fork_session=True`, `resume_session_at` no uuid da mensagem anterior à editada e `resume_drops_turn` no uuid do prompt editado. O uuid de cada mensagem do usuário e do assistente SHALL ser guardado na linha do fio e SHALL NOT ir ao celular nem aos logs. Esta regra depende do SDK real (tarefas 2.14 e 2.15, abertas): enquanto não for confirmada, o botão «Editar» SHALL ficar oculto no espaço Claude e o servidor SHALL recusar `edit` com 422. Só o uuid da mensagem do usuário, usado pelo Restore checkpoint, já é gravado.
-
-#### Scenario: Fork pela mensagem anterior
-
-- **WHEN** a pessoa edita uma mensagem numa conversa Claude e o SDK falso aceita `fork_session`
-- **THEN** a retomada recebe `fork_session=True` e os uuid da mensagem anterior e do prompt editado
-- **THEN** o fio fica truncado e a run recomeça com o texto editado
-
-#### Scenario: uuid fica no servidor
-
-- **WHEN** a run Claude grava o uuid de uma mensagem
-- **THEN** a resposta ao celular e o log não trazem esse uuid
-
 ### Requirement: Resumir a conversa local
 
 O compositor SHALL reconhecer `/summarize` e `/compact` (Enter), e o menu `/` SHALL ter o item «Summarize», que só insere o chip (o Enter executa; `/compact` vale só digitado) e SHALL chamar `summarize()` do agente local sem enviar mensagem. Enquanto resume, o fio SHALL mostrar «Resumindo…». O resultado SHALL entrar no fio como uma linha `summary` com o texto-resumo, desenhada como o bloco recolhível «Resumo da conversa» com o tamanho em tokens, e a linha «Summarized conversation» do Context Usage SHALL passar a ter o tamanho desse texto. A linha `summary` SHALL NOT ir ao celular. Com a run em curso na conversa, o pedido SHALL ser recusado com «Pare a run antes de resumir.». Numa conversa sem mensagens, resumir SHALL NOT fazer nada e SHALL NOT abrir run.
@@ -494,58 +426,9 @@ O compositor SHALL reconhecer `/summarize` e `/compact` (Enter), e o menu `/` SH
 - **WHEN** a conversa não tem mensagens e a pessoa envia `/summarize`
 - **THEN** nada é chamado no SDK, o fio não muda e nenhuma run abre
 
-### Requirement: Summarize indisponível no Claude
-
-Num espaço Claude, o item «Summarize» do menu `/` SHALL ficar desabilitado, com o motivo visível, e `/summarize` e `/compact` SHALL NOT chamar o adaptador Claude.
-
-#### Scenario: Espaço Claude
-
-- **WHEN** o espaço é Claude e a pessoa abre o menu `/`
-- **THEN** «Summarize» aparece desabilitado com o motivo
-- **WHEN** a pessoa envia `/summarize`
-- **THEN** a resposta diz que não há resumo neste espaço e o adaptador Claude não é chamado
-
-### Requirement: Restore checkpoint no espaço Claude (ponto a confirmar)
-
-No espaço Claude, as runs SHALL abrir com `enable_file_checkpointing=True` e `extra_args={"replay-user-messages": None}`, e o uuid do eco do prompt SHALL ser gravado na linha `user` do turno. A mensagem do usuário SHALL ter a ação «Restore checkpoint», que SHALL chamar `rewind_files` com o uuid dessa mensagem pela ação `restoreCheckpoint {line, text}`. A linha SHALL ser achada pelo índice e pelo texto: se não baterem, a ação SHALL ser recusada com 409 «O fio mudou». Antes de enviar, o clique SHALL abrir uma confirmação no lugar do balão («Restaurar os arquivos ao ponto desta mensagem? O que mudou depois dela será sobrescrito.», com Restaurar e Cancelar; Esc cancela), porque a restauração sobrescreve arquivos. O botão SHALL mostrar «Restaurando…» enquanto a ação corre. A restauração SHALL NOT cortar o fio: ao fim entra só a nota «Arquivos restaurados ao ponto desta mensagem.», gravada com a conversa e fora do celular. A ação SHALL ser recusada com 409 com a run em curso («Pare a run antes de restaurar») e na linha sem uuid («Esta mensagem não tem checkpoint»), e o botão SHALL ficar desabilitado com esses motivos. Falha do SDK SHALL avisar e SHALL NOT mudar o fio. O uuid SHALL NOT ir ao HTML (a linha só leva `data-checkpoint="1"`) nem ao celular. O `rewind_files` e o `replay-user-messages` com o SDK real são ponto a confirmar (tarefa 4.8).
-
-#### Scenario: Restaurar
-
-- **WHEN** a conversa Claude está parada e a pessoa aciona «Restore checkpoint» numa mensagem do usuário e confirma
-- **THEN** o SDK falso recebe `rewind_files` com o uuid dessa mensagem
-- **THEN** a run abriu com o checkpoint de arquivos habilitado
-- **THEN** o fio mantém todas as mensagens e ganha «Arquivos restaurados ao ponto desta mensagem.»
-
-#### Scenario: Cancelar a confirmação
-
-- **WHEN** a confirmação está aberta e a pessoa aciona Cancelar ou Esc
-- **THEN** nada é enviado e `rewind_files` não é chamado
-
-#### Scenario: Run em curso
-
-- **WHEN** a run Claude está em curso e a ação chega ao backend
-- **THEN** a resposta é 409 com «Pare a run antes de restaurar» e `rewind_files` não é chamado
-
-#### Scenario: Mensagem sem checkpoint
-
-- **WHEN** a linha da mensagem não tem uuid
-- **THEN** o botão está desabilitado com «Esta mensagem não tem checkpoint»
-- **THEN** a ação é recusada com 409 e `rewind_files` não é chamado
-
-### Requirement: Checkpoint indisponível no Cursor
-
-No espaço Cursor, «Restore checkpoint» SHALL ficar desabilitado com o motivo «O SDK não oferece checkpoint», e o backend SHALL NOT chamar o SDK por essa ação.
-
-#### Scenario: Espaço Cursor
-
-- **WHEN** o espaço é Cursor e a pessoa abre as ações de uma mensagem do usuário
-- **THEN** «Restore checkpoint» aparece desabilitado com o motivo «O SDK não oferece checkpoint»
-- **WHEN** a ação `restoreCheckpoint` chega ao backend
-- **THEN** a resposta é 409 com esse motivo e o SDK não é chamado
-
 ### Requirement: Payload só com o que mudou
 
-O documento de topo da tela SHALL trazer só os campos de topo cuja assinatura mudou desde o `rev` que o cliente informou (candidatos: `models`, `modes`, `slash`, `search`, `tabs`, `history`, `steps`, `contextUsage`, `placeholder`, `emptyText`, `modelsLabel`). Os campos voláteis (`working`, `header`, `sendLabel`, `asking`, `error`, `runError`, `notice`, `refused`, `focused`, `rev`) SHALL ir sempre. Na tela, campo ausente SHALL significar «igual ao anterior»; se faltar um campo sem valor guardado, a extensão SHALL pedir o documento inteiro no ciclo seguinte. Trocar de agente, de conta ou de pasta SHALL contar como mudança de todos os campos. Um cliente sem `rev`, ou com `rev` de outra época ou de outro agente, SHALL receber todos os campos.
+O documento de topo da tela SHALL trazer só os campos de topo cuja assinatura mudou desde o `rev` que o cliente informou (candidatos: `models`, `modes`, `slash`, `search`, `tabs`, `history`, `steps`, `contextUsage`, `placeholder`, `emptyText`). Os campos voláteis (`working`, `header`, `sendLabel`, `asking`, `error`, `runError`, `notice`, `refused`, `focused`, `rev`) SHALL ir sempre. Na tela, campo ausente SHALL significar «igual ao anterior»; se faltar um campo sem valor guardado, a extensão SHALL pedir o documento inteiro no ciclo seguinte. Trocar de agente, de conta ou de pasta SHALL contar como mudança de todos os campos. Um cliente sem `rev`, ou com `rev` de outra época ou de outro agente, SHALL receber todos os campos.
 
 #### Scenario: Só o que mudou
 
@@ -562,3 +445,24 @@ O documento de topo da tela SHALL trazer só os campos de topo cuja assinatura m
 
 - **WHEN** o cliente pede sem `rev`
 - **THEN** o documento traz todos os campos de topo
+
+### Requirement: Menu / do chat só com o Cursor
+
+O menu `/` SHALL listar os comandos de `~/.cursor/commands` e `.cursor/commands`, as skills dos grupos Cursor, Plugin, Agente e Suas e os comandos de worktree. SHALL NOT listar nada de `.claude`. Com o mesmo nome, a pasta SHALL vencer a máquina. Tudo o que o menu lista SHALL ser expandido pelo workspace ao enviar, e a rota de comandos do celular SHALL seguir a mesma lista. O app SHALL NOT alterar nada em `.claude`.
+
+#### Scenario: Só o Cursor
+
+- **WHEN** a pasta tem `.claude/commands/revisar.md`, `.claude/skills/testar/SKILL.md` e `.cursor/commands/opsx-fluxo.md`
+- **THEN** o menu `/` lista `opsx-fluxo` e não lista `revisar` nem `testar`
+- **THEN** enviar `/revisar` vai para a run sem expansão
+- **THEN** os arquivos em `.claude` continuam como estavam
+
+### Requirement: Fio antigo com checkpoint
+
+Uma conversa gravada com `uuid` numa linha ou com a nota de arquivos restaurados SHALL abrir sem erro. O `uuid` SHALL ser ignorado, e a nota SHALL NOT ser desenhada nem ir ao celular.
+
+#### Scenario: Linha antiga
+
+- **WHEN** o arquivo de uma conversa tem uma linha `user` com `uuid` e uma linha de estado `checkpoint_restored`
+- **THEN** a conversa abre com as mensagens
+- **THEN** a tela não mostra «Restore checkpoint» nem a nota

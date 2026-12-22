@@ -3,7 +3,7 @@
 **Data:** 2026-12-01  
 **Estado:** aceite para o primeiro corte  
 **Atualizado:** 2026-12-19  
-**Decisões:** [ADR-001](adr/ADR-001-processo-python-sdk.md), [ADR-002](adr/ADR-002-rede-e-segredo.md), [ADR-003](adr/ADR-003-tunel-de-saida.md), [ADR-004](adr/ADR-004-aplicativo-unico.md), [ADR-005](adr/ADR-005-claude-agent-sdk.md), [ADR-006](adr/ADR-006-espacos.md), [ADR-007](adr/ADR-007-extensao-claude.md)
+**Decisões:** [ADR-001](adr/ADR-001-processo-python-sdk.md), [ADR-002](adr/ADR-002-rede-e-segredo.md), [ADR-003](adr/ADR-003-tunel-de-saida.md), [ADR-004](adr/ADR-004-aplicativo-unico.md), [ADR-005](adr/ADR-005-claude-agent-sdk.md), [ADR-006](adr/ADR-006-espacos.md), [ADR-007](adr/ADR-007-extensao-claude.md), [ADR-008](adr/ADR-008-descontinuar-provedor-claude.md)
 
 ## Peças antes dos espaços
 
@@ -19,7 +19,7 @@ cloud-agent (app Android)
 workspace-agent (este aplicativo)
         │
         ├── janela Code-OSS e runtime Python no mesmo tempo de vida
-        ├── cursor-sdk (padrão) ou claude-agent-sdk, conforme a conta do espaço; cwd da pasta
+        ├── cursor-sdk local; cwd da pasta
         ├── bridge em 127.0.0.1
         ├── túnel de saída, ligado na aba App
         └── dados da janela em editor/
@@ -46,7 +46,7 @@ guia (python -m workspace_agent.guia, sem janela, um por máquina)
         │  troca o segredo pela credencial interna e encaminha
         ├──────────────► runtime do espaço A (127.0.0.1:porta própria)
         │                   ├── janela Code-OSS, --user-data-dir espacos/A/editor
-        │                   ├── cursor-sdk ou claude-agent-sdk (da conta): cwd = raiz principal, dirs = outras
+        │                   ├── cursor-sdk: cwd = raiz principal, dirs = outras
         │                   └── conta fixa, MCP, plugins, repositórios de A
         └──────────────► runtime do espaço B (pode estar sem janela)
 
@@ -59,7 +59,7 @@ Peças:
 
 - **Espaço.** `espacos/<id>/espaco.json` guarda id, nome, conta, diretórios (o primeiro é a raiz principal) e a cor. Ao lado ficam `conversations.json`, `mcp.json` (servidores e plugins), `plugins/`, `repositorios.json`, `skills.json`, `model.json`, `worktrees/`, o `<nome>.code-workspace` e `editor/`, que é o `--user-data-dir` com `extensions/`. `runtime.json` (modo `0600`) diz a porta local e a credencial do runtime enquanto ele está no ar. `espaco.lock` é o lock do runtime.
 - **Da máquina.** `accounts.json` e `browser/<id da conta>/` são compartilhados. Quem grava `accounts.json` segura `accounts.lock`. As skills da máquina e `pessoal/` são lidas por todos os espaços. O guia grava `phone-secret.json`, `guia.json` (porta de controle em `127.0.0.1` e pid) e `guia-credencial.json` (`0600`).
-- **Espaço com extensão (ADR-007).** Provedor `claude-extension`: `accounts.json` e `espaco.json` guardam `provider` e, na conta, `configDir` (`default` = `~/.claude`, ou `contas-claude/<id>`, pasta própria `0700` na raiz de dados, ao lado de `accounts.json`; `extension_account.py`). A extensão `Anthropic.claude-code` é instalada por espaço em `espacos/<id>/editor/extensions/` e é o chat (aba do editor travada à direita); a janela leva `CLAUDE_CONFIG_DIR` da conta. O runtime não monta `SdkPort`, `ClaudePort` nem `Runs`: `ExtensionReadOnly` (`extension_runs.py`) lê só `<pasta da conta>/projects/` (`extension_sessions.py`), sem escrever, e responde `409` ao criar, mandar e cancelar.
+- **Espaço com extensão (ADR-007).** Provedor `claude-extension`: `accounts.json` e `espaco.json` guardam `provider` e, na conta, `configDir` (`default` = `~/.claude`, ou `contas-claude/<id>`, pasta própria `0700` na raiz de dados, ao lado de `accounts.json`; `extension_account.py`). A extensão `Anthropic.claude-code` é instalada por espaço em `espacos/<id>/editor/extensions/` e é o chat (aba do editor travada à direita); a janela leva `CLAUDE_CONFIG_DIR` da conta. O runtime não monta `SdkPort` nem `Runs`: `ExtensionReadOnly` (`extension_runs.py`) lê só `<pasta da conta>/projects/` (`extension_sessions.py`), sem escrever, e responde `409` ao criar, mandar e cancelar.
 - **Runtime do espaço.** O mesmo pacote `workspace_agent`, subido com `--espaco <id>`. O escopo é constante: `Runs` recebe o espaço na subida e não lê `folders.json` nem a conta ativa de `accounts.json`. `SdkPort` não guarda conta corrente: cada pedido leva conta, `cwd` e `dirs`. A escuta local continua em `127.0.0.1` e passa a pedir a credencial interna, salvo `/mcp/retorno`. As rotas do celular continuam no mesmo `route()`, servidas pela escuta local sob `/celular/`.
 - **Guia.** Um processo Python pequeno. Confere o segredo, resolve o espaço do pedido e encaminha as nove rotas do celular ao runtime do espaço. `GET /pastas` (lista os espaços) e `GET /conversas` são respondidos do disco. Se o espaço está fechado, o guia sobe o runtime sem janela e espera até 10 s (502 se falhar); o runtime sem janela e ocioso desce em 10 min. O guia fica no ar sem janela e não se encerra sozinho. `POST /runs` e `GET /comandos` escolhem o espaço pelo nome; as rotas `/runs/{agentId}/…` pelo índice agente → espaço, montado das conversas gravadas e atualizado a cada 201. `GET /conversas` vem agrupado por espaço. `GET /modelos` responde no guia com a união das listas que cada espaço guardou em `modelos.json`; `POST /modelos` grava a escolha do celular no guia, sem mudar o modelo do editor. O chat novo do celular usa essa escolha se o espaço tem o modelo; o chat existente usa o modelo gravado na conversa.
 - **Início.** Janela própria (`--inicio`, `lobby.py`, `editor-extension/inicio.html`), uma janela Code-OSS com `--user-data-dir` em `inicio/editor` e a mesma extensão em modo Início. Fala com o guia pela porta de controle, com a credencial interna. Lista e cria espaços, contas (Escolher conta avisa quantas conversas deixam de aparecer; Renomear muda só o nome de exibição), lançadores (o geral e o de cada espaço), a seção Celular e Dados da versão anterior. Abrir um espaço pede ao guia; o guia sobe o runtime do espaço com janela, ou traz a janela que já está aberta.
@@ -73,16 +73,16 @@ Peças:
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Domínio        | Espaço, pasta, agente, run, evento. Sem SDK e sem socket                                                                                                                                                                                                                        |
 | Aplicação      | Um caso de uso por ação: listar pastas, cadastrar, retirar, gravar chave, apagar chave, listar modelos, gravar a escolha, mostrar segredo, gerar segredo, ligar túnel, desligar túnel, instalar o cloudflared, instalar este computador, criar, acompanhar, continuar, cancelar |
-| Adaptador SDK  | `cursor-sdk` com `local` e `cwd` (padrão) e `claude-agent-sdk` pela conta Claude; o provedor é fixo no espaço (ADR-006). Sobe e derruba a bridge                                                                                                                                |
+| Adaptador SDK  | `cursor-sdk` com `local` e `cwd`; o provedor é fixo no espaço (ADR-006). Sobe e derruba a bridge                                                                                                                                                                                |
 | Adaptador HTTP | Atende o app. Confere o segredo. Não repassa a chave da plataforma                                                                                                                                                                                                              |
 
 ## Stack
 
-| Camada    | Escolha                                    |
-| --------- | ------------------------------------------ |
-| Linguagem | Python. Pacote `workspace_agent`           |
-| SDK       | `cursor-sdk` (padrão) e `claude-agent-sdk` |
-| Teste     | pytest, SDK falso, sem rede e sem chave    |
-| Código    | `src/workspace_agent/` e `tests/`          |
+| Camada    | Escolha                                 |
+| --------- | --------------------------------------- |
+| Linguagem | Python. Pacote `workspace_agent`        |
+| SDK       | `cursor-sdk`                            |
+| Teste     | pytest, SDK falso, sem rede e sem chave |
+| Código    | `src/workspace_agent/` e `tests/`       |
 
 `scripts/instalar` verifica e instala só o que falta (Python, pacotes do sistema com `pkexec`, `.venv`, o clone `../code-oss`, o Node da `.nvmrc` fora do `PATH` da sessão, `pnpm` pelo `corepack`, a compilação, o Electron e os atalhos, com o passo `atalho` que grava o lançador do Início); `scripts/abrir-janela` sem argumento abre o Início e `--espaco <id>` abre um espaço; o botão Instalar da aba Área de trabalho corre o mesmo script com `--app`, que só verifica o que a janela aberta está a usar. `scripts/abrir-janela` abre o aplicativo desta cópia com o Python de `.venv`, grava a saída em `~/.local/share/workspace-agent/abrir-janela.log` sem segredos e notifica quando a janela não abre. O runtime lança `../code-oss/.build/electron/code-oss` direto, com as variáveis do `code.sh`, sem `node`. A escuta sobe antes da janela. Fechar grava o diretório e encerra a janela e o runtime. Minimizar deixa os dois no ar.
