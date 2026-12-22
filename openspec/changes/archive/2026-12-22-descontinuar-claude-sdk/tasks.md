@@ -60,5 +60,5 @@
 ## 7. Revisão e fechamento
 
 - [x] 7.1 `/opsx-review`
-- [ ] 7.2 Aguardar `testar` (roda `pytest`)
-- [ ] 7.3 Aguardar `prosseguir` (commita e arquiva; a `chat-completo` arquiva antes)
+- [x] 7.2 Aguardar `testar` (roda `pytest`)
+- [x] 7.3 Aguardar `prosseguir` (commita e arquiva; a `chat-completo` arquiva antes)
