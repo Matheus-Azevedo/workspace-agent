@@ -446,7 +446,8 @@ class GuideRoutes:
                 continue
             run = item.get("runId") if isinstance(item.get("runId"), str) and item.get("runId") else agent
             status = item.get("status") if isinstance(item.get("status"), str) else "finished"
-            # Sem runtime no ar, nada está em curso: como `Runs.restore` faz ao subir.
+            # Sem runtime no ar, nada está em curso. Quando o runtime sobe, `Runs.restore` marca a run com `offset` «a
+            # reanexar» e `Runs.reattach` diz o estado real; aqui, sem ele, `running` vira `finished`.
             found.append({"agentId": agent, "runId": run, "status": "finished" if status == "running" else status})
         return found
 

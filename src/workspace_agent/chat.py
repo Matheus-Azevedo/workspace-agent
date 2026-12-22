@@ -26,6 +26,7 @@ STEER_MARK = "Direcionamento"
 QUEUE_MARK = "Na fila"
 QUEUE_DROPPED_MARK = "Fila descartada"
 SEED_TRIMMED_MARK = "Conversa anterior cortada"
+CHECKPOINT_NOTE = "Arquivos restaurados ao ponto desta mensagem."
 EMPTY = "Nenhum chat aberto nesta pasta e nesta conta."
 PLACEHOLDER = "Pedir uma continuação"
 SEARCH = "Buscar modelos..."
@@ -775,7 +776,11 @@ def _format(text: str) -> str:
 
 
 # As linhas `status` que o fio mostra como marca discreta, e o texto de reserva de cada uma.
-_MARKED_STATUS = {"queue_dropped": QUEUE_DROPPED_MARK, "seed_trimmed": SEED_TRIMMED_MARK}
+_MARKED_STATUS = {
+    "queue_dropped": QUEUE_DROPPED_MARK,
+    "seed_trimmed": SEED_TRIMMED_MARK,
+    "checkpoint_restored": CHECKPOINT_NOTE,
+}
 
 
 def _raw_attr(text: str) -> str:
@@ -787,15 +792,18 @@ def _raw_attr(text: str) -> str:
     return html.escape(text, quote=True).replace("\r", "&#13;")
 
 
-def _user_row(index: int, text: str) -> str:
+def _user_row(index: int, text: str, checkpoint: bool = False) -> str:
     """A mensagem do usuário editável: o `data-line` (posição da linha no fio) fica no wrapper, nunca no `<p class="user">`.
+
+    `checkpoint` (a linha tem o `uuid` do Restore checkpoint) grava só `data-checkpoint="1"` no wrapper: o `uuid` não vai ao HTML.
 
     `fioTemPedido` e o envio otimista do `chat.html` procuram a string exata `<p class="user">` + texto + `</p>`. O botão
     sai sempre habilitado: quem o desabilita com a run em curso ou durante o resumo é a tela, para a run não reescrever
     o HTML (e o patch do fio) de todas as mensagens a cada início e fim.
     """
+    marked = ' data-checkpoint="1"' if checkpoint else ""
     return (
-        f'<div class="user-linha" data-line="{index}" data-original="{_raw_attr(text)}">'
+        f'<div class="user-linha" data-line="{index}" data-original="{_raw_attr(text)}"{marked}>'
         f'<p class="user">{_user_html(text)}</p>'
         '<button class="user-editar" type="button" data-editar title="Editar mensagem">Editar</button></div>'
     )
@@ -951,9 +959,11 @@ def thread_view(
             )
             index += 1
         elif kind == "user" and getattr(line, "state", "") == "":
-            # O `data-line` grava a posição da linha no HTML: o índice entra na chave.
+            # O `data-line` grava a posição da linha no HTML: o índice entra na chave. O `data-checkpoint` também
+            # (só o fato de haver `uuid`, nunca o valor).
             row = index
-            pieces.append(piece(("user", row, text), lambda: _user_row(row, text)))
+            checkpoint = bool((getattr(line, "extra", None) or {}).get("uuid"))
+            pieces.append(piece(("user", row, text, checkpoint), lambda: _user_row(row, text, checkpoint)))
             index += 1
         elif kind == "user":
             pieces.append(piece(("user-x", text), lambda: f'<p class="user">{_user_html(text)}</p>'))
@@ -1026,9 +1036,12 @@ def thread_view(
         elif kind == "image":
             pieces.append(_image(line, image_url))
             index += 1
-        elif kind == "status" and getattr(line, "state", "") in _MARKED_STATUS:
+        elif kind == "status" and (
+            getattr(line, "state", "") in _MARKED_STATUS or (getattr(line, "state", "") == "cancelled" and text)
+        ):
             # Linha discreta, com a classe da marca «Na fila»: o erro da run não desenha nada no fio (vai acima do compositor).
-            fallback = _MARKED_STATUS[getattr(line, "state", "")]
+            # `cancelled` só aparece com texto (a nota da run órfã); o cancelar comum não leva texto e segue sem desenho.
+            fallback = _MARKED_STATUS.get(getattr(line, "state", ""), "")
             pieces.append(f'<p class="steer-mark">{html.escape(text or fallback)}</p>')
             index += 1
         else:

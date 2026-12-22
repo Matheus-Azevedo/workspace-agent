@@ -495,6 +495,84 @@
         color: var(--muted);
         font-size: 12px;
       }
+      /* chat-completo 4.10: «Restore checkpoint» (desenho: docs/design/editor.html). O botão nasce no
+         script, ao lado de «Editar»; só o Claude restaura, e a confirmação abre no lugar. */
+      .user-checkpoint {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        height: 22px;
+        padding: 0 8px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--field);
+        color: var(--fg);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+        opacity: 0;
+      }
+      .thread:not(.sem-editar) .user-checkpoint {
+        right: 64px;
+      }
+      .user-linha:hover .user-checkpoint,
+      .user-linha:focus-within .user-checkpoint,
+      .user-linha.restaurando .user-checkpoint {
+        opacity: 1;
+      }
+      .user-checkpoint:hover:not(:disabled) {
+        background: var(--pick);
+        color: var(--strong);
+      }
+      .user-checkpoint:disabled {
+        color: var(--muted);
+        cursor: not-allowed;
+      }
+      .user-linha:hover .user-checkpoint:disabled,
+      .user-linha:focus-within .user-checkpoint:disabled {
+        opacity: 0.55;
+      }
+      .user-linha.restaurando .user-checkpoint:disabled {
+        opacity: 1;
+      }
+      .user-linha.editando .user-checkpoint {
+        display: none;
+      }
+      .user-restaurar {
+        margin: 6px 0 0;
+        padding: 8px 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--soft);
+        color: var(--fg);
+        font-size: 12px;
+      }
+      .user-restaurar p {
+        margin: 0 0 8px;
+      }
+      .user-restaurar-acoes {
+        display: flex;
+        justify-content: flex-end;
+        gap: 6px;
+      }
+      .user-restaurar button {
+        height: 24px;
+        padding: 0 10px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--field);
+        color: var(--fg);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .user-restaurar button:hover {
+        background: var(--pick);
+        color: var(--strong);
+      }
+      .user-restaurar [data-restaurar-sim] {
+        border-color: var(--accent);
+      }
       .shot {
         margin: 0 0 8px;
       }
@@ -1919,6 +1997,9 @@
       // Edição no lugar do balão: {agente, line, original, texto, enviando}. Vive aqui, e não no
       // rascunho do compositor: o fio é redesenhado por patch e o campo é remontado em cima dele.
       let edicao = null;
+      // Restore checkpoint: {agente, line, original, fase}, com fase «confirma» (painel aberto) ou
+      // «enviando» («Restaurando…»). Uma só por vez; o servidor refaz as recusas (run em curso, fio mudou).
+      let restaura = null;
       let copiadoTimer = 0;
       let copiadoId = "";
       // Falhas seguidas da extensão com o processo: a partir de 1 o fio mostra «Reconectando…»,
@@ -3247,6 +3328,7 @@
       // cada redesenho do fio, que recria os nós e perderia o campo.
       function atualizaEdicao() {
         fio.classList.toggle("sem-editar", provedor === "claude");
+        atualizaRestaura();
         const motivo = motivoSemEditar();
         fio.querySelectorAll(".user-editar").forEach(function (botao) {
           botao.disabled = !!motivo;
@@ -3309,6 +3391,132 @@
           campo.focus();
           campo.setSelectionRange(campo.value.length, campo.value.length);
         }
+      }
+
+      // Por que «Restore checkpoint» está desabilitado nesta linha (vazio: pode restaurar). O Cursor não
+      // tem checkpoint; no Claude a linha precisa do `data-checkpoint` (o servidor só o grava com `uuid`).
+      function motivoSemRestaurar(linha) {
+        if (provedor !== "claude") return "O SDK não oferece checkpoint";
+        if (agenteTrabalhando) return "Pare a run antes de restaurar";
+        if (!linha.hasAttribute("data-checkpoint")) return "Esta mensagem não tem checkpoint";
+        return "";
+      }
+
+      // Põe o botão «Restore checkpoint» de cada mensagem (criado aqui, o HTML do fio não muda por
+      // provedor) e a confirmação da linha em curso. Roda depois de cada redesenho do fio.
+      function atualizaRestaura() {
+        fio.querySelectorAll(".user-linha").forEach(function (linha) {
+          let botao = linha.querySelector(".user-checkpoint");
+          if (!botao) {
+            botao = document.createElement("button");
+            botao.type = "button";
+            botao.className = "user-checkpoint";
+            botao.setAttribute("data-restaurar", "");
+            linha.appendChild(botao);
+          }
+          const line = Number(linha.getAttribute("data-line"));
+          const vez =
+            restaura && restaura.agente === focoDoFio && restaura.line === line ? restaura : null;
+          const motivo = motivoSemRestaurar(linha);
+          const enviando = !!vez && vez.fase === "enviando";
+          linha.classList.toggle("restaurando", !!vez);
+          const estado = enviando ? "enviando" : "livre";
+          if (botao.getAttribute("data-estado") !== estado) {
+            botao.setAttribute("data-estado", estado);
+            botao.textContent = "";
+            if (enviando) {
+              const giro = document.createElement("i");
+              giro.className = "spin";
+              botao.appendChild(giro);
+              botao.appendChild(document.createTextNode("Restaurando…"));
+            } else {
+              botao.textContent = "Restore checkpoint";
+            }
+          }
+          botao.disabled = enviando || !!motivo;
+          botao.title = enviando ? "" : motivo || "Restaurar os arquivos ao ponto desta mensagem";
+          let caixa = linha.querySelector(".user-restaurar");
+          const confirma = !!vez && vez.fase === "confirma" && !motivo;
+          if (confirma && !caixa) {
+            caixa = document.createElement("div");
+            caixa.className = "user-restaurar";
+            caixa.setAttribute("role", "alertdialog");
+            caixa.setAttribute("aria-label", "Restaurar arquivos");
+            const aviso = document.createElement("p");
+            aviso.textContent =
+              "Restaurar os arquivos ao ponto desta mensagem? O que mudou depois dela será sobrescrito.";
+            const acoes = document.createElement("div");
+            acoes.className = "user-restaurar-acoes";
+            const nao = document.createElement("button");
+            nao.type = "button";
+            nao.setAttribute("data-restaurar-nao", "");
+            nao.textContent = "Cancelar";
+            const sim = document.createElement("button");
+            sim.type = "button";
+            sim.setAttribute("data-restaurar-sim", "");
+            sim.textContent = "Restaurar";
+            acoes.appendChild(nao);
+            acoes.appendChild(sim);
+            caixa.appendChild(aviso);
+            caixa.appendChild(acoes);
+            linha.appendChild(caixa);
+            sim.focus();
+          } else if (!confirma && caixa) {
+            linha.removeChild(caixa);
+          }
+        });
+      }
+
+      function abreRestaura(linha) {
+        if (!linha || motivoSemRestaurar(linha)) return;
+        const line = Number(linha.getAttribute("data-line"));
+        const balao = linha.querySelector("p.user");
+        if (!balao || !Number.isInteger(line)) return;
+        const cru = linha.getAttribute("data-original");
+        avisoInfo = "";
+        desenhaAviso();
+        restaura = {
+          agente: focoDoFio,
+          line: line,
+          original: cru === null ? balao.textContent : cru,
+          fase: "confirma",
+        };
+        atualizaRestaura();
+      }
+
+      function cancelaRestaura() {
+        restaura = null;
+        atualizaRestaura();
+      }
+
+      // «Restaurar» na confirmação: a ação `restoreCheckpoint`. O texto original vai junto, como no
+      // `edit`: o servidor só rebobina se a linha do índice ainda for essa (senão «O fio mudou»).
+      function enviaRestaura() {
+        if (!restaura || restaura.fase !== "confirma") return;
+        const linha = fio.querySelector('.user-linha[data-line="' + restaura.line + '"]');
+        const motivo = linha ? motivoSemRestaurar(linha) : "O fio mudou";
+        if (motivo) {
+          avisoInfo = motivo;
+          desenhaAviso();
+          restaura = null;
+          atualizaRestaura();
+          return;
+        }
+        restaura.fase = "enviando";
+        atualizaRestaura();
+        post({ action: "restoreCheckpoint", line: restaura.line, text: restaura.original });
+      }
+
+      // O documento fecha a restauração: a resposta da própria ação (com ou sem recusa; a recusa vai
+      // ao aviso do compositor) ou outra aba em foco.
+      function resolveRestaura(data) {
+        if (!restaura) return;
+        const foco = typeof data.focused === "string" ? data.focused : "";
+        if (foco && foco !== restaura.agente) {
+          restaura = null;
+          return;
+        }
+        if (restaura.fase === "enviando" && data.acao === "restoreCheckpoint") restaura = null;
       }
 
       function abreEdicao(linha) {
@@ -3389,6 +3597,7 @@
         avisoLimite = null;
         avisoInfo = "";
         edicao = null;
+        restaura = null;
         desenhaAviso();
         abas.textContent = "";
         historico.textContent = "";
@@ -3516,6 +3725,11 @@
             atualizaEdicao();
           }
           post({ action: "toast", text: "A edição não foi enviada.", error: true });
+        } else if (acao === "restoreCheckpoint") {
+          // A restauração não chegou: o botão volta e a pessoa decide de novo.
+          restaura = null;
+          atualizaRestaura();
+          post({ action: "toast", text: "A restauração não foi enviada.", error: true });
         } else if (acao === "summarize") {
           post({ action: "toast", text: "O pedido de resumo não foi enviado.", error: true });
         } else if (acao === "retry" || acao === "build") {
@@ -3543,6 +3757,7 @@
         carregando.hidden = true;
         trocaRascunho(data);
         resolveEdicao(data);
+        resolveRestaura(data);
         if (typeof data.focused === "string") focoDoFio = data.focused;
         const novaChaveAbas = JSON.stringify([data.tabs || [], data.focused || ""]);
         if (novaChaveAbas !== chaveAbas) {
@@ -3649,7 +3864,11 @@
           antesDoEnvio = null;
           // O aviso de uso já cobre "Não há consumo."; não repetir abaixo do composer.
           const noticeText = data.notice && data.notice.text ? String(data.notice.text) : "";
-          if (data.acao === "summarize" || data.acao === "edit") {
+          if (
+            data.acao === "summarize" ||
+            data.acao === "edit" ||
+            data.acao === "restoreCheckpoint"
+          ) {
             // Recusa de uma ação sem texto a devolver: o aviso do compositor, e não o toast.
             avisoInfo = String(data.error);
             erroAvisado = String(data.error);
@@ -4051,10 +4270,28 @@
           enviaEdicao();
         }
       });
+      fio.addEventListener("keydown", function (event) {
+        if (event.key !== "Escape" || !restaura || restaura.fase !== "confirma") return;
+        event.preventDefault();
+        cancelaRestaura();
+      });
       fio.addEventListener("click", function (event) {
         const editar = event.target.closest("[data-editar]");
         if (editar) {
           abreEdicao(editar.closest(".user-linha"));
+          return;
+        }
+        const restaurar = event.target.closest("[data-restaurar]");
+        if (restaurar) {
+          abreRestaura(restaurar.closest(".user-linha"));
+          return;
+        }
+        if (event.target.closest("[data-restaurar-sim]")) {
+          enviaRestaura();
+          return;
+        }
+        if (event.target.closest("[data-restaurar-nao]")) {
+          cancelaRestaura();
           return;
         }
         const atividade = event.target.closest(".atividade-top, .resumo-top");

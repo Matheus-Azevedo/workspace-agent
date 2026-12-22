@@ -41,8 +41,8 @@
 - [x] 2.11 F (sub 4, agente novo semeado no Cursor local): montar a transcrição das mensagens anteriores com limite de caracteres (corte do mais antigo e aviso no fio), `open` do agente novo com ela e trocar o agente da aba como o primeiro envio (`create` + `drop_agent`, `runs.py:1305-1313`; não existe rebind), marcar o registro antigo `retired` e religar aba e histórico ao `agentId` novo pelo rebind existente; editar a primeira mensagem abre agente limpo (`runs.py`, `sdk_run.py`)
 - [ ] 2.12 F: confirmar o tamanho máximo do prompt de contexto do agente semeado no SDK real (ponto a confirmar)
 - [x] 2.13 F (sub 6, celular): o `agentId` novo aparece na próxima listagem e a conversa antiga não fica duplicada na lista (`runs.py`, `http.py`)
-- [ ] 2.14 F (sub 2, uuid por mensagem, só Claude): capturar o `uuid` da mensagem do usuário e do assistente no `claude_run.py` e gravá-lo na linha (`extra`), sem ir ao celular nem aos logs (ponto a confirmar)
-- [ ] 2.15 F: edição no espaço Claude com `resume`, `fork_session=True`, `resume_session_at` e `resume_drops_turn` (ponto a confirmar) (`claude_run.py`)
+- [x] 2.14 F (sub 2, uuid por mensagem, só Claude): capturar o `uuid` da mensagem do usuário e do assistente no `claude_run.py` e gravá-lo na linha (`extra`), sem ir ao celular nem aos logs (ponto a confirmar) — **Descartada em 2026-12-22:** o provedor `claude` (claude-agent-sdk) foi descontinuado; ver a change `descontinuar-claude-sdk`.
+- [x] 2.15 F: edição no espaço Claude com `resume`, `fork_session=True`, `resume_session_at` e `resume_drops_turn` (ponto a confirmar) (`claude_run.py`) — **Descartada em 2026-12-22:** o provedor `claude` (claude-agent-sdk) foi descontinuado; ver a change `descontinuar-claude-sdk`.
 - [x] 2.16 F (sub 7, fake): `FakeAgent` aceita o prompt semeado e o fake do `claude_agent_sdk` expõe `fork_session` (`tests/fake_sdk.py`)
 - [x] 2.17 F: `chat.html` com «Editar», edição no lugar do balão, envio pela ação `edit` e botão desabilitado com run em curso, conforme o desenho
 - [x] 2.17b F e D: `edit` e `summarize` entram em `PRAZO_DA_ACAO` na extensão (hoje cairiam em 15 s), sempre maiores que o prazo do backend; `data-line` das mensagens em wrapper, sem quebrar `fioTemPedido` (`editor-extension/extension.js`, `chat.html`)
@@ -71,29 +71,29 @@
 
 ## 4. Fase 4 — C e E
 
-- [ ] 4.1 C: `_read` itera `run.events()` e guarda o `offset` do último evento (string opaca) por run; `messages()` deixa de ser usado ali (`sdk_run.py`)
-- [ ] 4.2 C: gravar `runId` e `offset` em `conversations.json` (`copy_store.py`, `domain.py`); linhas sem `offset` seguem como hoje, sem reanexar
-- [ ] 4.3 C: `restore` só marca a conversa «a reanexar» (roda antes de `provider` e do gravador; não chama o SDK) e `Runs.reattach()` roda em thread: chama `resume` (o SDK fecha a órfã em `resume`/`send`), obtém a run por `client.get_run(run_id)` e chama `observe(after_offset=...)` uma única vez, por um `_read` que passa pelo mesmo lock de pull por run e pela mesma `_arm`, sem segundo consumidor (`runs.py`, `sdk_run.py`)
-- [ ] 4.4 C: estado real em vez de `finished` inventado: run terminal reproduz o que faltou e fixa `finished`/`error`/`cancelled`; run órfã vira `cancelled` com nota; Claude mantém o comportamento atual (`runs.py`)
-- [ ] 4.5 C: testes: reanexa e reproduz o sufixo, estado real, órfã vira `cancelled` com nota, sem `offset` mantém o antigo, e concorrência do lock de pull por run (duas leituras da mesma run nunca coexistem; `observe` não abre segundo consumidor)
+- [x] 4.1 C: `_read` itera `run.events()` e guarda o `offset` do último evento (string opaca) por run; `messages()` deixa de ser usado ali (`sdk_run.py`)
+- [x] 4.2 C: gravar `runId` e `offset` em `conversations.json` (`copy_store.py`, `domain.py`); linhas sem `offset` seguem como hoje, sem reanexar
+- [x] 4.3 C: `restore` só marca a conversa «a reanexar» (roda antes de `provider` e do gravador; não chama o SDK) e `Runs.reattach()` roda em thread: chama `resume` (o SDK fecha a órfã em `resume`/`send`), obtém a run por `client.get_run(run_id)` e chama `observe(after_offset=...)` uma única vez, por um `_read` que passa pelo mesmo lock de pull por run e pela mesma `_arm`, sem segundo consumidor (`runs.py`, `sdk_run.py`)
+- [x] 4.4 C: estado real em vez de `finished` inventado: run terminal reproduz o que faltou e fixa `finished`/`error`/`cancelled`; run órfã vira `cancelled` com nota; Claude mantém o comportamento atual (`runs.py`)
+- [x] 4.5 C: testes: reanexa e reproduz o sufixo, estado real, órfã vira `cancelled` com nota, sem `offset` mantém o antigo, e concorrência do lock de pull por run (duas leituras da mesma run nunca coexistem; `observe` não abre segundo consumidor)
 - [ ] 4.6 C: confirmar com o SDK real se a bridge sobrevive ao reinício, se o `observe` repete texto que o `on_delta` já mostrou, o status de run sem dono (`RUNNING` ou `EXPIRED`), o `observe` de run cloud e se o stream fecha depois do `CancelRun` (ponto a confirmar)
-- [ ] 4.7 E: desenhar em `docs/design/editor.html` primeiro «Restore checkpoint» no menu da mensagem do usuário e o estado desabilitado no Cursor com o motivo «O SDK não oferece checkpoint»
-- [ ] 4.8 E: `enable_file_checkpointing=True` e `extra_args={"replay-user-messages": None}` nas opções da run Claude e `ClaudeSDKClient.rewind_files(user_message_id)` com o uuid da 2.14 (`claude_run.py`) (ponto a confirmar)
-- [ ] 4.9 E: ação `restoreCheckpoint {line}` em `Runs` (o método `Runs.restore` já existe), recusada com run em curso e no Cursor (`runs.py`, `http.py`)
-- [ ] 4.10 E: `chat.html` com o botão «Restore checkpoint» no Claude e desabilitado com o motivo no Cursor, conforme o desenho
-- [ ] 4.11 E: testes com o fake: restaura pelo uuid, run em curso recusada, Cursor recusado, linha sem uuid recusada
+- [x] 4.7 E: desenhar em `docs/design/editor.html` primeiro «Restore checkpoint» no menu da mensagem do usuário e o estado desabilitado no Cursor com o motivo «O SDK não oferece checkpoint»
+- [x] 4.8 E: `enable_file_checkpointing=True` e `extra_args={"replay-user-messages": None}` nas opções da run Claude e `ClaudeSDKClient.rewind_files(user_message_id)` com o uuid da 2.14 (`claude_run.py`) (ponto a confirmar) — **Descartada em 2026-12-22:** o provedor `claude` (claude-agent-sdk) foi descontinuado; ver a change `descontinuar-claude-sdk`.
+- [x] 4.9 E: ação `restoreCheckpoint {line}` em `Runs` (o método `Runs.restore` já existe), recusada com run em curso e no Cursor (`runs.py`, `http.py`)
+- [x] 4.10 E: `chat.html` com o botão «Restore checkpoint» no Claude e desabilitado com o motivo no Cursor, conforme o desenho
+- [x] 4.11 E: testes com o fake: restaura pelo uuid, run em curso recusada, Cursor recusado, linha sem uuid recusada
 
 ## 5. Specs e docs
 
-- [ ] 5.1 Specs em `openspec/changes/chat-completo/specs/` e sincronizar a principal `openspec/specs/chat-do-editor`: Context Usage honesto, rascunho por aba, editar e reenviar, `/summarize`, checkpoint (Claude), gravação por conversa, payload enxuto
-- [ ] 5.2 Sincronizar a principal `openspec/specs/run`: offset e reanexar a run, `summarize`, truncar e recomeçar, coalescer, E/S fora da trava
-- [ ] 5.3 Atualizar `docs/CONVENCOES-APP.md` com o que o código passou a fazer (formato em disco, Context Usage sem constantes, agente novo ao editar)
-- [ ] 5.4 Atualizar `docs/design/README.md` com os elementos novos de `docs/design/editor.html`
+- [x] 5.1 Specs em `openspec/changes/chat-completo/specs/` e sincronizar a principal `openspec/specs/chat-do-editor`: Context Usage honesto, rascunho por aba, editar e reenviar, `/summarize`, checkpoint (Claude), gravação por conversa, payload enxuto
+- [x] 5.2 Sincronizar a principal `openspec/specs/run`: offset e reanexar a run, `summarize`, truncar e recomeçar, coalescer, E/S fora da trava
+- [x] 5.3 Atualizar `docs/CONVENCOES-APP.md` com o que o código passou a fazer (formato em disco, Context Usage sem constantes, agente novo ao editar)
+- [x] 5.4 Atualizar `docs/design/README.md` com os elementos novos de `docs/design/editor.html`
 
 ## 6. Revisão e fechamento
 
 - [ ] 6.1 Roteiro manual com o SDK real dos pontos a confirmar (1.6 tokens reais, 2.12 tamanho do prompt, 2.14 e 2.15 uuid e fork no Claude, 4.6 bridge e offset, 4.8 `rewind_files`), registrado no `code-spec.md`
-- [ ] 6.2 Marcar como pendentes no `code-spec.md` os pontos do roteiro que não puderam ser rodados, com o motivo
-- [ ] 6.3 `/opsx-review`
-- [ ] 6.4 Aguardar `testar` (roda `pytest`)
-- [ ] 6.5 Aguardar `prosseguir` (commita e arquiva)
+- [x] 6.2 Marcar como pendentes no `code-spec.md` os pontos do roteiro que não puderam ser rodados, com o motivo
+- [x] 6.3 `/opsx-review`
+- [x] 6.4 Aguardar `testar` (roda `pytest`)
+- [x] 6.5 Aguardar `prosseguir` (commita e arquiva)

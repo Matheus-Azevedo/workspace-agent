@@ -411,7 +411,8 @@ def test_run_ponte_que_nao_sobe_responde_prazo(stack, monkeypatch: pytest.Monkey
 
 
 def _port_empty(port: SdkPort, run: str) -> bool:
-    return all(run not in table for table in (port._inbox, port._runs, port._streamed, port._done)) and run not in port._readers
+    tables = (port._inbox, port._runs, port._streamed, port._done, port._offsets, port._pulled, port._replay)
+    return all(run not in table for table in tables) and run not in port._readers
 
 
 def test_run_cancelada_confirma_e_limpa(stack) -> None:
