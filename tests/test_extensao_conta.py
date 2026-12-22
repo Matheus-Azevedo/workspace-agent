@@ -56,7 +56,6 @@ def _lobby(machine: Path, home: Path | None = None, **kwargs: object):
 
     kwargs.setdefault("launcher", lambda _space: None)
     kwargs.setdefault("confirm", _failing_confirm)
-    kwargs.setdefault("confirm_claude", _failing_confirm)
     if home is not None:
         kwargs["home"] = home
     return lobby(machine, **kwargs)
@@ -410,8 +409,8 @@ def test_extensao_contas_sem_chave(tmp_path: Path) -> None:
     assert "item.configNote" in page and "item.extension" in page
 
 
-def test_extensao_conta_os_dois_metodos_convivem(tmp_path: Path) -> None:
-    """Os dois métodos Claude convivem."""
+def test_extensao_conta_convive_com_a_conta_descontinuada(tmp_path: Path) -> None:
+    """A conta `claude` legada aparece como descontinuada ao lado das contas de extensão."""
     machine = _machine(tmp_path)
     put_account(machine / "accounts.json", "pessoal", "Pessoal", None, CLAUDE_KEY, active=True, provider="claude")
     lobby = _lobby(machine)
@@ -420,7 +419,7 @@ def test_extensao_conta_os_dois_metodos_convivem(tmp_path: Path) -> None:
     rows = lobby.document()["accounts"]
     assert len(rows) == 3  # type: ignore[arg-type]
     labels = {item["name"]: item["providerLabel"] for item in rows}  # type: ignore[union-attr]
-    assert labels == {"Pessoal": "Claude", "Empresa": "Extensão do Claude", "Plano": "Extensão do Claude"}
+    assert labels == {"Pessoal": "Claude (descontinuado)", "Empresa": "Extensão do Claude", "Plano": "Extensão do Claude"}
     flags = {item["name"]: item["extension"] for item in rows}  # type: ignore[union-attr]
     assert flags == {"Pessoal": False, "Empresa": True, "Plano": True}
 
@@ -487,7 +486,7 @@ def test_extensao_apagar_outras_contas_mantem_o_aviso_de_hoje(tmp_path: Path) ->
 def test_extensao_inicio_oferece_o_metodo_como_padrao() -> None:
     page = (Path(__file__).resolve().parents[1] / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
     assert 'const DEFAULT_METHOD = "claude-extension"' in page
-    assert '["claude-extension", "Extensão do Claude"]' in page and '["claude", "Claude"]' in page
+    assert '["claude-extension", "Extensão do Claude"]' in page and '["claude", "Claude"]' not in page
     assert "Conta padrão da máquina (~/.claude)" in page and "Nova conta (pasta própria)" in page
     assert "doc.hasDefaultAccount" in page and 'id="config-kind"' in page
     assert "configKind" in page

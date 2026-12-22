@@ -26,7 +26,6 @@ STEER_MARK = "Direcionamento"
 QUEUE_MARK = "Na fila"
 QUEUE_DROPPED_MARK = "Fila descartada"
 SEED_TRIMMED_MARK = "Conversa anterior cortada"
-CHECKPOINT_NOTE = "Arquivos restaurados ao ponto desta mensagem."
 EMPTY = "Nenhum chat aberto nesta pasta e nesta conta."
 PLACEHOLDER = "Pedir uma continuação"
 SEARCH = "Buscar modelos..."
@@ -230,10 +229,10 @@ def _effort_label(choice: object, model: object) -> str:
     return ""
 
 
-def chip_label(choice: object, models: Sequence[object], default: str = "Auto") -> str:
+def chip_label(choice: object, models: Sequence[object]) -> str:
     ident = model_identity(choice)
     if ident is None:
-        return default
+        return "Auto"
     for model in models:
         if getattr(model, "id", None) == ident:
             name = str(getattr(model, "display_name", "") or ident)
@@ -244,16 +243,14 @@ def chip_label(choice: object, models: Sequence[object], default: str = "Auto") 
     return ident
 
 
-def model_rows(
-    models: Sequence[object], marked: object, default: str = "Auto", detail: str = "Padrão da conta"
-) -> list[dict[str, object]]:
+def model_rows(models: Sequence[object], marked: object) -> list[dict[str, object]]:
     ident = model_identity(marked)
     current = choice_param_map(marked)
     rows: list[dict[str, object]] = [
         {
             "id": "auto",
-            "displayName": default,
-            "detail": detail,
+            "displayName": "Auto",
+            "detail": "Padrão da conta",
             "parameters": [],
             "on": ident is None,
         }
@@ -779,7 +776,6 @@ def _format(text: str) -> str:
 _MARKED_STATUS = {
     "queue_dropped": QUEUE_DROPPED_MARK,
     "seed_trimmed": SEED_TRIMMED_MARK,
-    "checkpoint_restored": CHECKPOINT_NOTE,
 }
 
 
@@ -792,18 +788,15 @@ def _raw_attr(text: str) -> str:
     return html.escape(text, quote=True).replace("\r", "&#13;")
 
 
-def _user_row(index: int, text: str, checkpoint: bool = False) -> str:
+def _user_row(index: int, text: str) -> str:
     """A mensagem do usuário editável: o `data-line` (posição da linha no fio) fica no wrapper, nunca no `<p class="user">`.
-
-    `checkpoint` (a linha tem o `uuid` do Restore checkpoint) grava só `data-checkpoint="1"` no wrapper: o `uuid` não vai ao HTML.
 
     `fioTemPedido` e o envio otimista do `chat.html` procuram a string exata `<p class="user">` + texto + `</p>`. O botão
     sai sempre habilitado: quem o desabilita com a run em curso ou durante o resumo é a tela, para a run não reescrever
     o HTML (e o patch do fio) de todas as mensagens a cada início e fim.
     """
-    marked = ' data-checkpoint="1"' if checkpoint else ""
     return (
-        f'<div class="user-linha" data-line="{index}" data-original="{_raw_attr(text)}"{marked}>'
+        f'<div class="user-linha" data-line="{index}" data-original="{_raw_attr(text)}">'
         f'<p class="user">{_user_html(text)}</p>'
         '<button class="user-editar" type="button" data-editar title="Editar mensagem">Editar</button></div>'
     )
@@ -959,11 +952,9 @@ def thread_view(
             )
             index += 1
         elif kind == "user" and getattr(line, "state", "") == "":
-            # O `data-line` grava a posição da linha no HTML: o índice entra na chave. O `data-checkpoint` também
-            # (só o fato de haver `uuid`, nunca o valor).
+            # O `data-line` grava a posição da linha no HTML: o índice entra na chave.
             row = index
-            checkpoint = bool((getattr(line, "extra", None) or {}).get("uuid"))
-            pieces.append(piece(("user", row, text, checkpoint), lambda: _user_row(row, text, checkpoint)))
+            pieces.append(piece(("user", row, text), lambda: _user_row(row, text)))
             index += 1
         elif kind == "user":
             pieces.append(piece(("user-x", text), lambda: f'<p class="user">{_user_html(text)}</p>'))
@@ -1078,7 +1069,6 @@ TOP_FIELDS = (
     "contextUsage",
     "placeholder",
     "emptyText",
-    "modelsLabel",
 )
 
 
@@ -1298,14 +1288,14 @@ def _plan(line: object, todo_states: dict[str, str] | None = None) -> str:
         meta, body = _frontmatter(text)
         heading = re.search(r"^#{1,3}\s+(.+)$", body, re.M)
         name = str(meta.get("name") or (heading.group(1) if heading else "") or getattr(line, "name", "") or "Plano")
-        if name in {"createPlan", "ExitPlanMode"}:
+        if name == "createPlan":
             name = "Plano"
         overview = str(meta.get("overview") or "")
         for todo in meta.get("todos") or []:
             if isinstance(todo, dict):
                 label = str(todo.get("content") or todo.get("id") or "")
                 tasks.append((label, todo_states.get(label) or str(todo.get("status") or "")))
-        if body.strip() and getattr(line, "name", "") in {"createPlan", "ExitPlanMode"}:
+        if body.strip() and getattr(line, "name", "") == "createPlan":
             body_html = (
                 '<details class="plano-doc"><summary>Ver o plano</summary><div class="md">'
                 + render_markdown(body)

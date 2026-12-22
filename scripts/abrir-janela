@@ -5,7 +5,8 @@
 # Cada destino tem o seu log, com chave, segredo, token, credencial interna e endereço do
 # túnel trocados por ***. Se a janela não abrir, avisa. Um id que não existe mais abre o
 # Início com um aviso. Não derruba runtime nenhum: um espaço aberto vem para a frente
-# pelo próprio runtime dele, e os outros espaços continuam no ar.
+# pelo próprio runtime dele, e os outros espaços continuam no ar. Um espaço descontinuado abre
+# o Início com a frase.
 set -u
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
@@ -44,6 +45,11 @@ if [ -n "$SPACE" ]; then
 fi
 if [ -n "$SPACE" ] && [ ! -f "$DATA/espacos/$SPACE/espaco.json" ]; then
   NOTICE="Esse espaço não existe mais. O atalho pode ser apagado."
+  SPACE=""
+fi
+# O atalho de um espaço descontinuado abre o Início com a frase, sem gravar nada na pasta do espaço.
+if [ -n "$SPACE" ] && grep -q '"provider": *"claude"' "$DATA/espacos/$SPACE/espaco.json"; then
+  NOTICE="O provedor Claude foi descontinuado. Crie um espaço com a Extensão do Claude."
   SPACE=""
 fi
 

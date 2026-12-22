@@ -234,7 +234,7 @@ def test_15_2_install_runs_in_background_and_reports_each_step(tmp_path: Path) -
         seen.append(holder["installer"].view())
         yield "::passo python ok Python 3.12.3 em /usr/bin/python3"
         yield "Collecting cursor-sdk==1.5.3"
-        yield "::passo pacote inicio workspace-agent, cursor-sdk e claude-agent-sdk no .venv"
+        yield "::passo pacote inicio workspace-agent e cursor-sdk no .venv"
         yield "::passo pacote feito cursor-sdk 1.5.3 e esta cópia em modo editável."
         yield "::fim ok"
 
@@ -332,9 +332,7 @@ def test_15_3_script_and_runtime_list_the_same_steps() -> None:
     assert [(key, admin == "1", label) for key, admin, label in rows] == list(STEPS)
 
 
-def _package_root(
-    tmp_path: Path, *, claude: str | None, binary: bool = False, cursor: str = "1.5.3"
-) -> tuple[Path, Path, Path]:
+def _package_root(tmp_path: Path, *, cursor: str = "1.5.3") -> tuple[Path, Path, Path]:
     """Uma cópia falsa: scripts/instalar, pyproject.toml e um .venv/bin/python que só finge o pip e as distribuições."""
     import sys
 
@@ -342,22 +340,14 @@ def _package_root(
     (root / "scripts").mkdir(parents=True)
     shutil.copy(INSTALAR, root / "scripts" / "instalar")
     (root / "pyproject.toml").write_text(
-        'dependencies = ["cursor-sdk==1.5.3", "claude-agent-sdk==0.2.195"]\n', encoding="utf-8"
+        'dependencies = ["cursor-sdk==1.5.3"]\n', encoding="utf-8"
     )
     (root / "src" / "workspace_agent").mkdir(parents=True)
     (root / "src" / "workspace_agent" / "__init__.py").write_text("", encoding="utf-8")
     site = tmp_path / "site"
-    for name, version in (("cursor_sdk", cursor), ("claude_agent_sdk", claude)):
-        if version is None:
-            continue
-        info = site / f"{name}-{version}.dist-info"
-        info.mkdir(parents=True)
-        (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name.replace('_', '-')}\nVersion: {version}\n", encoding="utf-8")
-    if claude is not None:
-        (site / "claude_agent_sdk").mkdir()
-        (site / "claude_agent_sdk" / "__init__.py").write_text("", encoding="utf-8")
-        if binary:
-            _exe(site / "claude_agent_sdk" / "_bundled" / "claude", f"#!/bin/sh\ntouch {tmp_path / 'executed'}\n")
+    info = site / f"cursor_sdk-{cursor}.dist-info"
+    info.mkdir(parents=True)
+    (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: cursor-sdk\nVersion: {cursor}\n", encoding="utf-8")
     pip_log = tmp_path / "pip.log"
     _exe(
         root / ".venv" / "bin" / "python",
@@ -384,33 +374,16 @@ def _package_env(tmp_path: Path) -> dict[str, str]:
     return {"PATH": os.environ["PATH"], "HOME": str(tmp_path / "home"), "XDG_DATA_HOME": str(tmp_path / "data")}
 
 
-def test_instalar_confere_claude_agent_sdk(tmp_path: Path) -> None:
-    _root, script, _pip = _package_root(tmp_path, claude="0.2.195", binary=True)
+def test_instalar_confere_so_o_cursor_sdk(tmp_path: Path) -> None:
+    _root, script, _pip = _package_root(tmp_path)
     ok = _script_at(script, _package_env(tmp_path), "--verificar", "--passos", "pacote")
     state, text = _marks(ok.stdout)["pacote"]
     assert state == "ok", ok.stdout
-    assert "claude-agent-sdk 0.2.195" in text
-    assert "Aviso" not in text
-    assert not (tmp_path / "executed").exists()
-
-    other = tmp_path / "other"
-    other.mkdir()
-    _root, script, _pip = _package_root(other, claude="0.2.100", binary=True)
-    wrong = _script_at(script, _package_env(other), "--verificar", "--passos", "pacote")
-    assert _marks(wrong.stdout)["pacote"][0] == "falta"
-
-    bare = tmp_path / "bare"
-    bare.mkdir()
-    _root, script, _pip = _package_root(bare, claude="0.2.195", binary=False)
-    warned = _script_at(script, _package_env(bare), "--verificar", "--passos", "pacote")
-    state, text = _marks(warned.stdout)["pacote"]
-    assert state == "ok"
-    assert "Aviso" in text and "binário do Claude Code" in text
-    assert not (bare / "executed").exists()
+    assert "cursor-sdk 1.5.3" in text and "claude" not in text.lower()
 
 
 def test_instalar_atualiza_maquina_ja_instalada(tmp_path: Path) -> None:
-    _root, script, pip = _package_root(tmp_path, claude=None)
+    _root, script, pip = _package_root(tmp_path, cursor="1.5.2")
 
     result = _script_at(script, _package_env(tmp_path), "--app", "--passos", "pacote")
 

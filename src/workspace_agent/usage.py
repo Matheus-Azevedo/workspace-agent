@@ -90,14 +90,11 @@ class PeriodCache:
         read: Callable[[str], dict[str, object] | None] = read_period,
         background: Callable[[Callable[[], None]], None] | None = None,
         ttl: float = 60.0,
-        failure_ttl: float = 60.0,
     ) -> None:
         self.key_of = key_of
         self.read = read
         self.background = background or (lambda work: threading.Thread(target=work, daemon=True).start())
         self.ttl = ttl
-        # Falha (`None`) não fica guardada pelo `ttl` inteiro: com 15 minutos, uma queda de rede escondia o dado por tudo isso.
-        self.failure_ttl = min(ttl, failure_ttl)
         self._lock = threading.Lock()
         self._values: dict[str, tuple[float, dict[str, object] | None]] = {}
         self._loading: set[str] = set()
@@ -105,7 +102,7 @@ class PeriodCache:
     def __call__(self, account: str) -> dict[str, object] | None:
         with self._lock:
             entry = self._values.get(account)
-            fresh = entry is not None and time.monotonic() - entry[0] < (self.ttl if entry[1] is not None else self.failure_ttl)
+            fresh = entry is not None and time.monotonic() - entry[0] < self.ttl
             if not fresh and account not in self._loading:
                 self._loading.add(account)
                 start = True
@@ -126,11 +123,6 @@ class PeriodCache:
     def forget(self, account: str) -> None:
         with self._lock:
             self._values.pop(account, None)
-
-    def seed(self, account: str, value: dict[str, object] | None) -> None:
-        """Guarda um valor já lido (a conferência da chave Admin traz o primeiro), sem novo pedido."""
-        with self._lock:
-            self._values[account] = (time.monotonic(), value)
 
     def _load(self, account: str) -> None:
         try:

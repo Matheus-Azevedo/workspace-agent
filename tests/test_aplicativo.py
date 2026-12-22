@@ -182,7 +182,7 @@ def test_run_stays_on_cursor_sdk_and_local_runtime(tmp_path: Path) -> None:
         assert app.runtime == RUNTIME
         project = tomllib.loads((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8"))
         dependencies = project["project"]["dependencies"]
-        assert dependencies == ["cursor-sdk==1.5.3", "claude-agent-sdk==0.2.195"]
+        assert dependencies == ["cursor-sdk==1.5.3"]
         extension = default_extension_dir()
         assert extension.name == "editor-extension"
         assert "code-oss" not in extension.parts
@@ -471,7 +471,7 @@ def test_aplicativo_a_run_local(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     assert app.sdk == "cursor-sdk" == SDK_NAME
     assert app.runtime == "local" == RUNTIME
     project = tomllib.loads((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8"))
-    assert project["project"]["dependencies"] == ["cursor-sdk==1.5.3", "claude-agent-sdk==0.2.195"]
+    assert project["project"]["dependencies"] == ["cursor-sdk==1.5.3"]
 
 
 def test_window_contract_stays_the_closed_design() -> None:

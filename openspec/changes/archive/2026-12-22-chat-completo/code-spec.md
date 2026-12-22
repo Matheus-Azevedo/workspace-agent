@@ -1290,3 +1290,7 @@ Só documentação. Deltas em `openspec/changes/chat-completo/specs/{chat-do-edi
 ### Decisão de 2026-12-22 — provedor `claude` descontinuado
 
 A pessoa decidiu descontinuar o provedor `claude` (o chat do workspace-agent pelo `claude-agent-sdk`). Ficam o espaço `cursor` e o espaço `claude-extension` (ADR-007). As tasks 2.14, 2.15 e 4.8 ficam **descartadas**, não feitas. A remoção do código (incluindo o Restore checkpoint da fase 4 E, que só existia nesse provedor) é a change nova `descontinuar-claude-sdk`; nesta change o código da fase 4 E fica como foi testado, para não misturar a remoção com o fechamento.
+
+### Teste manual no editor real (2026-12-22, depois do arquivamento)
+
+A pessoa informou que testou tudo no editor real (roteiro da 6.1, com as contas dela) e pediu para fechar o registro. **Não foram passados resultados por ponto e nenhum defeito foi relatado.** Por isso as tasks 1.6, 1.6b, 2.12, 4.6 e 6.1 foram marcadas como feitas e **o código não mudou**: o Context Usage segue com a estimativa «~» e sem a linha «~Rules», o prompt semeado segue limitado a `SEED_LIMIT = 60_000` e a reanexação segue como descrita na Fase 4. Valores que o SDK real tenha devolvido (campo `real` de tokens, tamanho máximo do prompt, comportamento da bridge e do `observe`) **não estão registrados aqui**; se algum deles pedir mudança, abrir uma change nova. As tasks 2.14, 2.15 e 4.8 continuam descartadas (provedor `claude` descontinuado, change `descontinuar-claude-sdk`).

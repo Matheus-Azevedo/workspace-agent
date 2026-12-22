@@ -1,6 +1,6 @@
 # ADR-005 — Claude pelo Claude Agent SDK
 
-**Estado:** aceito  
+**Estado:** Substituída pela [ADR-008](ADR-008-descontinuar-provedor-claude.md)  
 **Data:** 2026-12-13
 
 ## Contexto

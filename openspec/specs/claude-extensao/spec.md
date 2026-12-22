@@ -8,7 +8,7 @@ Usar o plano do Claude (claude.ai) num espaço próprio, `claude-extension`, pel
 
 ### Requirement: Conta da extensão do Claude
 
-Adicionar conta, em Contas e em Novo espaço, SHALL oferecer o método «Extensão do Claude» ao lado de Cursor e de Claude com chave de API. A conta de extensão SHALL pedir o nome e, enquanto não houver conta padrão, a escolha entre «Conta padrão da máquina» (`~/.claude`) e «Nova conta» (pasta própria). SHALL ser gravada em `accounts.json` com `provider` `claude-extension` e `configDir` (`default` ou `contas-claude/<id>`), sem `key`, `email` nem `adminKey`, sem chamada à Anthropic. A máquina SHALL aceitar várias contas de extensão e no máximo uma conta padrão. A pasta de uma conta não padrão SHALL ser criada vazia, `0700`, em `contas-claude/<id>/` na raiz de dados compartilhada, fora de `espacos/<id>/`. O formulário SHALL NOT pedir chave, e-mail, senha nem login.
+Adicionar conta, em Contas e em Novo espaço, SHALL oferecer o método «Extensão do Claude» ao lado do Cursor. A conta de extensão SHALL pedir o nome e, enquanto não houver conta padrão, a escolha entre «Conta padrão da máquina» (`~/.claude`) e «Nova conta» (pasta própria). SHALL ser gravada em `accounts.json` com `provider` `claude-extension` e `configDir` (`default` ou `contas-claude/<id>`), sem `key`, `email` nem `adminKey`, sem chamada à Anthropic. A máquina SHALL aceitar várias contas de extensão e no máximo uma conta padrão. A pasta de uma conta não padrão SHALL ser criada vazia, `0700`, em `contas-claude/<id>/` na raiz de dados compartilhada, fora de `espacos/<id>/`. O formulário SHALL NOT pedir chave, e-mail, senha nem login.
 
 #### Scenario: Conta de extensão no Novo espaço
 
@@ -33,10 +33,10 @@ Adicionar conta, em Contas e em Novo espaço, SHALL oferecer o método «Extens�
 - **WHEN** já há uma conta padrão e a pessoa adiciona outra conta de extensão
 - **THEN** o formulário não oferece Conta padrão da máquina e a nova conta tem pasta própria
 
-#### Scenario: Os dois métodos Claude convivem
+#### Scenario: Dois métodos de conta
 
-- **WHEN** há uma conta Claude com chave e duas contas de extensão
-- **THEN** Contas lista as três, cada uma com o rótulo do método
+- **WHEN** a pessoa abre Adicionar conta
+- **THEN** os métodos são Extensão do Claude e Cursor
 
 ### Requirement: Espaço com extensão
 
@@ -61,7 +61,7 @@ Criar espaço com uma conta de extensão SHALL gravar `provider` `claude-extensi
 
 #### Scenario: Escolher conta do mesmo método
 
-- **WHEN** a conta de extensão do espaço Plano foi apagada, e existem uma conta de extensão «Empresa», uma conta Claude com chave e uma conta Cursor
+- **WHEN** a conta de extensão do espaço Plano foi apagada, e existem uma conta de extensão «Empresa», uma conta `claude` legada e uma conta Cursor
 - **THEN** Escolher conta do espaço Plano lista só «Empresa»
 
 ### Requirement: Instalação automática da extensão

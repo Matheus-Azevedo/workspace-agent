@@ -445,7 +445,7 @@
       let doc = null;
       let page = "Espaços";
       let view = { kind: "list" };
-      // A extensão do Claude é o método padrão ao criar conta e espaço; a chave de API é a exceção.
+      // A extensão do Claude é o método padrão ao criar conta e espaço.
       const DEFAULT_METHOD = "claude-extension";
       let form = novoForm();
       let menu = "";
@@ -492,14 +492,12 @@
         return [item.name, item.email, item.providerLabel].filter(Boolean).join(" · ");
       }
       // Os campos de Adicionar conta pedem o método primeiro. Extensão do Claude: nome e pasta, sem chave, e-mail nem login.
-      // Claude: nome e chave da API, sem e-mail e sem entrar no navegador.
       function addAccountFields(provider, name, key, errKey, errName, kind) {
         const picker =
           '<label class="field" style="margin-top:0">Método<select id="provedor">' +
           [
             ["claude-extension", "Extensão do Claude"],
             ["cursor", "Cursor"],
-            ["claude", "Claude"],
           ]
             .map(
               (item) =>
@@ -549,18 +547,6 @@
             "<small>O login é feito no painel da extensão, dentro do espaço. Aqui não há chave, e-mail nem senha, e nada é enviado à Anthropic.</small>"
           );
         }
-        if (provider === "claude")
-          return (
-            picker +
-            '<label class="field">Nome da conta<input id="nome-conta-nova" maxlength="80" value="' +
-            esc(name) +
-            '" /></label>' +
-            errName +
-            '<label class="field">Chave da API<input id="chave" type="password" autocomplete="off" placeholder="sk-ant-" value="' +
-            esc(key) +
-            '" /></label><small>Chave da API do Console da Anthropic. Conferida na Anthropic antes de gravar. Fica neste computador e não aparece de novo.</small>' +
-            errKey
-          );
         return (
           picker +
           '<label class="field">Chave da plataforma<input id="chave" type="password" autocomplete="off" placeholder="crsr_" value="' +
@@ -798,6 +784,7 @@
         const more = item.more
           ? " · mais " + item.more + (item.more === 1 ? " diretório" : " diretórios")
           : "";
+        if (item.discontinued) return linhaDescontinuada(item, first + more);
         const account = item.noAccount
           ? '<small style="color: var(--falha)">Sem conta. A run não começa.</small>'
           : "<small>" + esc(accountLabel(item.account)) + "</small>";
@@ -857,6 +844,25 @@
         );
       }
 
+      // Espaço de um provedor descontinuado: não abre, e nele só há Apagar espaço.
+      function linhaDescontinuada(item, path) {
+        return (
+          '<div class="work espaco"><span class="cor" style="background:' +
+          esc(item.color) +
+          '"></span><div><b>' +
+          esc(item.name) +
+          '</b><span class="tag">Descontinuado</span><small>' +
+          esc(item.account ? accountLabel(item.account) : item.providerLabel) +
+          "</small><small>" +
+          esc(item.note) +
+          '</small><small class="mono">' +
+          esc(path) +
+          '</small></div><div class="acts"><button class="fechar" type="button" data-go="delete" data-id="' +
+          esc(item.id) +
+          '">Apagar espaço</button></div></div>'
+        );
+      }
+
       function dirRows(list) {
         return list
           .map(
@@ -910,6 +916,7 @@
         const options =
           '<option value="">Escolha a conta</option>' +
           accounts
+            .filter((item) => !item.discontinued)
             .map(
               (item) =>
                 '<option value="' +
@@ -1128,9 +1135,11 @@
                   .join(" · "),
               ) +
               '</small></span></div><div class="acts">' +
-              '<button class="novo" type="button" data-go="renameAccount" data-id="' +
-              esc(item.id) +
-              '">Renomear</button>' +
+              (item.discontinued
+                ? ""
+                : '<button class="novo" type="button" data-go="renameAccount" data-id="' +
+                  esc(item.id) +
+                  '">Renomear</button>') +
               (item.extension
                 ? ""
                 : '<button class="novo" type="button" data-post=\'' +
@@ -1142,6 +1151,7 @@
               esc(used) +
               "</small>" +
               (item.extension ? '<small class="sub">' + esc(item.configNote) + "</small>" : "") +
+              (item.discontinued ? '<small class="sub">' + esc(item.note) + "</small>" : "") +
               "</div>"
             );
           })
@@ -1167,7 +1177,7 @@
             '<button class="novo" type="button" id="chave-cancelar-conta">Cancelar</button></div></div>'
           : "";
         return (
-          '<div class="head-row"><div><h2>Contas</h2><p class="hint">A chave fica neste computador e não aparece de novo. Não há conta «em uso». Cada conta é da Extensão do Claude (sem chave), do Cursor ou do Claude (chave de API), e o espaço usa o método da conta que você escolhe.</p></div>' +
+          '<div class="head-row"><div><h2>Contas</h2><p class="hint">A chave fica neste computador e não aparece de novo. Não há conta «em uso». Cada conta é da Extensão do Claude (sem chave) ou do Cursor, e o espaço usa o método da conta que você escolhe.</p></div>' +
           '<button class="acao" type="button" id="adicionar-conta">Adicionar conta</button></div>' +
           form2 +
           (rows || '<p class="hint">Nenhuma conta ainda.</p>')
@@ -1187,11 +1197,13 @@
               (account.configKind === "default"
                 ? "a conta padrão é a pasta ~/.claude, que não é tocada."
                 : "a pasta fica em contas-claude/, na pasta de dados do app, com o que a extensão gravou.")
-            : account.provider === "claude"
-              ? "A chave desta conta sai deste computador."
+            : account.discontinued
+              ? "A chave desta conta e, se houver, a chave Admin saem deste computador."
               : "A chave e o login do navegador desta conta saem deste computador.") +
           (used.length
-            ? " Estes espaços ficam, sem conta, e não abrem run até você escolher outra conta para eles:"
+            ? account.discontinued
+              ? " Estes espaços descontinuados continuam no disco, sem conta:"
+              : " Estes espaços ficam, sem conta, e não abrem run até você escolher outra conta para eles:"
             : "") +
           "</p>" +
           (used.length

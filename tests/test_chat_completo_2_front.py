@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import html
-import inspect
 import json
 import math
 import re
@@ -267,55 +266,6 @@ def test_envia_pedido_nao_confunde_texto_parecido_com_o_comando() -> None:
     assert _tem(r"/^\/(summarize|compact)$/", _function_body(CHAT_HTML, "ehComandoResumo"))
 
 
-def test_menu_slash_item_desabilitado_nao_e_escolhido() -> None:
-    """[chat-do-editor] Summarize no Claude: `aria-disabled`, motivo no lugar da descrição, sem realce e sem escolha."""
-    corpo = _function_body(CHAT_HTML, "desenhaMenuSlash")
-    assert 'setAttribute("aria-disabled", "true")' in corpo
-    assert "button.title = motivo" in corpo and "motivo || item.description" in corpo
-    assert _tem("if (motivo) return", corpo[corpo.index('"mousedown"') :])
-    # O item desabilitado nunca recebe `.on`, nem pelo hover do teclado.
-    assert 'getAttribute("aria-disabled") !== "true"' in _function_body(CHAT_HTML, "marcaItemSlash")
-    for pagina in (CHAT_HTML, DESIGN):
-        assert '.slash-menu .menu-item[aria-disabled="true"]' in pagina
-        css = pagina[pagina.index('.slash-menu .menu-item[aria-disabled="true"],') :]
-        css = css[: css.index("}")]
-        assert _tem("color: var(--muted)", css) and _tem("opacity: 0.75", css) and _tem("cursor: not-allowed", css)
-
-
-def test_menu_slash_teclado_pula_o_item_desabilitado() -> None:
-    itens = [
-        {"name": "/a", "kind": "builtin"},
-        {"name": "/summarize", "kind": "builtin", "disabled": "Não há resumo neste espaço."},
-        {"name": "/b", "kind": "builtin"},
-    ]
-    visto = _roda(
-        ("itemSlashAtual", "moveSlash"),
-        "let slashVisivel = cenario.itens, slashIndice = 0; const marcaItemSlash = () => {};",
-        """
-        const trilha = [];
-        moveSlash(1); trilha.push(slashIndice);
-        moveSlash(1); trilha.push(slashIndice);
-        moveSlash(-1); trilha.push(slashIndice);
-        slashIndice = 1;
-        const noDesabilitado = itemSlashAtual();
-        slashIndice = 2;
-        const noHabilitado = itemSlashAtual().name;
-        slashVisivel = [cenario.itens[1]];
-        slashIndice = 0;
-        moveSlash(1);
-        return { trilha, noDesabilitado, noHabilitado, soDesabilitado: slashIndice };
-        """,
-        {"itens": itens},
-    )
-    assert visto["trilha"] == [2, 0, 2]
-    assert visto["noDesabilitado"] is None and visto["noHabilitado"] == "/b"
-    assert visto["soDesabilitado"] == 0
-    # Enter e Tab só escolhem item habilitado; com tudo desabilitado o Enter envia o texto e o servidor recusa.
-    teclas = CHAT_HTML[CHAT_HTML.index('pedido.addEventListener("keydown"') :]
-    assert teclas.count("itemSlashAtual()") == 2
-    assert "escolheSlash(slashVisivel[slashIndice].name)" not in teclas
-
-
 def test_resumindo_pelo_document_summarizing() -> None:
     """[chat-do-editor] Resumir: «Resumindo…» entra no fim do fio enquanto `summarizing` e sai quando acaba."""
     for pagina in (CHAT_HTML, DESIGN):
@@ -497,7 +447,7 @@ def test_editar_resposta_do_servidor_fecha_ou_reabre_o_campo() -> None:
 def test_editar_refused_reabre_o_campo_e_mostra_o_aviso() -> None:
     """[chat-do-editor] Editar recusado: `document.refused` (409/422 do servidor) fica no aviso `info` e o campo reabre com o texto."""
     enviando = {**_EDICAO, "enviando": True}
-    for recusa in ("O fio mudou.", "Pare a run antes de editar.", "Editar ainda não está disponível neste espaço."):
+    for recusa in ("O fio mudou.", "Pare a run antes de editar.", "Aguarde o resumo antes de editar."):
         visto = _roda(
             _FUNCOES_EDICAO,
             _PRELUDE_EDICAO,
@@ -511,28 +461,6 @@ def test_editar_refused_reabre_o_campo_e_mostra_o_aviso() -> None:
     assert _tem('data.refused && (data.acao === "edit" || data.acao === "summarize")', bloco)
     assert "avisoInfo = erroAvisado" in bloco[: bloco.index("else if (data.refused)")]
     assert _tem('post({ action: "toast", text: texto, error: true })', bloco[bloco.index("else if (data.refused)") :])
-
-
-def test_editar_botao_escondido_no_claude_e_visivel_no_cursor() -> None:
-    """[chat-do-editor] No espaço Claude a edição não existe: a classe do fio esconde o botão; o HTML das mensagens não muda."""
-    for pagina in (CHAT_HTML, DESIGN):
-        css = pagina[pagina.index(".thread.sem-editar .user-editar") :]
-        assert _tem("display: none", css[: css.index("}")])
-    corpo = _function_body(CHAT_HTML, "atualizaEdicao")
-    assert 'fio.classList.toggle("sem-editar", provedor === "claude")' in corpo
-    # O mesmo critério que esconde o botão do Context Usage.
-    assert _tem('getElementById("btn-contexto").hidden = provedor === "claude"', CHAT_HTML)
-    for provedor, escondido in (("claude", True), ("", False), ("cursor", False)):
-        visto = _roda(
-            ("atualizaEdicao",),
-            "const classes = {}; const fio = { classList: { toggle: (n, on) => { classes[n] = on; } }, querySelectorAll: () => [], querySelector: () => null };"
-            f"let provedor = {json.dumps(provedor)}, edicao = null, agenteTrabalhando = false, resumindo = false;"
-                "const motivoSemEditar = () => ''; const atualizaRestaura = () => {};",
-                "atualizaEdicao(); return classes;",
-        )
-        assert visto == {"sem-editar": escondido}, provedor
-    # O HTML do servidor é o mesmo nos dois provedores (o patch por sufixo não se invalida).
-    assert "provedor" not in inspect.getsource(thread_view)
 
 
 def test_editar_nao_passa_pelo_compositor_nem_pelo_envio_otimista() -> None:
