@@ -464,7 +464,7 @@ def test_15_4_window_launches_built_electron_without_node(tmp_path: Path, monkey
 
     args, kwargs = calls[0]
     assert (opened, editor) == (True, "janela")
-    assert args[:4] == [str(electron), ".", "--disable-extension=vscode.vscode-api-tests", "--no-sandbox"]
+    assert args[:5] == [str(electron), ".", "--disable-extension=vscode.vscode-api-tests", "--no-sandbox", "--force-user-env"]
     assert "--wait" in args
     assert f"--user-data-dir={tmp_path / 'perfil'}" in args
     assert any(arg.startswith("--extensionDevelopmentPath=") for arg in args)
