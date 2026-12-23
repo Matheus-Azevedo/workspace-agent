@@ -4,10 +4,10 @@
 
 No espaço com extensão, as abas MCP e plugins e Skills SHALL listar o que a conta do Claude e os diretórios do espaço têm, e SHALL NOT mostrar os servidores, plugins e skills do workspace. O espaço SHALL NOT criar `mcp.json`, `plugins/` nem `skills.json`, e `GET /comandos` SHALL responder a lista vazia na forma de hoje.
 
-#### Scenario: Lista da conta
+#### Scenario: Aba MCP com aviso
 
 - **WHEN** a pessoa abre a aba MCP e plugins num espaço com extensão
-- **THEN** vê os servidores da conta e dos diretórios, com nome, alcance, tipo e alvo, e nenhum segredo
+- **THEN** vê o aviso de onde a lista vem e os servidores da conta e dos diretórios, com nome, alcance, tipo e alvo, e nenhum segredo
 
 #### Scenario: Comandos vazios
 
