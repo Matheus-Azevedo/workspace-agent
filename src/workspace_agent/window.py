@@ -21,7 +21,8 @@ DEV_ENV = {
     "ELECTRON_ENABLE_STACK_DUMPING": "1",
     "ELECTRON_ENABLE_LOGGING": "1",
 }
-DEV_ARGS = (".", "--disable-extension=vscode.vscode-api-tests", "--no-sandbox")
+# `--force-user-env`: com `VSCODE_CLI=1` o editor não lê o ambiente do shell, e o PATH fica sem o Node do nvm.
+DEV_ARGS = (".", "--disable-extension=vscode.vscode-api-tests", "--no-sandbox", "--force-user-env")
 
 Launch = Callable[..., object]
 Which = Callable[[str], str | None]
