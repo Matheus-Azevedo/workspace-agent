@@ -135,13 +135,28 @@ def _project_name(folder_root: Path, commands_dir: Path) -> str:
         return ""
 
 
+def _is_dir(path: Path) -> bool:
+    # Pasta bloqueada (ex.: Cofre Pessoal do OneDrive) dá EIO no stat.
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
+def _is_file(path: Path) -> bool:
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
 def _command_dirs(root: Path) -> list[Path]:
     """As pastas `.cursor/commands` sob `root`."""
     try:
         resolved = root.resolve()
     except OSError:
         return []
-    if not resolved.is_dir():
+    if not _is_dir(resolved):
         return []
     found: list[Path] = []
 
@@ -149,13 +164,13 @@ def _command_dirs(root: Path) -> list[Path]:
         if depth > _MAX_DEPTH:
             return
         target = current / ".cursor" / "commands"
-        if target.is_dir():
+        if _is_dir(target):
             found.append(target)
         try:
             entries = list(current.iterdir())
         except OSError:
             return
-        children = [item for item in entries if item.is_dir() and item.name not in _SKIP]
+        children = [item for item in entries if _is_dir(item) and item.name not in _SKIP]
         for child in sorted(children, key=lambda item: item.name.lower()):
             walk(child, depth + 1)
 
@@ -168,11 +183,11 @@ def _read_dir(root: Path, project: str) -> list[FolderCommand]:
         resolved = root.resolve()
     except OSError:
         return []
-    if not resolved.is_dir():
+    if not _is_dir(resolved):
         return []
     found: list[FolderCommand] = []
     for path in sorted(resolved.rglob("*.md")):
-        if not path.is_file():
+        if not _is_file(path):
             continue
         try:
             target = path.resolve()
