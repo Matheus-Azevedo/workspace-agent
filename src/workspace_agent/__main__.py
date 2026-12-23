@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from workspace_agent.cli_logins import CliLogins
 from workspace_agent import shortcut, spaces
 from workspace_agent.copy_store import (
     ConversationWriter,
@@ -486,6 +487,7 @@ def _start_locked(
         threading.Thread(target=runs.reattach, name="workspace-agent-reanexar", daemon=True).start()
     listener.extensions_dir = profile / "extensions"
     listener.editor_settings.extensions_dir = listener.extensions_dir
+    listener.editor_settings.cli_logins = CliLogins(listener.editor_settings.background)
     listener.gallery_client = OpenVsxClient()
     update_loop, extension_installer = _setup_extension(
         found, listener, journal, profile / "extensions", extension_client, extension_loop_interval, extension_stop
