@@ -923,6 +923,32 @@ def test_command_prefix_of_accented_project_is_ascii(
     assert expand_command(str(tmp_path / "Projetos"), "/Justica/opsx-fluxo") == "Corpo da justica."
 
 
+def test_folder_with_io_error_does_not_break_command_listing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workspace_agent.commands import listed_commands
+
+    monkeypatch.setattr(
+        "workspace_agent.commands.user_commands_dir",
+        lambda: tmp_path / "sem-comandos-da-maquina",
+    )
+    locked = tmp_path / "Projetos" / "Cofre"
+    locked.mkdir(parents=True)
+    commands = tmp_path / "Projetos" / "Rastro" / ".cursor" / "commands"
+    commands.mkdir(parents=True)
+    (commands / "x.md").write_text("Corpo.\n", encoding="utf-8")
+    real_is_dir = Path.is_dir
+
+    def is_dir(path: Path) -> bool:
+        if path.name == "Cofre":
+            raise OSError(5, "Input/output error")
+        return real_is_dir(path)
+
+    monkeypatch.setattr(Path, "is_dir", is_dir)
+
+    assert [item.name for item in listed_commands([str(tmp_path / "Projetos")])] == ["/x"]
+
+
 def test_unknown_slash_stays_as_typed(tmp_path: Path) -> None:
     port = _Port()
     running = _up(tmp_path, port, key=_token("lida-"))
