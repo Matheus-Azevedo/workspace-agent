@@ -23,7 +23,7 @@ O script verifica cada passo e só instala o que falta. Correr de novo não estr
 - O `.venv` e `pip install -e .` (com `uv pip` quando o `.venv` não tem `pip`).
 - O editor em `../code-oss`: o ramo `workspace-agent` de [`Matheus-Azevedo/vscode`](https://github.com/Matheus-Azevedo/vscode/tree/workspace-agent).
 - O Node da `.nvmrc` desse clone (24.22.3), achado no nvm (`$NVM_DIR`) sem depender do `PATH`; sem nvm, o tarball oficial vai para `~/.local/share/workspace-agent/node/`.
-- O `pnpm` 12.26.0 pelo `corepack` desse Node, `pnpm install --frozen-lockfile`, `pnpm run compile` e `pnpm run electron`.
+- O `pnpm` 12.26.0 pelo `corepack` desse Node, `pnpm install --frozen-lockfile`, `pnpm run compile` e `pnpm run electron`. No passo da compilação também sai o bundle `dist/extension.js` da extensão TypeScript (`node extensions/typescript-language-features/esbuild.mts`, na pasta do editor), que o Volar (Vue) exige para ativar; depois de mudar o código dessa extensão, rode o comando de novo.
 - O atalho `workspace-agent.desktop` (passo `atalho`, o lançador do Início) na área de trabalho e em `~/.local/share/applications/`, os dois marcados como confiáveis. O ícone é `docs/design/icone.jpg`.
 
 Depois, abra o Início pelo atalho ou com `scripts/abrir-janela`; `scripts/abrir-janela --espaco <id>` abre um espaço direto:

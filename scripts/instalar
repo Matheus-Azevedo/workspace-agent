@@ -327,11 +327,26 @@ check_dependencias() {
 }
 fix_dependencias() { editor_step "O pnpm install" install --frozen-lockfile; }
 
+# O Volar (Vue) só ativa com o bundle dist/extension.js da extensão TypeScript.
+TS_BUNDLE="extensions/typescript-language-features"
+missing_ts_bundle() {
+  [ -f "$CODE_OSS/$TS_BUNDLE/esbuild.mts" ] && [ ! -f "$CODE_OSS/$TS_BUNDLE/dist/extension.js" ]
+}
+
 check_compilar() {
   [ -f "$CODE_OSS/out/main.js" ] || return 1
+  missing_ts_bundle && return 1
   NOTE="out/ do editor compilado."
 }
-fix_compilar() { editor_step "A compilação" run compile; }
+fix_compilar() {
+  if [ "$MODE" = app ] || [ ! -f "$CODE_OSS/out/main.js" ]; then
+    editor_step "A compilação" run compile || return 1
+  fi
+  missing_ts_bundle || return 0
+  find_node || { FAIL="Falta o Node v$NODE_VERSION."; return 1; }
+  FAIL="O bundle da extensão TypeScript falhou. Veja a saída acima e corra de novo."
+  (cd "$CODE_OSS" && "$NODE_BIN/node" "$TS_BUNDLE/esbuild.mts")
+}
 
 check_electron() {
   [ -x "$CODE_OSS/.build/electron/code-oss" ] || return 1
