@@ -5,6 +5,7 @@ from __future__ import annotations
 import functools
 import inspect
 import json
+import logging
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -53,6 +54,8 @@ from workspace_agent.domain import (
 )
 from workspace_agent.questions import Questions
 from workspace_agent.worktrees import AMBIGUOUS, interpret
+
+_LOG = logging.getLogger(__name__)
 
 BUILD_PROMPT = "Construa o plano."
 BUILTIN_SLASH = (
@@ -468,6 +471,7 @@ class Runs:
         # Anda a cada invalidação: a leitura que começou antes dela não grava o resultado velho.
         self._sources_generation = 0
         self._sources_lock = threading.Lock()
+        self._sources_refreshing = False
         self.clock: Callable[[], float] = time.monotonic
         # O recuo entre as tentativas de `reattach`: os testes trocam por um que não dorme.
         self.pause: Callable[[float], None] = time.sleep
@@ -1301,16 +1305,47 @@ class Runs:
     def _read_sources(self) -> dict[str, object]:
         """O que o documento lê fora da memória, lido sem a trava do estado.
 
-        A lista de modelos pode ir à rede; os comandos `/` percorrem as raízes. Duas leituras ao
-        mesmo tempo podem repetir o trabalho, nunca travar: o lock do cache só guarda e devolve o dicionário.
+        A lista de modelos pode ir à rede; os comandos `/` percorrem as raízes. Por isso a leitura vencida volta na
+        hora e é refeita em segundo plano, uma por vez. Sem leitura guardada, quem pede lê e espera: duas ao mesmo
+        tempo podem repetir o trabalho, nunca travar (o lock do cache só guarda e devolve o dicionário).
         """
-        now = self.clock()
         readers = self._readers()
         with self._sources_lock:
             cached = self._sources
             generation = self._sources_generation
-        if cached is not None and now - cached[0] < SOURCES_TTL and _same(cached[1]["readers"], readers):
-            return cached[1]
+            usable = cached is not None and _same(cached[1]["readers"], readers)
+            refresh = usable and not self._sources_refreshing and self.clock() - cached[0] >= SOURCES_TTL
+            if refresh:
+                self._sources_refreshing = True
+        if not usable:
+            return self._load_sources(readers, generation)
+        if refresh:
+            threading.Thread(
+                target=self._refresh_sources,
+                args=(cached[1], readers, generation),
+                name="workspace-agent-fontes",
+                daemon=True,
+            ).start()
+        return cached[1]
+
+    def _refresh_sources(self, old: dict[str, object], readers: tuple[object, ...], generation: int) -> None:
+        """Refaz em segundo plano a leitura vencida e acorda o chat quando ela mudou."""
+        changed = False
+        try:
+            changed = self._load_sources(readers, generation) != old
+        except Exception as exc:
+            _LOG.warning("Não atualizou as fontes do chat (%s).", type(exc).__name__)
+            with self._sources_lock:
+                # Fica a leitura antiga por mais um prazo, para não tentar de novo a cada documento.
+                if self._sources_generation == generation:
+                    self._sources = (self.clock(), old)
+        finally:
+            with self._sources_lock:
+                self._sources_refreshing = False
+        if changed:
+            self.changes.bump()
+
+    def _load_sources(self, readers: tuple[object, ...], generation: int) -> dict[str, object]:
         models = list(self.read_models() or [])
         bits = self.context_bits() if callable(self.context_bits) else {}
         main = self._scope.main
@@ -1331,7 +1366,7 @@ class Runs:
         }
         with self._sources_lock:
             if self._sources_generation == generation:
-                self._sources = (now, sources)
+                self._sources = (self.clock(), sources)
         return sources
 
     def _read_prompt_context(self) -> tuple[str, dict[str, object] | None]:

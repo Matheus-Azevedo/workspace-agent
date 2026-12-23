@@ -16,6 +16,7 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -416,9 +417,35 @@ def test_fontes_invalidam_por_acao_e_por_prazo() -> None:
     assert reads[0] == 2
     now[0] += SOURCES_TTL + 0.1
     runs.editor_document()
-    assert reads[0] == 3
+    assert _until(lambda: reads[0] == 3)  # vencida: relê em segundo plano
     runs.editor_act({"action": "model", "id": "auto"})
     assert reads[0] == 4
+
+
+def test_acao_com_fontes_vencidas_nao_espera_a_releitura(monkeypatch: pytest.MonkeyPatch) -> None:
+    runs = _two_conversations()
+    now = [100.0]
+    runs.clock = lambda: now[0]
+    runs.editor_document()
+    reads = [0]
+
+    def slow(_roots: object) -> list[object]:
+        reads[0] += 1
+        time.sleep(1.0)
+        return [SimpleNamespace(name="/novo", label="Novo")]
+
+    monkeypatch.setattr("workspace_agent.runs.listed_commands", slow)
+    now[0] += SOURCES_TTL + 0.1
+    started = time.monotonic()
+    opened = runs.editor_act({"action": "new"})
+    assert time.monotonic() - started < 0.3
+    started = time.monotonic()
+    runs.editor_act({"action": "close", "id": opened["focused"]})
+    assert time.monotonic() - started < 0.3
+    seen = runs.changes.count
+    assert runs.changes.wait(seen, 3.0) != seen  # a releitura acorda o chat
+    assert "/novo" in [item["name"] for item in runs.editor_document()["slash"]]  # type: ignore[attr-defined]
+    assert reads[0] == 1
 
 
 def test_invalidar_durante_a_leitura_nao_guarda_o_velho() -> None:

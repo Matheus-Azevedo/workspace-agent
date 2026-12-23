@@ -2255,6 +2255,9 @@
       let sujoDesde = Infinity;
       let quadroFio = 0;
       let chaveAbas = "";
+      let abasAtuais = { tabs: [], focused: "" };
+      // O prefixo `draft-` faz o texto digitado nela passar para a aba que o servidor criar.
+      const ABA_PROVISORIA = "draft-provisoria";
       let chaveHistorico = "";
       let chaveModelos = "";
       let modelosCache = [];
@@ -4048,6 +4051,7 @@
 
       function limpaEscopo() {
         chaveAbas = "";
+        abasAtuais = { tabs: [], focused: "" };
         chaveHistorico = "";
         aguardandoEnvio = false;
         envioPendente = "";
@@ -4221,7 +4225,9 @@
           focoDoFio = data.focused;
           voltaASeguir();
         }
-        const novaChaveAbas = JSON.stringify([data.tabs || [], data.focused || ""]);
+        fio.style.visibility = "";
+        abasAtuais = { tabs: data.tabs || [], focused: data.focused || "" };
+        const novaChaveAbas = JSON.stringify([abasAtuais.tabs, abasAtuais.focused]);
         if (novaChaveAbas !== chaveAbas) {
           chaveAbas = novaChaveAbas;
           desenhaAbas(data);
@@ -4266,11 +4272,38 @@
           close.textContent = "×";
           close.addEventListener("click", function (event) {
             event.stopPropagation();
+            fechaAbaNaTela(tab.id);
             post({ action: "close", id: tab.id });
           });
           button.appendChild(close);
+          if (tab.id === ABA_PROVISORIA) button.style.pointerEvents = "none";
           abas.appendChild(button);
         });
+      }
+
+      // Antecipa o clique sem esperar o servidor. `chaveAbas` vazia faz o próximo documento
+      // redesenhar as abas, mesmo que seja igual ao anterior (pedido recusado ou perdido).
+      function desenhaAbasOtimistas(tabs, focused) {
+        if (focused !== abasAtuais.focused) fio.style.visibility = "hidden";
+        abasAtuais = { tabs: tabs, focused: focused };
+        chaveAbas = "";
+        desenhaAbas(abasAtuais);
+      }
+
+      function abaProvisoria() {
+        return { id: ABA_PROVISORIA, title: "Novo chat" };
+      }
+
+      // O foco segue o servidor: sai a aba em foco, entra a última aberta; sem nenhuma, um chat novo.
+      function fechaAbaNaTela(id) {
+        const tabs = abasAtuais.tabs.filter(function (tab) {
+          return tab.id !== id;
+        });
+        if (!tabs.length) tabs.push(abaProvisoria());
+        const segue = tabs.some(function (tab) {
+          return tab.id === abasAtuais.focused;
+        });
+        desenhaAbasOtimistas(tabs, segue ? abasAtuais.focused : tabs[tabs.length - 1].id);
       }
 
       function desenhaHistorico(data) {
@@ -4470,6 +4503,13 @@
         desenha(data);
       });
       document.getElementById("chat-novo").addEventListener("click", function () {
+        const tabs = abasAtuais.tabs.filter(function (tab) {
+          return tab.id !== ABA_PROVISORIA;
+        });
+        desenhaAbasOtimistas(tabs.concat(abaProvisoria()), ABA_PROVISORIA);
+        vazio.hidden = true;
+        // Sem `tabs`: nenhum rascunho é descartado antes de o servidor confirmar a lista.
+        trocaRascunho({ focused: ABA_PROVISORIA });
         post({ action: "new" });
       });
       document.getElementById("chat-hist").addEventListener("click", function () {
