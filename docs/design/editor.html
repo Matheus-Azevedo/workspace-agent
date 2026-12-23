@@ -1735,10 +1735,25 @@
         background: var(--bg);
         color: var(--strong);
       }
+      .chat-tabs .x .ci {
+        width: 14px;
+        height: 14px;
+      }
       .chat-tabs .x {
-        padding: 0 2px;
-        color: var(--muted);
-        font-style: normal;
+        display: grid;
+        flex: none;
+        place-items: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 4px;
+        opacity: 0;
+      }
+      .chat-tabs [role="tab"].on .x,
+      .chat-tabs [role="tab"]:hover .x {
+        opacity: 1;
+      }
+      .chat-tabs .x:hover {
+        background: #5a5d5e50;
       }
       .chat-tools {
         display: flex;
@@ -6366,7 +6381,9 @@
               (c.id === focoChat ? ' class="on"' : "") +
               "><span>" +
               esc(c.title) +
-              '</span><i class="x" aria-label="Fechar">×</i></button>'
+              '</span><i class="x" aria-label="Fechar">' +
+              ico("close") +
+              "</i></button>"
             );
           })
           .join("");
