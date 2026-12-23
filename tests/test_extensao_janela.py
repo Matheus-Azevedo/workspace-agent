@@ -483,8 +483,8 @@ def test_extensao_aba_mcp_com_aviso(tmp_path: Path) -> None:
     board, space = _extension_board(tmp_path)
     document = _space_document(board)
     assert document["extension"] is True
-    assert "usa a configuração da pasta da conta" in document["extensionNotice"]  # type: ignore[operator]
-    assert "MCP, plugins e skills do workspace não se aplicam." in document["extensionNotice"]  # type: ignore[operator]
+    assert "da conta do Claude deste espaço" in document["extensionNotice"]  # type: ignore[operator]
+    assert "workspace não se aplicam." in document["extensionNotice"]  # type: ignore[operator]
     assert document["mcp"] == [] and document["plugins"] == []
     assert document["skills"]["groups"] == []  # type: ignore[index]
     for action in (

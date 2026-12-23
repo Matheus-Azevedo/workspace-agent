@@ -208,6 +208,13 @@ class SettingsPage {
       if (data) webviewView.webview.postMessage(data);
       announce(data);
       recheck(data);
+      // Login de MCP, gh ou glab: pergunta coisas e abre o navegador, então roda num terminal à vista.
+      if (data && data.terminal) {
+        const { name, command, cwd } = data.terminal;
+        const terminal = vscode.window.createTerminal({ name, cwd });
+        terminal.show();
+        terminal.sendText(command);
+      }
       if (data && data.installVsix) {
         try {
           await vscode.commands.executeCommand(

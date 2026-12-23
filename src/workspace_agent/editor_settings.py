@@ -9,7 +9,8 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
-from workspace_agent import mcp_servers, plugins, repos
+from workspace_agent import claude_config, mcp_servers, plugins, repos
+from workspace_agent.cli_logins import CliLogins
 from workspace_agent.copy_store import (
     accounts_lock,
     ensure_profile,
@@ -22,6 +23,7 @@ from workspace_agent.copy_store import (
 )
 from workspace_agent.domain import is_extension
 from workspace_agent.editor_shell import files_of
+from workspace_agent.extension_account import config_dir_of
 from workspace_agent.folders import Folders
 from workspace_agent.gallery import icon_theme_paints
 from workspace_agent.phone import Phone
@@ -114,11 +116,12 @@ EXTENSION_NOTE = (
     "em Account & Usage → View details. O workspace não guarda chave nem credencial desta conta."
 )
 EXTENSION_OPEN_LABEL = "Abrir o painel do Claude"
-# O aviso das abas MCP e plugins e Skills do espaço com extensão (D10).
+# O aviso das abas MCP e plugins e Skills do espaço com extensão: de onde vem a lista.
 EXTENSION_TABS_NOTICE = (
-    "Neste espaço, a extensão do Claude usa a configuração da pasta da conta (~/.claude ou a pasta própria). "
-    "MCP, plugins e skills do workspace não se aplicam."
+    "Aqui aparece o que é da conta do Claude deste espaço e dos diretórios dele. MCP, plugins e skills do "
+    "workspace não se aplicam. O que mudar vale a partir da próxima conversa."
 )
+CLAUDE_BUSY = "Aguarde a ação anterior terminar."
 # As ações que gravariam `mcp.json`, `plugins/` ou `skills.json`: o espaço com extensão as recusa.
 _EXTENSION_REFUSED = frozenset(
     {
@@ -326,6 +329,13 @@ class EditorSettings:
         self.confirm: Callable[[str], object] | None = None
         self.key_notice = ""
         self.key_ask = False
+        # Só o runtime liga: a leitura do `gh` e do `glab` vai à rede.
+        self.cli_logins: CliLogins | None = None
+        self.claude_run = subprocess.run
+        self.claude_notice = ""
+        self.claude_busy = ""
+        self.claude_draft: dict[str, object] | None = None
+        self.terminal: dict[str, str] | None = None
 
     def document(
         self,
@@ -343,7 +353,17 @@ class EditorSettings:
         preview = files_of(chosen or "", tree)
         toast = self.toast
         self.toast = None
-        return self._space_document(accounts, theme, preview, toast)
+        document = self._space_document(accounts, theme, preview, toast)
+        if self.cli_logins is not None:
+            document["machine"] = {"logins": self.cli_logins.listed(), "tools": self.cli_logins.tools()}
+            document["pending"] = bool(document["pending"] or self.cli_logins.loading)
+        document["pending"] = bool(document["pending"] or self.claude_busy)
+        if is_extension(self.provider):
+            document["claude"] = self._claude_document(folders)
+        # Pedidos de uma vez só: o texto da skill aberta e o terminal de login.
+        document["draft"], self.claude_draft = self.claude_draft, None
+        document["terminal"], self.terminal = self.terminal, None
+        return document
 
     def _space_document(
         self,
@@ -402,6 +422,18 @@ class EditorSettings:
             return "fixed"
         if kind in _EXTENSION_REFUSED and is_extension(self.provider):
             return "extension"
+        if isinstance(kind, str) and kind.startswith("claude"):
+            return self._claude_action(kind, action, folders) if is_extension(self.provider) else "unavailable"
+        if kind in {"cliLogin", "cliLogout"} and self.cli_logins is None:
+            return "unavailable"
+        if kind == "cliLogin":
+            return self._cli_login(str(action.get("tool") or ""), str(action.get("host") or "").strip())
+        if kind == "cliLogout":
+            tool, host = str(action.get("tool") or ""), str(action.get("host") or "")
+            if self.cli_logins.logout(tool, host, str(action.get("user") or "")):
+                return None
+            self._announce(f"O {tool} não saiu de {host}.", "Repositórios", True)
+            return "failed"
         if kind == "recreateShortcut":
             return self._recreate_shortcut()
         if kind == "detail":
@@ -459,6 +491,104 @@ class EditorSettings:
         if kind == "productIcon":
             return self._set_product_icon(str(action.get("name") or ""))
         return "unknown"
+
+    def _claude(self, folders: Folders) -> claude_config.ClaudeConfig | None:
+        account = self._account()
+        records = read_accounts(self._accounts_path()).get("accounts")
+        record = next((item for item in records if item.get("id") == account), None)
+        config = config_dir_of(self.machine_root, record, Path.home())
+        if config is None:
+            return None
+        return claude_config.ClaudeConfig(
+            config,
+            home=Path.home(),
+            folders={item.name: Path(item.path) for item in folders.list()},
+            binary=claude_config.find_binary((self.extensions_dir, Path.home() / ".cursor" / "extensions")),
+            run=self.claude_run,
+        )
+
+    def _claude_document(self, folders: Folders) -> dict[str, object]:
+        claude = self._claude(folders)
+        if claude is None:
+            return {"servers": [], "connectors": [], "plugins": [], "skills": [], "folders": [], "notice": NO_ACCOUNT}
+        return {
+            "servers": claude.servers(),
+            "connectors": claude.connectors(),
+            "plugins": claude.plugins(),
+            "skills": claude.skills(),
+            "folders": list(claude.folders),
+            "notice": self.claude_notice,
+            "busy": self.claude_busy,
+        }
+
+    def _claude_action(self, kind: str, action: dict[str, object], folders: Folders) -> str | None:
+        claude = self._claude(folders)
+        if claude is None:
+            return "missing"
+        self.claude_notice = ""
+        name = str(action.get("name") or "")
+        try:
+            if kind == "claudeSaveServer":
+                claude.save_server(action)
+            elif kind == "claudeRemoveServer":
+                claude.remove_server(action)
+            elif kind in {"claudeLogin", "claudeLogout"}:
+                command, cwd = claude.login_command(action, "login" if kind == "claudeLogin" else "logout")
+                self.terminal = {"name": f"MCP {name}", "command": command, "cwd": cwd}
+            elif kind == "claudePlugin":
+                op = str(action.get("op") or "")
+                return self._claude_later(f"Plugin {name}", lambda: claude.plugin(op, name))
+            elif kind == "claudeMarketplace":
+                source = str(action.get("source") or "").strip()
+                return self._claude_later("Marketplace", lambda: claude.add_marketplace(source))
+            elif kind == "claudeReadSkill":
+                self.claude_draft = {
+                    "name": name,
+                    "group": action.get("group"),
+                    "folder": action.get("folder"),
+                    "content": claude.read_skill(action),
+                }
+            elif kind == "claudeSaveSkill":
+                claude.save_skill(action)
+            elif kind == "claudeDeleteSkill":
+                claude.delete_skill(action)
+            else:
+                return "unknown"
+        except claude_config.Refused as refused:
+            self.claude_notice = str(refused)
+            self._announce(str(refused), "Claude", True)
+            return "failed"
+        except OSError:
+            self.claude_notice = "Não foi possível gravar o arquivo."
+            return "failed"
+        return None
+
+    def _claude_later(self, label: str, work: Callable[[], None]) -> str | None:
+        """Instalar plugin baixa da rede: fora do pedido, um de cada vez."""
+        if self.claude_busy:
+            self.claude_notice = CLAUDE_BUSY
+            return "busy"
+        self.claude_busy = label
+
+        def run() -> None:
+            try:
+                work()
+            except claude_config.Refused as refused:
+                self.claude_notice = str(refused)
+                self._announce(str(refused), "Claude", True)
+            finally:
+                self.claude_busy = ""
+
+        self.background(run)
+        return None
+
+    def _cli_login(self, tool: str, host: str) -> str | None:
+        command = self.cli_logins.login_command(tool, host)
+        if command is None:
+            return "empty"
+        self.terminal = {"name": f"{tool} {host}", "command": command, "cwd": str(Path.home())}
+        self.cli_logins.forget()
+        return None
 
     def _recreate_shortcut(self) -> str | None:
         """Grava de novo o lançador deste espaço. O espaço e os dados dele não mudam."""
