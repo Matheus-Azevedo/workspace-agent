@@ -1107,6 +1107,14 @@
         flex: none;
         margin-top: 0;
       }
+      .mcp-form .acao + label,
+      .mcp-form .novo + label,
+      .cfg-block > .acao + .hint {
+        margin-top: 14px;
+      }
+      .skill-group + .account {
+        margin-top: 8px;
+      }
       .cfg-block + .cfg-block {
         margin-top: 22px;
       }
@@ -5380,7 +5388,80 @@
       var EXT_FRASE =
         "Gasto, plano, uso da sessão (5 h) e semanal (7 dias) e o e-mail da conta ficam no painel da extensão, em Account & Usage → View details. O workspace não guarda chave nem credencial desta conta.";
       var EXT_AVISO =
-        "Neste espaço, a extensão do Claude usa a configuração da pasta da conta (~/.claude ou a pasta própria). MCP, plugins e skills do workspace não se aplicam.";
+        "Aqui aparece o que é da conta do Claude deste espaço e dos diretórios dele. MCP, plugins e skills do workspace não se aplicam. O que mudar vale a partir da próxima conversa.";
+      // Espaço com extensão: os mesmos cartões em MCP, plugins, skills e logins desta máquina.
+      function extCartao(titulo, detalhe, botoes) {
+        return (
+          '<div class="account mcp-row"><div class="who"><div><b>' +
+          esc(titulo) +
+          "</b><small>" +
+          esc(detalhe) +
+          '</small></div></div><div class="actions">' +
+          botoes.map(extBotao).join("") +
+          "</div></div>"
+        );
+      }
+      function extBotao(rotulo) {
+        var perigo = ["Remover", "Desinstalar", "Excluir", "Sair"].indexOf(rotulo) !== -1;
+        return (
+          '<button class="' +
+          (perigo ? "fechar" : "novo") +
+          '" type="button">' +
+          rotulo +
+          "</button>"
+        );
+      }
+      function extCampo(rotulo, dica) {
+        return "<label>" + rotulo + '<input type="text" placeholder="' + dica + '" /></label>';
+      }
+      function extMcp() {
+        return (
+          '<h2>MCP e plugins</h2><p class="hint">' +
+          esc(EXT_AVISO) +
+          "</p>" +
+          '<section class="cfg-block"><h2>MCP</h2>' +
+          extCartao("arquivos", "Conta · stdio · npx", ["Editar", "Remover"]) +
+          extCartao("tarefas", "Diretório (.mcp.json) · app · http · mcp.exemplo.com", [
+            "Entrar",
+            "Sair",
+            "Editar",
+            "Remover",
+          ]) +
+          '<button class="acao" type="button">Novo servidor MCP</button>' +
+          '<p class="hint">Conectores do claude.ai já usados: claude.ai Docs. <a href="#">Gerenciar no claude.ai</a></p></section>' +
+          '<section class="cfg-block"><h2>Plugins</h2>' +
+          extCartao("revisao@oficial", "ligado", ["Desligar", "Atualizar", "Desinstalar"]) +
+          '<div class="mcp-form">' +
+          extCampo("Instalar plugin", "nome@marketplace") +
+          '<button class="acao" type="button">Instalar</button>' +
+          extCampo("Adicionar marketplace", "dono/repositorio ou https://") +
+          '<button class="novo" type="button">Adicionar</button></div></section>'
+        );
+      }
+      function extSkills() {
+        return (
+          '<h2>Skills</h2><p class="hint">' +
+          esc(EXT_AVISO) +
+          "</p>" +
+          '<p class="skill-group">Da conta</p>' +
+          extCartao("relatorio", "Monta o relatório da semana", ["Editar", "Excluir"]) +
+          '<p class="skill-group">Do diretório · app</p>' +
+          extCartao("publicar", "Publica uma versão do app", ["Editar", "Excluir"]) +
+          '<p class="skill-group">Sincronizadas do claude.ai</p>' +
+          extCartao("pdf", "Ler e criar arquivos PDF", []) +
+          '<button class="acao" type="button">Nova skill</button>'
+        );
+      }
+      function loginsDaMaquina() {
+        return (
+          '<section class="cfg-block"><h2>Nesta máquina</h2><p class="hint">Logins do gh e do glab, que o agente usa no terminal. Valem para todos os espaços e para o seu terminal.</p>' +
+          extCartao("github.com", "pessoa · gh", ["Sair"]) +
+          extCartao("gitlab.com", "pessoa · glab", ["Sair"]) +
+          '<div class="mcp-form"><label>Ferramenta<select><option>gh</option><option>glab</option></select></label>' +
+          extCampo("Host", "github.com ou gitlab.com") +
+          '<button class="acao" type="button">Entrar no terminal</button></div></section>'
+        );
+      }
       function fichaExtensao() {
         return (
           '<div class="account"><div class="who"><span class="avatar" aria-hidden="true">P</span><div><b>Plano</b><small>Extensão do Claude</small></div></div>' +
@@ -5511,12 +5592,12 @@
           .join("");
         return (
           '<h2>Repositórios</h2><p class="hint">Entre no GitHub ou GitLab pelo navegador (como no MCP), ou use um token. A chave da plataforma continua neste computador e não aparece aqui.</p>' +
-          rows
+          rows +
+          loginsDaMaquina()
         );
       }
       function mcp() {
-        if (provedor === "extensao")
-          return '<h2>MCP e plugins</h2><p class="hint">' + esc(EXT_AVISO) + "</p>";
+        if (provedor === "extensao") return extMcp();
         var servers = doc.mcp
           .filter(function (item) {
             return matches("busca-mcp", item.name);
@@ -5662,8 +5743,7 @@
         );
       }
       function skills() {
-        if (provedor === "extensao")
-          return '<h2>Skills</h2><p class="hint">' + esc(EXT_AVISO) + "</p>";
+        if (provedor === "extensao") return extSkills();
         var data = doc.skills;
         var groups = data.groups
           .map(function (group) {

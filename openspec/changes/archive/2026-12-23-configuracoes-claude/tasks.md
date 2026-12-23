@@ -18,5 +18,6 @@
 ## 4. Fechamento
 
 - [x] 4.1 Testes em `tests/test_configuracoes_claude.py`
-- [ ] 4.2 Desenho em `docs/design/editor.html`
-- [ ] 4.3 `testar` e teste manual
+- [x] 4.2 Desenho em `docs/design/editor.html`
+- [x] 4.3 `testar`
+- [ ] 4.4 Teste manual de adicionar e editar MCP, instalar plugin e entrar em MCP, `gh` e `glab`

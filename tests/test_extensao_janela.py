@@ -479,7 +479,7 @@ def test_extensao_detalhes_botao_abre_o_painel(tmp_path: Path) -> None:
 
 
 def test_extensao_aba_mcp_com_aviso(tmp_path: Path) -> None:
-    """Aba MCP com aviso."""
+    """Lista da conta: a aba não mostra o que é do workspace."""
     board, space = _extension_board(tmp_path)
     document = _space_document(board)
     assert document["extension"] is True
@@ -499,7 +499,7 @@ def test_extensao_aba_mcp_com_aviso(tmp_path: Path) -> None:
     for absent in ("mcp.json", "skills.json", "plugins"):
         assert not (space / absent).exists(), absent
     page = (EXTENSION / "configuracoes.html").read_text(encoding="utf-8")
-    assert "if (doc.extension) return avisoExtensao(" in page
+    assert "if (doc.extension) return mcpClaude();" in page and "if (doc.extension) return skillsClaude();" in page
     # Espaço do Cursor: sem aviso, abas de hoje.
     other, _ = _extension_board(tmp_path / "outro", "cursor")
     assert _space_document(other)["extension"] is False and _space_document(other)["extensionNotice"] == ""
