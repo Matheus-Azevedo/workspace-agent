@@ -501,6 +501,54 @@ def test_resumo_aberto_sobrevive_ao_redesenho_do_fio() -> None:
             assert marca in pagina, marca
 
 
+# -- rolagem do fio: seguir o fim e a seta «Ir para o fim» ---------------------------------------------------------------
+
+
+_PRELUDE_ROLAGEM = r"""
+let seguindo = true, descendo = false, topoPosto = 0;
+let topo = 0;
+const irFim = { hidden: true };
+const fio = {
+  scrollHeight: 1000,
+  clientHeight: 400,
+  get scrollTop() { return topo; },
+  set scrollTop(valor) { topo = Math.max(0, Math.min(valor, this.scrollHeight - this.clientHeight)); },
+};
+"""
+
+
+def test_fio_so_segue_o_fim_para_quem_esta_no_fim() -> None:
+    """[chat-do-editor] O campo que cresce encolhe o fio: segue quem está no fim; quem lê acima não é movido."""
+    visto = _roda(
+        ("distanciaAoFim", "atualizaIrFim", "seguirFim", "aoRolarFio", "aoRedimensionarFio"),
+        _PRELUDE_ROLAGEM,
+        """
+        seguirFim();
+        fio.clientHeight = 340;
+        aoRolarFio();  // evento atrasado da rolagem acima, já com o fio menor
+        aoRedimensionarFio();
+        topoPosto = 630;  // último evento visto no meio de uma rolagem para o fim
+        fio.clientHeight = 280;
+        aoRolarFio();
+        aoRedimensionarFio();
+        fio.clientHeight = 340;
+        aoRedimensionarFio();
+        const noFim = { topo, seta: !irFim.hidden };
+        topo = 100;
+        aoRolarFio();
+        fio.clientHeight = 300;
+        aoRedimensionarFio();
+        fio.scrollHeight = 1200;
+        seguirFim();
+        return { noFim, acima: { topo, seta: !irFim.hidden } };
+        """,
+    )
+    assert visto == {"noFim": {"topo": 660, "seta": False}, "acima": {"topo": 100, "seta": True}}
+    assert 'aria-label="Ir para o fim"' in CHAT_HTML and 'aria-label="Ir para o fim"' in DESIGN
+    assert _tem("new ResizeObserver(aoRedimensionarFio).observe(fio)", CHAT_HTML)
+    assert "seguirFim()" in _function_body(CHAT_HTML, "sincronizaFio")
+
+
 # -- 2.17b: prazos da extensão ---------------------------------------------------------------------------------------------
 
 

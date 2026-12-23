@@ -1812,6 +1812,40 @@
         scrollbar-color: #79797966 transparent;
         scrollbar-width: thin;
       }
+      /* A seta «Ir para o fim» flutua sobre o fio: acima dele, abaixo dos menus. */
+      .thread-wrap {
+        position: relative;
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-height: 0;
+      }
+      .ir-fim {
+        position: absolute;
+        z-index: 1;
+        bottom: 8px;
+        left: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border: 1px solid var(--edge);
+        border-radius: 50%;
+        background: var(--soft);
+        box-shadow: 0 8px 24px #00000066;
+        color: var(--fg);
+        cursor: pointer;
+        transform: translateX(-50%);
+      }
+      .ir-fim svg {
+        width: 16px;
+        height: 16px;
+      }
+      .ir-fim[hidden] {
+        display: none;
+      }
       .user {
         margin: 0;
         padding: 8px 12px;
@@ -3952,7 +3986,28 @@
                 «Pare a run antes de resumir.». Chat sem mensagem do usuário: não faz nada e não
                 avisa.
             -->
-            <div class="thread" id="chat-fio"></div>
+            <div class="thread-wrap">
+              <div class="thread" id="chat-fio"></div>
+              <button
+                class="ir-fim"
+                id="chat-ir-fim"
+                type="button"
+                aria-label="Ir para o fim"
+                title="Ir para o fim"
+                hidden
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M8 3.5v9M4 8.5l4 4 4-4"
+                  />
+                </svg>
+              </button>
+            </div>
             <div class="uso-aviso" id="uso-aviso" role="alert" hidden>
               <div class="aviso-topo">
                 <svg class="aviso-ico" aria-hidden="true"><use href="#ci-warning" /></svg>
@@ -6143,6 +6198,17 @@
         },
       ];
       var fio = document.getElementById("chat-fio");
+      var irFim = document.getElementById("chat-ir-fim");
+      // Seta «Ir para o fim»: aparece a 40px ou mais do fim do fio.
+      function atualizaIrFim() {
+        irFim.hidden = fio.scrollHeight - fio.scrollTop - fio.clientHeight < 40;
+      }
+      fio.addEventListener("scroll", atualizaIrFim);
+      new ResizeObserver(atualizaIrFim).observe(fio);
+      irFim.addEventListener("click", function () {
+        var calmo = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        fio.scrollTo({ top: fio.scrollHeight, behavior: calmo ? "auto" : "smooth" });
+      });
       var abasChat = document.getElementById("chat-abas");
       var historico = document.getElementById("chat-history");
       var vazio = document.getElementById("chat-vazio");

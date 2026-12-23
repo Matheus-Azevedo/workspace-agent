@@ -241,6 +241,37 @@
         scrollbar-width: thin;
         scrollbar-color: #79797966 transparent;
       }
+      /* A seta «Ir para o fim» flutua sobre o fio: acima dele, abaixo dos menus. */
+      .thread-wrap {
+        position: relative;
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-height: 0;
+      }
+      .ir-fim {
+        position: absolute;
+        z-index: 1;
+        bottom: 8px;
+        left: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border: 1px solid var(--edge);
+        border-radius: 50%;
+        background: var(--soft);
+        box-shadow: 0 8px 24px #00000066;
+        color: var(--fg);
+        cursor: pointer;
+        transform: translateX(-50%);
+      }
+      .ir-fim svg {
+        width: 16px;
+        height: 16px;
+      }
       .user {
         margin: 0;
         padding: 8px 12px;
@@ -1913,7 +1944,28 @@
       <div class="history" id="chat-history" hidden></div>
       <p class="empty" id="chat-vazio" hidden>Nenhum chat aberto nesta pasta e nesta conta.</p>
       <p class="chat-loading" id="chat-loading" hidden><i class="spin"></i>Trocando conta…</p>
-      <div class="thread" id="chat-fio"></div>
+      <div class="thread-wrap">
+        <div class="thread" id="chat-fio"></div>
+        <button
+          class="ir-fim"
+          id="chat-ir-fim"
+          type="button"
+          aria-label="Ir para o fim"
+          title="Ir para o fim"
+          hidden
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M8 3.5v9M4 8.5l4 4 4-4"
+            />
+          </svg>
+        </button>
+      </div>
       <div class="uso-aviso" id="uso-aviso" role="alert" hidden>
         <div class="aviso-topo">
           <svg class="aviso-ico" viewBox="0 0 16 16" aria-hidden="true">
@@ -2178,6 +2230,13 @@
     <script>
       const vscode = acquireVsCodeApi();
       const fio = document.getElementById("chat-fio");
+      const irFim = document.getElementById("chat-ir-fim");
+      // `seguindo`: a pessoa está no fim do fio e ele acompanha o que muda; quem lê acima não é
+      // movido. `descendo`: a rolagem suave da seta está em curso. `topoPosto`: o último `scrollTop`
+      // visto, para saber se a pessoa subiu.
+      let seguindo = true;
+      let descendo = false;
+      let topoPosto = 0;
       const abas = document.getElementById("chat-abas");
       const historico = document.getElementById("chat-history");
       const vazio = document.getElementById("chat-vazio");
@@ -3568,6 +3627,63 @@
         busca.focus();
       }
 
+      function distanciaAoFim() {
+        return fio.scrollHeight - fio.scrollTop - fio.clientHeight;
+      }
+
+      function atualizaIrFim() {
+        irFim.hidden = distanciaAoFim() < 40;
+      }
+
+      function seguirFim() {
+        if (seguindo) {
+          fio.scrollTop = fio.scrollHeight;
+          topoPosto = fio.scrollTop;
+        }
+        atualizaIrFim();
+      }
+
+      function aoRolarFio() {
+        const topo = fio.scrollTop;
+        if (distanciaAoFim() < 40) {
+          seguindo = true;
+          descendo = false;
+        } else if (!descendo && topo < topoPosto) {
+          // Só subir desliga: o evento de uma rolagem para o fim pode chegar com o fio já menor.
+          seguindo = false;
+        }
+        topoPosto = topo;
+        atualizaIrFim();
+      }
+
+      function aoRedimensionarFio() {
+        // O campo que encolhe pode trazer o fim à vista: volta a seguir.
+        if (!seguindo) seguindo = distanciaAoFim() < 40;
+        seguirFim();
+      }
+
+      function recalculaSeguindo() {
+        descendo = false;
+        seguindo = distanciaAoFim() < 40;
+        atualizaIrFim();
+      }
+
+      function voltaASeguir() {
+        seguindo = true;
+        descendo = false;
+      }
+
+      function cancelaDescida() {
+        if (descendo) recalculaSeguindo();
+      }
+
+      function descerAoFim() {
+        seguindo = true;
+        descendo = true;
+        const calmo = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        fio.scrollTo({ top: fio.scrollHeight, behavior: calmo ? "auto" : "smooth" });
+      }
+
       function marcaFio(desde) {
         if (desde < sujoDesde) sujoDesde = desde;
         if (!quadroFio) quadroFio = requestAnimationFrame(sincronizaFio);
@@ -3631,7 +3747,7 @@
           if (saida && saida.scrollTop)
             rolagens.set(item.getAttribute("data-call"), saida.scrollTop);
         });
-        const noFim = fio.scrollHeight - fio.scrollTop - fio.clientHeight < 40;
+        const topo = fio.scrollTop;
         nodosBlocos.slice(desde).forEach(function (nodes) {
           nodes.forEach(function (node) {
             if (node.parentNode === fio) fio.removeChild(node);
@@ -3673,7 +3789,8 @@
           if (rolagens.has(call)) item.querySelector(".term-saida").scrollTop = rolagens.get(call);
         });
         atualizaEdicao();
-        if (noFim) fio.scrollTop = fio.scrollHeight;
+        if (!seguindo && fio.scrollTop !== topo) fio.scrollTop = topo;
+        seguirFim();
       }
 
       // Por que «Editar» está desabilitado agora (vazio: pode editar).
@@ -3948,6 +4065,8 @@
         historico.textContent = "";
         historico.hidden = true;
         fio.textContent = "";
+        voltaASeguir();
+        irFim.hidden = true;
         blocos = [];
         nodosBlocos = [];
         sujoDesde = Infinity;
@@ -4098,7 +4217,10 @@
         carregando.hidden = true;
         trocaRascunho(data);
         resolveEdicao(data);
-        if (typeof data.focused === "string") focoDoFio = data.focused;
+        if (typeof data.focused === "string" && data.focused !== focoDoFio) {
+          focoDoFio = data.focused;
+          voltaASeguir();
+        }
         const novaChaveAbas = JSON.stringify([data.tabs || [], data.focused || ""]);
         if (novaChaveAbas !== chaveAbas) {
           chaveAbas = novaChaveAbas;
@@ -4724,6 +4846,29 @@
         if (!answers.some(Boolean)) return;
         post({ action: "answer", answers: answers, option: answers[0] || "", other: "" });
       });
+      fio.addEventListener("scroll", aoRolarFio, { passive: true });
+      // Imagem que carrega depois faz o fio crescer sem passar por `sincronizaFio`.
+      fio.addEventListener("load", seguirFim, true);
+      // Abrir ou fechar um bloco muda a altura: decide de novo se segue, depois que ele virar.
+      fio.addEventListener("click", function (event) {
+        if (!event.target.closest("summary, .think, .atividade-top, .resumo-top")) return;
+        seguindo = false;
+        requestAnimationFrame(recalculaSeguindo);
+      });
+      irFim.addEventListener("click", descerAoFim);
+      fio.addEventListener("wheel", cancelaDescida, { passive: true });
+      fio.addEventListener("touchstart", cancelaDescida, { passive: true });
+      fio.addEventListener("pointerdown", function (event) {
+        // O alvo é o próprio fio na barra de rolagem.
+        if (event.target === fio) cancelaDescida();
+      });
+      window.addEventListener("keydown", function (event) {
+        if (/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(event.key)) cancelaDescida();
+      });
+      // O campo, o aviso e a faixa de terminais encolhem o fio sem mexer no `scrollTop`.
+      if (typeof ResizeObserver !== "undefined") {
+        new ResizeObserver(aoRedimensionarFio).observe(fio);
+      }
       atualizaAcaoComposer();
       // Um webview oculto é destruído: grava o rascunho antes que o debounce dispare.
       document.addEventListener("visibilitychange", function () {
