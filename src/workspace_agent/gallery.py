@@ -133,7 +133,7 @@ def icon_theme_paints(name: str, extensions_dir: Path) -> bool:
     if theme_id is None or not extensions_dir.is_dir():
         return False
     for folder in extensions_dir.iterdir():
-        if folder.is_symlink() or not folder.is_dir():
+        if folder.name.startswith(".") or folder.is_symlink() or not folder.is_dir():
             continue
         manifest = _read_manifest(folder / "package.json")
         if manifest is None or not public_editor_api(manifest):
@@ -153,7 +153,7 @@ def list_installed(extensions_dir: Path) -> tuple[dict[str, str], ...]:
         return ()
     rows: list[dict[str, str]] = []
     for folder in sorted(extensions_dir.iterdir(), key=lambda item: item.name):
-        if folder.is_symlink() or not folder.is_dir():
+        if folder.name.startswith(".") or folder.is_symlink() or not folder.is_dir():
             continue
         manifest = _read_manifest(folder / "package.json")
         if manifest is None or not public_editor_api(manifest):
@@ -588,7 +588,8 @@ def _installed_folders(extensions_dir: Path, namespace: str, name: str) -> list[
     prefix = f"{want}-"
     found: list[Path] = []
     for folder in extensions_dir.iterdir():
-        if folder.is_symlink() or not folder.is_dir():
+        # `.<pasta>.part` é sobra de extração interrompida: tem `package.json`, mas não está instalada.
+        if folder.name.startswith(".") or folder.is_symlink() or not folder.is_dir():
             continue
         manifest = _read_manifest(folder / "package.json")
         if manifest is not None:

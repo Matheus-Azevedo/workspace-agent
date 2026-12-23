@@ -578,6 +578,16 @@ def _put_folder(extensions: Path, name: str, manifest: dict[str, object], *, mar
     return folder
 
 
+def test_extensao_sobra_de_instalacao_interrompida_nao_conta(tmp_path: Path) -> None:
+    extensions = tmp_path / "extensions"
+    _put_folder(extensions, f".{EXT}-2.1.0.part", _manifest("2.1.0"))
+    gallery = FakeGallery()
+    _publish(gallery, "2.1.0")
+    installer = ExtensionInstaller(extensions, gallery)
+    assert installer.ensure() is None
+    assert _folders_of(extensions) == [f"{EXT}-2.1.0"]
+
+
 def test_extensao_pacote_errado_nao_apaga_pasta_preexistente(tmp_path: Path) -> None:
     from workspace_agent.gallery import WRONG_PACKAGE, StableVersion, download_stable
 
