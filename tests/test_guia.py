@@ -783,6 +783,62 @@ def test_guia_run_longa(tmp_path: Path) -> None:
         _close(app)
 
 
+def test_inicio_apagar_espaco_sem_janela(tmp_path: Path) -> None:
+    from test_espacos import _lobby
+
+    machine = _machine(tmp_path)
+    orion = _space(machine, "workspace-orion", "bia", "orion-api")
+    app = _headless(machine, orion, _SpacePort("orion"))
+    try:
+        refused = _lobby(machine).apply({"action": "deleteSpace", "id": orion.id, "confirm": True})
+        assert refused["notice"]["text"] == "O espaço está sem janela, atendendo o celular. Use Encerrar e apague depois."  # type: ignore[index]
+        assert space_dir(machine, orion.id).is_dir()
+    finally:
+        _close(app)
+
+
+def test_inicio_encerrar_so_o_espaco_sem_janela(tmp_path: Path) -> None:
+    from test_espacos import _lobby
+
+    machine = _machine(tmp_path)
+    acme = _space(machine, "workspace-acme", "ana", "acme-direct")
+    orion = _space(machine, "workspace-orion", "bia", "orion-api")
+    windowed = _open_space(machine, acme, _SpacePort("acme"))
+    headless = _headless(machine, orion, _SpacePort("orion"))
+    asked: list[str] = []
+    windowed.running.listener.on_close = lambda: asked.append(acme.id)
+    headless.running.listener.on_close = lambda: (asked.append(orion.id), _close(headless))
+    try:
+        lobby = _lobby(machine)
+        refused = lobby.apply({"action": "stopSpace", "id": acme.id})
+        assert refused["notice"]["text"] == "Este espaço tem janela. Feche a janela dele."  # type: ignore[index]
+        document = lobby.apply({"action": "stopSpace", "id": orion.id})
+        assert asked == [orion.id]
+        rows = {row["id"]: row for row in document["spaces"]}  # type: ignore[index,union-attr]
+        assert rows[orion.id]["state"] == "closed"
+    finally:
+        _close(windowed)
+        _close(headless)
+
+
+def test_guia_celular_desconectado(tmp_path: Path) -> None:
+    from workspace_agent.application import PHONE_GONE_LIMIT, IdleWatch, idle_over
+
+    machine = _machine(tmp_path)
+    orion = _space(machine, "workspace-orion", "bia", "orion-api")
+    clock = _Clock()
+    app = _headless(machine, orion, _SpacePort("orion"))
+    idle = IdleWatch(600, clock)
+    try:
+        clock.now = 59
+        assert idle_over(app, idle, PHONE_GONE_LIMIT) is False
+        clock.now = 60
+        assert idle_over(app, idle, PHONE_GONE_LIMIT) is True
+        assert idle_over(app, idle) is False
+    finally:
+        _close(app)
+
+
 class _Recorder:
     """Um runtime de mentira em 127.0.0.1: guarda o que o guia mandou e responde 201."""
 
