@@ -185,6 +185,45 @@ def test_casamento_do_processo_com_o_comando(args: tuple[str, ...], command: str
     assert terminals.matches(args, command) is expected
 
 
+def test_o_indice_de_comandos_casa_como_matches_e_vale_o_ultimo() -> None:
+    commands = [
+        "cd web && PORT=3 nohup node server.js > log 2>&1 &",
+        "npm run dev &",
+        "./serve.sh &",
+        "sleep 600",
+        "python -c 'import time; time.sleep(9)' &",
+        "echo bash",
+        "node server.js",
+        "node server.js",
+        "",
+    ]
+    processes = [
+        ("node", "server.js"),
+        ("npm run dev",),
+        ("/bin/bash", "./serve.sh"),
+        ("sleep", "60"),
+        ("sleep", "600"),
+        ("python", "-c", "import time; time.sleep(9)"),
+        ("bash",),
+        ("node", "server.js", "--extra"),
+        ("/bin/sh", "-c", "npm run dev &"),
+        (),
+    ]
+    index = terminals._CommandIndex(commands)
+    for args in processes:
+        expected = [number for number, command in enumerate(commands) if terminals.matches(args, command)]
+        assert index.last(args) == (expected[-1] if expected else None), args
+
+
+def test_o_comando_e_tokenizado_uma_vez_por_varredura() -> None:
+    """`background` cruza cada processo da máquina com cada comando do fio: sem guardar, o chat levava segundos."""
+    terminals._segments.cache_clear()
+    command = "cd web && PORT=3 nohup node server.js > log 2>&1 &"
+    for number in range(500):
+        terminals.matches(("proc", str(number)), command)
+    assert terminals._segments.cache_info().misses == 1
+
+
 def test_para_o_grupo_e_forca_se_seguir_vivo(monkeypatch: pytest.MonkeyPatch) -> None:
     proc = _Proc(monkeypatch)
     proc.add(300, 1, 299, "sleep", "600")

@@ -15,6 +15,7 @@ import threading
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 PROC = Path("/proc")
@@ -132,8 +133,17 @@ class _Tree:
         return [process for process in self.processes if process.pgid == pgid and process.state != "Z"]
 
 
-def _segments(command: str) -> list[list[str]]:
-    """Os comandos simples de uma linha de shell, sem redirecionamento, `nohup` nem `VAR=valor` na frente."""
+@lru_cache(maxsize=1024)
+def _segments(command: str) -> tuple[tuple[str, ...], ...]:
+    """Os comandos simples de uma linha de shell, sem redirecionamento, `nohup` nem `VAR=valor` na frente.
+
+    Guardado por comando: `background` compara cada processo da máquina com cada comando do fio, e o mesmo
+    comando era tokenizado de novo a cada processo (centenas de vezes, segundos de CPU por documento do chat).
+    """
+    return tuple(tuple(segment) for segment in _split_segments(command))
+
+
+def _split_segments(command: str) -> list[list[str]]:
     # O descritor colado no operador (`2>`) sai antes: depois do léxico ele se confundiria com um argumento (`8000 > x`).
     command = _DESCRIPTOR.sub("", command.replace("\\\n", " "))
     lexer = shlex.shlex(command, posix=True, punctuation_chars=_PUNCTUATION)
@@ -175,6 +185,36 @@ def matches(args: Sequence[str], command: str) -> bool:
     return any(" ".join(segment) in shapes for segment in _segments(command))
 
 
+class _CommandIndex:
+    """Os comandos do fio indexados uma vez: cada processo é achado por consulta, não por comparação com todos.
+
+    Dá o mesmo resultado de `matches` contra cada comando, na ordem: de vários casamentos vale o último.
+    """
+
+    def __init__(self, commands: Sequence[str]) -> None:
+        self._lines: dict[str, int] = {}
+        self._shapes: dict[str, int] = {}
+        for index, command in enumerate(commands):
+            wanted = " ".join(command.split())
+            if not wanted:
+                continue
+            # A ordem crescente sobrescreve: a chave guarda o último comando que a tem.
+            self._lines[wanted] = index
+            for segment in _segments(command):
+                self._shapes[" ".join(segment)] = index
+
+    def last(self, args: Sequence[str]) -> int | None:
+        """A posição do último comando que casa com o processo, ou `None`."""
+        if not args:
+            return None
+        hits = [self._lines[key] for key in {" ".join(arg.split()) for arg in args} if key in self._lines]
+        shapes = {" ".join(args)}
+        if len(args) > 1 and os.path.basename(args[0]) in _INTERPRETERS:
+            shapes.add(" ".join(args[1:]))
+        hits.extend(self._shapes[shape] for shape in shapes if shape in self._shapes)
+        return max(hits) if hits else None
+
+
 def background(host: Host, commands: Sequence[tuple[str, str]], busy: Sequence[str] = ()) -> list[Background]:
     """Os processos vivos dos comandos que já voltaram, um por grupo de processos.
 
@@ -184,11 +224,13 @@ def background(host: Host, commands: Sequence[tuple[str, str]], busy: Sequence[s
     if not commands or (host.pid is None and not host.mark):
         return []
     tree = _Tree(host)
+    index = _CommandIndex([command for _call, command in commands])
     found: dict[int, Background] = {}
     for process in sorted(tree.processes, key=lambda item: (item.pid != item.pgid, item.start, item.pid)):
         if process.state == "Z" or process.pgid in found:
             continue
-        match = next(((call, command) for call, command in reversed(commands) if matches(process.args, command)), None)
+        position = index.last(process.args)
+        match = commands[position] if position is not None else None
         if match is None or not tree.ours(process):
             continue
         leader = tree.by_pid.get(process.pgid)
