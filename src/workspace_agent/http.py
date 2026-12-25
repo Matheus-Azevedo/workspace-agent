@@ -500,6 +500,8 @@ class Listener:
         self.on_phone: Callable[[], None] | None = None
         # `/controle/janela`: o runtime sem janela abre a dele; com janela, nada muda.
         self.on_window: Callable[[], dict[str, object]] | None = None
+        # `/controle/celular`: o runtime sem janela que o celular deixou diz se vai encerrar.
+        self.on_phone_check: Callable[[], dict[str, object]] | None = None
         # Espaço com extensão: o estado da instalação e o Tentar de novo da janela (`/extensao`).
         self.on_extension: Callable[[], dict[str, object]] | None = None
         self.read_extension: Callable[[], dict[str, object]] | None = None
@@ -866,6 +868,16 @@ class Listener:
                     window = listener.on_window
                     answer = window() if window is not None else {"opened": False, "window": False}
                     self._send(json.dumps(answer).encode("utf-8"), "application/json; charset=utf-8")
+                    return
+                if parsed.path == "/controle/celular":
+                    length = int(self.headers.get("Content-Length", "0") or "0")
+                    if length > 0:
+                        self.rfile.read(length)
+                    check = listener.on_phone_check
+                    answer = check() if check is not None else {"stopped": False, "reason": ""}
+                    self._send(json.dumps(answer).encode("utf-8"), "application/json; charset=utf-8")
+                    if answer.get("stopped") and listener.on_close is not None:
+                        listener.on_close()
                     return
                 if parsed.path == "/extensao":
                     length = int(self.headers.get("Content-Length", "0") or "0")

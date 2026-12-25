@@ -184,6 +184,7 @@
         margin-bottom: 8px;
       }
       .espaco {
+        position: relative;
         display: grid;
         grid-template-columns: 6px minmax(0, 1fr) auto;
         gap: 12px;
@@ -252,8 +253,10 @@
         padding: 0;
       }
       .menu {
-        position: relative;
-        margin: -4px 0 8px auto;
+        position: absolute;
+        top: calc(50% + 18px);
+        right: 12px;
+        z-index: 1;
         width: 220px;
         padding: 4px;
         background: var(--soft);
@@ -691,7 +694,8 @@
         }
         return (
           '<div class="head-row"><div><h2>Espaços</h2><p class="hint">Cada espaço abre o editor com uma conta e os seus diretórios.</p></div>' +
-          '<button class="acao" type="button" data-go="new">Novo espaço</button></div>' +
+          '<div class="acts"><button class="novo" type="button" data-post=\'{"action":"refresh"}\'>Atualizar</button>' +
+          '<button class="acao" type="button" data-go="new">Novo espaço</button></div></div>' +
           rows.map(linha).join("") +
           migracao()
         );
@@ -806,6 +810,12 @@
             "'>" +
             (item.open ? "Trazer" : "Abrir") +
             "</button>";
+        const stop =
+          item.state === "headless"
+            ? '<button class="fechar" type="button" data-post=\'' +
+              esc(JSON.stringify({ action: "stopSpace", id: item.id })) +
+              "'>Encerrar</button>"
+            : "";
         const menuHtml =
           menu === item.id
             ? '<div class="menu" aria-label="Mais ações de ' +
@@ -837,10 +847,12 @@
           '</small></div><div class="acts">' +
           state +
           main +
+          stop +
           '<button class="novo mais" type="button" data-menu="' +
           esc(item.id) +
-          '" aria-label="Mais">⋯</button></div></div>' +
-          menuHtml
+          '" aria-label="Mais">⋯</button></div>' +
+          menuHtml +
+          "</div>"
         );
       }
 
@@ -1653,6 +1665,13 @@
           });
         }
       }
+
+      document.addEventListener("click", (event) => {
+        if (menu && !event.target.closest(".menu, [data-menu]")) {
+          menu = "";
+          draw();
+        }
+      });
 
       setInterval(() => {
         const install = doc && doc.desktop && doc.desktop.install;

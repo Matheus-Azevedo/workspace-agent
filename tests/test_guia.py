@@ -783,6 +783,62 @@ def test_guia_run_longa(tmp_path: Path) -> None:
         _close(app)
 
 
+def test_inicio_apagar_espaco_sem_janela(tmp_path: Path) -> None:
+    from test_espacos import _lobby
+
+    machine = _machine(tmp_path)
+    inova = _space(machine, "workspace-inova", "bia", "inova-api")
+    app = _headless(machine, inova, _SpacePort("inova"))
+    try:
+        refused = _lobby(machine).apply({"action": "deleteSpace", "id": inova.id, "confirm": True})
+        assert refused["notice"]["text"] == "O espaço está sem janela, atendendo o celular. Use Encerrar e apague depois."  # type: ignore[index]
+        assert space_dir(machine, inova.id).is_dir()
+    finally:
+        _close(app)
+
+
+def test_inicio_encerrar_so_o_espaco_sem_janela(tmp_path: Path) -> None:
+    from test_espacos import _lobby
+
+    machine = _machine(tmp_path)
+    neoron = _space(machine, "workspace-neoron", "ana", "neoron-direct")
+    inova = _space(machine, "workspace-inova", "bia", "inova-api")
+    windowed = _open_space(machine, neoron, _SpacePort("neoron"))
+    headless = _headless(machine, inova, _SpacePort("inova"))
+    asked: list[str] = []
+    windowed.running.listener.on_close = lambda: asked.append(neoron.id)
+    headless.running.listener.on_close = lambda: (asked.append(inova.id), _close(headless))
+    try:
+        lobby = _lobby(machine)
+        refused = lobby.apply({"action": "stopSpace", "id": neoron.id})
+        assert refused["notice"]["text"] == "Este espaço tem janela. Feche a janela dele."  # type: ignore[index]
+        document = lobby.apply({"action": "stopSpace", "id": inova.id})
+        assert asked == [inova.id]
+        rows = {row["id"]: row for row in document["spaces"]}  # type: ignore[index,union-attr]
+        assert rows[inova.id]["state"] == "closed"
+    finally:
+        _close(windowed)
+        _close(headless)
+
+
+def test_guia_celular_desconectado(tmp_path: Path) -> None:
+    from workspace_agent.application import PHONE_GONE_LIMIT, IdleWatch, idle_over
+
+    machine = _machine(tmp_path)
+    inova = _space(machine, "workspace-inova", "bia", "inova-api")
+    clock = _Clock()
+    app = _headless(machine, inova, _SpacePort("inova"))
+    idle = IdleWatch(600, clock)
+    try:
+        clock.now = 59
+        assert idle_over(app, idle, PHONE_GONE_LIMIT) is False
+        clock.now = 60
+        assert idle_over(app, idle, PHONE_GONE_LIMIT) is True
+        assert idle_over(app, idle) is False
+    finally:
+        _close(app)
+
+
 class _Recorder:
     """Um runtime de mentira em 127.0.0.1: guarda o que o guia mandou e responde 201."""
 

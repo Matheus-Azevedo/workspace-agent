@@ -14,6 +14,7 @@ import secrets
 import shutil
 import subprocess
 import threading
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -74,7 +75,7 @@ REASONS = {
     "discontinued": ("account", RETIRED_NOTE),
 }
 # O que o espaço descontinuado não aceita: nele só há Apagar espaço, e nada dele é regravado.
-RETIRED_SPACE_REFUSED = ("openSpace", "updateFolders", "renameSpace", "recreateShortcut", "chooseAccount")
+RETIRED_SPACE_REFUSED = ("openSpace", "stopSpace", "updateFolders", "renameSpace", "recreateShortcut", "chooseAccount")
 RETIRED_ADMIN_KEY = "Há uma chave Admin gravada nesta conta; Apagar a remove."
 KEY_REFUSED = "A conta não aceitou essa chave. Nada foi gravado."
 KEY_OFFLINE = "Não foi possível conferir a chave na conta. Nada foi gravado."
@@ -91,6 +92,8 @@ GUIDE_DOWN = "O guia não está no ar. O celular não alcança os espaços até 
 GUIDE_UP = "O guia subiu. O celular alcança os espaços de novo."
 GUIDE_FAILED = "O guia não subiu. Veja os logs em scripts/abrir-janela."
 HEADLESS = "Sem janela, atendendo o celular"
+# Quanto o Início espera o lock de um espaço que ele mandou encerrar.
+STOP_WAIT = 3.0
 # As ações da seção Celular: o Início as entrega ao guia, que é o dono do segredo e do túnel.
 GUIDE_ACTIONS = ("replaceSecret", "tunnelOn", "tunnelOff", "tunnelCheck", "tunnelInstall", "autostart", "stopGuide")
 
@@ -137,8 +140,8 @@ def default_spawn(script: Path) -> Spawn:
     return spawn
 
 
-def ask_runtime_to_reload(root: Path, space_id: str) -> bool | None:
-    """Pede ao runtime do espaço, em `127.0.0.1`, que adote os diretórios novos. `None` se não responde."""
+def call_runtime(root: Path, space_id: str, path: str) -> dict[str, object] | None:
+    """POST no runtime do espaço, em `127.0.0.1`. `None` se não responde; resposta sem corpo é `{}`."""
     info = spaces.read_runtime(spaces.space_dir(root, space_id) / spaces.RUNTIME_FILE)
     if info is None:
         return None
@@ -146,17 +149,23 @@ def ask_runtime_to_reload(root: Path, space_id: str) -> bool | None:
     if not isinstance(port, int) or not isinstance(credential, str):
         return None
     request = urllib.request.Request(
-        f"http://127.0.0.1:{port}/espaco/recarregar",
+        f"http://127.0.0.1:{port}{path}",
         data=b"{}",
         headers={"Authorization": f"Bearer {credential}", "Content-Type": "application/json"},
         method="POST",
     )
     try:
         with urllib.request.urlopen(request, timeout=5) as response:
-            payload = json.loads(response.read().decode("utf-8"))
+            payload = json.loads(response.read().decode("utf-8") or "{}")
     except (urllib.error.URLError, TimeoutError, OSError, UnicodeError, json.JSONDecodeError):
         return None
-    return bool(payload.get("applied")) if isinstance(payload, dict) else None
+    return payload if isinstance(payload, dict) else None
+
+
+def ask_runtime_to_reload(root: Path, space_id: str) -> bool | None:
+    """Pede ao runtime do espaço que adote os diretórios novos. `None` se não responde."""
+    payload = call_runtime(root, space_id, "/espaco/recarregar")
+    return None if payload is None else bool(payload.get("applied"))
 
 
 class Lobby:
@@ -409,6 +418,8 @@ class Lobby:
                 "recreateShortcut": self._recreate_shortcut,
                 "deleteSpace": self._delete_space,
                 "openSpace": self._open_space,
+                "refresh": self._refresh,
+                "stopSpace": self._stop_space,
                 "installExtension": self._retry_extension,
                 "addAccount": self._add_account,
                 "signOut": self._sign_out,
@@ -590,7 +601,12 @@ class Lobby:
         if action.get("confirm") is not True:
             return self.document(notice=_notice("Confirme para apagar o espaço.", "leve"))
         if self.is_open(space.id):
-            return self.document(notice=_notice("Feche o espaço antes de apagar.", "falha"))
+            text = (
+                "O espaço está sem janela, atendendo o celular. Use Encerrar e apague depois."
+                if self._headless(space.id)
+                else "Feche o espaço antes de apagar."
+            )
+            return self.document(notice=_notice(text, "falha"))
         shutil.rmtree(spaces.space_dir(self.root, space.id), ignore_errors=True)
         self.remove_launcher(space.id)
         return self.document(notice=_notice(f"{space.name} apagado. Os diretórios e a conta continuam."), deleted=space.id)
@@ -603,6 +619,45 @@ class Lobby:
         if not self.spawn(space.id):
             return self.document(notice=_notice("Não foi possível abrir o espaço. O script scripts/abrir-janela não respondeu.", "falha"))
         return self.document(opened=space.id, closing=True)
+
+    def _wait_closed(self, space_ids: list[str]) -> bool:
+        """Espera os locks soltarem, até `STOP_WAIT` no total."""
+        deadline = time.monotonic() + STOP_WAIT
+        while any(self.is_open(space_id) for space_id in space_ids):
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.1)
+        return True
+
+    def _refresh(self, _action: dict[str, object]) -> dict[str, object]:
+        """Atualizar: o runtime sem janela que o celular deixou encerra. Quem não responde fica como está."""
+        stopped: list[str] = []
+        for space in spaces.list_spaces(self.root):
+            if is_retired(space.provider) or not self.is_open(space.id) or not self._headless(space.id):
+                continue
+            answer = call_runtime(self.root, space.id, "/controle/celular")
+            if answer is not None and answer.get("stopped") is True:
+                stopped.append(space.id)
+        self._wait_closed(stopped)
+        done = f"Encerrei {len(stopped)} espaço(s) sem celular conectado." if stopped else "Nenhum espaço sem janela para encerrar."
+        return self.document(notice=_notice(f"Atualizado. {done}"))
+
+    def _stop_space(self, action: dict[str, object]) -> dict[str, object]:
+        """Encerrar: só o espaço sem janela. Com run em curso, o runtime desce quando ela terminar."""
+        space = self._space(action)
+        if space is None:
+            return self.document(notice=_notice(MISSING_SPACE, "falha"))
+        if not self.is_open(space.id):
+            return self.document(notice=_notice("Este espaço já está fechado.", "leve"))
+        if not self._headless(space.id):
+            return self.document(notice=_notice("Este espaço tem janela. Feche a janela dele.", "falha"))
+        if call_runtime(self.root, space.id, "/aplicativo/fechar") is None:
+            return self.document(notice=_notice("O espaço não respondeu. Nada foi encerrado.", "falha"))
+        if self._wait_closed([space.id]):
+            return self.document(notice=_notice(f"{space.name} encerrado."))
+        return self.document(
+            notice=_notice("Encerrando o espaço. Se houver uma run em curso, ele fecha quando ela terminar.", "leve")
+        )
 
     def _add_account(self, action: dict[str, object]) -> dict[str, object]:
         """Adicionar confere a chave no provedor antes de gravar e nunca a devolve."""

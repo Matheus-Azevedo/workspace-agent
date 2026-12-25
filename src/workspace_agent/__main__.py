@@ -814,7 +814,7 @@ def _ensure_guide_quietly(journal: Journal | None) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    from workspace_agent.application import IdleWatch, close_application, idle_over, open_application
+    from workspace_agent.application import PHONE_GONE_LIMIT, IdleWatch, close_application, idle_over, open_application
 
     args = parse_arguments(list(sys.argv[1:] if argv is None else argv))
     if args.lobby:
@@ -871,6 +871,24 @@ def main(argv: list[str] | None = None) -> None:
     app.running.listener.on_phone = idle.touch
     left = threading.Event()
 
+    def record_idle() -> None:
+        app.running.listener.journal.record("Espaço ocioso sem janela. O runtime encerra.", part="Aplicativo")
+
+    def check_phone() -> dict[str, object]:
+        """`/controle/celular`: quem encerra é a escuta, depois que a resposta sai."""
+        if app.running.window_open:
+            reason = "window"
+        elif not idle.expired(PHONE_GONE_LIMIT):
+            reason = "phone"
+        elif not idle_over(app, idle, PHONE_GONE_LIMIT):
+            reason = "run"
+        else:
+            reason = ""
+            record_idle()
+        return {"stopped": not reason, "reason": reason}
+
+    app.running.listener.on_phone_check = check_phone
+
     def watch() -> None:
         while not closed.is_set():
             time.sleep(0.5)
@@ -879,7 +897,7 @@ def main(argv: list[str] | None = None) -> None:
                 closed.set()
             elif idle_over(app, idle):
                 # Sem janela, sem run em curso e sem pedido do celular há 10 minutos.
-                app.running.listener.journal.record("Espaço ocioso sem janela. O runtime encerra.", part="Aplicativo")
+                record_idle()
                 closed.set()
 
     threading.Thread(target=watch, name="workspace-agent-window", daemon=True).start()

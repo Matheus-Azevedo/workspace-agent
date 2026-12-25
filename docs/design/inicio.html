@@ -215,6 +215,16 @@
       .menu span.perigo {
         color: var(--falha);
       }
+      .espaco {
+        position: relative;
+      }
+      .menu.flutua {
+        position: absolute;
+        top: calc(50% + 18px);
+        right: 12px;
+        margin: 0;
+        z-index: 1;
+      }
       .field {
         display: flex;
         flex-direction: column;
@@ -466,7 +476,8 @@
             O que o atalho geral abre. Cada espaço mostra a cor, o nome, a conta, os diretórios e se
             está aberto. Abrir abre o editor do espaço e fecha o Início. Um espaço gravado com o
             provedor Claude (ADR-008) aparece como descontinuado: não abre, e nele só há Apagar
-            espaço.
+            espaço. Atualizar encerra os espaços sem janela que o celular deixou; Encerrar fecha um
+            deles. O menu dos três pontos flutua sobre os cartões de baixo.
           </p>
         </header>
         <div class="win-frame">
@@ -488,7 +499,10 @@
                     espaços como pastas.
                   </p>
                 </div>
-                <button class="acao" type="button">Novo espaço</button>
+                <div class="acts">
+                  <button class="novo" type="button">Atualizar</button>
+                  <button class="acao" type="button">Novo espaço</button>
+                </div>
               </div>
               <div class="work espaco">
                 <span class="cor" style="background: #8b0000"></span>
@@ -500,6 +514,20 @@
                 <div class="acts">
                   <span class="estado"><i class="ponto"></i>Aberto</span>
                   <button class="novo" type="button">Trazer</button>
+                  <button class="novo mais" type="button" aria-label="Mais">⋯</button>
+                </div>
+              </div>
+              <div class="work espaco">
+                <span class="cor" style="background: #3a7d44"></span>
+                <div>
+                  <b>pessoal</b>
+                  <small>Ana · ana@example.com</small>
+                  <small class="mono">/home/ana/dev/loja-api</small>
+                </div>
+                <div class="acts">
+                  <span class="estado"><i class="ponto"></i>Sem janela, atendendo o celular</span>
+                  <button class="novo" type="button">Trazer</button>
+                  <button class="fechar" type="button">Encerrar</button>
                   <button class="novo mais" type="button" aria-label="Mais">⋯</button>
                 </div>
               </div>
@@ -517,24 +545,9 @@
                   <button class="acao" type="button">Abrir</button>
                   <button class="novo mais" type="button" aria-label="Mais">⋯</button>
                 </div>
-              </div>
-              <div class="menu" aria-label="Mais ações de workspace-inova">
-                <span class="on">Editar diretórios</span><span>Renomear e cor</span
-                ><span>Recriar atalho</span><span class="perigo">Apagar espaço</span>
-              </div>
-              <div class="work espaco">
-                <span class="cor" style="background: #3a7d44"></span>
-                <div>
-                  <b>pessoal</b>
-                  <small>Ana · ana@example.com</small>
-                  <small class="mono">/home/ana/dev/loja-api</small>
-                </div>
-                <div class="acts">
-                  <span class="estado"
-                    ><i class="ponto off"></i>Sem janela, atendendo o celular</span
-                  >
-                  <button class="acao" type="button">Abrir</button>
-                  <button class="novo mais" type="button" aria-label="Mais">⋯</button>
+                <div class="menu flutua" aria-label="Mais ações de workspace-inova">
+                  <span class="on">Editar diretórios</span><span>Renomear e cor</span
+                  ><span>Recriar atalho</span><span class="perigo">Apagar espaço</span>
                 </div>
               </div>
               <div class="work espaco">

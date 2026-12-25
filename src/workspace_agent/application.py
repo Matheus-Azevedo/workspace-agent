@@ -73,6 +73,8 @@ def close_application(app: Application, poll: float = 0.5) -> None:
 
 
 IDLE_LIMIT = 600.0
+# Atualizar, no Início: sem pedido há este tanto, o celular conta como desconectado.
+PHONE_GONE_LIMIT = 60.0
 
 
 class IdleWatch:
@@ -88,12 +90,12 @@ class IdleWatch:
         with self._lock:
             self._last = self.clock()
 
-    def expired(self) -> bool:
+    def expired(self, limit: float | None = None) -> bool:
         with self._lock:
-            return self.clock() - self._last >= self.limit
+            return self.clock() - self._last >= (self.limit if limit is None else limit)
 
 
-def idle_over(app: Application, idle: IdleWatch) -> bool:
+def idle_over(app: Application, idle: IdleWatch, limit: float | None = None) -> bool:
     """Sem janela, sem run em curso e sem pedido há `limit`: o runtime pode descer.
 
     Com a janela aberta o relógio recomeça. A run em curso segura o runtime até terminar.
@@ -104,7 +106,7 @@ def idle_over(app: Application, idle: IdleWatch) -> bool:
     if getattr(running, "window_open", False):
         idle.touch()
         return False
-    if not idle.expired():
+    if not idle.expired(limit):
         return False
     runs = getattr(running, "runs", None)
     settle = getattr(runs, "settle", None)
