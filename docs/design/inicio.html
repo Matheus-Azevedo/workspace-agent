@@ -1597,6 +1597,7 @@
                   </div>
                   <div class="acts"><button class="fechar" type="button">Gerar outro</button></div>
                 </section>
+                <!-- Túnel, na ordem: conferido, preparando o endereço e pronto. O aviso fica logo acima dos botões. -->
                 <section class="work cel">
                   <h2>Túnel</h2>
                   <div class="situacao"><i class="ponto off"></i>Desligado</div>
@@ -1604,9 +1605,51 @@
                     Abre um caminho deste computador para o celular na rua. Fechar a janela de um
                     espaço não desliga o túnel.
                   </p>
+                  <div class="aviso">
+                    O cloudflared está instalado neste computador. Verificado às 17:46:12.
+                  </div>
                   <div class="acts">
                     <button class="novo" type="button">Verificar cloudflared</button
                     ><button class="acao" type="button">Ligar túnel</button>
+                  </div>
+                </section>
+                <section class="work cel">
+                  <h2>Túnel</h2>
+                  <div class="situacao"><i class="ponto nova"></i>Preparando</div>
+                  <p class="hint">
+                    Abre um caminho deste computador para o celular na rua. Fechar a janela de um
+                    espaço não desliga o túnel.
+                  </p>
+                  <div class="aviso leve">
+                    Preparando o endereço. Pode levar alguns minutos. Não desligue o túnel.
+                  </div>
+                  <div class="acts">
+                    <button class="novo" type="button">Verificar cloudflared</button
+                    ><button class="fechar" type="button">Desligar túnel</button>
+                  </div>
+                </section>
+                <section class="work cel">
+                  <h2>Túnel</h2>
+                  <div class="situacao"><i class="ponto"></i>Ligado</div>
+                  <p class="hint">
+                    Abre um caminho deste computador para o celular na rua. Fechar a janela de um
+                    espaço não desliga o túnel.
+                  </p>
+                  <div class="field">
+                    Endereço de fora
+                    <div class="copia">
+                      <input value="https://exemplo.trycloudflare.com" readonly /><button
+                        class="novo"
+                        type="button"
+                      >
+                        Copiar
+                      </button>
+                    </div>
+                  </div>
+                  <div class="aviso">Pronto para usar no celular.</div>
+                  <div class="acts">
+                    <button class="novo" type="button">Verificar cloudflared</button
+                    ><button class="fechar" type="button">Desligar túnel</button>
                   </div>
                 </section>
                 <section class="work cel">

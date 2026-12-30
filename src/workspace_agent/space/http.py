@@ -50,6 +50,7 @@ from workspace_agent.network.phone import Phone
 from workspace_agent.agent.run_types import Outcome
 from workspace_agent.agent.runs import Runs
 from workspace_agent.network.send_once import SEND_FIELD, SendOnce
+from workspace_agent.network.reach import READY_HEADER, READY_PATH
 from workspace_agent.network.tunnel import Tunnel
 
 HOME_PORT = 8765
@@ -448,6 +449,8 @@ class HomeListener:
         self.hidden = hidden if hidden is not None else (lambda: [])
         # Só o guia conhece este valor: marca o pedido que o botão Testar fez.
         self.test_token = spaces.new_credential()
+        # E este prova que o endereço de fora já chega até aqui. Não abre rota nenhuma.
+        self.ready_token = spaces.new_credential()
         self.log: deque[str] = deque(maxlen=HOME_LOG)
         self.refusals = Refusals()
         self._lock = threading.Lock()
@@ -497,6 +500,10 @@ class HomeListener:
                     return ORIGIN_TEST
                 return origin_of(str(self.client_address[0]), self.headers, self._secure())
 
+            def _ready(self) -> bool:
+                shown = self.headers.get(READY_HEADER, "").encode("utf-8", "replace")
+                return hmac.compare_digest(shown, home.ready_token.encode())
+
             def _secure(self) -> bool:
                 return isinstance(self.connection, ssl.SSLSocket)
 
@@ -514,6 +521,11 @@ class HomeListener:
                 self.versioned, path = split_version(parsed.path)
                 if self.versioned and path == IDENTITY and self.command == "GET" and self._secure():
                     self._identify(parsed.query)
+                    return
+                if path == READY_PATH and self.command == "GET" and self._ready():
+                    self._read_done()
+                    self.send_response(204)
+                    self.end_headers()
                     return
                 outside = not api_log.is_loopback(str(self.client_address[0]))
                 if outside and not self._secure() and home.wifi_locked():

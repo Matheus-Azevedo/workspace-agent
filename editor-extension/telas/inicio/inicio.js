@@ -67,6 +67,7 @@ window.addEventListener("message", (event) => {
   }
   doc = data;
   foraDoAr = false;
+  respondeuTunel();
   const wasPick = pendingPick;
   if (doc.picked && pendingPick) {
     const list = view.kind === "folders" ? view.folders : form.folders;
@@ -199,7 +200,9 @@ function ligar() {
   corpo.querySelectorAll("[data-post]").forEach((button) => {
     button.addEventListener("click", () => {
       menu = "";
-      post(JSON.parse(button.getAttribute("data-post")));
+      const action = JSON.parse(button.getAttribute("data-post"));
+      post(action);
+      pediuTunel(action.action);
     });
   });
   corpo.querySelectorAll("[data-menu]").forEach((button) => {
@@ -431,5 +434,6 @@ setInterval(() => {
 }, 1000);
 setInterval(() => {
   if (naApi() && !document.hidden && !apiBusy) post({ action: "api" });
+  if (preparandoTunel() && view.kind === "list") post({ action: "load" });
 }, 3000);
 post({ action: "load" });

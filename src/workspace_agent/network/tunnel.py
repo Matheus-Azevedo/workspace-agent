@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import threading
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -21,6 +22,10 @@ Which = Callable[[str], str | None]
 OpenUrl = Callable[..., object]
 Install = Callable[[], str | None]
 Locate = Callable[[], str | None]
+Reach = Callable[[str], bool]
+
+REACH_PAUSE = 4.0
+REACH_LATE = 600.0
 
 
 def cloudflared_command(port: int, binary: str = "cloudflared") -> list[str]:
@@ -80,6 +85,8 @@ class TunnelView:
     installed: bool | None = None
     confirm_install: bool = False
     install_failed: bool = False
+    ready: bool = False
+    late: bool = False
 
 
 @dataclass
@@ -154,7 +161,14 @@ class Tunnel:
         open_link: Opener,
         locate: Locate | None = None,
         install: Install | None = None,
+        reach: Reach | None = None,
+        pause: float = REACH_PAUSE,
     ) -> None:
+        # Sem `reach`, o endereço devolvido já vale.
+        self.reach = reach
+        self.pause = pause
+        self.ready = False
+        self._since = 0.0
         self.open_link = open_link
         self.locate = locate if locate is not None else locate_cloudflared
         self.install = install if install is not None else install_cloudflared
@@ -178,6 +192,8 @@ class Tunnel:
                 self.installed,
                 self.confirm_install,
                 self.install_failed,
+                self.ready,
+                self.address is not None and not self.ready and time.monotonic() - self._since > REACH_LATE,
             )
 
     def check(self) -> None:
@@ -223,6 +239,7 @@ class Tunnel:
                 if self._epoch != epoch or self.address is None:
                     return
                 self.address = None
+                self.ready = False
                 self._close = None
                 self.dialog = False
                 self.down = True
@@ -243,12 +260,39 @@ class Tunnel:
                 rejected = None
                 previous = self._pop()
                 self.address = link.address
+                self.ready = self.reach is None
+                self._since = time.monotonic()
                 self._close = link.close
                 self.down = False
         if previous is not None:
             previous()
         if rejected is not None:
             rejected()
+        elif self.reach is not None and link.address:
+            threading.Thread(
+                target=self._await_ready,
+                args=(self.reach, link.address, epoch),
+                name="workspace-agent-tunnel-ready",
+                daemon=True,
+            ).start()
+
+    def _await_ready(self, reach: Reach, address: str, epoch: int) -> None:
+        """Pergunta de tempos em tempos até o endereço responder por fora ou deixar de valer."""
+        while True:
+            try:
+                answered = reach(address)
+            except Exception:  # noqa: BLE001
+                answered = False
+            with self._lock:
+                if self._epoch != epoch or self.address != address:
+                    return
+                self.ready = answered
+                note = self.on_note
+            if answered:
+                if note is not None:
+                    note("O endereço de fora está pronto para o celular.", False)
+                return
+            time.sleep(self.pause)
 
     def ask(self) -> None:
         with self._lock:
@@ -273,4 +317,5 @@ class Tunnel:
         closer = self._close
         self._close = None
         self.address = None
+        self.ready = False
         return closer

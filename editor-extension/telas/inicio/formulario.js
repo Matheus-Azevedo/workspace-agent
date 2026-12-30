@@ -126,13 +126,15 @@ function pastas() {
   );
 }
 
-function acao(label, action, kind) {
+function acao(label, action, kind, extra) {
   return (
     '<button class="' +
     (kind || "novo") +
     '" type="button" data-post=\'' +
     esc(JSON.stringify(action)) +
-    "'>" +
+    "' " +
+    (extra || "") +
+    ">" +
     esc(label) +
     "</button>"
   );

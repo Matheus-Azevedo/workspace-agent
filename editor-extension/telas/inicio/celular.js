@@ -34,6 +34,49 @@ function campoCopia(label, id, value, button, name) {
   );
 }
 
+// O clique no cartão Túnel que ainda espera resposta, e a hora da última conferência do cloudflared.
+let pedidoTunel = "";
+let conferido = "";
+
+function pediuTunel(action) {
+  if (!["tunnelOn", "tunnelOff", "tunnelCheck"].includes(action)) return;
+  pedidoTunel = action;
+  conferido = "";
+  draw();
+}
+
+function respondeuTunel() {
+  if (pedidoTunel === "tunnelCheck") conferido = new Date().toLocaleTimeString("pt-BR");
+  pedidoTunel = "";
+}
+
+// Enquanto o endereço não responde, a página pergunta de novo sozinha.
+function preparandoTunel() {
+  const cel = (doc && doc.celular) || {};
+  return page === "Celular" && !pedidoTunel && cel.tunnel === "on" && cel.tunnelReady === false;
+}
+
+// Logo acima dos botões: o que o último clique fez. Um guia de antes desta versão não manda
+// `tunnelReady`, e o cartão fica só com o endereço.
+function avisosTunel(cel, cloudflared) {
+  if (pedidoTunel === "tunnelOn") return avisoCelular("leve", "Ligando o túnel…");
+  if (pedidoTunel === "tunnelOff") return avisoCelular("leve", "Desligando o túnel…");
+  if (pedidoTunel === "tunnelCheck") return avisoCelular("leve", "Verificando…");
+  let html = "";
+  if (cel.tunnel === "on" && cel.tunnelReady === true)
+    html += avisoCelular("", "Pronto para usar no celular.");
+  else if (cel.tunnel === "on" && cel.tunnelReady === false)
+    html += avisoCelular(
+      "leve",
+      cel.tunnelLate
+        ? "O endereço está demorando mais que o normal. Se o celular não conectar, desligue o túnel e ligue de novo."
+        : "Preparando o endereço. Pode levar alguns minutos. Não desligue o túnel.",
+    );
+  else if (cel.tunnelDown)
+    html += avisoCelular("falha", "O caminho de fora caiu. O endereço de fora deixou de valer.");
+  return html + (cloudflared ? avisoCelular(cloudflared[0], cloudflared[1]) : "");
+}
+
 function avisoCelular(kind, text) {
   return '<div class="aviso ' + kind + '" role="status">' + esc(text) + "</div>";
 }
@@ -102,17 +145,35 @@ function celular() {
   );
   const ligado = cel.tunnel === "on";
   const caiu = !ligado && cel.tunnelDown;
+  const ligando = pedidoTunel === "tunnelOn";
+  const preparando = ligado && cel.tunnelReady === false;
   const cloudflared = {
+    present:
+      conferido || !(ligado || caiu)
+        ? [
+            "",
+            "O cloudflared está instalado neste computador." +
+              (conferido ? " Verificado às " + conferido + "." : ""),
+          ]
+        : null,
     missing: ["leve", "O cloudflared não está neste computador. Nada foi baixado."],
     installing: ["leve", "Instalando o cloudflared…"],
     failed: ["falha", "O cloudflared não foi instalado. Nada ficou pela metade."],
   }[cel.cloudflared];
   const tunel = cartaoCelular(
     "Túnel",
-    ligado ? "" : caiu ? "falha" : "off",
-    ligado ? "Ligado" : caiu ? "Caiu" : "Desligado",
+    ligando || preparando ? "nova" : ligado ? "" : caiu ? "falha" : "off",
+    ligando
+      ? "Ligando"
+      : preparando
+        ? "Preparando"
+        : ligado
+          ? "Ligado"
+          : caiu
+            ? "Caiu"
+            : "Desligado",
     "Abre um caminho deste computador para o celular na rua. Fechar a janela de um espaço não desliga o túnel.",
-    (ligado
+    (ligado && (!preparando || cel.tunnelLate)
       ? campoCopia(
           "Endereço de fora",
           "endereco-tunel",
@@ -120,18 +181,19 @@ function celular() {
           "copiar-endereco",
           "Copiar endereço de fora",
         )
-      : "") +
-      (caiu
-        ? avisoCelular("falha", "O caminho de fora caiu. O endereço de fora deixou de valer.")
-        : "") +
-      (cloudflared ? avisoCelular(cloudflared[0], cloudflared[1]) : ""),
-    acao("Verificar cloudflared", { action: "tunnelCheck" }) +
+      : "") + avisosTunel(cel, cloudflared),
+    acao(
+      "Verificar cloudflared",
+      { action: "tunnelCheck" },
+      "novo",
+      pedidoTunel ? "disabled" : "",
+    ) +
       (cel.cloudflared === "missing"
         ? '<button class="novo" type="button" data-go="tunnelInstall">Instalar cloudflared</button>'
         : "") +
       (ligado
-        ? acao("Desligar túnel", { action: "tunnelOff" }, "fechar")
-        : acao("Ligar túnel", { action: "tunnelOn" }, "acao")),
+        ? acao("Desligar túnel", { action: "tunnelOff" }, "fechar", pedidoTunel ? "disabled" : "")
+        : acao("Ligar túnel", { action: "tunnelOn" }, "acao", pedidoTunel ? "disabled" : "")),
   );
   const guia = cartaoCelular(
     "Guia",

@@ -61,7 +61,8 @@ from workspace_agent.agent.models import (
 )
 from workspace_agent.network.phone import Phone, load_phone
 from workspace_agent.core.spaces import SpaceLock
-from workspace_agent.network.tunnel import Opener, Tunnel, open_cloudflared
+from workspace_agent.network.reach import reachable
+from workspace_agent.network.tunnel import Opener, Reach, Tunnel, open_cloudflared
 
 GUIDE_LOCK = "guia.lock"
 GUIDE_FILE = spaces.GUIDE_FILE
@@ -249,6 +250,9 @@ def _request(port: int, method: str, target: str, credential: str, body: bytes, 
         connection.close()
 
 
+TUNNEL_TIMEOUT = 30.0
+
+
 class GuideLink:
     """O Início fala com o guia pela porta de controle, com a credencial do guia."""
 
@@ -256,13 +260,15 @@ class GuideLink:
         self.root = root if root is not None else data_home()
         self.timeout = timeout
 
-    def _call(self, method: str, path: str, payload: dict[str, object] | None = None) -> dict[str, object] | None:
+    def _call(
+        self, method: str, path: str, payload: dict[str, object] | None = None, timeout: float | None = None
+    ) -> dict[str, object] | None:
         found = guide_info(self.root)
         if found is None:
             return None
         body = json.dumps(payload or {}, ensure_ascii=False).encode("utf-8") if method == "POST" else b""
         try:
-            status, raw = _request(int(found["port"]), method, path, str(found["credential"]), body, self.timeout)  # type: ignore[arg-type]
+            status, raw = _request(int(found["port"]), method, path, str(found["credential"]), body, timeout or self.timeout)  # type: ignore[arg-type]
             data = json.loads(raw.decode("utf-8")) if status == 200 else None
         except (OSError, http.client.HTTPException, UnicodeError, json.JSONDecodeError, ValueError):
             return None
@@ -272,7 +278,9 @@ class GuideLink:
         return self._call("GET", "/guia/celular")
 
     def act(self, action: dict[str, object]) -> dict[str, object] | None:
-        return self._call("POST", "/guia/celular", action)
+        # Ligar espera o cloudflared por até 20 s.
+        limit = max(self.timeout, TUNNEL_TIMEOUT) if action.get("action") == "tunnelOn" else None
+        return self._call("POST", "/guia/celular", action, limit)
 
     def logs(self) -> dict[str, object] | None:
         return self._call("GET", "/guia/logs")
@@ -784,6 +792,7 @@ class Guide:
         opener: Opener | None = None,
         locate: Callable[[], str | None] | None = None,
         install: Callable[[], str | None] | None = None,
+        reach: Reach | None = None,
         spawn: Spawn | None = None,
         start_limit: float = START_LIMIT,
         sleep: Callable[[float], None] = time.sleep,
@@ -794,7 +803,10 @@ class Guide:
         self.home_bind = home_bind
         self.lan = lan if lan is not None else lan_ipv4
         self.journal = Journal()
-        self.tunnel = Tunnel(opener if opener is not None else open_cloudflared, locate, install)
+        # Um abridor injetado não publica endereço: só o de verdade precisa da conferência por fora.
+        if opener is None and reach is None:
+            reach = self._reachable
+        self.tunnel = Tunnel(opener if opener is not None else open_cloudflared, locate, install, reach)
         self.tunnel.on_note = lambda text, error=False: self.journal.record(text, error=error, part="Túnel")
         self.state = GuideState(self.root)
         self.runtimes = Runtimes(
@@ -925,6 +937,10 @@ class Guide:
             host = None
         return f"{host}:{self.home.port}" if host else ""
 
+    def _reachable(self, address: str) -> bool:
+        home = self.home
+        return home is not None and reachable(address, home.ready_token)
+
     def _cloudflared_state(self) -> str:
         if self.cloudflared in {"installing", "failed"}:
             return self.cloudflared
@@ -949,6 +965,8 @@ class Guide:
             "tunnel": "on" if view.address else "off",
             "tunnelAddress": view.address or "",
             "tunnelDown": view.down,
+            "tunnelReady": view.ready,
+            "tunnelLate": view.late,
             "cloudflared": self._cloudflared_state(),
             "cloudflaredAsk": CLOUDFLARED_ASK,
             "cloudflaredText": CLOUDFLARED_COPY,
@@ -971,7 +989,8 @@ class Guide:
         elif kind == "tunnelOn":
             self.tunnel.connect(self.home.port if self.home is not None else None)
             if self.tunnel.view().address:
-                self._announce("Túnel ligado. O endereço público não entra neste log.", "Túnel")
+                # Na tela, quem conta é o cartão Túnel, que ainda espera o endereço responder.
+                self.journal.record("Túnel ligado. O endereço público não entra neste log.", part="Túnel")
             else:
                 self._announce("O túnel não ligou. O endereço de fora deixou de valer.", "Túnel", True)
         elif kind == "tunnelOff":

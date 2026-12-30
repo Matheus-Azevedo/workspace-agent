@@ -276,7 +276,9 @@ small {
   background: #0e639c;
   color: #fff;
 }
-.acao:disabled {
+.acao:disabled,
+.novo:disabled,
+.fechar:disabled {
   opacity: 0.5;
   cursor: default;
 }
