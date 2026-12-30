@@ -497,3 +497,22 @@ A janela do Início SHALL abrir maximizada, com a barra de título. A página SH
 
 - **WHEN** a janela tem 1920 px ou 1280 px de largura
 - **THEN** os cartões preenchem a largura, com mais colunas na janela mais larga
+
+### Requirement: Tema e faixa ao reiniciar
+
+A janela de um espaço SHALL reabrir com o tema de cor, o tema de ícones, a ordem da faixa e os itens ocultos que a pessoa deixou. O runtime SHALL aceitar comentário e vírgula sobrando em `settings.json` e SHALL NOT regravar um arquivo que não consegue ler. Abrir Configurações SHALL NOT trocar um tema já escolhido. Configurações SHALL continuar no fim da faixa.
+
+#### Scenario: Faixa com extensões lentas
+
+- **WHEN** a pessoa oculta Logs, muda a ordem da faixa e reinicia, e as extensões demoram a registrar
+- **THEN** a faixa abre na mesma ordem e sem Logs
+
+#### Scenario: Extensão que sai e volta
+
+- **WHEN** um item de extensão está oculto e a extensão é retirada e instalada de novo
+- **THEN** o item continua oculto
+
+#### Scenario: Tema fora da aba
+
+- **WHEN** a pessoa escolhe Monokai no editor, abre Configurações e reinicia
+- **THEN** o tema continua Monokai, com a cor do espaço na barra de título

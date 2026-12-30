@@ -1,5 +1,11 @@
 # Alterações durante a construção
 
+## 2026-12-30 — tema e faixa ao reiniciar
+
+A faixa perdia a ordem e trazia de volta itens ocultos, às vezes. O `pinRail` do fork gravava os pins no perfil e também no workspace. O editor apaga a cópia do workspace a cada início e outra vez quando cria o serviço de layouts nomeados. Se as extensões demoravam, o `pinRail` recriava a cópia depois dessa limpeza, a barra passava a gravar só nela e o início seguinte voltava aos pins velhos do perfil. Agora os pins ficam só no perfil, que é próprio de cada espaço, e o `pinRail` não reescreve ordem, ocultos nem itens ainda não registrados: põe o que falta do núcleo e deixa Configurações no fim.
+
+O tema se perdia por dois caminhos. `ensure_editor_dir` lia `settings.json` como JSON puro; com um comentário, regravava o arquivo inteiro com o padrão. E abrir Configurações gravava de novo o tema da aba, que só conhece três: qualquer outro virava Dark+. A leitura passa a aceitar comentário e vírgula sobrando, o arquivo ilegível fica como está, e abrir a aba só preenche o que nunca foi escolhido. Quando o runtime regrava o arquivo, os comentários saem; as escolhas ficam.
+
 ## 2026-12-30 — Início na janela inteira
 
 A página do Início parava em 880 px e deixava o resto da janela vazio. A lista de espaços e a de contas passam a cartões que preenchem a largura, e em tela larga a página inteira aumenta na mesma proporção. Os formulários e a página Celular ficam no centro, em até 760 px, para a leitura. A janela abre maximizada, e não em tela cheia, para a barra de título continuar à mão. O editor restaura o último modo gravado e só usa `window.newWindowDimensions` quando não há nada gravado; por isso o runtime troca o modo em `globalStorage/storage.json` antes de abrir o Início, sem mexer no resto do arquivo. Quem tira a janela do modo maximizado volta a vê-la maximizada na abertura seguinte.

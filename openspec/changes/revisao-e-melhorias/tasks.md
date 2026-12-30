@@ -96,3 +96,9 @@
 
 - [x] 16.1 O Início usa a largura toda da janela: espaços e contas em cartões, com o número de colunas pela largura, e a página cresce na mesma proporção em tela larga. Formulários e Celular ficam numa coluna de até 760 px no centro.
 - [x] 16.2 A janela do Início abre maximizada, com a barra de título. Só o modo gravado muda; tamanho, posição e zoom ficam. A janela de um espaço continua com o tamanho dela.
+
+## 17. Reiniciar a janela
+
+- [x] 17.1 A ordem da faixa e os itens ocultos continuam depois de reiniciar, também quando as extensões demoram a registrar ou uma delas sai e volta.
+- [x] 17.2 O tema escolhido continua depois de reiniciar, também com comentário ou vírgula sobrando em `settings.json`. Arquivo que não dá para ler não é regravado.
+- [x] 17.3 Abrir Configurações não troca o tema nem os ícones já escolhidos. Um tema fora da aba aparece pelo nome, e a barra de título dele leva a cor do espaço.
