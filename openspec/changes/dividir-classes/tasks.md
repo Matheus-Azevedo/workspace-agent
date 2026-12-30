@@ -8,7 +8,13 @@
 
 ## 2. Runs
 
-- [ ] 2.1 Mapa do que cada método lê e grava, com threads e travas
-- [ ] 2.2 Desenho da divisão
-- [ ] 2.3 Dividir
-- [ ] 2.4 Suíte completa
+- [x] 2.1 Mapa do que cada método lê e grava, com threads e travas
+- [x] 2.2 Desenho da divisão
+- [ ] 2.3 Teste de várias conversas ao mesmo tempo, passando com o código de hoje
+- [ ] 2.4 `transcript` e os tipos
+- [ ] 2.5 `RunState`, `RunRoots` e `ContextSources`
+- [ ] 2.6 `ChatTabs`, `ModelChoice` e `RunQuestions`
+- [ ] 2.7 `EditorChat`
+- [ ] 2.8 `Conversations`, `Rewriter` e `Reattacher`
+- [ ] 2.9 Teste de que só `Runs` trava o estado
+- [ ] 2.10 Uma run de verdade no computador

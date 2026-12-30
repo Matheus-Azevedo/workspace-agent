@@ -15,4 +15,54 @@
 
 ## Runs
 
-A definir antes do código: primeiro o mapa do que cada método lê e grava, porque ali há threads e travas.
+Hoje são 96 métodos sobre uma trava só (`_State`). Quem entra pela porta pública trava; quem chama o SDK solta a trava em volta da chamada e, ao voltar, confere de novo o estado. O risco da divisão não é o tamanho, é perder essa regra.
+
+### Partes
+
+Linhas aproximadas, medidas no código de hoje. Cada parte só usa as de cima dela.
+
+| Módulo em `agent/`   | Classe           | O que faz                                                          | Linhas |
+| -------------------- | ---------------- | ------------------------------------------------------------------ | ------ |
+| `transcript.py`      | funções          | Montar e juntar as linhas do fio, sem estado                       | 330    |
+| `run_state.py`       | `RunState`       | A trava, o quadro, os avisos de mudança e quem está ocupado        | 100    |
+| `run_roots.py`       | `RunRoots`       | Diretórios do espaço e checkouts abertos                           | 45     |
+| `context_sources.py` | `ContextSources` | Skills, regras, modelos e consumo lidos do disco e da rede         | 95     |
+| `chat_tabs.py`       | `ChatTabs`       | Conversa em foco, abrir e fechar abas, avisos da tela              | 100    |
+| `model_choice.py`    | `ModelChoice`    | Modelo, parâmetros e o aviso de troca                              | 85     |
+| `run_questions.py`   | `RunQuestions`   | Perguntas do agente e o registro da resposta                       | 65     |
+| `conversations.py`   | `Conversations`  | Criar, enviar, puxar a resposta, fila, direcionar e cancelar       | 555    |
+| `rewrite.py`         | `Rewriter`       | Editar um pedido e resumir a conversa                              | 165    |
+| `reattach.py`        | `Reattacher`     | Retomar as runs quando o processo sobe                             | 145    |
+| `editor_chat.py`     | `EditorChat`     | O documento do chat do editor, as ações dele, worktree e terminais | 495    |
+| `runs.py`            | `Runs`           | A porta pública: trava e entrega                                   | 200    |
+
+`Conversations` continua grande de propósito. Puxar a resposta esvazia a fila, a fila continua a conversa e continuar volta a puxar: separar isso espalharia um ciclo por três arquivos.
+
+### Regras
+
+1. **Só `Runs` trava.** As partes partem do princípio de que o estado já está travado. Nenhuma cria outra trava sobre o quadro.
+2. **Só `RunState.io()` solta**, sempre em volta de uma chamada ao SDK, como hoje.
+3. **`ContextSources` mantém a trava própria**, que nunca é pedida com o SDK em curso. A ordem é sempre a do estado antes da dela.
+4. **Os métodos são movidos, não reescritos.** O que parecer errado no caminho vira anotação, não correção junto.
+5. **As portas ligadas de fora** (`on_lines`, `on_settled`, `read_models`…) continuam em `Runs`, repassadas, como em `EditorSettings`.
+
+### Ordem
+
+Um commit por passo, cada um com a suíte completa, do mais seguro ao mais delicado:
+
+1. `transcript` e os tipos (`RunRequest`, `Opened`, `Outcome`).
+2. `RunState`, `RunRoots` e `ContextSources`.
+3. `ChatTabs`, `ModelChoice` e `RunQuestions`.
+4. `EditorChat`.
+5. `Conversations`, `Rewriter` e `Reattacher`.
+
+Dá para parar depois de qualquer passo com o programa inteiro.
+
+### Conferência a mais
+
+A suíte já cobre envio repetido, cancelamento, fila, retomada e bridge pendurada. Entram dois testes:
+
+- Um lê o código e falha se uma parte travar o estado por conta própria.
+- Outro põe várias conversas enviando, cancelando e lendo o documento ao mesmo tempo, com o SDK falso lento, e falha se algo travar ou misturar linhas. Ele é escrito **antes** da divisão e tem de passar com o código de hoje.
+
+Depois do passo 5, uma run de verdade no computador, quando o limite do Cursor voltar em 2 de janeiro.
