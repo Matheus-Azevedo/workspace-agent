@@ -560,6 +560,20 @@
       .api-duas h2 {
         font-size: 15px;
       }
+      .api-rola {
+        min-height: 0;
+        overflow: auto;
+      }
+      .api-rola thead th {
+        position: sticky;
+        top: 0;
+        background: var(--soft);
+      }
+      .api-rotas td {
+        height: 28px;
+        padding: 2px 6px;
+        line-height: 1.3;
+      }
       .api-tab {
         width: 100%;
         border-collapse: collapse;
@@ -1560,7 +1574,9 @@
             sequência viram uma linha com o contador. Clicar numa linha mostra o motivo da falha.
             Testar existe só nas quatro consultas e não abre um espaço fechado. Com o guia fora do
             ar, a página mostra o aviso e Subir o guia; com um guia anterior a ela, pede para
-            encerrar e subir o guia em Celular.
+            encerrar e subir o guia em Celular. A página cabe na janela: as duas listas rolam dentro
+            do cartão, com o cabeçalho parado. Em janela estreita, elas ficam uma embaixo da outra e
+            a página rola.
           </p>
         </header>
         <div class="win-frame larga">
@@ -1604,170 +1620,177 @@
               <div class="api-duas">
                 <div class="work">
                   <h2>Pedidos recentes</h2>
-                  <table class="api-tab">
-                    <thead>
-                      <tr>
-                        <th>Hora</th>
-                        <th></th>
-                        <th>Rota</th>
-                        <th>Espaço</th>
-                        <th>Por</th>
-                        <th>Retorno</th>
-                        <th>Tempo</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td class="mono">14:32:08</td>
-                        <td><span class="metodo">GET</span></td>
-                        <td class="mono">/runs/…/…<span class="tag">12×</span></td>
-                        <td>pessoal</td>
-                        <td>Wi-Fi</td>
-                        <td><span class="retorno">200</span></td>
-                        <td class="mono">41 ms</td>
-                      </tr>
-                      <tr class="on" data-seq="2">
-                        <td class="mono">14:32:05</td>
-                        <td><span class="metodo post">POST</span></td>
-                        <td class="mono">/runs/…/pergunta</td>
-                        <td>pessoal</td>
-                        <td>Wi-Fi</td>
-                        <td><span class="retorno falha">409</span></td>
-                        <td class="mono">12 ms</td>
-                      </tr>
-                      <tr class="api-abre">
-                        <td colspan="7">
-                          <div class="api-det">
-                            <b>409 em POST /runs/…/pergunta</b><br />Esta pergunta já foi
-                            respondida.<small
-                              >O pedido, a resposta do agente e o segredo não aparecem aqui.</small
-                            >
-                          </div>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td class="mono">14:31:50</td>
-                        <td><span class="metodo post">POST</span></td>
-                        <td class="mono">/runs/…</td>
-                        <td>pessoal</td>
-                        <td>Wi-Fi</td>
-                        <td><span class="retorno">201</span></td>
-                        <td class="mono">380 ms</td>
-                      </tr>
-                      <tr>
-                        <td class="mono">14:31:22</td>
-                        <td><span class="metodo">GET</span></td>
-                        <td class="mono">/conversas</td>
-                        <td>todos</td>
-                        <td>Wi-Fi</td>
-                        <td><span class="retorno">200</span></td>
-                        <td class="mono">95 ms</td>
-                      </tr>
-                      <tr>
-                        <td class="mono">14:31:21</td>
-                        <td><span class="metodo">GET</span></td>
-                        <td class="mono">/pastas</td>
-                        <td>todos</td>
-                        <td>Wi-Fi</td>
-                        <td><span class="retorno">200</span></td>
-                        <td class="mono">18 ms</td>
-                      </tr>
-                      <tr>
-                        <td class="mono">14:20:47</td>
-                        <td><span class="metodo">GET</span></td>
-                        <td class="mono">/pastas</td>
-                        <td>–</td>
-                        <td>Túnel</td>
-                        <td><span class="retorno falha">401</span></td>
-                        <td class="mono">2 ms</td>
-                      </tr>
-                    </tbody>
-                  </table>
+                  <div class="api-rola">
+                    <table class="api-tab">
+                      <thead>
+                        <tr>
+                          <th>Hora</th>
+                          <th></th>
+                          <th>Rota</th>
+                          <th>Espaço</th>
+                          <th>Por</th>
+                          <th>Retorno</th>
+                          <th>Tempo</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td class="mono">14:32:08</td>
+                          <td><span class="metodo">GET</span></td>
+                          <td class="mono">/runs/…/…<span class="tag">12×</span></td>
+                          <td>pessoal</td>
+                          <td>Wi-Fi</td>
+                          <td><span class="retorno">200</span></td>
+                          <td class="mono">41 ms</td>
+                        </tr>
+                        <tr class="on" data-seq="2">
+                          <td class="mono">14:32:05</td>
+                          <td><span class="metodo post">POST</span></td>
+                          <td class="mono">/runs/…/pergunta</td>
+                          <td>pessoal</td>
+                          <td>Wi-Fi</td>
+                          <td><span class="retorno falha">409</span></td>
+                          <td class="mono">12 ms</td>
+                        </tr>
+                        <tr class="api-abre">
+                          <td colspan="7">
+                            <div class="api-det">
+                              <b>409 em POST /runs/…/pergunta</b><br />Esta pergunta já foi
+                              respondida.<small
+                                >O pedido, a resposta do agente e o segredo não aparecem
+                                aqui.</small
+                              >
+                            </div>
+                          </td>
+                        </tr>
+                        <tr>
+                          <td class="mono">14:31:50</td>
+                          <td><span class="metodo post">POST</span></td>
+                          <td class="mono">/runs/…</td>
+                          <td>pessoal</td>
+                          <td>Wi-Fi</td>
+                          <td><span class="retorno">201</span></td>
+                          <td class="mono">380 ms</td>
+                        </tr>
+                        <tr>
+                          <td class="mono">14:31:22</td>
+                          <td><span class="metodo">GET</span></td>
+                          <td class="mono">/conversas</td>
+                          <td>todos</td>
+                          <td>Wi-Fi</td>
+                          <td><span class="retorno">200</span></td>
+                          <td class="mono">95 ms</td>
+                        </tr>
+                        <tr>
+                          <td class="mono">14:31:21</td>
+                          <td><span class="metodo">GET</span></td>
+                          <td class="mono">/pastas</td>
+                          <td>todos</td>
+                          <td>Wi-Fi</td>
+                          <td><span class="retorno">200</span></td>
+                          <td class="mono">18 ms</td>
+                        </tr>
+                        <tr>
+                          <td class="mono">14:20:47</td>
+                          <td><span class="metodo">GET</span></td>
+                          <td class="mono">/pastas</td>
+                          <td>–</td>
+                          <td>Túnel</td>
+                          <td><span class="retorno falha">401</span></td>
+                          <td class="mono">2 ms</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
                 <div class="work">
                   <h2>Rotas</h2>
-                  <table class="api-tab">
-                    <thead>
-                      <tr>
-                        <th></th>
-                        <th>O que faz</th>
-                        <th>Último</th>
-                        <th></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td><span class="metodo">GET</span></td>
-                        <td>Lista os espaços<small class="mono">/pastas</small></td>
-                        <td><span class="retorno">200</span></td>
-                        <td><button class="novo" type="button">Testar</button></td>
-                      </tr>
-                      <tr>
-                        <td><span class="metodo">GET</span></td>
-                        <td>Lista as conversas<small class="mono">/conversas</small></td>
-                        <td><span class="retorno">200</span></td>
-                        <td><button class="novo" type="button">Testar</button></td>
-                      </tr>
-                      <tr>
-                        <td><span class="metodo">GET</span></td>
-                        <td>Modelos e o escolhido<small class="mono">/modelos</small></td>
-                        <td><span class="retorno">200</span></td>
-                        <td><button class="novo" type="button">Testar</button></td>
-                      </tr>
-                      <tr>
-                        <td><span class="metodo post">POST</span></td>
-                        <td>Escolhe o modelo<small class="mono">/modelos</small></td>
-                        <td><span class="retorno">200</span></td>
-                        <td></td>
-                      </tr>
-                      <tr>
-                        <td><span class="metodo">GET</span></td>
-                        <td>Comandos do espaço<small class="mono">/comandos</small></td>
-                        <td><span class="retorno">200</span></td>
-                        <td><button class="novo" type="button">Testar</button></td>
-                      </tr>
-                      <tr>
-                        <td><span class="metodo post">POST</span></td>
-                        <td>Abre uma conversa<small class="mono">/runs</small></td>
-                        <td><span class="retorno">201</span></td>
-                        <td></td>
-                      </tr>
-                      <tr>
-                        <td><span class="metodo post">POST</span></td>
-                        <td>Continua a conversa<small class="mono">/runs/{conversa}</small></td>
-                        <td><span class="retorno">201</span></td>
-                        <td></td>
-                      </tr>
-                      <tr>
-                        <td><span class="metodo">GET</span></td>
-                        <td>
-                          Pergunta pendente<small class="mono">/runs/{conversa}/pergunta</small>
-                        </td>
-                        <td><span class="retorno">200</span></td>
-                        <td></td>
-                      </tr>
-                      <tr>
-                        <td><span class="metodo post">POST</span></td>
-                        <td>
-                          Responde à pergunta<small class="mono">/runs/{conversa}/pergunta</small>
-                        </td>
-                        <td><span class="retorno falha">409</span></td>
-                        <td></td>
-                      </tr>
-                      <tr>
-                        <td><span class="metodo">GET</span></td>
-                        <td>Acompanha a run<small class="mono">/runs/{conversa}/{run}</small></td>
-                        <td><span class="retorno">200</span></td>
-                        <td></td>
-                      </tr>
-                      <tr>
-                        <td><span class="metodo post">POST</span></td>
-                        <td>Para a run<small class="mono">/runs/{conversa}/{run}/cancel</small></td>
-                        <td><span class="retorno">200</span></td>
-                        <td></td>
-                      </tr>
-                    </tbody>
-                  </table>
+                  <div class="api-rola">
+                    <table class="api-tab api-rotas">
+                      <thead>
+                        <tr>
+                          <th></th>
+                          <th>O que faz</th>
+                          <th>Último</th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td><span class="metodo">GET</span></td>
+                          <td>Lista os espaços<small class="mono">/pastas</small></td>
+                          <td><span class="retorno">200</span></td>
+                          <td><button class="novo" type="button">Testar</button></td>
+                        </tr>
+                        <tr>
+                          <td><span class="metodo">GET</span></td>
+                          <td>Lista as conversas<small class="mono">/conversas</small></td>
+                          <td><span class="retorno">200</span></td>
+                          <td><button class="novo" type="button">Testar</button></td>
+                        </tr>
+                        <tr>
+                          <td><span class="metodo">GET</span></td>
+                          <td>Modelos e o escolhido<small class="mono">/modelos</small></td>
+                          <td><span class="retorno">200</span></td>
+                          <td><button class="novo" type="button">Testar</button></td>
+                        </tr>
+                        <tr>
+                          <td><span class="metodo post">POST</span></td>
+                          <td>Escolhe o modelo<small class="mono">/modelos</small></td>
+                          <td><span class="retorno">200</span></td>
+                          <td></td>
+                        </tr>
+                        <tr>
+                          <td><span class="metodo">GET</span></td>
+                          <td>Comandos do espaço<small class="mono">/comandos</small></td>
+                          <td><span class="retorno">200</span></td>
+                          <td><button class="novo" type="button">Testar</button></td>
+                        </tr>
+                        <tr>
+                          <td><span class="metodo post">POST</span></td>
+                          <td>Abre uma conversa<small class="mono">/runs</small></td>
+                          <td><span class="retorno">201</span></td>
+                          <td></td>
+                        </tr>
+                        <tr>
+                          <td><span class="metodo post">POST</span></td>
+                          <td>Continua a conversa<small class="mono">/runs/{conversa}</small></td>
+                          <td><span class="retorno">201</span></td>
+                          <td></td>
+                        </tr>
+                        <tr>
+                          <td><span class="metodo">GET</span></td>
+                          <td>
+                            Pergunta pendente<small class="mono">/runs/{conversa}/pergunta</small>
+                          </td>
+                          <td><span class="retorno">200</span></td>
+                          <td></td>
+                        </tr>
+                        <tr>
+                          <td><span class="metodo post">POST</span></td>
+                          <td>
+                            Responde à pergunta<small class="mono">/runs/{conversa}/pergunta</small>
+                          </td>
+                          <td><span class="retorno falha">409</span></td>
+                          <td></td>
+                        </tr>
+                        <tr>
+                          <td><span class="metodo">GET</span></td>
+                          <td>Acompanha a run<small class="mono">/runs/{conversa}/{run}</small></td>
+                          <td><span class="retorno">200</span></td>
+                          <td></td>
+                        </tr>
+                        <tr>
+                          <td><span class="metodo post">POST</span></td>
+                          <td>
+                            Para a run<small class="mono">/runs/{conversa}/{run}/cancel</small>
+                          </td>
+                          <td><span class="retorno">200</span></td>
+                          <td></td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
             </div>

@@ -75,6 +75,13 @@ def test_pagina_e_desenho_usam_cartoes_na_largura_toda() -> None:
     assert "Nenhuma conta ainda." in page
 
 
+def test_o_estado_do_guia_fica_no_mesmo_lugar_em_todas_as_paginas() -> None:
+    page = (ROOT / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
+    nav = page.split(".inicio-nav {", 1)[1].split("}", 1)[0]
+    for rule in ("position: sticky;", "align-self: start;", "height: calc(100vh / var(--z));"):
+        assert rule in nav
+
+
 def test_o_fork_nao_trava_o_tamanho_do_inicio() -> None:
     source = ROOT.parent / "code-oss" / "src/vs/platform/windows/electron-main/windowImpl.ts"
     if not source.is_file():

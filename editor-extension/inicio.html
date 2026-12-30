@@ -70,6 +70,12 @@
         display: flex;
         flex-direction: column;
         gap: 2px;
+        /* Da altura da janela e parado: o estado do guia não muda de lugar com o tamanho da página. */
+        position: sticky;
+        top: 0;
+        align-self: start;
+        height: calc(100vh / var(--z));
+        overflow: auto;
         padding: 14px 8px;
         background: var(--soft);
         border-right: 1px solid var(--line);
@@ -562,6 +568,20 @@
       .api-duas h2 {
         font-size: 15px;
       }
+      .api-rola {
+        min-height: 0;
+        overflow: auto;
+      }
+      .api-rola thead th {
+        position: sticky;
+        top: 0;
+        background: var(--soft);
+      }
+      .api-rotas td {
+        height: 28px;
+        padding: 2px 6px;
+        line-height: 1.3;
+      }
       .api-tab {
         width: 100%;
         border-collapse: collapse;
@@ -637,6 +657,38 @@
       }
       .api-det small {
         margin-top: 6px;
+      }
+      /* A API cabe na janela: quem rola são as duas listas. Em janela estreita, a página rola. */
+      @media (min-width: 1241px) {
+        .inicio:has(.api-duas) {
+          height: calc(100vh / var(--z));
+        }
+        .inicio-body:has(.api-duas) {
+          display: flex;
+          flex-direction: column;
+          padding-block: 20px;
+          overflow: auto;
+        }
+        .inicio-body:has(.api-duas) > * {
+          flex: none;
+        }
+        .inicio-body > .api-duas {
+          flex: 1 0 0;
+          min-height: 240px;
+          grid-template-rows: minmax(0, 1fr);
+          align-items: stretch;
+        }
+        .api-duas .work {
+          display: flex;
+          flex-direction: column;
+          min-height: 0;
+          overflow: hidden;
+        }
+      }
+      @media (max-width: 1240px) {
+        .api-rola {
+          max-height: 420px;
+        }
       }
     </style>
   </head>
@@ -867,7 +919,9 @@
         else if (page === "Celular") html += '<div class="form-largo">' + celular() + "</div>";
         else if (page === "API") html += paginaApi();
         else html += lista();
+        const volta = rolagemApi();
         corpo.innerHTML = html;
+        volta();
         ligar();
       }
 
@@ -1801,9 +1855,9 @@
         const recent =
           '<div class="work"><h2>Pedidos recentes</h2>' +
           (rows
-            ? '<table class="api-tab"><thead><tr><th>Hora</th><th></th><th>Rota</th><th>Espaço</th><th>Por</th><th>Retorno</th><th>Tempo</th></tr></thead><tbody>' +
+            ? '<div class="api-rola"><table class="api-tab"><thead><tr><th>Hora</th><th></th><th>Rota</th><th>Espaço</th><th>Por</th><th>Retorno</th><th>Tempo</th></tr></thead><tbody>' +
               rows +
-              "</tbody></table>" +
+              "</tbody></table></div>" +
               '<p class="hint" style="margin:12px 0 0">Clique num pedido para ver o motivo.</p>'
             : '<p class="hint" style="margin:8px 0 0">Nenhum pedido na lista. O que o celular pedir aparece aqui.</p>') +
           "</div>";
@@ -1849,10 +1903,26 @@
           cards +
           '<div class="api-duas">' +
           recent +
-          '<div class="work"><h2>Rotas</h2><table class="api-tab"><thead><tr><th></th><th>O que faz</th><th>Último</th><th></th></tr></thead><tbody>' +
+          '<div class="work"><h2>Rotas</h2><div class="api-rola"><table class="api-tab api-rotas"><thead><tr><th></th><th>O que faz</th><th>Último</th><th></th></tr></thead><tbody>' +
           routes +
-          "</tbody></table></div></div>"
+          "</tbody></table></div></div></div>"
         );
+      }
+      // Redesenhar não tira a lista do lugar: a primeira linha à vista continua onde estava.
+      function rolagemApi() {
+        const old = [...corpo.querySelectorAll(".api-rola")].map((box) => {
+          const top = box.scrollTop;
+          const row =
+            top && [...box.querySelectorAll("[data-seq]")].find((item) => item.offsetTop >= top);
+          return { top, seq: row && row.getAttribute("data-seq"), at: row ? row.offsetTop : 0 };
+        });
+        return () =>
+          corpo.querySelectorAll(".api-rola").forEach((box, index) => {
+            const was = old[index];
+            if (!was || !was.top) return;
+            const row = was.seq && box.querySelector('[data-seq="' + was.seq + '"]');
+            box.scrollTop = was.top + (row ? row.offsetTop - was.at : 0);
+          });
       }
       function naApi() {
         return page === "API" && view.kind === "list";
@@ -1904,6 +1974,8 @@
             draw();
             const again = corpo.querySelector('[data-seq="' + seq + '"]');
             if (again) again.focus({ preventScroll: true });
+            const open = corpo.querySelector(".api-abre");
+            if (open) open.scrollIntoView({ block: "nearest" });
           };
           row.addEventListener("click", choose);
           row.addEventListener("keydown", (event) => {
