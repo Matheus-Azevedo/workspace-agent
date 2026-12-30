@@ -57,7 +57,7 @@ from workspace_agent.core.folders import Pick, default_pick
 from workspace_agent.tools.gallery import GalleryClient, OpenVsxClient
 from workspace_agent.machine.guide import GuideLink
 from workspace_agent.space.http import REFUSED_BODY, credential_accepted
-from workspace_agent.desktop.installer import ADMIN, ASK, STEPS, Installer
+from workspace_agent.desktop.installer import ADMIN, ASK, Installer
 from workspace_agent.accounts.keys import Confirmation, confirm_account
 from workspace_agent.core.spaces import SpaceBusy, SpaceLock
 from workspace_agent.desktop.window import Launch, Which, lobby_profile_dir, space_profile_dir, open_window, window_environment
@@ -278,7 +278,7 @@ class Lobby:
             "button": INSTALL,
             "ask": ASK,
             "admin": ADMIN,
-            "steps": [{"id": key, "label": label, "admin": admin} for key, admin, label in STEPS],
+            "steps": [{"id": key, "label": label, "admin": admin} for key, admin, label in self.installer.steps],
             "install": self.installer.view(),
         }
 

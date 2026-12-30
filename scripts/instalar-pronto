@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Instala o workspace-agent pronto, sem clonar nem compilar. Vai junto de cada versão publicada.
+#
+#   bash instalar-pronto           baixa a última versão publicada e instala
+#   bash instalar-pronto PASTA     instala de uma pasta com o pacote e a versao.json já baixados
+#
+# Tudo fica em ~/.local/share/workspace-agent. O pacote só é aberto depois de conferido com o
+# resumo publicado. A senha de administrador só é pedida para a sandbox do editor, e só se o
+# sistema exigir; sem ela, o editor abre sem a sandbox.
+
+# Tudo dentro de uma função: um download cortado no meio não corre pela metade.
+main() {
+  set -euo pipefail
+  local repo="https://github.com/Matheus-Azevedo/workspace-agent/releases"
+  local data="${XDG_DATA_HOME:-$HOME/.local/share}/workspace-agent"
+  local versions="$data/versoes" from="" python="" name version file sha
+  die() { echo "$1" >&2; exit 1; }
+
+  case "${1:-}" in
+    -h | --help) echo "Uso: bash instalar-pronto [PASTA]"; exit 0 ;;
+    "") ;;
+    *) [ -d "$1" ] || die "A pasta $1 não existe."; from="$(realpath -- "$1")" ;;
+  esac
+
+  [ "$(id -u)" != 0 ] || die "Rode sem sudo, com o seu usuário."
+  [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ] || die "Por enquanto, só há versão pronta para Linux de 64 bits (x86_64)."
+  if [ -e "$versions/atual" ] || [ -L "$versions/atual" ]; then
+    echo "O workspace-agent já está instalado. Para atualizar, use a página Atualizações do Início."
+    exit 0
+  fi
+  for name in python3.13 python3.12 python3.11 python3; do
+    # O data_filter recusa, ao extrair, caminho para fora da pasta.
+    if command -v "$name" >/dev/null && "$name" -c 'import sys, tarfile, venv
+sys.exit(sys.version_info < (3, 11) or not hasattr(tarfile, "data_filter"))' 2>/dev/null; then
+      python="$(command -v "$name")"
+      break
+    fi
+  done
+  [ -n "$python" ] || die "Falta o Python 3.11.4 ou mais novo. Instale e rode de novo."
+  [ -n "$from" ] || command -v curl >/dev/null || die "Falta o curl. Instale e rode de novo."
+
+  mkdir -p "$versions"
+  [ "$(df -PB1 "$versions" | awk 'NR == 2 {print $4}')" -ge 3500000000 ] || die "Falta espaço em disco. São precisos 3,5 GB livres."
+  # Na pasta de dados: o /tmp pode ficar na memória, e o pacote tem centenas de MB.
+  WORK="$(mktemp -d "$versions/.primeira.XXXXXX")"
+  trap 'rm -rf -- "$WORK"' EXIT
+
+  get() { curl --fail --location --proto '=https' --retry 3 "$@"; }
+  if [ -z "$from" ]; then
+    get --silent --show-error -o "$WORK/versao.json" "$repo/latest/download/versao.json" \
+      || die "Não achei uma versão publicada. Confira a internet e rode de novo."
+    from="$WORK"
+  fi
+  [ -f "$from/versao.json" ] || die "Falta o arquivo versao.json em $from."
+  { read -r version && read -r file && read -r sha; } < <("$python" -I -c '
+import json, re, sys
+found = json.load(open(sys.argv[1], encoding="utf-8"))
+rules = {"programa": r"\d+\.\d+\.\d+", "arquivo": r"[A-Za-z0-9][A-Za-z0-9._-]*\.tar\.gz", "sha256": r"[0-9a-f]{64}"}
+for name, rule in rules.items():
+    if not re.fullmatch(rule, found[name], re.ASCII):
+        sys.exit(1)
+print(*(found[name] for name in rules), sep="\n")
+' "$from/versao.json" 2>/dev/null) || die "A ficha versao.json está com defeito. Nada foi instalado."
+
+  if [ "$from" = "$WORK" ]; then
+    echo "Baixando a versão $version."
+    get --progress-bar -o "$WORK/$file" "$repo/download/v$version/$file" || die "O download parou. Confira a internet e rode de novo."
+  fi
+  [ -f "$from/$file" ] || die "Falta o arquivo $file em $from."
+  echo "Conferindo o arquivo."
+  echo "$sha  $from/$file" | sha256sum --check --status || die "O arquivo não é o publicado. Nada foi instalado."
+
+  echo "Instalando. Leva cerca de um minuto."
+  mkdir "$WORK/pacote"
+  tar -xzf "$from/$file" -C "$WORK/pacote" --no-same-owner --strip-components=1 "workspace-agent-$version/src" \
+    || die "O pacote está com defeito. Nada foi instalado."
+  if ! (cd "$WORK" && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$WORK/pacote/src" \
+    "$python" -m workspace_agent.machine.first "$from/versao.json" "$from/$file"); then
+    [ ! -f "$versions/preparar.log" ] || { echo "O fim de $versions/preparar.log:"; tail -n 8 "$versions/preparar.log"; } >&2
+    exit 1
+  fi
+
+  # Um passo que falha aqui não desfaz a instalação: o programa abre sem eles.
+  local step
+  for step in atalho sandbox; do
+    "$versions/atual/scripts/instalar" --passos "$step" | sed -n "s/^::passo $step falhou /Atenção: /p"
+  done || true
+  echo "Pronto, a versão $version está instalada. Abra pelo ícone workspace-agent ou com:"
+  echo "  $versions/atual/scripts/abrir-janela"
+}
+
+main "$@"

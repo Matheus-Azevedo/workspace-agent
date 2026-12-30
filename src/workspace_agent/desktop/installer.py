@@ -26,6 +26,8 @@ STEPS: tuple[tuple[str, bool, str], ...] = (
     ("atalho", False, "Atalho do Início na área de trabalho e no menu de aplicações"),
     ("sandbox", True, "Sandbox do editor (perfil do AppArmor)"),
 )
+# Uma versão publicada já traz o editor e as bibliotecas: `scripts/instalar` só tem estes passos nela.
+PUBLISHED_STEPS = ("python", "atalho", "sandbox")
 ASK = "Instalar o que falta neste computador?"
 ADMIN = "pede a senha de administrador, se faltar algum pacote ou a permissão da sandbox"
 DONE = "Pronto. Abra o Início pelo atalho workspace-agent ou com scripts/abrir-janela."
@@ -46,6 +48,12 @@ Spawn = Callable[[list[str]], Iterable[str] | subprocess.Popen]
 
 def repo_installer() -> Path:
     return Path(__file__).resolve().parents[3] / "scripts" / "instalar"
+
+
+def steps_of(copy: Path) -> tuple[tuple[str, bool, str], ...]:
+    """Os passos que `scripts/instalar` tem na cópia dada."""
+    published = (copy / "versao.json").is_file() and not (copy / ".git").exists()
+    return tuple(step for step in STEPS if step[0] in PUBLISHED_STEPS) if published else STEPS
 
 
 def hide(text: str, hidden: Iterable[str] = ()) -> str:
@@ -87,15 +95,15 @@ class Installer:
         )
         self.hidden = hidden if hidden is not None else (lambda: ())
         self._lock = threading.Lock()
+        self.steps = steps_of(self.script.parents[1])
         self._state = "idle"
         self._steps = self._fresh()
         self._output: list[str] = []
         self._result = ""
         self._failed = ""
 
-    @staticmethod
-    def _fresh() -> list[dict[str, object]]:
-        return [{"id": key, "admin": admin, "label": label, "state": "todo", "detail": ""} for key, admin, label in STEPS]
+    def _fresh(self) -> list[dict[str, object]]:
+        return [{"id": key, "admin": admin, "label": label, "state": "todo", "detail": ""} for key, admin, label in self.steps]
 
     def running(self) -> bool:
         with self._lock:

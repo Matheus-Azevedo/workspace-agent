@@ -90,10 +90,12 @@ class Preparation:
         self._opener = opener
         self._run = run if run is not None else self._run_quietly
         self._written = 0.0
+        self.failure = ""
 
     # --- andamento -----------------------------------------------------------------------------
 
     def _note(self, state: str, step: str = "", got: int = 0, failure: str = "") -> None:
+        self.failure = failure
         payload = {"version": self.release.version, "state": state, "step": step, "got": got, "failure": failure}
         self._written = time.monotonic()
         spaces._atomic(self.base / PROGRESS, (json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8"), 0o644)

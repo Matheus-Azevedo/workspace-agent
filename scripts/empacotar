@@ -3,14 +3,15 @@
 #
 #   scripts/empacotar EDITOR SAIDA
 #
-# EDITOR é a pasta VSCode-linux-x64 compilada; SAIDA recebe o pacote e a ficha versao.json.
+# EDITOR é a pasta VSCode-linux-x64 compilada; SAIDA recebe o pacote, a ficha versao.json
+# e o instalar-pronto, que os baixa e instala.
 # O programa vem do último commit: o que não foi guardado fica de fora. Precisa do uv.
 
 set -euo pipefail
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 die() { echo "$1" >&2; exit 1; }
-[ $# = 2 ] || { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+[ $# = 2 ] || { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 EDITOR_DIR="$(realpath -- "$1")"
 OUT="$(realpath -m -- "$2")"
 [ -x "$EDITOR_DIR/code-oss" ] || die "Falta o editor compilado em $EDITOR_DIR."
@@ -40,4 +41,5 @@ cp -a "$EDITOR_DIR" "$TOP/VSCode-linux-x64"
 tar -C "$WORK" --owner=0 --group=0 --numeric-owner --sort=name -czf "$OUT/$FILE" "$NAME"
 printf '{\n  "programa": "%s",\n  "editor": "%s",\n  "arquivo": "%s",\n  "sha256": "%s"\n}\n' \
   "$VERSION" "$EDITOR_VERSION" "$FILE" "$(sha256sum "$OUT/$FILE" | cut -d' ' -f1)" > "$OUT/versao.json"
+git -C "$ROOT" show HEAD:scripts/instalar-pronto > "$OUT/instalar-pronto"
 echo "$OUT/$FILE"

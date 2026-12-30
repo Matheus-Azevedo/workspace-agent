@@ -25,6 +25,12 @@ BRANCH="workspace-agent"
 PACKAGES=(pkg-config libx11-dev libxkbfile-dev libsecret-1-dev libkrb5-dev)
 STEPS=(python sistema venv pacote code-oss node pnpm dependencias compilar electron atalho sandbox)
 VENV_PY="$ROOT/.venv/bin/python"
+# Uma versão publicada já traz o editor e as bibliotecas: sobram estes passos.
+PUBLISHED=""
+if [ -f "$ROOT/versao.json" ] && [ ! -e "$ROOT/.git" ]; then
+  PUBLISHED=1
+  STEPS=(python atalho sandbox)
+fi
 CLOSED_APP="Feche o workspace-agent e corra scripts/instalar no terminal."
 
 NODE_VERSION="24.22.3"
@@ -397,7 +403,7 @@ check_atalho() {
 }
 fix_atalho() {
   [ -x "$VENV_PY" ] || { FAIL="Falta o .venv."; return 1; }
-  FAIL="O atalho não foi gravado. Veja a saída acima."
+  FAIL="O atalho não ficou pronto. Veja a saída acima."
   PYTHONPATH="$ROOT/src" "$VENV_PY" -m workspace_agent.desktop.shortcut
 }
 
@@ -405,11 +411,25 @@ fix_atalho() {
 # o caminho dele. O perfil não limita nem libera mais nada; sem ele o editor abre,
 # mas sem a sandbox.
 USERNS_LOCK="${WORKSPACE_AGENT_USERNS_LOCK:-/proc/sys/kernel/apparmor_restrict_unprivileged_userns}"
-PROFILE="${WORKSPACE_AGENT_APPARMOR:-/etc/apparmor.d/workspace-agent}"
+PROFILE_NAME="workspace-agent"
+EDITOR_HOME="$(realpath -m -- "$CODE_OSS")"
+EDITOR_BIN="$EDITOR_HOME/.build/electron/code-oss"
+# Numa versão instalada, um perfil só para todas, com nome próprio: atualizar não pede a
+# senha de novo, e o perfil de uma cópia de desenvolvimento continua valendo.
+if [ -n "$PUBLISHED" ]; then
+  PROFILE_NAME="workspace-agent-instalado"
+  EDITOR_HOME="$(realpath -- "$ROOT")"
+  EDITOR_BIN="$EDITOR_HOME/VSCode-linux-x64/code-oss"
+  if [ "$(basename -- "$(dirname -- "$EDITOR_HOME")")" = versoes ]; then
+    EDITOR_HOME="$(dirname -- "$EDITOR_HOME")"
+    EDITOR_BIN="$EDITOR_HOME/*/VSCode-linux-x64/code-oss"
+  fi
+fi
+PROFILE="${WORKSPACE_AGENT_APPARMOR:-/etc/apparmor.d/$PROFILE_NAME}"
 
 sandbox_profile() {
   printf 'abi <abi/4.0>,\ninclude <tunables/global>\n\n'
-  printf 'profile workspace-agent "%s" flags=(unconfined) {\n  userns,\n}\n' "$(realpath -m -- "$CODE_OSS/.build/electron/code-oss")"
+  printf 'profile %s "%s" flags=(unconfined) {\n  userns,\n}\n' "$PROFILE_NAME" "$EDITOR_BIN"
 }
 
 check_sandbox() {
@@ -422,7 +442,7 @@ check_sandbox() {
 }
 fix_sandbox() {
   FAIL="O perfil da sandbox não foi instalado. O editor abre mesmo assim, sem a sandbox. Corra de novo para tentar outra vez."
-  case "$CODE_OSS" in
+  case "$EDITOR_HOME" in
     *[\"\\*?{}[\]^@]*) FAIL="O caminho do editor tem um caractere que o AppArmor não aceita. O editor abre sem a sandbox."; return 1 ;;
   esac
   echo "Pede a senha de administrador para gravar $PROFILE"

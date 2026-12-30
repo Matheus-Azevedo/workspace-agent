@@ -46,3 +46,22 @@ O programa SHALL procurar no máximo uma vez por dia, com opção de desligar. S
 
 - **WHEN** a pessoa desliga a busca diária
 - **THEN** só o botão Procurar agora procura
+
+### Requirement: Instalar sem compilar
+
+Uma versão publicada SHALL poder ser instalada com um comando, sem clonar o repositório nem compilar o editor. O pacote SHALL ser conferido com o resumo publicado antes de ser aberto. A senha de administrador SHALL ser pedida só para a sandbox do editor, e SHALL NOT ser pedida de novo a cada atualização.
+
+#### Scenario: Primeira instalação
+
+- **WHEN** a pessoa roda o instalador num computador sem o programa
+- **THEN** a última versão publicada fica em uso, com o ícone na área de trabalho e no menu
+
+#### Scenario: Já instalado
+
+- **WHEN** a pessoa roda o instalador com uma versão já em uso
+- **THEN** nada muda e o instalador indica a página Atualizações
+
+#### Scenario: Pacote trocado
+
+- **WHEN** o arquivo baixado não bate com o resumo publicado
+- **THEN** nada é instalado e o instalador diz por quê

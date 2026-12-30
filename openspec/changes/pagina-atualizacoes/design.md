@@ -53,3 +53,18 @@ Ficam no disco a versão nova e a anterior. Toda versão tem de ler os dados que
 ## A ficha na cópia instalada
 
 A mesma ficha fica na raiz de uma cópia instalada. Sem ela, ou com `.git`, a cópia é de desenvolvimento e não tem botão de atualizar.
+
+## Primeira instalação
+
+Quem só quer usar não clona nem compila. Cada versão publicada leva também `instalar-pronto`:
+
+```sh
+curl -fLO https://github.com/Matheus-Azevedo/workspace-agent/releases/latest/download/instalar-pronto
+bash instalar-pronto
+```
+
+Ele baixa a ficha e o pacote, confere o SHA-256, tira do pacote só o `src` e chama `machine/first.py` no Python do sistema. A montagem é a mesma da página Atualizações, com o arquivo já baixado. No fim cria `versoes/atual`, os ícones e o perfil da sandbox. Com `versoes/atual` no lugar, não faz nada: dali em diante quem atualiza é a página.
+
+Numa versão instalada, `scripts/instalar` só tem os passos `python`, `atalho` e `sandbox`. O perfil do AppArmor chama-se `workspace-agent-instalado` e vale para `versoes/*/`: a senha é pedida uma vez, não a cada atualização, e o perfil de uma cópia de desenvolvimento no mesmo computador continua valendo.
+
+Medido com o pacote de verdade, sem o download: 24 s.
