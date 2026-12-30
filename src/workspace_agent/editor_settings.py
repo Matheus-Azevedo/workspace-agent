@@ -13,6 +13,7 @@ from workspace_agent import claude_config, mcp_servers, plugins, repos
 from workspace_agent.cli_logins import CliLogins
 from workspace_agent.copy_store import (
     accounts_lock,
+    read_editor_settings,
     ensure_profile,
     key_file,
     provider_of,
@@ -1633,11 +1634,13 @@ class EditorSettings:
         return self.root / "editor" / "User" / "settings.json"
 
     def _theme(self) -> dict[str, object]:
-        data = _read_json(self._settings_path())
+        data = read_editor_settings(self._settings_path()) or {}
         stored = data.get("workbench.colorTheme")
         if stored == "Default Dark+":
             stored = _THEME_NAME["darkplus"]
-        current = "darkplus"
+        # Um tema fora da aba (de uma extensão, escolhido no próprio editor) aparece pelo nome, sem cartão marcado.
+        other = stored if isinstance(stored, str) and stored and stored not in _THEME_NAME.values() else ""
+        current = "" if other else "darkplus"
         for key, label in _THEME_NAME.items():
             if stored == label:
                 current = key
@@ -1652,13 +1655,13 @@ class EditorSettings:
         product_icon = "Default" if product in {None, "", "Default"} else str(product)
         return {
             "current": current,
-            "label": dict(THEMES)[current],
+            "label": other or dict(THEMES)[current],
             "mark": THEME_MARK,
             "options": [{"id": key, "label": label} for key, label in THEMES],
             "fileIcon": file_icon,
             "fileIconId": _ICON_ID[file_icon],
             "fileIconPaints": icon_theme_paints(file_icon, self.extensions_dir),
-            "colorTheme": _THEME_NAME[current],
+            "colorTheme": other or _THEME_NAME[current],
             "fileIcons": list(FILE_ICONS),
             "productIcon": "Default" if product_icon == "Default" else product_icon,
             "productIcons": ["Default"],
@@ -1666,7 +1669,10 @@ class EditorSettings:
 
     def _merge_theme(self, **values: object) -> None:
         path = self._settings_path()
-        data = _read_json(path)
+        data = read_editor_settings(path)
+        # Arquivo que não dá para ler: quem grava é o editor, que recebe a mesma escolha pela extensão.
+        if data is None:
+            return
         data.update(values)
         _write(path, data, False)
 

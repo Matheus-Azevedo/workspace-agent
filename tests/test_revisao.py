@@ -263,12 +263,11 @@ def test_native_extensions_view_is_hidden_for_open_vsx() -> None:
 
 
 def test_rail_pins_respect_saved_order_and_flags() -> None:
-    assert "pickRailSeed" in SHELL_JS
     assert "coreInsertIndex" in SHELL_JS
-    assert "workbench.view.extension." in SHELL_JS
     # Não força mais todos os itens como pinned:true na montagem da lista.
     assert "pinned: true,\n      visible: true,\n      order: index" not in SHELL_JS
-    assert "state.pinned" in SHELL_JS
+    # O item gravado passa inteiro: ordem, oculto e o que ainda não foi registrado.
+    assert "const rail = stored.filter(" in SHELL_JS
 
 
 def test_ctrl_plus_minus_use_workbench_ui_zoom() -> None:

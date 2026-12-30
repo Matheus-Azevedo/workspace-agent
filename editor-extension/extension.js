@@ -505,13 +505,18 @@ function applyTheme(message, data) {
   }
   const config = vscode.workspace.getConfiguration();
   const target = vscode.ConfigurationTarget.Global;
-  if ((action === "load" || action === "fileIcon") && theme.fileIconPaints !== false) {
+  // Abrir a aba só preenche o que ainda não foi escolhido: regravar trocaria um tema escolhido no editor.
+  const missing = (key) => {
+    const saved = config.inspect(key);
+    return action === "load" && (!saved || saved.globalValue === undefined);
+  };
+  if ((action === "fileIcon" || missing("workbench.iconTheme")) && theme.fileIconPaints !== false) {
     config.update("workbench.iconTheme", theme.fileIconId || null, target);
   }
-  if (action === "load" || action === "theme") {
+  if (action === "theme" || missing("workbench.colorTheme")) {
     config.update("workbench.colorTheme", theme.colorTheme, target);
   }
-  if (action === "load" || action === "productIcon") {
+  if (action === "productIcon" || missing("workbench.productIconTheme")) {
     config.update("workbench.productIconTheme", theme.productIcon || "Default", target);
   }
 }

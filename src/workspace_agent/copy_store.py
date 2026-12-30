@@ -483,10 +483,11 @@ WINDOW_MAXIMIZED = 0
 WINDOW_STATES = ("lastActiveWindow", "lastPluginDevelopmentHostWindow")
 
 
-def _scoped_colors(current: object, title_color: str = "") -> dict[str, object]:
+def _scoped_colors(current: object, title_color: str = "", theme: str = "") -> dict[str, object]:
     """As cores do desenho valem só no Dark+; Cursor Dark e Cursor Light usam as do próprio tema.
 
-    A cor do espaço (`title_color`) entra em `titleBar.activeBackground` dentro do escopo de cada tema.
+    A cor do espaço (`title_color`) entra em `titleBar.activeBackground` dentro do escopo de cada tema
+    da aba Temas e no do tema em uso (`theme`), que pode ser de uma extensão.
     Sem ela, o que já estava dentro do escopo é preservado.
     """
     raw = current if isinstance(current, dict) else {}
@@ -495,10 +496,34 @@ def _scoped_colors(current: object, title_color: str = "") -> dict[str, object]:
     scope = kept.get(f"[{DARK_PLUS}]")
     kept[f"[{DARK_PLUS}]"] = {**plain, **(scope if isinstance(scope, dict) else {})}
     if title_color:
-        for name in THEME_SCOPES:
+        for name in dict.fromkeys((*THEME_SCOPES, *([theme] if theme else []))):
             inner = kept.get(f"[{name}]")
             kept[f"[{name}]"] = {**(inner if isinstance(inner, dict) else {}), TITLE_BAR: title_color}
     return kept
+
+
+_JSONC = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/|,(?=(?:\s|//[^\n]*|/\*.*?\*/)*[}\]])', re.DOTALL)
+
+
+def read_editor_settings(path: Path) -> dict[str, object] | None:
+    """O `settings.json` do editor, que aceita comentário e vírgula sobrando. `None` quando não dá para ler.
+
+    Quem recebe `None` não regrava: escrever por cima apagaria o tema e as outras escolhas da pessoa.
+    """
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return {}
+    except (OSError, UnicodeError):
+        return None
+    plain = _JSONC.sub(lambda found: found.group() if found.group().startswith('"') else " ", text)
+    if not plain.strip():
+        return {}
+    try:
+        data = json.loads(plain)
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def _maximize_lobby(user: Path) -> None:
@@ -553,11 +578,10 @@ def ensure_editor_dir(
         window["window.title"] = space_name.strip()
     settings = user / "settings.json"
     if settings.is_file():
-        try:
-            current = json.loads(settings.read_text(encoding="utf-8"))
-        except (OSError, UnicodeError, json.JSONDecodeError):
-            current = None
-        if isinstance(current, dict):
+        current = read_editor_settings(settings)
+        if current is None:
+            return
+        if current:
             merged = {**current, **window}
             excluded = current.get("files.watcherExclude")
             if isinstance(excluded, dict):
@@ -565,7 +589,9 @@ def ensure_editor_dir(
             if merged.get("workbench.colorTheme") == "Default Dark+":
                 merged["workbench.colorTheme"] = DARK_PLUS
             merged["workbench.colorCustomizations"] = _scoped_colors(
-                current.get("workbench.colorCustomizations"), space_color.strip()
+                current.get("workbench.colorCustomizations"),
+                space_color.strip(),
+                str(merged.get("workbench.colorTheme") or ""),
             )
             if merged != current:
                 _write(settings, merged, False)
