@@ -582,6 +582,17 @@ small {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 6px;
 }
+.cel .qr {
+  width: 168px;
+  margin: 12px auto 4px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #ffffff;
+}
+.cel .qr svg {
+  display: block;
+  width: 100%;
+}
 .cel .interruptor {
   margin: 8px 0;
 }

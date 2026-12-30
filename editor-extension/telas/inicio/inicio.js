@@ -337,6 +337,9 @@ function ligar() {
     view = { kind: "list" };
     post({ action: "tunnelInstall" });
   });
+  on("copiar-app", () => {
+    if (navigator.clipboard) navigator.clipboard.writeText(LINK_DO_APP).catch(() => {});
+  });
   on("copiar-segredo", () => copiar("segredo"));
   on("copiar-casa", () => copiar("endereco-casa"));
   on("copiar-endereco", () => copiar("endereco-tunel"));

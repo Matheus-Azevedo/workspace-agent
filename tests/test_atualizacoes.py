@@ -34,13 +34,13 @@ def _release(**changes: object) -> dict[str, object]:
     return {**found, **changes}
 
 
-def _github(release: dict[str, object] | None = None, manifest: dict[str, object] | None = None):
+def _github(release=None, manifest: dict[str, object] | None = None, app: dict[str, object] | None = None):
     asked: list[str] = []
     file = manifest if manifest is not None else {"programa": "0.2.0", "editor": "1.152.0", "arquivo": FILE, "sha256": "a" * 64}
 
     def get(url: str) -> bytes:
         asked.append(url)
-        return json.dumps((release or _release()) if url == updates.LATEST else file).encode()
+        return json.dumps({updates.LATEST: release or _release(), updates.APP_LATEST: app or {}}.get(url, file)).encode()
 
     get.asked = asked  # type: ignore[attr-defined]
     return get
@@ -139,7 +139,7 @@ def test_versao_incompleta_ou_de_outro_lugar_e_recusada(tmp_path: Path, release,
     found.search()
     document = found.document()
     assert document["status"] == "failed" and document["failure"] == updates.INCOMPLETE
-    assert set(get.asked) <= {updates.LATEST, ADDRESS}
+    assert set(get.asked) <= {updates.LATEST, ADDRESS, updates.APP_LATEST}
 
 
 def test_uma_busca_por_dia_e_so_se_estiver_ligada(tmp_path: Path) -> None:
@@ -177,7 +177,7 @@ def test_a_vigia_procura_quando_vence_e_para_com_o_inicio(tmp_path: Path) -> Non
 
     found._stop = Stop()  # type: ignore[assignment]
     found.watch()
-    assert len(get.asked) == 2 and waited == [updates.WAKE_EVERY] * 3
+    assert len(get.asked) == 3 and waited == [updates.WAKE_EVERY] * 3
 
 
 def test_a_busca_nao_manda_dado_da_pessoa(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -275,3 +275,42 @@ def test_a_pagina_mostra_a_versao_do_ultimo_app_a_conectar(tmp_path: Path) -> No
 @pytest.mark.parametrize("agent", ["", "cloud-agent", "cloud-agent/1.2", "cloud-agent/<b>1</b>", "x cloud-agent/1.2.3"])
 def test_so_a_forma_combinada_diz_a_versao_do_app(agent: str) -> None:
     assert app_version(agent) == "" and app_version("cloud-agent/1.2.3") == "1.2.3"
+
+
+def test_o_celular_so_oferece_o_app_que_esta_publicado(tmp_path: Path) -> None:
+    machine = _machine(tmp_path)
+    app = {"tag_name": "v0.1.0", "assets": [{"name": updates.APP_FILE}]}
+    found = Updates(machine, copy=_copy(tmp_path), get=_github(app={**app, "assets": []}))
+    lobby = _lobby(machine, updates=found)
+    found.search()
+    assert lobby.document()["appVersion"] == ""
+    found._get = _github(app=app)
+    found.search()
+    assert lobby.document()["appVersion"] == "0.1.0"
+
+    def broken(url: str) -> bytes:
+        if url == updates.APP_LATEST:
+            raise updates.SearchFailed(updates.OFFLINE)
+        return _github()(url)
+
+    # O app não respondeu: a página do programa não vira falha, e o que já se sabia fica.
+    found._get = broken
+    found.search()
+    assert lobby.document()["appVersion"] == "0.1.0" and found.document()["failure"] == ""
+
+    def gone(url: str) -> bytes:
+        if url == updates.APP_LATEST:
+            raise updates.NothingPublished
+        return _github()(url)
+
+    found._get = gone
+    found.search()
+    assert lobby.document()["appVersion"] == ""
+
+
+def test_o_qr_code_e_o_botao_levam_ao_mesmo_arquivo() -> None:
+    page = telas.page("inicio")
+    link = f"https://github.com/{updates.APP_REPO}/releases/latest/download/{updates.APP_FILE}"
+    design = (Path(__file__).resolve().parents[1] / "docs" / "design" / "inicio.html").read_text(encoding="utf-8")
+    drawing = page[page.index("const QR_DO_APP") :].split('stroke="#000" d="', 1)[1].split('"', 1)[0]
+    assert link in page and drawing in design

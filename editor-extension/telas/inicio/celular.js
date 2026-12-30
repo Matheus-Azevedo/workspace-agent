@@ -38,6 +38,19 @@ function avisoCelular(kind, text) {
   return '<div class="aviso ' + kind + '" role="status">' + esc(text) + "</div>";
 }
 
+// Só depois que a busca achou uma versão publicada do app: antes disso o endereço não existe.
+function baixarApp() {
+  if (!doc.appVersion) return "";
+  return cartaoCelular(
+    "App do celular",
+    "",
+    "",
+    "Aponte a câmera do celular para baixar o app. Ao abrir o arquivo, o Android pede para permitir a instalação pelo navegador.",
+    '<div class="qr">' + QR_DO_APP + "</div>",
+    '<button class="novo" type="button" id="copiar-app">Copiar link</button>',
+  );
+}
+
 function celular() {
   const cel = doc.celular || {};
   const page =
@@ -136,7 +149,7 @@ function celular() {
     '<button class="novo" type="button" data-go="installComputer">Instalar este computador</button>' +
       '<button class="fechar" type="button" data-go="stopGuide">Encerrar o guia</button>',
   );
-  return page + casa + (cel.homeBusy ? "" : tunel) + guia + "</div>";
+  return page + baixarApp() + casa + (cel.homeBusy ? "" : tunel) + guia + "</div>";
 }
 
 function instalarProgresso() {

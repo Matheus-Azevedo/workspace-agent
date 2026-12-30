@@ -24,7 +24,11 @@ from workspace_agent.core.domain import is_extension
 from workspace_agent.tools.gallery import installed_versions
 
 REPO = "Matheus-Azevedo/workspace-agent"
-APP_PAGE = "https://github.com/Matheus-Azevedo/cloud-agent"
+APP_REPO = "Matheus-Azevedo/cloud-agent"
+APP_PAGE = f"https://github.com/{APP_REPO}/releases"
+APP_LATEST = f"https://api.github.com/repos/{APP_REPO}/releases/latest"
+# O nome não muda entre versões: o QR code da página Celular é um desenho fixo deste endereço.
+APP_FILE = "cloud-agent.apk"
 LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 DOWNLOADS = f"https://github.com/{REPO}/releases/download/"
 MANIFEST = "versao.json"
@@ -77,7 +81,7 @@ def fetch(url: str) -> bytes:
         with urllib.request.urlopen(request, timeout=10) as response:
             raw = response.read(MAX_BYTES + 1)
     except urllib.error.HTTPError as error:
-        if error.code == 404 and url == LATEST:
+        if error.code == 404 and url in (LATEST, APP_LATEST):
             raise NothingPublished from None
         raise SearchFailed(BUSY if error.code in (403, 429) else INCOMPLETE if error.code == 404 else OFFLINE) from None
     except (OSError, ValueError):
@@ -125,6 +129,24 @@ def latest_release(get: Fetch) -> Release:
         sha256=sha256,
         tag=str(found["tag_name"]),
     )
+
+
+def latest_app(get: Fetch) -> str:
+    """A última versão publicada do app do celular, ou vazio se não há uma com o arquivo para baixar."""
+    try:
+        found = _document(get(APP_LATEST))
+    except NothingPublished:
+        return ""
+    version = version_key(found.get("tag_name"))
+    assets = found.get("assets")
+    names = [item.get("name") for item in assets if isinstance(item, dict)] if isinstance(assets, list) else []
+    return ".".join(str(part) for part in version) if version is not None and APP_FILE in names else ""
+
+
+def read_app(root: Path) -> str:
+    """A versão do app que a última busca achou publicada."""
+    found = read_state(root).get("app")
+    return found if version_key(found) is not None else ""  # type: ignore[return-value]
 
 
 def read_state(root: Path) -> dict[str, object]:
@@ -251,6 +273,11 @@ class Updates:
                 self._put(tried=now, failure=str(failure))
                 return
             self._put(tried=now, done=now, failure="", latest=found)
+            try:
+                self._put(app=latest_app(self._get))
+            except SearchFailed:
+                # Fica o que a busca anterior achou: isto não é falha da versão deste programa.
+                pass
         finally:
             self._searching = False
 

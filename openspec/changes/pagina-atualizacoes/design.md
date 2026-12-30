@@ -12,7 +12,7 @@
 
 - **Conferência:** o arquivo vem só das versões do nosso repositório, por HTTPS, e tem de bater com o SHA-256 publicado. Isso pega arquivo corrompido ou trocado no caminho. Não protege se a conta do GitHub for invadida; para isso, uma assinatura pode vir depois.
 - **Editor:** vem pronto, junto com o programa. Ninguém compila.
-- **App do celular:** diz a versão dele em cada pedido, no cabeçalho `User-Agent: cloud-agent/0.1.0`. O guia guarda a última, só de pedido com o segredo certo. Com um app antigo a página mostra «Não informada».
+- **App do celular:** diz a versão dele em cada pedido, no cabeçalho `User-Agent: cloud-agent/0.1.0`. O guia guarda a última, só de pedido com o segredo certo. Com um app antigo a página mostra «Não informada». A mesma busca diária vê se há versão do app publicada; só então a página Celular mostra o QR code para baixá-lo (change `publicar-app`, no `cloud-agent`).
 - **Primeira versão:** `0.1.0`, na hora de divulgar. Antes disso, o teste usa versões de mentira neste computador.
 
 ## A ficha da versão

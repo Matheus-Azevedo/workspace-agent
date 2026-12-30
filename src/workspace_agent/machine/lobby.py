@@ -26,7 +26,7 @@ from urllib.parse import urlparse
 from workspace_agent.core import spaces
 from workspace_agent.desktop import shortcut
 from workspace_agent.machine import migration, prepare, switch
-from workspace_agent.machine.updates import Updates
+from workspace_agent.machine.updates import Updates, read_app
 from workspace_agent.core.copy_store import (
     account_ready,
     data_home,
@@ -365,6 +365,7 @@ class Lobby:
             "notice": notice,
             "celular": celular if isinstance(celular, dict) else self._celular(),
             "desktop": self._desktop(),
+            "appVersion": read_app(self.root),
         }
         document.update(extra)
         return document
