@@ -23,7 +23,8 @@ from test_chat import _hold, _runs
 from test_chat_confiavel import KEY, PROMPT, WORKSPACE, _create, _settle
 from test_run import _Port
 from workspace_agent.agent import sdk_run
-from workspace_agent.agent.runs import MESSAGES, SENDING, SUMMARY_RUNNING, Runs
+from workspace_agent.agent.run_types import MESSAGES, SENDING
+from workspace_agent.agent.runs import Runs, SUMMARY_RUNNING
 from workspace_agent.agent.sdk_run import SdkPort
 from workspace_agent.core.copy_store import write_conversations
 from workspace_agent.core.domain import Folder, KeyGate, KeyRecord, RunLine

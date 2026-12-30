@@ -10,8 +10,8 @@
 
 - [x] 2.1 Mapa do que cada método lê e grava, com threads e travas
 - [x] 2.2 Desenho da divisão
-- [ ] 2.3 Teste de várias conversas ao mesmo tempo, passando com o código de hoje
-- [ ] 2.4 `transcript` e os tipos
+- [x] 2.3 Teste de várias conversas ao mesmo tempo, passando com o código de hoje
+- [x] 2.4 `transcript` e os tipos
 - [ ] 2.5 `RunState`, `RunRoots` e `ContextSources`
 - [ ] 2.6 `ChatTabs`, `ModelChoice` e `RunQuestions`
 - [ ] 2.7 `EditorChat`

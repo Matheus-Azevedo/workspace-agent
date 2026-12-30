@@ -4,19 +4,17 @@ from __future__ import annotations
 
 import functools
 import inspect
-import json
 import logging
 import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-
 from pathlib import Path
 
 from workspace_agent.agent import terminals
 from workspace_agent.agent.chat import (
-    AUTO_ROUTER,
     ACCOUNT_URL,
+    AUTO_ROUTER,
     EMPTY,
     MODES,
     NOTICE_EMPTY,
@@ -39,21 +37,36 @@ from workspace_agent.agent.chat import (
     thread_view,
 )
 from workspace_agent.agent.commands import expand_command, listed_commands
-from workspace_agent.core.copy_store import read_conversations
-from workspace_agent.core.domain import (
-    TOOL_END,
-    AgentGone,
-    Folder,
-    KeyGate,
-    LocalRun,
-    RunBoard,
-    RunLine,
-    Scope,
-    live_tools,
-    output_tail,
-)
 from workspace_agent.agent.questions import Questions
+from workspace_agent.agent.run_types import (
+    CANCELLING,
+    IsDir,
+    MESSAGES,
+    ORPHAN_CODE,
+    Outcome,
+    REATTACH_FAILED,
+    ReadKey,
+    ReadModel,
+    RunRequest,
+    SENDING,
+    as_json,
+    explain,
+    plain_text,
+)
+from workspace_agent.agent.transcript import (
+    absorb,
+    coalesce,
+    line_from_json,
+    line_index,
+    render_line,
+    run_error,
+    seed_prompt,
+    terminal_rows,
+    without_shared,
+)
 from workspace_agent.agent.worktrees import AMBIGUOUS, interpret
+from workspace_agent.core.copy_store import read_conversations
+from workspace_agent.core.domain import AgentGone, Folder, KeyGate, LocalRun, RunBoard, RunLine, Scope, live_tools
 
 _LOG = logging.getLogger(__name__)
 
@@ -64,17 +77,33 @@ BUILTIN_SLASH = (
     ("/delete-worktree", "Remove o worktree."),
     ("/best-of-n", "Abre várias tentativas em paralelo."),
 )
-
 # O compositor não envia estes dois textos ao SDK: viram a ação `summarize`. O menu `/` só tem o primeiro.
 SUMMARY_COMMANDS = ("/summarize", "/compact")
 SUMMARY_ITEM = ("/summarize", "Resume a conversa para liberar contexto.")
 # Quanto vale a leitura das fontes do documento (modelos, regras, skills, comandos `/`). O menu `/` não dispara ação e
 # os comandos aninhados não mudam o `mtime` das raízes: o prazo curto é o que traz a edição feita fora do app.
 SOURCES_TTL = 2.0
-
-IsDir = Callable[[str], bool]
-ReadKey = Callable[[], str | None]
-ReadModel = Callable[[], object]
+SUMMARY_RUNNING = "Pare a run antes de resumir."
+# `edit`: só estas frases.
+EDIT_RUNNING = "Pare a run antes de editar."
+EDIT_CHANGED = "O fio mudou."
+EDIT_SUMMARIZING = "Aguarde o resumo antes de editar."
+# Aviso no fio quando a transcrição semeada perdeu as trocas mais antigas.
+SEED_NOTICE = "Conversa anterior cortada"
+ORPHAN_NOTE = "A run perdeu o processo dono ao reiniciar e foi cancelada."
+REATTACHING = "Reconectando a run. Tente de novo em instantes."
+# Tentativas de reanexar quando a rede falha (a primeira mais as repetições) e o recuo, em segundos, antes de cada repetição.
+REATTACH_TRIES = 3
+REATTACH_BACKOFF = (2.0, 5.0)
+CANCEL_TIMEOUT = "O Cursor não confirmou o cancelamento. Tente de novo."
+TERMINAL_GONE = "Esse terminal já terminou."
+# Por quanto tempo, em segundos, a busca de processos em segundo plano vale.
+TERMINALS_TTL = 1.0
+# Quanto o cancelar espera um pull já em curso da mesma run: acima do prazo do pull na porta (5 s).
+PULL_WAIT = 6.0
+ERROR_LIMIT = 300
+QUESTION_DONE = "Essa pergunta já foi respondida."
+QUESTION_INCOMPLETE = "Responda todas as perguntas."
 
 
 def _worktree_hint(rest: str) -> tuple[str, str]:
@@ -83,130 +112,6 @@ def _worktree_hint(rest: str) -> tuple[str, str]:
         return "", ""
     first, _, follow = cleaned.partition(" ")
     return first.strip(), follow.strip()
-
-
-class RunRequest:
-    def __init__(self, api_key: str, cwd: str, prompt: str, dirs: tuple[str, ...] = ()) -> None:
-        self.api_key = api_key
-        self.cwd = cwd
-        # As outras raízes do espaço, na ordem dele.
-        self.dirs: tuple[str, ...] = tuple(dirs)
-        self.prompt = prompt
-        self.model: object = "auto"
-        self.cloud = None
-        self.account = ""
-        self.agent_id = ""
-        self.mode = ""
-        # Só o `reattach`: a run a religar e o offset (opaco) até onde o fio dela já foi gravado.
-        self.run_id = ""
-        self.offset = ""
-
-
-class Opened:
-    def __init__(self, agent_id: str, run_id: str) -> None:
-        self.agent_id = agent_id
-        self.run_id = run_id
-
-
-class Outcome:
-    def __init__(self, status: int, body: str, content_type: str) -> None:
-        self.status = status
-        self.body = body
-        self.content_type = content_type
-
-
-def _line_from_json(raw: object) -> RunLine | None:
-    if not isinstance(raw, dict):
-        return None
-    kind = raw.get("kind")
-    if not isinstance(kind, str):
-        return None
-    text = raw.get("text") if isinstance(raw.get("text"), str) else ""
-    name = raw.get("name") if isinstance(raw.get("name"), str) else ""
-    state = raw.get("state") if isinstance(raw.get("state"), str) else ""
-    if raw.get("mark") == "Direcionamento":
-        state = "steer"
-    elif raw.get("mark") == "Na fila":
-        state = "queued"
-    extra = raw.get("extra") if isinstance(raw.get("extra"), dict) else {}
-    hidden = {"key", "secret", "token", "api_key", "apiKey"}
-    clean = {str(key): value for key, value in extra.items() if str(key) not in hidden}
-    return RunLine(kind, text, name, state, clean)
-
-
-# Mensagem por código do erro do SDK (`RunStartError.code`). A frase fixa vale só para o que não cabe nos outros.
-MESSAGES = {
-    "auth": "A chave foi recusada. Confira a chave da conta.",
-    "limit": "Limite de uso atingido.",
-    "busy": "O agente está ocupado com outra run.",
-    "network": "Sem conexão com o Cursor. Tente de novo.",
-    "timeout": "O Cursor não respondeu a tempo.",
-    "other": "A run não começou.",
-    # `summarize`: só estas frases, nunca o texto do SDK (que pode trazer a conversa).
-    "not_local": "O resumo não vale para esse agente.",
-    "empty": "Ainda não há conversa a resumir.",
-    "no_summary": "O resumo não veio. Tente de novo.",
-}
-SUMMARY_RUNNING = "Pare a run antes de resumir."
-# `edit`: só estas frases.
-EDIT_RUNNING = "Pare a run antes de editar."
-EDIT_CHANGED = "O fio mudou."
-EDIT_SUMMARIZING = "Aguarde o resumo antes de editar."
-# Aviso no fio quando a transcrição semeada perdeu as trocas mais antigas.
-SEED_NOTICE = "Conversa anterior cortada"
-# Limite, em caracteres, das mensagens anteriores que o agente novo recebe no primeiro prompt. Sem fonte no SDK
-# (tarefa 2.12 aberta): valor proposto no `code-spec.md`, a confirmar com o SDK real.
-SEED_LIMIT = 60_000
-SEED_HEAD = (
-    "Esta conversa recomeçou a partir de uma mensagem editada. As mensagens anteriores estão abaixo, só em texto "
-    "(as saídas de ferramentas e de arquivos não vêm)."
-)
-SEED_TAIL = "Mensagem atual do usuário (responda a esta):"
-RUN_FAILED = "A run terminou com erro."
-# Reanexar a run depois de reiniciar o app (tasks 4.3 e 4.4). Redação e prazos escolhidos aqui (TBD do code-spec).
-REATTACH_FAILED = "Não foi possível reconectar a esta run depois de reiniciar."
-ORPHAN_NOTE = "A run perdeu o processo dono ao reiniciar e foi cancelada."
-REATTACHING = "Reconectando a run. Tente de novo em instantes."
-# `error_code` com que o SDK fecha a run cujo processo dono morreu (lido no bundle do SDK).
-ORPHAN_CODE = "orphaned_process"
-# Tentativas de reanexar quando a rede falha (a primeira mais as repetições) e o recuo, em segundos, antes de cada repetição.
-REATTACH_TRIES = 3
-REATTACH_BACKOFF = (2.0, 5.0)
-CANCEL_TIMEOUT = "O Cursor não confirmou o cancelamento. Tente de novo."
-TERMINAL_GONE = "Esse terminal já terminou."
-# Por quanto tempo, em segundos, a busca de processos em segundo plano vale.
-TERMINALS_TTL = 1.0
-SENDING = "Enviando…"
-CANCELLING = "Cancelando…"
-# Quanto o cancelar espera um pull já em curso da mesma run: acima do prazo do pull na porta (5 s).
-PULL_WAIT = 6.0
-ERROR_LIMIT = 300
-# Prompt curto demais ("oi") some de dentro de palavras; só se tira da mensagem o que é longo o bastante.
-PROMPT_MIN = 8
-
-
-def explain(exc: object, entered: bool = True) -> str:
-    """A mensagem em português do erro da porta. Nunca repassa o texto do SDK, que pode ter o prompt.
-
-    `entered=False` é o steer: no limite de uso a mensagem não entrou, e a tela diz isso.
-    """
-    code = getattr(exc, "code", "other")
-    text = MESSAGES.get(code if isinstance(code, str) else "other", MESSAGES["other"])
-    if code == "limit":
-        wait = str(getattr(exc, "retry_after", "") or "")
-        if wait.isdigit():
-            text += f" Tente de novo em {wait} s."
-        if not entered:
-            text += " A mensagem não entrou."
-    return text
-
-
-def _text(status: int, body: str) -> Outcome:
-    return Outcome(status, body, "text/plain; charset=utf-8")
-
-
-def _json(status: int, payload: dict[str, object]) -> Outcome:
-    return Outcome(status, json.dumps(payload, ensure_ascii=False), "application/json")
 
 
 class Changes:
@@ -225,160 +130,6 @@ class Changes:
         with self._cond:
             self._cond.wait_for(lambda: self.count != seen, timeout)
             return self.count
-
-
-def coalesce(lines: list[RunLine]) -> list[RunLine]:
-    merged: list[RunLine] = []
-    for line in lines:
-        if line.kind == "assistant" and line.text == "":
-            continue
-        absorb(merged, line)
-    return merged
-
-
-def absorb(lines: list[RunLine], line: RunLine) -> None:
-    """Junta o pedaço que continua a linha anterior: texto, pensamento ou a mesma ferramenta."""
-    call = line.extra.get("call")
-    if call:
-        for index, old in enumerate(lines):
-            if old.extra.get("call") == call:
-                if line.name == "task" and old.name == "task":
-                    # O fim do subagente pode vir sem `args`: o que o começo trouxe (título, prompt, tipo) fica.
-                    line.extra = {**old.extra, **line.extra}
-                    line.text = line.text or old.text
-                elif line.name == "shell" and old.name == "shell":
-                    line = _merge_shell(old, line)
-                lines[index] = line
-                return
-    previous = next((old for old in reversed(lines) if old.kind != "status"), None)
-    if line.delta and previous is not None and previous.kind == line.kind:
-        # Token do stream: concatena tal como veio. A heurística abaixo é para mensagens
-        # completas (eco de messages() e histórico) e apagaria tokens repetidos.
-        if line.kind == "assistant" or (line.kind == "thinking" and "ms" not in previous.extra):
-            previous.text += line.text
-            return
-    if line.kind == "assistant" and previous is not None and previous.kind == "assistant":
-        previous.text = _join_answer(previous.text, line.text)
-        return
-    if line.kind == "thinking" and previous is not None and previous.kind == "thinking":
-        if "ms" in previous.extra:
-            # Pensamento já fechado: duração repetida ou texto igual não abre outro bloco.
-            if not line.text:
-                if "ms" in line.extra:
-                    previous.extra["ms"] = line.extra["ms"]
-                return
-            if line.text == previous.text or previous.text.startswith(line.text) or line.text.startswith(previous.text):
-                if "ms" in line.extra:
-                    previous.extra["ms"] = line.extra["ms"]
-                return
-            lines.append(line)
-            return
-        if line.text:
-            previous.text = _join_answer(previous.text, line.text)
-        if "ms" in line.extra:
-            previous.extra["ms"] = line.extra["ms"]
-        return
-    lines.append(line)
-
-
-def _merge_shell(old: RunLine, new: RunLine) -> RunLine:
-    """A linha de um comando: o pedaço ao vivo soma à saída, e o fim não apaga o comando nem a saída já lida."""
-    if old.state in TOOL_END and new.state not in TOOL_END:
-        return old
-    extra = {**old.extra, **new.extra}
-    before, after = str(old.extra.get("output") or ""), str(new.extra.get("output") or "")
-    # No fim vale a saída do resultado; antes dele, cada linha traz só o pedaço novo.
-    output = (after or before) if new.state in TOOL_END else output_tail(before + after)
-    if output:
-        extra["output"] = output
-    return RunLine(
-        "tool",
-        text=new.text or old.text,
-        name="shell",
-        state=new.state or old.state,
-        extra=extra,
-        delta=old.delta and new.delta,
-    )
-
-
-def _terminal_title(command: str) -> str:
-    flat = " ".join(command.split())
-    return flat if len(flat) <= 60 else flat[:59] + "…"
-
-
-def _terminal_rows(lines: list[RunLine], status: str, background: list[terminals.Background]) -> list[dict[str, str]]:
-    """As linhas da faixa acima do compositor: os comandos em curso e os que seguem em segundo plano."""
-    rows: list[dict[str, str]] = []
-    for line in live_tools(lines, "shell") if status == "running" else []:
-        call = line.extra.get("call")
-        if isinstance(call, str):
-            title = str(line.extra.get("description") or line.extra.get("command") or line.text or "Comando")
-            rows.append({"id": f"run:{call}", "title": _terminal_title(title), "state": "running", "call": call})
-    rows.extend(
-        {"id": item.id, "title": _terminal_title(item.command), "state": "background", "call": item.call}
-        for item in background
-    )
-    return rows
-
-
-def _join_answer(previous: str, incoming: str) -> str:
-    if not incoming:
-        return previous
-    if not previous:
-        return incoming
-    if incoming == previous or incoming.startswith(previous):
-        return incoming
-    if previous.startswith(incoming):
-        return previous
-    if incoming in previous:
-        return previous
-    if previous in incoming:
-        return incoming
-    return previous + incoming
-
-
-def render_line(line: RunLine) -> str:
-    payload: dict[str, object]
-    if line.kind == "assistant":
-        payload = {"kind": "assistant", "text": line.text}
-    elif line.kind == "user":
-        payload = {"kind": "user", "text": line.text}
-        if line.state == "steer":
-            payload["mark"] = "Direcionamento"
-        elif line.state == "queued":
-            payload["mark"] = "Na fila"
-    elif line.kind == "tool":
-        payload = {"kind": "tool", "name": line.name, "state": line.state}
-        added = line.extra.get("added")
-        removed = line.extra.get("removed")
-        if isinstance(added, int) and isinstance(removed, int):
-            payload["added"] = added
-            payload["removed"] = removed
-    elif line.kind == "thinking":
-        payload = {"kind": "thinking", "text": line.text}
-    elif line.kind == "plan":
-        payload = {"kind": "plan", "name": line.name, "text": line.text, "state": line.state}
-    elif line.kind == "question":
-        options = line.extra.get("options")
-        payload = {
-            "kind": "question",
-            "text": line.text,
-            "options": list(options) if isinstance(options, list) else [],
-        }
-    elif line.kind == "image":
-        payload = {"kind": "image", "text": line.text or "Gerou uma imagem"}
-    elif line.kind == "todos":
-        todos = line.extra.get("todos")
-        payload = {"kind": "todos", "todos": list(todos) if isinstance(todos, list) else []}
-    else:
-        payload = {"kind": "status", "state": line.state}
-        if line.text:
-            payload["message"] = line.text
-    return json.dumps(payload, ensure_ascii=False)
-
-
-QUESTION_DONE = "Essa pergunta já foi respondida."
-QUESTION_INCOMPLETE = "Responda todas as perguntas."
 
 
 class _State:
@@ -416,6 +167,45 @@ class _State:
             for _ in range(depth):
                 self._lock.acquire()
             self._local.depth = depth
+
+
+def _same(old: object, new: tuple[object, ...]) -> bool:
+    return all(before is now for before, now in zip(old, new))  # type: ignore[call-overload]
+
+
+def _model_record(choice: object) -> tuple[str, tuple[tuple[str, str], ...]]:
+    """O modelo que a conversa grava: id (ou `auto`) e os pontos."""
+    ident = model_identity(choice)
+    if ident is None:
+        return "auto", ()
+    return ident, tuple(choice_param_map(choice).items())
+
+
+def _conversation_model(owned: LocalRun | None) -> object | None:
+    """O modelo gravado na conversa; `None` quando ela não gravou, e vale a escolha do espaço."""
+    if owned is None or not owned.model_id:
+        return None
+    if owned.model_id == "auto":
+        return "auto"
+    choice: dict[str, object] = {"id": owned.model_id}
+    if owned.model_params:
+        choice["params"] = [{"id": key, "value": value} for key, value in owned.model_params]
+    return choice
+
+
+def _carry(owned: LocalRun, item: LocalRun) -> None:
+    """A run seguinte do mesmo agente herda a conversa: conta, modo, título, aba, modelo e raízes."""
+    item.account = owned.account
+    item.mode = owned.mode
+    item.title = owned.title
+    item.tab_open = owned.tab_open
+    item.model_id = owned.model_id
+    item.model_params = owned.model_params
+    item.cwd = owned.cwd
+    item.dirs = owned.dirs
+    # A fila que ficou com a run anterior (devolvida por um flush que achou o agente ocupado) segue com a nova.
+    item.pending_followups = owned.pending_followups + item.pending_followups
+    owned.pending_followups = []
 
 
 def _guarded(method: Callable[..., object]) -> Callable[..., object]:
@@ -513,40 +303,40 @@ class Runs:
         folders = [] if main is None or not self._scope.space_name else [
             {"name": self._scope.space_name, "path": main.path}
         ]
-        return _json(200, {"folders": folders})
+        return as_json(200, {"folders": folders})
 
     def list_commands(self, folder_name: str) -> Outcome:
         main = self._space_main(folder_name)
         if main is None:
-            return _text(404, "Essa pasta não está na lista.")
+            return plain_text(404, "Essa pasta não está na lista.")
         if not self.is_dir(main.path):
-            return _text(404, "Essa pasta não existe.")
+            return plain_text(404, "Essa pasta não existe.")
         payload = {
             "commands": [
                 {"name": item.name, "description": item.label}
                 for item in listed_commands(self._root_paths())
             ]
         }
-        return _json(200, payload)
+        return as_json(200, payload)
 
     @_guarded
     def create(self, folder_name: str, prompt: str, phone_choice: object | None = None) -> Outcome:
         """Chat novo. `phone_choice` é a escolha do celular, já conferida na lista do espaço; sem ela, a do espaço."""
         if not self.gate.allows_local_run():
-            return _text(409, "Sem chave gravada, uma run local não começa.")
+            return plain_text(409, "Sem chave gravada, uma run local não começa.")
         if prompt.strip() == "":
-            return _text(400, "Informe o prompt.")
+            return plain_text(400, "Informe o prompt.")
         main = self._space_main(folder_name)
         if main is None:
-            return _text(404, "Essa pasta não está na lista.")
+            return plain_text(404, "Essa pasta não está na lista.")
         if not self.is_dir(main.path):
-            return _text(404, "Essa pasta não existe.")
+            return plain_text(404, "Essa pasta não existe.")
         key = self.read_key()
         if key is None:
-            return _text(409, "Sem chave gravada, uma run local não começa.")
+            return plain_text(409, "Sem chave gravada, uma run local não começa.")
         prepared, blocked = self._prepare_model(phone_choice)
         if blocked:
-            return _text(403, NOTICE_EMPTY)
+            return plain_text(403, NOTICE_EMPTY)
         cwd, dirs = self._effective_roots()
         request = RunRequest(key, cwd, self._for_agent(prompt), dirs)
         request.model = prepared
@@ -558,7 +348,7 @@ class Runs:
             with self._io():
                 opened = self.port.open(request)  # type: ignore[attr-defined]
         except Exception as exc:
-            return _text(502, explain(exc))
+            return plain_text(502, explain(exc))
         item = self.board.record(opened.agent_id, opened.run_id, "running", self._scope.space_name)
         item.account = request.account
         item.cwd = request.cwd
@@ -570,7 +360,7 @@ class Runs:
         item.lines.append(RunLine("user", text=prompt.strip()))
         self._set_focus(self._key(), item.agent_id)
         self.changes.bump()
-        return _json(
+        return as_json(
             201,
             {"agentId": item.agent_id, "runId": item.run_id, "status": item.status},
         )
@@ -589,7 +379,7 @@ class Runs:
                 if not item.agent_id.startswith("draft-")
             ]
         }
-        return _json(200, payload)
+        return as_json(200, payload)
 
     def _io(self):  # type: ignore[no-untyped-def]
         """Solta a trava do estado em volta de uma chamada à porta (SDK). Ao voltar, o estado pode ter mudado."""
@@ -724,7 +514,7 @@ class Runs:
                 prompts.append(seeded[1])
         text = text[: ERROR_LIMIT * 4]
         for prompt in prompts:
-            text = _without_shared(text, prompt)
+            text = without_shared(text, prompt)
         return text.strip()[:ERROR_LIMIT]
 
     @_guarded
@@ -745,13 +535,13 @@ class Runs:
     def follow(self, agent_id: str, run_id: str) -> Outcome:
         item = self.board.get(agent_id, run_id)
         if item is None:
-            return _text(404, "Essa run não existe.")
+            return plain_text(404, "Essa run não existe.")
         if item.status == "running":
             # O celular lê o fio inteiro: espera o pull em curso (o de outra leitura) em vez de devolver o fio velho.
             failed: list[BaseException] = []
             if not self._take(agent_id, run_id, patient=True, failed=failed):
                 # A mensagem é a do tipo do erro da porta; a frase fixa só vale para o que não cabe em nenhum.
-                return _text(502, explain(failed[0]) if failed else MESSAGES["other"])
+                return plain_text(502, explain(failed[0]) if failed else MESSAGES["other"])
             item = self.board.get(agent_id, run_id) or item
             if not item.lines or item.lines[-1].kind != "status":
                 item.lines.append(RunLine("status", state=item.status))
@@ -764,17 +554,17 @@ class Runs:
         )
         if body:
             body += "\n"
-        return _text(200, body)
+        return plain_text(200, body)
 
     @_guarded
     def send(self, agent_id: str, prompt: str, delivery: str = "steer", own_model: bool = False) -> Outcome:
         """Continua a conversa. Com `own_model` (pedido do celular), a run usa o modelo gravado nela."""
         if not self.board.knows(agent_id):
-            return _text(404, "Essa run não existe.")
+            return plain_text(404, "Essa run não existe.")
         if prompt.strip() == "":
-            return _text(400, "Informe o prompt.")
+            return plain_text(400, "Informe o prompt.")
         if agent_id in self._inflight:
-            return _text(409, SENDING)
+            return plain_text(409, SENDING)
         self._inflight.add(agent_id)
         try:
             return self._send(agent_id, prompt, delivery, own_model)
@@ -793,23 +583,23 @@ class Runs:
                     "",
                 )
                 if not folder:
-                    return _text(404, "Essa run não existe.")
+                    return plain_text(404, "Essa run não existe.")
                 return self.create(folder, prompt)
             return self._steer(agent_id, active, prompt)
         folder = next((item.folder for item in self.board.listed() if item.agent_id == agent_id), "")
         owned = next((item for item in self.board.listed() if item.agent_id == agent_id), None)
         prepared, blocked = self._prepare_model(_conversation_model(owned) if own_model else None)
         if blocked:
-            return _text(403, NOTICE_EMPTY)
+            return plain_text(403, NOTICE_EMPTY)
         try:
             run_id = self._continue(agent_id, prompt, prepared, owned)
         except AgentGone:
-            return _text(404, "O agente salvo não foi encontrado.")
+            return plain_text(404, "O agente salvo não foi encontrado.")
         except Exception as exc:
-            return _text(502, explain(exc))
+            return plain_text(502, explain(exc))
         if not self.board.knows(agent_id):
             # A conversa saiu do quadro durante a chamada (conta apagada, espaço trocado).
-            return _text(404, "Essa run não existe.")
+            return plain_text(404, "Essa run não existe.")
         item = self.board.record(agent_id, run_id, "running", folder)
         if owned is not None:
             _carry(owned, item)
@@ -817,7 +607,7 @@ class Runs:
         # O prompt semeado da edição só serve ao erro da primeira run do agente novo.
         self._seeds.pop(agent_id, None)
         self.changes.bump()
-        return _json(
+        return as_json(
             201,
             {"agentId": item.agent_id, "runId": item.run_id, "status": item.status},
         )
@@ -829,21 +619,21 @@ class Runs:
         O resultado entra no fio como linha `summary`. Usa `_inflight` e `_io()` como o `send`, e não barra o cancelar.
         """
         if not self.board.knows(agent_id):
-            return _text(404, "Essa run não existe.")
+            return plain_text(404, "Essa run não existe.")
         active = self.board.active(agent_id)
         if active is not None and active.status == "running":
-            return _text(409, SUMMARY_RUNNING)
+            return plain_text(409, SUMMARY_RUNNING)
         if agent_id in self._inflight:
-            return _text(409, SENDING)
+            return plain_text(409, SENDING)
         if agent_id in self._cancelling:
-            return _text(409, CANCELLING)
+            return plain_text(409, CANCELLING)
         owned = next((item for item in self.board.listed() if item.agent_id == agent_id), None)
         if agent_id.startswith("draft-") or not any(line.kind == "user" for line in self.board.thread(agent_id)):
             # Sem conversa não há o que resumir: nada é chamado, o fio não muda e nenhuma run abre.
-            return _json(200, {"summarized": False})
+            return as_json(200, {"summarized": False})
         prepared, blocked = self._prepare_model(_conversation_model(owned))
         if blocked:
-            return _text(403, NOTICE_EMPTY)
+            return plain_text(403, NOTICE_EMPTY)
         cwd, dirs = self._resume_roots(owned)
         request = RunRequest(self.read_key() or "", cwd, "", dirs)
         request.model = prepared
@@ -857,13 +647,13 @@ class Runs:
                 with self._io():
                     text = self.port.summarize(request)  # type: ignore[attr-defined]
             except AgentGone:
-                return _text(404, "O agente salvo não foi encontrado.")
+                return plain_text(404, "O agente salvo não foi encontrado.")
             except Exception as exc:
-                return _text(502, explain(exc))
+                return plain_text(502, explain(exc))
             owned = next((item for item in self.board.listed() if item.agent_id == agent_id), None)
             if owned is None:
                 # A conversa saiu do quadro durante a chamada (conta apagada, espaço trocado).
-                return _text(404, "Essa run não existe.")
+                return plain_text(404, "Essa run não existe.")
             owned.lines.append(RunLine("summary", text=text))
         finally:
             self._inflight.discard(agent_id)
@@ -871,7 +661,7 @@ class Runs:
         self.changes.bump()
         self.on_lines(agent_id)
         self.on_settled(agent_id)
-        return _json(200, {"summarized": True})
+        return as_json(200, {"summarized": True})
 
     @_guarded
     def edit(self, agent_id: str, line: object, original: str, text: str) -> Outcome:
@@ -883,34 +673,34 @@ class Runs:
         Usa `_inflight` e `_io()` como o `send`, e não barra o cancelar de outra conversa. Falha da porta não muda nada.
         """
         if not self.board.knows(agent_id):
-            return _text(404, "Essa run não existe.")
+            return plain_text(404, "Essa run não existe.")
         if text.strip() == "":
-            return _text(400, "Informe o prompt.")
+            return plain_text(400, "Informe o prompt.")
         active = self.board.active(agent_id)
         if active is not None and active.status == "running":
-            return _text(409, EDIT_RUNNING)
+            return plain_text(409, EDIT_RUNNING)
         if agent_id in self._summarizing:
-            return _text(409, EDIT_SUMMARIZING)
+            return plain_text(409, EDIT_SUMMARIZING)
         if agent_id in self._inflight:
-            return _text(409, SENDING)
+            return plain_text(409, SENDING)
         if agent_id in self._cancelling:
-            return _text(409, CANCELLING)
+            return plain_text(409, CANCELLING)
         thread = self.board.thread(agent_id)
-        index = _line_index(line)
+        index = line_index(line)
         if index is None or not 0 <= index < len(thread):
-            return _text(409, EDIT_CHANGED)
+            return plain_text(409, EDIT_CHANGED)
         target = thread[index]
         if target.kind != "user" or target.state != "" or target.text.strip() != original.strip():
-            return _text(409, EDIT_CHANGED)
+            return plain_text(409, EDIT_CHANGED)
         if not self.gate.allows_local_run():
-            return _text(409, "Sem chave gravada, uma run local não começa.")
+            return plain_text(409, "Sem chave gravada, uma run local não começa.")
         key = self.read_key()
         if key is None:
-            return _text(409, "Sem chave gravada, uma run local não começa.")
+            return plain_text(409, "Sem chave gravada, uma run local não começa.")
         owned = next((item for item in self.board.listed() if item.agent_id == agent_id), None)
         prepared, blocked = self._prepare_model(_conversation_model(owned))
         if blocked:
-            return _text(403, NOTICE_EMPTY)
+            return plain_text(403, NOTICE_EMPTY)
         first = next(position for position, entry in enumerate(thread) if entry.kind == "user" and entry.state == "")
         kept = list(thread[:index])
         waiting = [entry for run in self.board.runs_of(agent_id) for entry in run.pending_followups if entry.strip()]
@@ -940,7 +730,7 @@ class Runs:
                 with self._io():
                     opened = self.port.open(request)  # type: ignore[attr-defined]
             except Exception as exc:
-                return _text(502, explain(exc))
+                return plain_text(502, explain(exc))
             # Com a trava de volta, o fio pode ter mudado. O agente novo que ficou para trás é órfão no SDK, como no `send`.
             current = self.board.thread(agent_id)
             still = self.board.active(agent_id)
@@ -950,7 +740,7 @@ class Runs:
                 or current[index] is not target
                 or (still is not None and still.status == "running")
             ):
-                return _text(409, EDIT_CHANGED)
+                return plain_text(409, EDIT_CHANGED)
             owned = next((item for item in self.board.listed() if item.agent_id == agent_id), owned)
             item = LocalRun(opened.agent_id, opened.run_id, "running", owned.folder if owned is not None else "")
             if owned is not None:
@@ -987,27 +777,27 @@ class Runs:
         # O agente velho sai do índice e o arquivo dele é apagado na mesma gravação (`retired`).
         self.on_lines(agent_id)
         self.on_settled(item.agent_id)
-        return _json(201, {"agentId": item.agent_id, "runId": item.run_id, "status": item.status})
+        return as_json(201, {"agentId": item.agent_id, "runId": item.run_id, "status": item.status})
 
     @_guarded
     def pending_question(self, agent_id: str) -> Outcome:
         """A pergunta que segura a run deste agente, para o celular. `204` sem pergunta."""
         if not self.board.knows(agent_id):
-            return _text(404, "Essa run não existe.")
+            return plain_text(404, "Essa run não existe.")
         pending = self.questions.pending(agent_id)
         if pending is None:
-            return _text(204, "")
-        return _json(200, {"id": pending.id, "title": pending.title, "questions": pending.items})
+            return plain_text(204, "")
+        return as_json(200, {"id": pending.id, "title": pending.title, "questions": pending.items})
 
     @_guarded
     def answer_question(self, agent_id: str, payload: dict[str, object]) -> Outcome:
         """A resposta do celular. Vale a primeira, do editor ou do celular: o `id` diz qual pergunta é."""
         if not self.board.knows(agent_id):
-            return _text(404, "Essa run não existe.")
+            return plain_text(404, "Essa run não existe.")
         pending = self.questions.pending(agent_id)
         question_id = payload.get("id")
         if pending is None or not isinstance(question_id, str) or question_id != pending.id:
-            return _text(409, QUESTION_DONE)
+            return plain_text(409, QUESTION_DONE)
         if payload.get("skip") is True:
             taken = self.questions.skip_by_id(agent_id, question_id)
             given: list[str] = []
@@ -1015,28 +805,28 @@ class Runs:
             raw = payload.get("answers")
             given = [item.strip() for item in raw if isinstance(item, str)] if isinstance(raw, list) else []
             if len(given) != len(pending.items) or not all(given):
-                return _text(400, QUESTION_INCOMPLETE)
+                return plain_text(400, QUESTION_INCOMPLETE)
             taken = self.questions.answer_by_id(agent_id, question_id, given)
         if taken is None:
-            return _text(409, QUESTION_DONE)
+            return plain_text(409, QUESTION_DONE)
         state = "skipped" if taken.skipped else "answered"
         self._record_question(agent_id, taken.title, taken.items, given, state, phone=True)
         self.on_lines(agent_id)
         self.changes.bump()
-        return _json(200, {"id": taken.id, "status": state})
+        return as_json(200, {"id": taken.id, "status": state})
 
     @_guarded
     def cancel(self, agent_id: str, run_id: str) -> Outcome:
         item = self.board.get(agent_id, run_id)
         if item is None:
-            return _text(404, "Essa run não existe.")
+            return plain_text(404, "Essa run não existe.")
         if item.status != "running":
-            return _text(409, "Essa run já não pode ser cancelada.")
+            return plain_text(409, "Essa run já não pode ser cancelada.")
         if item.reattach:
             # A porta ainda não tem esta run: o cancelar falharia sem dizer por quê.
-            return _text(409, REATTACHING)
+            return plain_text(409, REATTACHING)
         if agent_id in self._cancelling:
-            return _text(409, CANCELLING)
+            return plain_text(409, CANCELLING)
         self._cancelling.add(agent_id)
         try:
             return self._cancel(agent_id, run_id, item)
@@ -1061,13 +851,13 @@ class Runs:
                 # A run segue em curso: a fila volta, e só para um item que ainda está em curso.
                 item.pending_followups = waiting + item.pending_followups
                 if getattr(exc, "code", "") == "timeout":
-                    return _text(504, CANCEL_TIMEOUT)
-                return _text(502, explain(exc))
+                    return plain_text(504, CANCEL_TIMEOUT)
+                return plain_text(502, explain(exc))
             # Terminou sozinha enquanto cancelava: o resultado é o estado real, e a fila segue descartada.
             if waiting:
                 self._drop_queue(agent_id, item, waiting)
             self.changes.bump()
-            return _json(200, {"status": item.status})
+            return as_json(200, {"status": item.status})
         if waiting:
             self._drop_queue(agent_id, item, waiting)
         # Último pull: traz a linha final do SDK (`cancelled`) e solta a run.
@@ -1079,7 +869,7 @@ class Runs:
             self._prune_pulls()
             self.on_settled(agent_id)
         self.changes.bump()
-        return _json(200, {"status": item.status})
+        return as_json(200, {"status": item.status})
 
     def _drop_queue(self, agent_id: str, item: LocalRun, waiting: list[str]) -> None:
         """Cancelar descarta a fila «Na fila». Os pedidos ficam no fio, marcados, e uma linha avisa."""
@@ -1140,7 +930,7 @@ class Runs:
             thread = raw.get("thread")
             if isinstance(thread, list):
                 for line in thread:
-                    parsed = _line_from_json(line)
+                    parsed = line_from_json(line)
                     if parsed is not None:
                         item.lines.append(parsed)
             self.board.hold(item)
@@ -1530,13 +1320,13 @@ class Runs:
             "placeholder": PLACEHOLDER,
             "header": view["header"],
             "steps": view["steps"],
-            "terminals": _terminal_rows(lines, status, background),
+            "terminals": terminal_rows(lines, status, background),
             "threadHtml": view["html"],
             "sendLabel": view["sendLabel"],
             "working": status == "running",
             "asking": pending is not None,
             "summarizing": focus is not None and focus.agent_id in self._summarizing,
-            "runError": _run_error(lines, status),
+            "runError": run_error(lines, status),
             "notice": notice,
             "refused": self._refused,
             "error": self._error,
@@ -1623,12 +1413,12 @@ class Runs:
     def _queue(self, agent_id: str, active: LocalRun, prompt: str) -> Outcome:
         if agent_id in self._cancelling:
             # A fila foi descartada com o cancelar: o que entrar agora escaparia do descarte.
-            return _text(409, CANCELLING)
+            return plain_text(409, CANCELLING)
         text = prompt.strip()
         active.pending_followups.append(text)
         active.lines.append(RunLine("user", text=text, state="queued", extra={"followup": True}))
         self.changes.bump()
-        return _json(
+        return as_json(
             200,
             {"agentId": agent_id, "runId": active.run_id, "status": "running"},
         )
@@ -1636,19 +1426,19 @@ class Runs:
     def _steer(self, agent_id: str, active: LocalRun, prompt: str) -> Outcome:
         steer = getattr(self.port, "steer", None)
         if steer is None:
-            return _text(422, REFUSED)
+            return plain_text(422, REFUSED)
         text = prompt.strip()
         try:
             with self._io():
                 accepted = steer(agent_id, active.run_id, self._for_agent(prompt))
         except Exception as exc:
-            return _text(502, explain(exc, entered=False))
+            return plain_text(502, explain(exc, entered=False))
         if accepted is False:
-            return _text(422, REFUSED)
+            return plain_text(422, REFUSED)
         if accepted == "followup":
             if agent_id in self._cancelling or active.status == "cancelled":
                 # Cancelar em curso (ou feito): o texto não vira continuação depois do Parar.
-                return _text(409, CANCELLING)
+                return plain_text(409, CANCELLING)
             # SDK: a run não engoliu o texto agora — entra quando ela terminar.
             active.pending_followups.append(text)
             active.lines.append(RunLine("user", text=text, state="steer", extra={"followup": True}))
@@ -1656,7 +1446,7 @@ class Runs:
                 # A run acabou durante a chamada: ninguém mais vai soltar a fila. O `send` já marcou `_inflight`.
                 self._flush_followups(active, marked=True)
             self.changes.bump()
-            return _json(
+            return as_json(
                 200,
                 {"agentId": agent_id, "runId": active.run_id, "status": "running"},
             )
@@ -1667,7 +1457,7 @@ class Runs:
                 self._prune_pulls()
         active.lines.append(RunLine("user", text=text, state="steer"))
         self.changes.bump()
-        return _json(
+        return as_json(
             200,
             {"agentId": agent_id, "runId": active.run_id, "status": "running"},
         )
@@ -1701,11 +1491,11 @@ class Runs:
             waiting = self._waiting_lines(agent_id, active.pending_followups)
             line = next((entry for entry in waiting if entry.text == text), None)
         if active is None or line is None:
-            return _json(200, {"sent": False})
+            return as_json(200, {"sent": False})
         if agent_id in self._inflight:
-            return _text(409, SENDING)
+            return plain_text(409, SENDING)
         if agent_id in self._cancelling:
-            return _text(409, CANCELLING)
+            return plain_text(409, CANCELLING)
         position = active.pending_followups.index(text)
         del active.pending_followups[position]
         taken = self._take_line(agent_id, line)
@@ -2375,149 +2165,3 @@ class Runs:
         if extra.strip() == "":
             return body
         return f"{body}\n\n{extra.strip()}"
-
-
-def _same(old: object, new: tuple[object, ...]) -> bool:
-    return all(before is now for before, now in zip(old, new))  # type: ignore[call-overload]
-
-
-def _seed_messages(kept: list[RunLine]) -> list[tuple[str, str]]:
-    """As mensagens que o modelo guardava, em texto: usuário e assistente (e o resumo, se houver).
-
-    Com uma linha `summary` mantida, vale o resumo e só o que veio depois dele. Fora: ferramenta, pensamento, plano,
-    pergunta, imagem, status e o pedido descartado.
-    """
-    summaries = [index for index, line in enumerate(kept) if line.kind == "summary" and line.text.strip()]
-    messages: list[tuple[str, str]] = []
-    rest = kept
-    if summaries:
-        messages.append(("Resumo da conversa anterior", kept[summaries[-1]].text.strip()))
-        rest = kept[summaries[-1] + 1 :]
-    for line in rest:
-        text = line.text.strip()
-        if not text:
-            continue
-        if line.kind == "user" and line.state != "dropped":
-            messages.append(("Usuário", text))
-        elif line.kind == "assistant":
-            messages.append(("Assistente", text))
-    return messages
-
-
-def seed_prompt(kept: list[RunLine], edited: str, limit: int | None = None) -> tuple[str, bool]:
-    """O primeiro prompt do agente novo: as mensagens anteriores como transcrição e, depois, o texto editado.
-
-    Sem mensagem anterior (editar a primeira) o prompt é só `edited`. Passando de `limit` caracteres, corta as trocas
-    mais antigas, inteiras (uma troca começa numa mensagem do usuário); a última, se ainda não couber, perde o começo.
-    Devolve o prompt e se houve corte.
-    """
-    messages = _seed_messages(kept)
-    if not messages:
-        return edited, False
-    cap = SEED_LIMIT if limit is None else limit
-    groups: list[list[str]] = []
-    for role, text in messages:
-        block = f"{role}: {text}"
-        if role == "Usuário" or not groups:
-            groups.append([block])
-        else:
-            groups[-1].append(block)
-
-    def size() -> int:
-        return sum(len(block) + 2 for group in groups for block in group)
-
-    trimmed = False
-    while len(groups) > 1 and size() > cap:
-        groups.pop(0)
-        trimmed = True
-    body = "\n\n".join(block for group in groups for block in group)
-    if len(body) > cap:
-        body = "…" + body[len(body) - max(cap - 1, 0) :] if cap > 1 else ""
-        trimmed = True
-    if not body:
-        return edited, trimmed
-    return f"{SEED_HEAD}\n\n{body}\n\n{SEED_TAIL}\n{edited}", trimmed
-
-
-def _line_index(raw: object) -> int | None:
-    """O índice de linha que o webview manda: inteiro (ou texto de dígitos); qualquer outra coisa não vale."""
-    if isinstance(raw, bool):
-        return None
-    if isinstance(raw, int):
-        return raw
-    if isinstance(raw, str) and raw.strip().isdigit():
-        return int(raw.strip())
-    return None
-
-
-def _without_shared(text: str, prompt: str) -> str:
-    """Tira de `text` todo trecho de pelo menos `PROMPT_MIN` caracteres que também está em `prompt`.
-
-    Prompt curto demais ("oi") some de dentro de palavras: só o que é longo o bastante é tirado.
-    """
-    if len(prompt) < PROMPT_MIN:
-        return text
-    kept: list[str] = []
-    index = 0
-    while index < len(text):
-        end = index + PROMPT_MIN
-        if end <= len(text) and text[index:end] in prompt:
-            while end < len(text) and text[index : end + 1] in prompt:
-                end += 1
-            index = end
-            continue
-        kept.append(text[index])
-        index += 1
-    return "".join(kept)
-
-
-def _run_error(lines: list[RunLine], status: str) -> dict[str, str] | None:
-    """O erro da última run para o aviso acima do compositor. Some com a run em curso, com o X e com a ação seguinte."""
-    if status == "running" or not lines:
-        return None
-    last = lines[-1]
-    if last.kind != "status" or last.state != "error" or last.extra.get("dismissed"):
-        return None
-    code = last.extra.get("code")
-    request = last.extra.get("request_id")
-    return {
-        "title": "Falha na run",
-        "message": last.text or RUN_FAILED,
-        "code": code if isinstance(code, str) else "",
-        "requestId": request if isinstance(request, str) else "",
-    }
-
-
-def _model_record(choice: object) -> tuple[str, tuple[tuple[str, str], ...]]:
-    """O modelo que a conversa grava: id (ou `auto`) e os pontos."""
-    ident = model_identity(choice)
-    if ident is None:
-        return "auto", ()
-    return ident, tuple(choice_param_map(choice).items())
-
-
-def _conversation_model(owned: LocalRun | None) -> object | None:
-    """O modelo gravado na conversa; `None` quando ela não gravou, e vale a escolha do espaço."""
-    if owned is None or not owned.model_id:
-        return None
-    if owned.model_id == "auto":
-        return "auto"
-    choice: dict[str, object] = {"id": owned.model_id}
-    if owned.model_params:
-        choice["params"] = [{"id": key, "value": value} for key, value in owned.model_params]
-    return choice
-
-
-def _carry(owned: LocalRun, item: LocalRun) -> None:
-    """A run seguinte do mesmo agente herda a conversa: conta, modo, título, aba, modelo e raízes."""
-    item.account = owned.account
-    item.mode = owned.mode
-    item.title = owned.title
-    item.tab_open = owned.tab_open
-    item.model_id = owned.model_id
-    item.model_params = owned.model_params
-    item.cwd = owned.cwd
-    item.dirs = owned.dirs
-    # A fila que ficou com a run anterior (devolvida por um flush que achou o agente ocupado) segue com a nova.
-    item.pending_followups = owned.pending_followups + item.pending_followups
-    owned.pending_followups = []

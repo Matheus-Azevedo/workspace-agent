@@ -17,7 +17,7 @@ from contextvars import ContextVar
 from workspace_agent.agent import terminals
 from workspace_agent.core.domain import AgentGone, RunLine, output_tail
 from workspace_agent.agent.questions import Questions, parse_items
-from workspace_agent.agent.runs import ORPHAN_CODE, REATTACH_FAILED, RUN_FAILED, Opened, RunRequest, explain
+from workspace_agent.agent.run_types import ORPHAN_CODE, Opened, REATTACH_FAILED, RUN_FAILED, RunRequest, explain
 
 SDK_NAME = "cursor-sdk"
 RUNTIME = "local"

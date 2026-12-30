@@ -10,7 +10,8 @@ import pytest
 from workspace_agent.__main__ import start, stop
 from conftest import space_scope
 from workspace_agent.accounts.keys import write_key
-from workspace_agent.agent.runs import Opened, RunRequest, Runs
+from workspace_agent.agent.run_types import Opened, RunRequest
+from workspace_agent.agent.runs import Runs
 from workspace_agent.agent.sdk_run import lines_from_message
 from workspace_agent.core.domain import Folder, KeyGate, KeyRecord
 from workspace_agent.core.domain import RunLine

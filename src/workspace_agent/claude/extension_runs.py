@@ -14,7 +14,8 @@ from pathlib import Path
 
 from workspace_agent.core.domain import EXTENSION_AGENT_PREFIX, RunLine, Scope
 from workspace_agent.claude.extension_sessions import Note, list_sessions, read_thread
-from workspace_agent.agent.runs import Outcome, render_line
+from workspace_agent.agent.run_types import Outcome
+from workspace_agent.agent.transcript import render_line
 
 READ_ONLY = "Este espaço é somente leitura no celular. Continue a conversa na extensão do Claude, no computador."
 NO_RUN = "Essa run não existe."

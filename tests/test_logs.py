@@ -164,7 +164,7 @@ def test_logs_run_failure_omits_prompt(tmp_path: Path) -> None:
 def test_logs_include_run_return_and_response(tmp_path: Path) -> None:
     from workspace_agent.core.domain import RunLine
     from workspace_agent.accounts.keys import write_key
-    from workspace_agent.agent.runs import Opened
+    from workspace_agent.agent.run_types import Opened
 
     class _Port:
         def open(self, _request: object) -> Opened:

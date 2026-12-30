@@ -18,7 +18,8 @@ from workspace_agent.agent.chat import (
 )
 from workspace_agent.accounts.keys import read_platform_key
 from workspace_agent.agent.models import ModelOption, ModelParam, ModelValue
-from workspace_agent.agent.runs import RunRequest, Runs
+from workspace_agent.agent.run_types import RunRequest
+from workspace_agent.agent.runs import Runs
 from workspace_agent.agent.sdk_run import SdkPort, lines_from_message
 from workspace_agent.core.copy_store import persist_copy, put_account, sign_out, write_conversations
 from workspace_agent.core.domain import AgentGone, Folder, KeyGate, KeyRecord, LocalRun, RunLine

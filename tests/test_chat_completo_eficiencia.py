@@ -32,7 +32,7 @@ from workspace_agent.core.copy_store import (
     read_conversations,
     write_conversations,
 )
-from workspace_agent.agent.runs import SOURCES_TTL, Runs
+from workspace_agent.agent.runs import Runs, SOURCES_TTL
 from workspace_agent.core.domain import RunLine
 from workspace_agent.space.http import Listener
 

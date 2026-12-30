@@ -250,7 +250,7 @@ class _SlowPort:
         self._count = 0
 
     def open(self, request: object) -> object:
-        from workspace_agent.agent.runs import Opened
+        from workspace_agent.agent.run_types import Opened
 
         self.opened.append(request)
         self._count += 1
@@ -362,7 +362,7 @@ def test_espaco_outra_conta_ativa_no_arquivo(tmp_path: Path) -> None:
 
 def test_espaco_duas_conversas_em_paralelo(monkeypatch: pytest.MonkeyPatch) -> None:
     import fake_sdk
-    from workspace_agent.agent.runs import RunRequest
+    from workspace_agent.agent.run_types import RunRequest
     from workspace_agent.agent.sdk_run import SdkPort
 
     sdk = fake_sdk.install(monkeypatch)
@@ -396,7 +396,8 @@ def test_espaco_run_com_dois_diretorios(tmp_path: Path, monkeypatch: pytest.Monk
     from conftest import space_scope
     from test_run import _Port
     from workspace_agent.core.domain import KeyGate, KeyRecord
-    from workspace_agent.agent.runs import RunRequest, Runs
+    from workspace_agent.agent.run_types import RunRequest
+    from workspace_agent.agent.runs import Runs
     from workspace_agent.agent.sdk_run import SdkPort
 
     first, second = _dirs(tmp_path, "a", "b")

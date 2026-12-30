@@ -197,7 +197,7 @@ class _SpacePort:
         self._count = 0
 
     def open(self, request: object) -> object:
-        from workspace_agent.agent.runs import Opened
+        from workspace_agent.agent.run_types import Opened
 
         self.opened.append(request)
         self._count += 1

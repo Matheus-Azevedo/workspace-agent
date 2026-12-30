@@ -27,18 +27,14 @@ from conftest import saved_records, space_scope
 from test_chat import _hold, _runs
 from test_chat_confiavel import KEY, PROMPT, WORKSPACE, _create, _settle, _until
 from test_run import _Port
+from workspace_agent.agent import run_types
 from workspace_agent.agent import runs as runs_module
 from workspace_agent.agent import sdk_run
 from workspace_agent.agent.chat import thread_view
 from workspace_agent.core.copy_store import write_conversations
 from workspace_agent.core.domain import AgentGone, Folder, KeyGate, KeyRecord, RunLine
-from workspace_agent.agent.runs import (
-    ORPHAN_NOTE,
-    REATTACH_BACKOFF,
-    REATTACH_FAILED,
-    REATTACHING,
-    Runs,
-)
+from workspace_agent.agent.run_types import REATTACH_FAILED
+from workspace_agent.agent.runs import ORPHAN_NOTE, REATTACHING, REATTACH_BACKOFF, Runs
 from workspace_agent.agent.sdk_run import RunStartError, SdkPort
 
 
@@ -717,7 +713,7 @@ def test_offset_desconhecido_vira_erro_com_frase_fixa(world: World) -> None:
     runs.reattach()
     item = _settle(runs, agent, run)
     [error] = [line for line in item.lines if line.kind == "status" and line.state == "error"]
-    assert item.status == "error" and error.text == runs_module.RUN_FAILED
+    assert item.status == "error" and error.text == run_types.RUN_FAILED
 
 
 # -- 4.5: concorrência do lock de pull por run -----------------------------------------------------
@@ -795,7 +791,7 @@ def test_porta_reattach_idempotente_um_leitor(world: World) -> None:
     saved = world.saved_offset()
     world.sdk.restart_process()
     port, _runs = world.boot()
-    request = runs_module.RunRequest(KEY, WORKSPACE, "")
+    request = run_types.RunRequest(KEY, WORKSPACE, "")
     request.account, request.agent_id, request.run_id, request.offset = "ana", agent, run, saved
     failures: list[BaseException] = []
 
@@ -838,7 +834,7 @@ def test_observe_nao_abre_segundo_consumidor_com_a_run_em_curso(world: World) ->
     assert root is not None
     sdk.default_script.clear()
     port, runs = world.boot()
-    request = runs_module.RunRequest(KEY, WORKSPACE, "")
+    request = run_types.RunRequest(KEY, WORKSPACE, "")
     request.account, request.agent_id, request.run_id, request.offset = "ana", agent, run, sdk.offset_of(root, 0)
     port.reattach(request)
     for _ in range(5):

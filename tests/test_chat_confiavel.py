@@ -20,7 +20,9 @@ from test_chat import _hold, _runs
 from test_run import _Port
 from workspace_agent.agent import sdk_run
 from workspace_agent.agent import runs as runs_module
-from workspace_agent.agent.runs import CANCELLING, MESSAGES, QUEUE_DROPPED_MARK, RUN_FAILED, Runs, explain
+from workspace_agent.agent.chat import QUEUE_DROPPED_MARK
+from workspace_agent.agent.run_types import CANCELLING, MESSAGES, RUN_FAILED, explain
+from workspace_agent.agent.runs import Runs
 from workspace_agent.agent.sdk_run import RunStartError, SdkPort, classify
 from workspace_agent.core.copy_store import write_conversations
 from workspace_agent.core.domain import Folder, KeyGate, KeyRecord, LocalRun, RunLine
@@ -73,7 +75,7 @@ def _settle(runs: Runs, agent: str, run: str, timeout: float = 3.0):
 
 
 def _request(prompt: str = "oi", cwd: str = "/disco/a", agent_id: str = "") -> object:
-    from workspace_agent.agent.runs import RunRequest
+    from workspace_agent.agent.run_types import RunRequest
 
     request = RunRequest(KEY, cwd, prompt)
     request.account = "ana"
@@ -572,7 +574,7 @@ def test_chat_dispensar_e_reabrir(tmp_path: Path) -> None:
 
 
 def test_chat_erro_chega_ao_celular_com_a_mensagem() -> None:
-    from workspace_agent.agent.runs import render_line
+    from workspace_agent.agent.transcript import render_line
 
     line = RunLine("status", text="cota estourada", state="error", extra={"request_id": "r-9"})
     assert json.loads(render_line(line)) == {"kind": "status", "state": "error", "message": "cota estourada"}
@@ -583,7 +585,7 @@ def test_chat_erro_chega_ao_celular_com_a_mensagem() -> None:
 
 
 def test_run_segunda_acao_no_mesmo_agente_devolve_409(stack, monkeypatch: pytest.MonkeyPatch) -> None:
-    from workspace_agent.agent.runs import SENDING
+    from workspace_agent.agent.run_types import SENDING
 
     sdk, _port, runs = stack
     monkeypatch.setitem(sdk_run.DEADLINES, "send", 1.0)
@@ -675,7 +677,7 @@ def test_run_pull_em_curso_nao_trava_nem_duplica() -> None:
 
 
 def test_run_cancelar_duas_vezes_no_mesmo_agente_devolve_409(stack, monkeypatch: pytest.MonkeyPatch) -> None:
-    from workspace_agent.agent.runs import CANCELLING
+    from workspace_agent.agent.run_types import CANCELLING
 
     sdk, _port, runs = stack
     monkeypatch.setattr(sdk_run, "CONFIRM_WAIT", 0.8)

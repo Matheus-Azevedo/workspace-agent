@@ -19,25 +19,14 @@ from fake_ports import SummarizeMixin, port_with
 from conftest import saved_text, space_scope
 from test_chat import _hold, _ResumePort, _runs
 from test_chat_confiavel import KEY, WORKSPACE, _settle
-from workspace_agent.agent import runs as runs_module
+from workspace_agent.agent import transcript
 from workspace_agent.agent import sdk_run
 from workspace_agent.core.copy_store import read_conversations, write_conversations
 from workspace_agent.core.domain import Folder, KeyGate, KeyRecord, LocalRun, RunBoard, RunLine
-from workspace_agent.agent.runs import (
-    CANCELLING,
-    EDIT_CHANGED,
-    EDIT_RUNNING,
-    EDIT_SUMMARIZING,
-    MESSAGES,
-    QUEUE_DROPPED_MARK,
-    SEED_HEAD,
-    SEED_NOTICE,
-    SEED_TAIL,
-    SENDING,
-    Opened,
-    Runs,
-    seed_prompt,
-)
+from workspace_agent.agent.chat import QUEUE_DROPPED_MARK
+from workspace_agent.agent.run_types import CANCELLING, MESSAGES, Opened, SENDING
+from workspace_agent.agent.runs import EDIT_CHANGED, EDIT_RUNNING, EDIT_SUMMARIZING, Runs, SEED_NOTICE
+from workspace_agent.agent.transcript import SEED_HEAD, SEED_TAIL, seed_prompt
 from workspace_agent.agent.sdk_run import SdkPort
 
 PAIRS = (
@@ -455,7 +444,7 @@ def test_editar_cursor_transcricao_corta_o_mais_antigo_e_avisa(monkeypatch: pyte
     )
     runs, port = _edit_runs()
     _talk(runs, pairs=pairs)
-    monkeypatch.setattr(runs_module, "SEED_LIMIT", 130)
+    monkeypatch.setattr(transcript, "SEED_LIMIT", 130)
     assert runs.edit("agent-1", _user_at(runs, "agent-1", 3), "pergunta número quatro", "quarta reescrita").status == 201
     prompt = port.opened[0].prompt
     body = prompt.split(f"{SEED_HEAD}\n\n", 1)[1].split(f"\n\n{SEED_TAIL}", 1)[0]

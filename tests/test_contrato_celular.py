@@ -16,8 +16,8 @@ import pytest
 
 from test_espacos import _close, _done_port, _machine, _open_space, _space
 from test_guia import _ask, _guide
-from workspace_agent.agent import chat, runs
-from workspace_agent.agent.runs import Outcome
+from workspace_agent.agent import chat, run_types, runs
+from workspace_agent.agent.run_types import Outcome
 from workspace_agent.claude import extension_runs
 from workspace_agent.machine import guide as guide_module
 from workspace_agent.network import api_contract, api_log
@@ -100,15 +100,15 @@ def test_codigos_seguem_as_frases_do_codigo() -> None:
         http_module.NO_ROUTE: "route_not_found",
         http_module.NO_KEY: "no_key",
         extension_runs.READ_ONLY: "read_only",
-        runs.SENDING: "busy",
-        runs.CANCELLING: "busy",
+        run_types.SENDING: "busy",
+        run_types.CANCELLING: "busy",
         runs.REATTACHING: "busy",
         runs.QUESTION_DONE: "question_done",
         runs.QUESTION_INCOMPLETE: "question_incomplete",
     }
     for text, code in phrases.items():
         assert error_code(418, text) == code
-    source = Path(runs.__file__).read_text(encoding="utf-8")
+    source = "".join(path.read_text(encoding="utf-8") for path in Path(run_types.__file__).parent.glob("*.py"))
     for text in api_contract.BY_TEXT:
         if error_code(418, text) in {"prompt_required", "conversation_not_found", "not_running"}:
             assert f'"{text}"' in source

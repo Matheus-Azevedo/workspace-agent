@@ -5,7 +5,7 @@ from pathlib import Path
 from workspace_agent.__main__ import start, stop
 from workspace_agent.accounts.keys import write_key
 from workspace_agent.agent.models import ModelOption, ModelParam, ModelValue
-from workspace_agent.agent.runs import Opened
+from workspace_agent.agent.run_types import Opened
 from conftest import with_credential
 
 

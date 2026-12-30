@@ -46,7 +46,8 @@ from workspace_agent.agent.models import (
     models_document,
 )
 from workspace_agent.network.phone import Phone
-from workspace_agent.agent.runs import Outcome, Runs
+from workspace_agent.agent.run_types import Outcome
+from workspace_agent.agent.runs import Runs
 from workspace_agent.network.send_once import SEND_FIELD, SendOnce
 from workspace_agent.network.tunnel import Tunnel
 

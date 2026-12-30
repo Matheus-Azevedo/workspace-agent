@@ -66,3 +66,7 @@ A suíte já cobre envio repetido, cancelamento, fila, retomada e bridge pendura
 - Outro põe várias conversas enviando, cancelando e lendo o documento ao mesmo tempo, com o SDK falso lento, e falha se algo travar ou misturar linhas. Ele é escrito **antes** da divisão e tem de passar com o código de hoje.
 
 Depois do passo 5, uma run de verdade no computador, quando o limite do Cursor voltar em 2 de janeiro.
+
+### Anotado, sem corrigir junto
+
+- **Fila parada.** Se a run acaba enquanto um direcionamento aceito está em curso, os pedidos «Na fila» só saem no próximo envio: `_steer` solta a fila apenas quando o SDK responde `followup`. Achado pelo teste de várias conversas; é do código anterior à divisão.
