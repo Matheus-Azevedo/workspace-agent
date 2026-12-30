@@ -4,8 +4,8 @@
 
 - [x] 1.1 Esboço da página
 - [x] 1.2 Editor empacotado: compila no GitHub e abre com tudo funcionando
-- [ ] 1.3 Decidir a conferência da versão baixada e a versão do app no contrato
-- [ ] 1.4 `code-spec.md`
+- [x] 1.3 Decidir a conferência da versão baixada e a versão do app no contrato
+- [x] 1.4 `code-spec.md`
 - [ ] 1.5 Lançar o editor empacotado: sem modo de desenvolvimento, com perfil do AppArmor no caminho novo e SHA-256 conferido
 
 ## 2. Versões
@@ -14,7 +14,8 @@
 
 ## 3. Página
 
-- [ ] 3.1 Buscar e comparar versões
-- [ ] 3.2 Página no Início, igual ao esboço
+- [x] 3.1 Buscar e comparar versões
+- [x] 3.2 Página no Início: o que está instalado, a busca e as notas
 - [ ] 3.3 Preparar ao lado, trocar e voltar
 - [ ] 3.4 Testes de cada cenário e uma atualização de verdade
+- [ ] 3.5 O app do celular diz a versão dele (contrato e `cloud-agent`)

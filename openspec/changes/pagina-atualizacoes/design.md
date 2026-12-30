@@ -8,8 +8,22 @@
 6. **Cópia com trabalho de quem desenvolve não é tocada.** Com mudança não guardada, ou fora de uma versão publicada, a página explica e não oferece o botão.
 7. **Extensão do Claude** já se atualiza sozinha; a página só mostra a versão. **App do celular**: mostra a versão do último a conectar.
 
-## A decidir antes do código
+## Decidido em 30/12/2026
 
-- Como conferir que a versão baixada é a publicada (assinatura ou resumo).
-- Se o editor vem compilado. Com o editor empacotado, atualizar é baixar um arquivo; sem ele, compila no computador da pessoa.
-- Como o app do celular diz a versão dele: hoje o contrato não traz isso.
+- **Conferência:** o arquivo vem só das versões do nosso repositório, por HTTPS, e tem de bater com o SHA-256 publicado. Isso pega arquivo corrompido ou trocado no caminho. Não protege se a conta do GitHub for invadida; para isso, uma assinatura pode vir depois.
+- **Editor:** vem pronto, junto com o programa. Ninguém compila.
+- **App do celular:** passa a dizer a versão dele ao conectar. Até lá a página mostra «Não informada».
+- **Primeira versão:** `0.1.0`, na hora de divulgar. Antes disso, o teste usa versões de mentira neste computador.
+
+## A ficha da versão
+
+Cada versão publicada traz `versao.json`:
+
+| Campo      | O que é                                    |
+| ---------- | ------------------------------------------ |
+| `programa` | a versão, igual à da etiqueta (`v0.2.0`)   |
+| `editor`   | a versão do VS Code                        |
+| `arquivo`  | o nome do arquivo a baixar, na mesma lista |
+| `sha256`   | o resumo desse arquivo                     |
+
+A mesma ficha fica na raiz de uma cópia instalada. Sem ela, ou com `.git`, a cópia é de desenvolvimento e não tem botão de atualizar.

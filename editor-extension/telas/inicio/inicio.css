@@ -96,6 +96,9 @@ p {
 .ponto.falha {
   background: #f48771;
 }
+.ponto.nova {
+  background: #d7a03c;
+}
 .inicio-nav .guia {
   margin-top: auto;
   padding: 6px 10px;
@@ -587,6 +590,30 @@ small {
   justify-content: flex-end;
   margin-top: auto;
   padding-top: 14px;
+}
+/* Atualizações: o nome à esquerda e a versão à direita. */
+.cel .versoes td:last-child {
+  text-align: right;
+}
+.cel .versoes b {
+  color: #ffffff;
+}
+.cel .notas {
+  max-height: 240px;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+a.novo {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
 }
 /* API: o estado em quatro cartões, os pedidos e as rotas lado a lado. */
 .api-estado {

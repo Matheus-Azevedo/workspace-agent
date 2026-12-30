@@ -17,6 +17,8 @@ let apiSeq = 0;
 let apiToast = null;
 let apiBusy = false;
 let foraDoAr = false;
+let atualiza = null;
+let notasAbertas = false;
 const nav = document.getElementById("nav");
 const corpo = document.getElementById("corpo");
 
@@ -50,6 +52,10 @@ window.addEventListener("message", (event) => {
   const data = event.data || {};
   if (data.only === "api") {
     chegouApi(data.api || {});
+    return;
+  }
+  if (data.only === "updates") {
+    chegouAtualizacoes(data.updates || {});
     return;
   }
   if (data.offline) {
@@ -137,6 +143,7 @@ function draw() {
   else if (page === "Contas") html += contas();
   else if (page === "Celular") html += celular();
   else if (page === "API") html += paginaApi();
+  else if (page === "Atualizações") html += paginaAtualizacoes();
   else html += lista();
   const volta = rolagemApi();
   corpo.innerHTML = html;
@@ -175,6 +182,7 @@ function guiaNoNav() {
 
 function ligar() {
   ligarApi();
+  ligarAtualizacoes();
   nav.querySelectorAll("[data-page]").forEach((button) => {
     button.addEventListener("click", () => {
       page = button.getAttribute("data-page");
@@ -184,6 +192,7 @@ function ligar() {
       apiToast = null;
       draw();
       if (naApi()) post({ action: "api" });
+      if (naAtualizacoes()) post({ action: "updates" });
     });
   });
   corpo.querySelectorAll("[data-post]").forEach((button) => {
@@ -408,6 +417,7 @@ setInterval(() => {
   const busy =
     (install && install.state === "running") || (cel && cel.cloudflared === "installing");
   if (busy && view.kind === "list") post({ action: "load" });
+  if (atualiza && atualiza.searching && naAtualizacoes()) post({ action: "updates" });
 }, 1000);
 setInterval(() => {
   if (naApi() && !document.hidden && !apiBusy) post({ action: "api" });

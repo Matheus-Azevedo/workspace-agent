@@ -772,6 +772,7 @@ def main_lobby(args: Arguments) -> None:
         sys.exit(1)
     # O Início mostra na seção Celular se o guia não subiu.
     threading.Thread(target=_ensure_guide_quietly, args=(None,), name="workspace-agent-garantir-guia", daemon=True).start()
+    threading.Thread(target=running.lobby.updates.watch, name="workspace-agent-busca-diaria", daemon=True).start()
     closed = threading.Event()
     running.listener.on_close = closed.set
     left = threading.Event()

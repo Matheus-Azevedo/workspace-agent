@@ -97,6 +97,9 @@
       .ponto.falha {
         background: #f48771;
       }
+      .ponto.nova {
+        background: #d7a03c;
+      }
       .inicio-body {
         padding: 28px 32px;
         min-width: 0;
@@ -570,6 +573,30 @@
         margin-top: auto;
         padding-top: 14px;
       }
+      /* Atualizações: o nome à esquerda e a versão à direita. */
+      .cel .versoes td:last-child {
+        text-align: right;
+      }
+      .cel .versoes b {
+        color: #ffffff;
+      }
+      .cel .notas {
+        max-height: 240px;
+        overflow: auto;
+        margin: 8px 0 0;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        font: inherit;
+        font-size: 12px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      a.novo {
+        display: inline-flex;
+        align-items: center;
+        text-decoration: none;
+      }
       /* API: o estado em quatro cartões, os pedidos e as rotas lado a lado. */
       .api-estado {
         display: grid;
@@ -733,6 +760,7 @@
           <div class="inicio">
             <nav class="inicio-nav" aria-label="Início">
               <span class="on">Espaços</span><span>Contas</span><span>Celular</span><span>API</span
+              ><span>Atualizações</span
               ><span class="guia"><i class="ponto"></i>Guia no ar · 192.168.0.20:8765</span>
             </nav>
             <div class="inicio-body">
@@ -840,7 +868,7 @@
           <div class="inicio">
             <nav class="inicio-nav" aria-label="Início">
               <span class="on">Espaços</span><span>Contas</span><span>Celular</span><span>API</span
-              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+              ><span>Atualizações</span><span class="guia"><i class="ponto"></i>Guia no ar</span>
             </nav>
             <div class="inicio-body">
               <h2>Nenhum espaço ainda.</h2>
@@ -872,7 +900,7 @@
           <div class="inicio">
             <nav class="inicio-nav" aria-label="Início">
               <span class="on">Espaços</span><span>Contas</span><span>Celular</span><span>API</span
-              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+              ><span>Atualizações</span><span class="guia"><i class="ponto"></i>Guia no ar</span>
             </nav>
             <div class="inicio-body">
               <h2>Novo espaço</h2>
@@ -960,7 +988,7 @@
           <div class="inicio">
             <nav class="inicio-nav" aria-label="Início">
               <span class="on">Espaços</span><span>Contas</span><span>Celular</span><span>API</span
-              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+              ><span>Atualizações</span><span class="guia"><i class="ponto"></i>Guia no ar</span>
             </nav>
             <div class="inicio-body">
               <h2>Novo espaço</h2>
@@ -1010,7 +1038,7 @@
           <div class="inicio">
             <nav class="inicio-nav" aria-label="Início">
               <span>Espaços</span><span class="on">Contas</span><span>Celular</span><span>API</span
-              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+              ><span>Atualizações</span><span class="guia"><i class="ponto"></i>Guia no ar</span>
             </nav>
             <div class="inicio-body">
               <div class="work">
@@ -1055,7 +1083,7 @@
           <div class="inicio">
             <nav class="inicio-nav" aria-label="Início">
               <span class="on">Espaços</span><span>Contas</span><span>Celular</span><span>API</span
-              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+              ><span>Atualizações</span><span class="guia"><i class="ponto"></i>Guia no ar</span>
             </nav>
             <div class="inicio-body">
               <h2>Novo espaço</h2>
@@ -1102,7 +1130,7 @@
           <div class="inicio">
             <nav class="inicio-nav" aria-label="Início">
               <span class="on">Espaços</span><span>Contas</span><span>Celular</span><span>API</span
-              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+              ><span>Atualizações</span><span class="guia"><i class="ponto"></i>Guia no ar</span>
             </nav>
             <div class="inicio-body">
               <div class="aviso">
@@ -1149,7 +1177,7 @@
           <div class="inicio">
             <nav class="inicio-nav" aria-label="Início">
               <span class="on">Espaços</span><span>Contas</span><span>Celular</span><span>API</span
-              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+              ><span>Atualizações</span><span class="guia"><i class="ponto"></i>Guia no ar</span>
             </nav>
             <div class="inicio-body">
               <h2>workspace-orion — diretórios</h2>
@@ -1236,7 +1264,7 @@
           <div class="inicio">
             <nav class="inicio-nav" aria-label="Início">
               <span>Espaços</span><span class="on">Contas</span><span>Celular</span><span>API</span
-              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+              ><span>Atualizações</span><span class="guia"><i class="ponto"></i>Guia no ar</span>
             </nav>
             <div class="inicio-body">
               <div class="head-row">
@@ -1397,7 +1425,7 @@
           <div class="inicio">
             <nav class="inicio-nav" aria-label="Início">
               <span class="on">Espaços</span><span>Contas</span><span>Celular</span><span>API</span
-              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+              ><span>Atualizações</span><span class="guia"><i class="ponto"></i>Guia no ar</span>
             </nav>
             <div class="inicio-body">
               <div class="grade">
@@ -1448,7 +1476,7 @@
           <div class="inicio">
             <nav class="inicio-nav" aria-label="Início">
               <span>Espaços</span><span>Contas</span><span class="on">Celular</span><span>API</span
-              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+              ><span>Atualizações</span><span class="guia"><i class="ponto"></i>Guia no ar</span>
             </nav>
             <div class="inicio-body">
               <div class="head-row">
@@ -1539,6 +1567,7 @@
           <div class="inicio">
             <nav class="inicio-nav" aria-label="Início">
               <span>Espaços</span><span>Contas</span><span class="on">Celular</span><span>API</span
+              ><span>Atualizações</span
               ><span class="guia"><i class="ponto falha"></i>Sem escuta da casa</span>
             </nav>
             <div class="inicio-body">
@@ -1711,7 +1740,7 @@
           <div class="inicio">
             <nav class="inicio-nav" aria-label="Início">
               <span>Espaços</span><span>Contas</span><span>Celular</span><span class="on">API</span
-              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+              ><span>Atualizações</span><span class="guia"><i class="ponto"></i>Guia no ar</span>
             </nav>
             <div class="inicio-body">
               <div class="head-row">
@@ -1923,6 +1952,86 @@
       </section>
 
       <!-- 16. A janela do espaço -->
+      <section class="variant">
+        <header>
+          <h2>Atualizações</h2>
+          <p>
+            Diz o que está instalado e o que há de novo. Procurar é automático, uma vez por dia, e
+            pode ser desligado; instalar pede o clique. Uma cópia de desenvolvimento não tem botão
+            de atualizar.
+          </p>
+        </header>
+        <div class="win-frame larga">
+          <div class="win-title">
+            <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
+            <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
+          </div>
+          <div class="inicio">
+            <nav class="inicio-nav" aria-label="Início">
+              <span>Espaços</span><span>Contas</span><span>Celular</span><span>API</span
+              ><span class="on">Atualizações</span
+              ><span class="guia"><i class="ponto"></i>Guia no ar</span>
+            </nav>
+            <div class="inicio-body">
+              <div class="head-row">
+                <div>
+                  <h2>Atualizações</h2>
+                  <p class="hint">Última busca: hoje, 09:12. Nada é instalado sem o seu clique.</p>
+                </div>
+                <button class="novo" type="button">Procurar agora</button>
+              </div>
+              <div class="grade larga">
+                <section class="work cel">
+                  <h2>workspace-agent</h2>
+                  <div class="situacao"><i class="ponto nova"></i>Versão nova</div>
+                  <p class="hint">Programa e editor vêm juntos, já testados um com o outro.</p>
+                  <table class="mig versoes">
+                    <tr>
+                      <td>Programa</td>
+                      <td>0.1.0 → <b>0.2.0</b></td>
+                    </tr>
+                    <tr>
+                      <td>Editor</td>
+                      <td>1.151.1 → <b>1.152.0</b></td>
+                    </tr>
+                    <tr>
+                      <td>Para baixar</td>
+                      <td>310 MB</td>
+                    </tr>
+                  </table>
+                  <button class="interruptor on" type="button"><i></i>Procurar todo dia</button>
+                  <div class="acts"><button class="novo" type="button">O que mudou</button></div>
+                </section>
+                <section class="work cel">
+                  <h2>Extensão do Claude</h2>
+                  <div class="situacao"><i class="ponto"></i>Atualiza sozinha</div>
+                  <p class="hint">A versão nova entra quando um espaço Claude abre.</p>
+                  <table class="mig versoes">
+                    <tr>
+                      <td>Instalada</td>
+                      <td>2.4.1</td>
+                    </tr>
+                  </table>
+                </section>
+                <section class="work cel">
+                  <h2>App do celular</h2>
+                  <div class="situacao"><i class="ponto off"></i>Sem conferir</div>
+                  <p class="hint">O computador só avisa. A instalação é feita no celular.</p>
+                  <table class="mig versoes">
+                    <tr>
+                      <td>Último a conectar</td>
+                      <td>Não informada</td>
+                    </tr>
+                  </table>
+                  <div class="acts">
+                    <button class="novo" type="button">Abrir página do app</button>
+                  </div>
+                </section>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
       <section class="variant">
         <header class="vhead">
           <h2>O que o lançador de um espaço abre</h2>

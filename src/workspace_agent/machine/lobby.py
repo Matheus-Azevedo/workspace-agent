@@ -26,6 +26,7 @@ from urllib.parse import urlparse
 from workspace_agent.core import spaces
 from workspace_agent.desktop import shortcut
 from workspace_agent.machine import migration
+from workspace_agent.machine.updates import Updates
 from workspace_agent.core.copy_store import (
     account_ready,
     data_home,
@@ -99,6 +100,7 @@ STOP_WAIT = 3.0
 # As ações da seção Celular: o Início as entrega ao guia, que é o dono do segredo e do túnel.
 GUIDE_ACTIONS = ("replaceSecret", "tunnelOn", "tunnelOff", "tunnelCheck", "tunnelInstall", "autostart", "stopGuide")
 API_ACTIONS = ("api", "apiClear", "apiTest")
+UPDATE_ACTIONS = ("updates", "updatesSearch", "updatesDaily")
 GUIDE_OLD = "O guia no ar é anterior a esta página. Em Celular, encerre o guia e suba de novo, sem run em curso."
 
 Spawn = Callable[[str], bool]
@@ -191,8 +193,10 @@ class Lobby:
         adopt: Callable[[Path, Space, bool], object] | None = None,
         home: Path | None = None,
         extension_client: GalleryClient | None = None,
+        updates: Updates | None = None,
     ) -> None:
         self.root = root
+        self.updates = updates if updates is not None else Updates(root)
         # O Open VSX do Início; os testes injetam o deles, nunca o real.
         self._extension_client = extension_client
         # A pasta da conta padrão é `<home>/.claude`; o app nunca escreve nela.
@@ -341,7 +345,7 @@ class Lobby:
             self.start_notice = ""
         document: dict[str, object] = {
             "previous": self._previous(accounts),
-            "pages": ["Espaços", "Contas", "Celular", "API"],
+            "pages": ["Espaços", "Contas", "Celular", "API", "Atualizações"],
             "palette": list(PALETTE),
             "spaces": rows,
             "accounts": [{**self._account_row(item), "usedBy": used.get(str(item["id"]), [])} for item in accounts],
@@ -434,6 +438,7 @@ class Lobby:
                 "installComputer": self._install_computer,
                 **{name: self._guide_act for name in GUIDE_ACTIONS},
                 **{name: self._api for name in API_ACTIONS},
+                **{name: self._updates for name in UPDATE_ACTIONS},
             }.get(kind)
             if handler is None:
                 return self.document(notice=_notice("Ação desconhecida.", "falha"))
@@ -869,6 +874,10 @@ class Lobby:
             found = {"guide": False, "old": alive, "text": GUIDE_OLD if alive else GUIDE_DOWN}
         return {"only": "api", "api": found}
 
+    def _updates(self, action: dict[str, object]) -> dict[str, object]:
+        """A página Atualizações. Só a parte dela volta, para não desmanchar um formulário aberto noutra."""
+        return {"only": "updates", "updates": self.updates.act(action)}
+
     def _start_guide(self, _action: dict[str, object]) -> dict[str, object]:
         try:
             found = self.ensure_guide()
@@ -1047,6 +1056,7 @@ def start_lobby(
 
 def stop_lobby(running: RunningLobby) -> None:
     """Fecha a escuta, tira `runtime.json` e solta o lock. Os dados dos espaços já estão no disco."""
+    running.lobby.updates.stop()
     try:
         running.listener.close()
     finally:

@@ -116,3 +116,14 @@ def space_args(
         found, error = create_space(machine, name, account, (Folder(folder, str(disk)),))
         assert error is None and found is not None
     return {"space": found.id, "data_root": machine}
+
+
+@pytest.fixture(autouse=True)
+def _no_real_github(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nenhum teste procura versão no GitHub de verdade: quem precisa injeta a resposta."""
+    from workspace_agent.machine import updates
+
+    def refused(_url: str) -> bytes:
+        raise updates.SearchFailed(updates.OFFLINE)
+
+    monkeypatch.setattr(updates, "fetch", refused)
