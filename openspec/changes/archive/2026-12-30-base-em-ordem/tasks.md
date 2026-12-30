@@ -1,4 +1,4 @@
-<!-- github-issue: Matheus-Azevedo/workspace-agent#39 -->
+<!-- github-issue: Matheus-Azevedo/workspace-agent#2 -->
 
 ## 1. Testes
 
@@ -20,4 +20,4 @@
 ## 4. Decisões da pessoa
 
 - [x] 4.1 Ditado: a chave de fala do Chromium fica até parar de funcionar
-- [ ] 4.2 Nomes antigos no histórico do git
+- [x] 4.2 Nomes antigos e e-mail do trabalho fora do histórico do git, aqui e no `cloud-agent`

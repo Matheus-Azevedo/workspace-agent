@@ -2,7 +2,7 @@
 
 O provedor é fixo no espaço (ADR-006). Há três: `cursor`, `claude` (ADR-005, spec `claude-na-run`) e `claude-extension` (ADR-007, spec `claude-extensao`). Esta change tira o `claude`.
 
-Inventário feito em 2026-12-22. Os números de linha foram relidos no apply, já com a fase 4 da `chat-completo` commitada (`4857d3b`); o estado conferido está no `code-spec.md`.
+Inventário feito em 2026-12-22. Os números de linha foram relidos no apply, já com a fase 4 da `chat-completo` commitada (`87a43d7`); o estado conferido está no `code-spec.md`.
 
 ## Goals / Non-Goals
 

@@ -21,6 +21,5 @@ O projeto vai ser divulgado. Hoje quem chega vê um README que descreve outra fa
 
 ## Fora desta change
 
-- O histórico do git, que ainda tem os nomes antigos. Reescrever exige `--force`.
 - A chave do serviço de fala usada pelo ditado (ver `design.md`).
 - Mover arquivos ou dividir classes: etapas 3 a 5.

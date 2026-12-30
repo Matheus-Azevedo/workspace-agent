@@ -99,7 +99,7 @@ Feito pela pessoa na janela real do espaço «Orion (Workspace)», conta isolada
 
 - item 1 — ok: o login continua depois de fechar e reabrir o espaço.
 - item 2 — ok: login em `<conta>/.credentials.json` e sessões em `<conta>/projects/<dir codificado>/`; nada em `~/.claude`. Outros nomes na conta: `.claude.json`, `ide/`, `sessions/`, `session-env/`, `shell-snapshots/`, `backups/`, `cache/`, `plugins/`, `skills/`, `state/`, `policy-limits.json*`, `remote-settings.json*`.
-- item 3 — ok: com várias raízes, o `cwd` da sessão nova é a primeira raiz (`…/Desenvolvimento/Pessoal/Projetos`). Pastas em `projects/`: `-home-matheus-eduardo-Desenvolvimento-Pessoal-Projetos` e `-home-matheus-eduardo-Desenvolvimento-Trabalho-Orion`, no formato de `encode_project_dir`.
+- item 3 — ok: com várias raízes, o `cwd` da sessão nova é a primeira raiz (`…/dev/Projetos`). Pastas em `projects/`: `-home-ana-dev-Projetos` e `-home-ana-dev-Orion`, no formato de `encode_project_dir`.
 - item 4 — ok: um clique no painel Sessions abre a sessão na aba do Claude à direita, sem grupo a mais e sem a esquerda vazia.
 - item 5 — ok: Workspace Trust segue o comportamento padrão (banner de Restricted Mode e «Trust»). A pessoa aceitou o resultado.
 - item 6 — ok: cada ícone da faixa e o Visualizador seguido de Search abrem o painel à esquerda, com o Claude à direita, sem vazio e sem grupo a mais.

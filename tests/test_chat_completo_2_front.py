@@ -189,7 +189,7 @@ def test_fio_tem_pedido_ignora_sobra_de_espaco_e_quebra() -> None:
     Antes a comparação era pela string exata do HTML; o eco nunca batia e a tela descartava todo documento
     seguinte («Trabalhando» até recarregar a janela).
     """
-    texto = "Projeto: @aznews.ai instale o postgres 19.0 & o \"banco\""
+    texto = "Projeto: @noticias.ai instale o postgres 19.0 & o \"banco\""
     blocos = _blocos(RunLine("user", text=texto), RunLine("assistant", text="ok"))
     prelude = "let blocos = []; const marcaPedidoHtml = (texto) => texto;"
     visto = _roda(

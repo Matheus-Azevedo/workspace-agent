@@ -2,7 +2,7 @@
 
 Rastreio: RF-004, RF-005, RNF-004 / tasks `0.1`–`6.3` (#34)
 
-Linhas lidas em 2026-12-22 sobre `6ab2ba3`, antes de qualquer edição (a fase 4 da `chat-completo` está em `4857d3b`). Caminhos de módulo são de `src/workspace_agent/`.
+Linhas lidas em 2026-12-22 sobre `bbbcade`, antes de qualquer edição (a fase 4 da `chat-completo` está em `87a43d7`). Caminhos de módulo são de `src/workspace_agent/`.
 
 ## 1. Código atual (lido)
 

@@ -1,4 +1,4 @@
-<!-- github-issue: Matheus-Azevedo/workspace-agent#42 -->
+<!-- github-issue: Matheus-Azevedo/workspace-agent#3 -->
 
 ## 1. EditorSettings
 

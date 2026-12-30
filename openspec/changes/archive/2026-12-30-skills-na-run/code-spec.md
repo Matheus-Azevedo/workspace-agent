@@ -1,6 +1,6 @@
 # Code spec — `skills-na-run`
 
-Rastreio: tasks 3.1 a 3.6. Caminhos relativos a `src/workspace_agent/`, lidos em 30/12/2026 no commit `7c58aa1`.
+Rastreio: tasks 3.1 a 3.6. Caminhos relativos a `src/workspace_agent/`, lidos em 30/12/2026 no commit `d78708e`.
 
 ## 1. Código atual (lido)
 
