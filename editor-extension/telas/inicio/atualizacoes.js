@@ -71,22 +71,52 @@ function passosDaVersao(step, size) {
 
 function cartaoPreparando() {
   const { latest, prepare: step } = atualiza;
+  if (step.state === "switching")
+    return cartaoDeVersao(
+      "workspace-agent",
+      "nova",
+      "Trocando para a " + latest.version,
+      "Esta janela fecha e o Início volta na versão nova. Pode levar um minuto.",
+      "",
+      "",
+    );
   const ready = step.state === "ready";
+  const windows = step.windows || [];
+  const headless = step.headless || [];
+  const wait = windows.length
+    ? "Feche a janela destes espaços para reiniciar: " +
+      windows.join(", ") +
+      ". O editor pergunta pelo que não foi salvo, e uma run em curso termina antes."
+    : headless.length && step.refused
+      ? "O celular ou uma run está usando: " +
+        headless.join(", ") +
+        ". Espere um minuto e tente de novo."
+      : "";
   return cartaoDeVersao(
     "workspace-agent",
     "nova",
     ready ? latest.version + " pronta" : "Preparando a " + latest.version,
     ready
-      ? "A versão nova está ao lado da atual. Nada em uso mudou."
+      ? "Reiniciar fecha o Início e o guia, e abre a versão nova. Se ela não abrir, a " +
+          atualiza.program +
+          " volta sozinha. Com o túnel ligado, o endereço dele muda."
       : "Pode continuar trabalhando, e até fechar o Início. Nada em uso muda.",
-    passosDaVersao(step, latest.size),
-    ready ? "" : '<button class="novo" type="button" id="cancelar-versao">Cancelar</button>',
+    passosDaVersao(step, latest.size) +
+      (step.failure
+        ? '<div class="aviso falha" role="status">' + esc(step.failure) + "</div>"
+        : "") +
+      (wait ? '<div class="aviso leve" role="status">' + esc(wait) + "</div>" : ""),
+    ready
+      ? '<button class="acao" type="button" id="trocar-versao"' +
+          (windows.length ? " disabled" : "") +
+          ">Reiniciar e atualizar</button>"
+      : '<button class="novo" type="button" id="cancelar-versao">Cancelar</button>',
   );
 }
 
 function cartaoPrograma() {
   const step = atualiza.prepare || { state: "idle" };
-  if (step.state === "running" || step.state === "ready") return cartaoPreparando();
+  if (["running", "ready", "switching"].includes(step.state)) return cartaoPreparando();
   const found = atualiza;
   const latest = found.latest;
   const development = found.status === "development";
@@ -216,6 +246,7 @@ function ligarAtualizacoes() {
   ao("procurar-agora", () => post({ action: "updatesSearch" }));
   ao("procurar-diario", () => post({ action: "updatesDaily", on: !atualiza.daily }));
   ao("preparar-versao", () => post({ action: "updatesPrepare" }));
+  ao("trocar-versao", () => post({ action: "updatesSwitch" }));
   ao("cancelar-versao", () => post({ action: "updatesCancel" }));
   ao("ver-notas", () => {
     notasAbertas = !notasAbertas;

@@ -417,7 +417,7 @@ setInterval(() => {
   const busy =
     (install && install.state === "running") || (cel && cel.cloudflared === "installing");
   if (busy && view.kind === "list") post({ action: "load" });
-  const preparing = atualiza && atualiza.prepare && atualiza.prepare.state === "running";
+  const preparing = atualiza && atualiza.prepare && atualiza.prepare.state !== "idle";
   if (atualiza && (atualiza.searching || preparing) && naAtualizacoes())
     post({ action: "updates" });
 }, 1000);

@@ -25,7 +25,7 @@ from urllib.parse import urlparse
 
 from workspace_agent.core import spaces
 from workspace_agent.desktop import shortcut
-from workspace_agent.machine import migration, prepare
+from workspace_agent.machine import migration, prepare, switch
 from workspace_agent.machine.updates import Updates
 from workspace_agent.core.copy_store import (
     account_ready,
@@ -100,8 +100,12 @@ STOP_WAIT = 3.0
 # As ações da seção Celular: o Início as entrega ao guia, que é o dono do segredo e do túnel.
 GUIDE_ACTIONS = ("replaceSecret", "tunnelOn", "tunnelOff", "tunnelCheck", "tunnelInstall", "autostart", "stopGuide")
 API_ACTIONS = ("api", "apiClear", "apiTest")
-UPDATE_ACTIONS = ("updates", "updatesSearch", "updatesDaily", "updatesPrepare", "updatesCancel")
+UPDATE_ACTIONS = ("updates", "updatesSearch", "updatesDaily", "updatesPrepare", "updatesCancel", "updatesSwitch")
 GUIDE_OLD = "O guia no ar é anterior a esta página. Em Celular, encerre o guia e suba de novo, sem run em curso."
+
+SWITCH_FAILED = "A troca não começou. Nada mudou."
+# Mais do que a troca espera este Início fechar.
+SWITCH_LIMIT = 35.0
 
 Spawn = Callable[[str], bool]
 Confirmer = Callable[[str], Confirmation]
@@ -195,10 +199,14 @@ class Lobby:
         extension_client: GalleryClient | None = None,
         updates: Updates | None = None,
         prepare_version: Callable[[str], object] = prepare.spawn,
+        switch_version: Callable[[str], object] = switch.spawn,
     ) -> None:
         self.root = root
         self.updates = updates if updates is not None else Updates(root)
         self.prepare_version = prepare_version
+        self.switch_version = switch_version
+        self._switching = 0.0
+        self._seen = False
         self._prepare_asked = 0.0
         # O Open VSX do Início; os testes injetam o deles, nunca o real.
         self._extension_client = extension_client
@@ -420,7 +428,7 @@ class Lobby:
         with self._lock:
             kind = str(action.get("action") or "load")
             handler = {
-                "load": lambda _a: self.document(),
+                "load": self._load,
                 "pickFolder": self._pick_folder,
                 "createSpace": self._create_space,
                 "discardOld": self._discard_old,
@@ -895,7 +903,59 @@ class Lobby:
             elif action.get("action") == "updatesCancel":
                 prepare.cancel(self.root)
             found["prepare"] = step
+            if step["state"] == "ready":
+                self._switch(action, version, step)
         return {"only": "updates", "updates": found}
+
+    def _switch(self, action: dict[str, object], version: str, step: dict[str, object]) -> None:
+        """Reiniciar e atualizar: só com todos os espaços fechados. Quem fecha as janelas é a pessoa."""
+        if self._switching and time.monotonic() - self._switching > SWITCH_LIMIT:
+            # A troca não fechou este Início: ela desistiu e disse por quê.
+            self._switching = 0.0
+            step["failure"] = str((switch.take_outcome(self.root) or {}).get("text") or SWITCH_FAILED)
+        if not self._switching:
+            asked = action.get("action") == "updatesSwitch"
+            waiting = [space for space in spaces.list_spaces(self.root) if not is_retired(space.provider) and self.is_open(space.id)]
+            if asked:
+                # O espaço sem janela, que o celular deixou, encerra aqui; com run em curso ou em uso, ele fica.
+                stopped = [
+                    space.id
+                    for space in waiting
+                    if self._headless(space.id)
+                    and (call_runtime(self.root, space.id, "/controle/celular") or {}).get("stopped") is True
+                ]
+                self._wait_closed(stopped)
+                waiting = [space for space in waiting if self.is_open(space.id)]
+            step["windows"] = [space.name for space in waiting if not self._headless(space.id)]
+            step["headless"] = [space.name for space in waiting if self._headless(space.id)]
+            step["refused"] = asked and bool(waiting)
+            if asked and not waiting:
+                try:
+                    if switch.current_version(self.root) != self.updates.installed_release():
+                        raise OSError("a cópia em uso não é a que o atalho aponta")
+                    self.switch_version(version)
+                    self._switching = time.monotonic()
+                except OSError:
+                    step["failure"] = SWITCH_FAILED
+        if self._switching:
+            step["state"] = "switching"
+
+    def _load(self, _action: dict[str, object]) -> dict[str, object]:
+        """A página está desenhada. Numa versão instalada, é o sinal de que ela abriu."""
+        if self._seen:
+            return self.document()
+        self._seen = True
+        version = self.updates.installed_release()
+        if not version:
+            return self.document()
+        outcome = switch.take_outcome(self.root)
+        try:
+            switch.note_opened(self.root, version)
+        except OSError:
+            pass
+        if outcome is None:
+            return self.document()
+        return self.document(notice=_notice(str(outcome["text"]), "ok" if outcome.get("ok") is True else "falha"))
 
     def _start_guide(self, _action: dict[str, object]) -> dict[str, object]:
         try:

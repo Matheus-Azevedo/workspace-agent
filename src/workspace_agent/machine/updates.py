@@ -202,6 +202,11 @@ class Updates:
             return "", "", True
         return found[1] if found else "", editor, True
 
+    def installed_release(self) -> str:
+        """A versão desta cópia, se ela veio de uma versão publicada. Vazio na de desenvolvimento."""
+        program, _editor, development = self._installed()
+        return "" if development else program
+
     def _claude(self) -> list[dict[str, str]]:
         """A versão da extensão do Claude; por espaço só quando elas diferem."""
         found: list[tuple[str, str]] = []

@@ -15,6 +15,9 @@ from pathlib import Path
 from workspace_agent.core.domain import Space
 
 ENTRY = "workspace-agent.desktop"
+# Onde ficam as versões instaladas, na pasta de dados, e o atalho para a que está em uso.
+VERSIONS = "versoes"
+CURRENT = "atual"
 GENERAL_NAME = "workspace-agent"
 GENERAL_COMMENT = "Abre o Início do workspace-agent"
 SPACE_COMMENT = "Abre este espaço do workspace-agent"
@@ -25,12 +28,19 @@ FAILURES = {
 }
 
 
+def stable_root() -> Path:
+    """A raiz desta cópia. Numa versão instalada, passa pelo atalho `atual`: os lançadores valem depois da troca."""
+    root = Path(__file__).resolve().parents[3]
+    link = root.parent / CURRENT
+    return link if root.parent.name == VERSIONS and link.is_symlink() else root
+
+
 def repo_script() -> Path:
-    return Path(__file__).resolve().parents[3] / "scripts" / "abrir-janela"
+    return stable_root() / "scripts" / "abrir-janela"
 
 
 def repo_icon() -> Path:
-    root = Path(__file__).resolve().parents[3] / "docs" / "design"
+    root = stable_root() / "docs" / "design"
     png = root / "icone.png"
     if png.is_file():
         return png

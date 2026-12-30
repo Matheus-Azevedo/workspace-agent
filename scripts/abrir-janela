@@ -9,7 +9,8 @@
 # o Início com a frase.
 set -u
 
-ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+# A pasta real: numa versão instalada, o atalho `atual` muda na troca, e esta janela segue na versão dela.
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)"
 cd "$ROOT"
 export PYTHONPATH="$ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
 

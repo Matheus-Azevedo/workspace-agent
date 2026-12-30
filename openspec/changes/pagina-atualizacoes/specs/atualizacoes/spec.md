@@ -16,7 +16,7 @@ O Início SHALL ter a página Atualizações, com a versão instalada do program
 
 ### Requirement: Atualizar com volta
 
-Atualizar SHALL preparar a versão nova ao lado da atual e trocar só no fim. SHALL NOT começar a troca com uma run em curso. Se a preparação ou a primeira abertura falhar, a versão anterior SHALL continuar valendo.
+Atualizar SHALL preparar a versão nova ao lado da atual e trocar só no fim. SHALL NOT começar a troca com um espaço aberto ou uma run em curso, nem fechar a janela de um espaço pela pessoa. Se a preparação ou a primeira abertura falhar, a versão anterior SHALL continuar valendo.
 
 #### Scenario: Preparação falha
 
@@ -27,6 +27,16 @@ Atualizar SHALL preparar a versão nova ao lado da atual e trocar só no fim. SH
 
 - **WHEN** a versão nova está pronta e há uma run em curso
 - **THEN** a troca espera e a página diz por quê
+
+#### Scenario: Espaço aberto
+
+- **WHEN** a versão nova está pronta e há janela de espaço aberta
+- **THEN** o botão de reiniciar não vale e a página diz quais espaços fechar
+
+#### Scenario: Versão nova não abre
+
+- **WHEN** a versão nova não desenha o Início
+- **THEN** a anterior volta e reabre, e o Início diz o que houve
 
 ### Requirement: Nada sem o clique
 

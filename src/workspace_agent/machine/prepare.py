@@ -26,9 +26,10 @@ from typing import IO
 from workspace_agent.core import spaces
 from workspace_agent.core.copy_store import data_home
 from workspace_agent.core.spaces import SpaceLock
+from workspace_agent.desktop.shortcut import VERSIONS
 from workspace_agent.machine.updates import DOWNLOADS, MANIFEST, Release, read_latest, version_key
 
-FOLDER = "versoes"
+FOLDER = VERSIONS
 PROGRESS = "andamento.json"
 LOCK = "trabalho.lock"
 CANCEL = "cancelar"

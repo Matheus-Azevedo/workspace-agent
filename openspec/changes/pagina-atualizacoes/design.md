@@ -40,6 +40,16 @@ A versão só vale com o arquivo `pronta`, o último a ser escrito. Falha ou can
 
 O editor pronto abre sem o modo de desenvolvimento, e por isso sem portas de depuração.
 
+## Trocar, com volta
+
+`versoes/atual` é um atalho para a pasta da versão em uso, e os ícones e o início com a sessão passam por ele. Trocar é mudar o atalho, de uma vez; cada janela já aberta segue na pasta da versão dela.
+
+A troca (`machine/switch.py`) corre num processo próprio, com o código da versão antiga: fecha o Início e o guia, muda o atalho, abre e espera o Início novo desenhar a página. Se o lançador terminar antes, ou em 90 s nada aparecer, ela derruba o que abriu, volta o atalho e reabre a versão anterior. O Início diz como acabou.
+
+**Os espaços, quem fecha é a pessoa.** O esboço dizia que Reiniciar fecharia todas as janelas. Fechar por fora deixaria uma pergunta «Salvar?» sem resposta em cada janela com arquivo não salvo. Por isso o botão só vale com os espaços fechados, e a página diz quais faltam. O espaço sem janela, que o celular deixou, encerra sozinho se nada o estiver usando.
+
+Ficam no disco a versão nova e a anterior. Toda versão tem de ler os dados que a anterior escreveu, e não pode mudar o formato deles antes de abrir o Início: senão a volta não serviria.
+
 ## A ficha na cópia instalada
 
 A mesma ficha fica na raiz de uma cópia instalada. Sem ela, ou com `.git`, a cópia é de desenvolvimento e não tem botão de atualizar.
