@@ -19,7 +19,7 @@ from conftest import saved_records, saved_text, space_scope
 from test_chat import _hold, _runs
 from test_run import _Port
 from workspace_agent.agent import sdk_run
-from workspace_agent.agent import runs as runs_module
+from workspace_agent.agent import conversations
 from workspace_agent.agent.chat import QUEUE_DROPPED_MARK
 from workspace_agent.agent.run_types import CANCELLING, MESSAGES, RUN_FAILED, explain
 from workspace_agent.agent.runs import Runs
@@ -70,7 +70,7 @@ def _settle(runs: Runs, agent: str, run: str, timeout: float = 3.0):
     """Puxa da porta até a run sair de `running`."""
     item = runs.board.get(agent, run)
     assert item is not None
-    assert _until(lambda: (runs._take(agent, run), item.status != "running")[1], timeout)
+    assert _until(lambda: (runs.conversations.take(agent, run), item.status != "running")[1], timeout)
     return item
 
 
@@ -280,7 +280,7 @@ def test_run_lock_do_listener_livre_com_pull_pendurado(monkeypatch: pytest.Monke
             return super().pull(agent_id, run_id)
 
     # O cancelar espera um pull em curso da mesma run até `PULL_WAIT` (6 s) e segue sem ele. Curto aqui.
-    monkeypatch.setattr(runs_module, "PULL_WAIT", 0.3)
+    monkeypatch.setattr(conversations, "PULL_WAIT", 0.3)
     port = _Blocked()
     port.on_change = lambda: None  # type: ignore[attr-defined]
     runs = Runs(
@@ -663,12 +663,12 @@ def test_run_pull_em_curso_nao_trava_nem_duplica() -> None:
         lambda: "auto",
     )
     _hold(runs, "agent-1", "repo", "pessoal", "um pedido", status="running")
-    first = threading.Thread(target=lambda: runs._take("agent-1", "run-1"))
+    first = threading.Thread(target=lambda: runs.conversations.take("agent-1", "run-1"))
     first.start()
     try:
         assert _until(lambda: calls == ["agent-1"])
         started = time.monotonic()
-        assert runs._take("agent-1", "run-1") is True
+        assert runs.conversations.take("agent-1", "run-1") is True
         assert time.monotonic() - started < 0.5
         assert calls == ["agent-1"]
     finally:
@@ -762,7 +762,7 @@ def test_run_prazos_do_cancelar_em_ordem() -> None:
     assert sdk_run.CONFIRM_WAIT > sdk_run.RESULT_WAIT
     assert sdk_run.DEADLINES["cancel"] > sdk_run.CONFIRM_WAIT
     # «Parar» na extensão dá 30 s: porta + espera do pull em curso + pull final cabem nele.
-    assert sdk_run.DEADLINES["cancel"] + runs_module.PULL_WAIT + sdk_run.DEADLINES["pull"] < 30.0
+    assert sdk_run.DEADLINES["cancel"] + conversations.PULL_WAIT + sdk_run.DEADLINES["pull"] < 30.0
 
 
 def test_run_cancelar_run_que_acabou_na_janela_do_sdk(stack) -> None:
@@ -837,12 +837,12 @@ def test_run_pull_com_run_religada_nao_perde_as_linhas() -> None:
             return [RunLine("assistant", text="resposta do pull"), RunLine("status", state="finished")]
 
     runs.port = _Rebind()
-    assert runs._take("agent-1", "run-1") is True
+    assert runs.conversations.take("agent-1", "run-1") is True
     assert item.run_id == "run-9"
     assert any(line.kind == "assistant" and line.text == "resposta do pull" for line in item.lines)
     # O estado final da run antiga não encerra a nova.
     assert item.status == "running" and runs.board.active("agent-1") is item
-    assert ("agent-1", "run-1") not in runs._pulls
+    assert ("agent-1", "run-1") not in runs.conversations.pulls
 
 
 def test_run_flush_marca_o_agente_enquanto_continua() -> None:
@@ -856,7 +856,7 @@ def test_run_flush_marca_o_agente_enquanto_continua() -> None:
             return super().send(agent_id, prompt)
 
     runs.port = _Watch()
-    runs._flush_followups(item)
+    runs.conversations.flush_followups(item)
     assert seen == {"inflight": True}
     assert "agent-1" not in runs.state.inflight
     assert runs.board.active("agent-1") is not None
@@ -866,7 +866,7 @@ def test_run_flush_nao_recria_conversa_removida() -> None:
     runs, port = _runs()
     gone = _queued(_hold(runs, "agent-1", "repo", "pessoal", "pedido"))
     runs.board.drop_agent("agent-1")
-    runs._flush_followups(gone)
+    runs.conversations.flush_followups(gone)
     assert port.sent == [] and not runs.board.knows("agent-1")
 
     again = _queued(_hold(runs, "agent-2", "repo", "pessoal", "outro"))
@@ -877,7 +877,7 @@ def test_run_flush_nao_recria_conversa_removida() -> None:
             return super().send(agent_id, prompt)
 
     runs.port = _Drop()
-    runs._flush_followups(again)
+    runs.conversations.flush_followups(again)
     assert not runs.board.knows("agent-2")
 
 
@@ -885,7 +885,7 @@ def test_run_flush_com_run_ativa_devolve_a_fila_a_ela() -> None:
     runs, port = _runs()
     old = _queued(_hold(runs, "agent-1", "repo", "pessoal", "pedido"))
     current = runs.board.record("agent-1", "run-2", "running", "repo")
-    runs._flush_followups(old)
+    runs.conversations.flush_followups(old)
     assert port.sent == []
     assert current.pending_followups == ["depois"] and old.pending_followups == []
 
@@ -894,7 +894,7 @@ def test_run_flush_com_envio_em_curso_deixa_a_fila_para_o_envio() -> None:
     runs, port = _runs()
     old = _queued(_hold(runs, "agent-1", "repo", "pessoal", "pedido"))
     runs.state.inflight.add("agent-1")
-    runs._flush_followups(old)
+    runs.conversations.flush_followups(old)
     runs.state.inflight.discard("agent-1")
     assert port.sent == [] and old.pending_followups == ["depois"]
     # O envio do usuário adota a fila ao abrir a run.
@@ -937,15 +937,15 @@ def test_run_descarta_so_a_ponte_que_falhou(stack) -> None:
 def test_run_erro_nao_traz_trecho_do_pedido() -> None:
     runs, _port = _runs()
     _hold(runs, "agent-1", "repo", "pessoal", PROMPT)
-    cleaned = runs._clean_error("agent-1", "falhou: módulo de pagamentos agora, tente depois")
+    cleaned = runs.conversations._clean_error("agent-1", "falhou: módulo de pagamentos agora, tente depois")
     assert "módulo de pagamentos" not in cleaned
     assert "falhou" in cleaned and "tente depois" in cleaned
     # Curto demais para ser tirado: a palavra solta fica.
-    assert runs._clean_error("agent-1", "módulo") == "módulo"
+    assert runs.conversations._clean_error("agent-1", "módulo") == "módulo"
     # O pedido que o SDK recebeu é o expandido (skill): trechos dele saem também.
     runs.read_skill = lambda name: "corpo secreto da skill de pagamento" if name == "pagar" else None
     _hold(runs, "agent-2", "repo", "pessoal", "/pagar agora")
-    assert "skill de pagamento" not in runs._clean_error("agent-2", "erro em: corpo secreto da skill de pagamento.")
+    assert "skill de pagamento" not in runs.conversations._clean_error("agent-2", "erro em: corpo secreto da skill de pagamento.")
 
 
 @pytest.mark.parametrize(
@@ -1019,23 +1019,23 @@ def test_run_fechar_o_porto_cancela_as_leituras_pendentes(monkeypatch: pytest.Mo
 def test_run_lock_de_pull_some_com_a_run() -> None:
     runs, port = _runs()
     _hold(runs, "agent-1", "repo", "pessoal", "pedido", status="running")
-    runs._take("agent-1", "run-1")
-    assert ("agent-1", "run-1") in runs._pulls
+    runs.conversations.take("agent-1", "run-1")
+    assert ("agent-1", "run-1") in runs.conversations.pulls
     # Cancelar sem linha final do SDK cai no fallback `cancelled`, que também solta o lock.
     assert runs.cancel("agent-1", "run-1").status == 200
-    assert runs._pulls == {}
+    assert runs.conversations.pulls == {}
 
     _hold(runs, "agent-2", "repo", "pessoal", "outro", status="running")
-    runs._take("agent-2", "run-1")
+    runs.conversations.take("agent-2", "run-1")
     port.accept_steer = "run-9"
     assert runs.send("agent-2", "dica", delivery="steer").status == 200
     # Religada a run, o lock da id antiga some.
-    assert ("agent-2", "run-1") not in runs._pulls
+    assert ("agent-2", "run-1") not in runs.conversations.pulls
 
     _hold(runs, "agent-3", "repo", "outra", "de outra conta", status="running")
-    runs._take("agent-3", "run-1")
+    runs.conversations.take("agent-3", "run-1")
     runs.drop_account("outra")
-    assert ("agent-3", "run-1") not in runs._pulls
+    assert ("agent-3", "run-1") not in runs.conversations.pulls
 
 
 # -- 7. Context Usage sem conversa ---------------------------------------------------------------

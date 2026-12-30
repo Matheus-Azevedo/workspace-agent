@@ -489,7 +489,7 @@ def test_espaco_comandos_das_duas_raizes(tmp_path: Path, monkeypatch: pytest.Mon
     assert {"/deploy", "/teste"} <= slash
     listed = json.loads(runs.list_commands("workspace-acme").body)
     assert {item["name"] for item in listed["commands"]} >= {"/deploy", "/teste"}
-    assert runs._for_agent("/teste") == "Corpo de teste."
+    assert runs.conversations.for_agent("/teste") == "Corpo de teste."
 
 
 # 1.16 — um processo por espaço

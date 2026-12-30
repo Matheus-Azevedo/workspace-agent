@@ -21,7 +21,9 @@ from workspace_agent.agent.chat import (
 from workspace_agent.agent.chat_tabs import ChatTabs
 from workspace_agent.agent.commands import listed_commands
 from workspace_agent.agent.context_sources import ContextSources
+from workspace_agent.agent.conversations import Conversations
 from workspace_agent.agent.model_choice import ModelChoice
+from workspace_agent.agent.rewrite import Rewriter
 from workspace_agent.agent.run_questions import RunQuestions
 from workspace_agent.agent.run_roots import RunRoots
 from workspace_agent.agent.run_state import RunState
@@ -63,7 +65,8 @@ class EditorChat:
         tabs: ChatTabs,
         model: ModelChoice,
         asking: RunQuestions,
-        conversations: object,
+        conversations: Conversations,
+        rewriter: Rewriter,
     ) -> None:
         self.state = state
         self.roots = roots
@@ -72,6 +75,7 @@ class EditorChat:
         self.model = model
         self.asking = asking
         self.conversations = conversations
+        self.rewriter = rewriter
         self.worktrees = None
         # A última busca de processos em segundo plano: (chave, quando, achados).
         self._terminals: tuple[tuple[object, ...], float, list[terminals.Background]] | None = None
@@ -94,7 +98,7 @@ class EditorChat:
         if focus is not None:
             active = self.state.board.active(focus.agent_id)
             if active is not None and active.status == "running":
-                self.conversations._take(active.agent_id, active.run_id)
+                self.conversations.take(active.agent_id, active.run_id)
                 focus = self.tabs.focused()
         # Depois do pull, para o comando que acabou de voltar já entrar. A leitura de `/proc` solta a trava.
         background: list[terminals.Background] = []
@@ -129,7 +133,7 @@ class EditorChat:
         if focus is not None:
             current = self.state.board.active(focus.agent_id)
             if current is not None and current.status == "running":
-                waiting = self.conversations._waiting_lines(focus.agent_id, current.pending_followups)
+                waiting = self.conversations.waiting_lines(focus.agent_id, current.pending_followups)
         view = thread_view(
             lines,
             status,
@@ -270,7 +274,7 @@ class EditorChat:
         if focus is None or focus.agent_id.startswith("draft-"):
             # Aba nova: nada a resumir, e o texto nunca vira uma conversa.
             return
-        self.tabs.keep(self.conversations.summarize(focus.agent_id))
+        self.tabs.keep(self.rewriter.summarize(focus.agent_id))
 
     def _edit(self, action: dict[str, object]) -> None:
         """A ação `edit {line, original, text}` da conversa em foco (ou de `agent`, se vier)."""
@@ -279,7 +283,7 @@ class EditorChat:
         agent_id = agent if isinstance(agent, str) and agent else (focus.agent_id if focus is not None else "")
         if not agent_id:
             return
-        outcome = self.conversations.edit(agent_id, action.get("line"), str(action.get("original") or ""), str(action.get("text") or ""))
+        outcome = self.rewriter.edit(agent_id, action.get("line"), str(action.get("original") or ""), str(action.get("text") or ""))
         if outcome.status == 409:
             # Recusa por regra (run em curso, fio mudou): aviso, sem apagar o que a pessoa digitou.
             self.tabs.refused = outcome.body
@@ -317,7 +321,7 @@ class EditorChat:
         focus = self.tabs.focused()
         if focus is None or focus.agent_id.startswith("draft-"):
             return
-        # A linha `user` sem marca guarda o texto digitado, antes de `_for_agent` expandir comando e skill.
+        # A linha `user` sem marca guarda o texto digitado, antes de `conversations.for_agent` expandir comando e skill.
         prompt = next(
             (line.text for line in reversed(self.state.board.thread(focus.agent_id)) if line.kind == "user" and line.state == ""),
             "",

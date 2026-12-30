@@ -93,7 +93,7 @@ def test_menu_so_cursor(tmp_path: Path, home: Path) -> None:
     menu = _menu(runs)
     assert "/opsx-fluxo" in menu
     assert not {"/revisar", "/testar", "/resumir", "/global"} & set(menu)
-    assert runs._for_agent("/revisar") == "/revisar"
+    assert runs.conversations.for_agent("/revisar") == "/revisar"
     assert "revisar" not in runs.list_commands("repo").body
 
 

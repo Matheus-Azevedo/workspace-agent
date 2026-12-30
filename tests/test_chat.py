@@ -238,8 +238,8 @@ def test_editor_document_lists_slash_commands_and_skills(tmp_path: Path, monkeyp
     assert slash["/minha"]["kind"] == "skill"
     assert slash["/minha"]["description"] == "Resumo da skill."
 
-    assert runs._for_agent("/ops/fluxo") == "Corpo do fluxo."
-    assert runs._for_agent("/minha").startswith("# Minha")
+    assert runs.conversations.for_agent("/ops/fluxo") == "Corpo do fluxo."
+    assert runs.conversations.for_agent("/minha").startswith("# Minha")
     outcome = runs.create("repo", "/minha")
     assert outcome.status == 201
     assert port.opened[0].prompt.startswith("# Minha")

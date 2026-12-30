@@ -16,7 +16,7 @@ import pytest
 
 from test_espacos import _close, _done_port, _machine, _open_space, _space
 from test_guia import _ask, _guide
-from workspace_agent.agent import chat, run_questions, run_types, runs
+from workspace_agent.agent import chat, conversations, run_questions, run_types
 from workspace_agent.agent.run_types import Outcome
 from workspace_agent.claude import extension_runs
 from workspace_agent.machine import guide as guide_module
@@ -102,7 +102,7 @@ def test_codigos_seguem_as_frases_do_codigo() -> None:
         extension_runs.READ_ONLY: "read_only",
         run_types.SENDING: "busy",
         run_types.CANCELLING: "busy",
-        runs.REATTACHING: "busy",
+        conversations.REATTACHING: "busy",
         run_questions.QUESTION_DONE: "question_done",
         run_questions.QUESTION_INCOMPLETE: "question_incomplete",
     }

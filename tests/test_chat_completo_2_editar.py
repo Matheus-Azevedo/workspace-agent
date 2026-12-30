@@ -24,8 +24,9 @@ from workspace_agent.agent import sdk_run
 from workspace_agent.core.copy_store import read_conversations, write_conversations
 from workspace_agent.core.domain import Folder, KeyGate, KeyRecord, LocalRun, RunBoard, RunLine
 from workspace_agent.agent.chat import QUEUE_DROPPED_MARK
+from workspace_agent.agent.rewrite import EDIT_CHANGED, EDIT_RUNNING, EDIT_SUMMARIZING, SEED_NOTICE
 from workspace_agent.agent.run_types import CANCELLING, MESSAGES, Opened, SENDING
-from workspace_agent.agent.runs import EDIT_CHANGED, EDIT_RUNNING, EDIT_SUMMARIZING, Runs, SEED_NOTICE
+from workspace_agent.agent.runs import Runs
 from workspace_agent.agent.transcript import SEED_HEAD, SEED_TAIL, seed_prompt
 from workspace_agent.agent.sdk_run import SdkPort
 
@@ -295,7 +296,7 @@ def test_editar_fila_descartada() -> None:
     assert fresh is not None and fresh.pending_followups == []
     # O fim da run nova não abre outra run com a fila velha.
     fresh.status = "finished"
-    runs._flush_followups(fresh)
+    runs.conversations.flush_followups(fresh)
     assert port.sent == [] and port.resumed == [] and len(port.opened) == 1
 
 

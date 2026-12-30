@@ -27,14 +27,16 @@ from conftest import saved_records, space_scope
 from test_chat import _hold, _runs
 from test_chat_confiavel import KEY, PROMPT, WORKSPACE, _create, _settle, _until
 from test_run import _Port
-from workspace_agent.agent import run_types
-from workspace_agent.agent import runs as runs_module
+from workspace_agent.agent import reattach
+from workspace_agent.agent import conversations, run_types
 from workspace_agent.agent import sdk_run
 from workspace_agent.agent.chat import thread_view
 from workspace_agent.core.copy_store import write_conversations
 from workspace_agent.core.domain import AgentGone, Folder, KeyGate, KeyRecord, RunLine
+from workspace_agent.agent.conversations import ORPHAN_NOTE, REATTACHING
+from workspace_agent.agent.reattach import REATTACH_BACKOFF
 from workspace_agent.agent.run_types import REATTACH_FAILED
-from workspace_agent.agent.runs import ORPHAN_NOTE, REATTACHING, REATTACH_BACKOFF, Runs
+from workspace_agent.agent.runs import Runs
 from workspace_agent.agent.sdk_run import RunStartError, SdkPort
 
 
@@ -96,7 +98,7 @@ class World:
         agent, run = _create(runs)
         item = runs.board.get(agent, run)
         assert item is not None
-        assert _until(lambda: (runs._take(agent, run), len(_tools(item)) == count)[1])
+        assert _until(lambda: (runs.conversations.take(agent, run), len(_tools(item)) == count)[1])
         write_conversations(self.root, runs, "ana", (KEY,))
         port.close()
         self.sdk.default_script.clear()
@@ -194,7 +196,7 @@ def test_leitura_ao_vivo_usa_events_uma_vez(stack) -> None:
     root = sdk.find_run(run)
     assert root is not None
     for _ in range(4):
-        runs._take(agent, run)
+        runs.conversations.take(agent, run)
     assert _until(lambda: root.events_calls == 1)
     assert root.events_calls == 1 and root.messages_calls == 0
     assert root.peak_streams == 1
@@ -221,7 +223,7 @@ def test_offset_gravado_com_o_run_id(stack, tmp_path: Path) -> None:
     agent, run = _create(runs)
     item = runs.board.get(agent, run)
     assert item is not None
-    assert _until(lambda: (runs._take(agent, run), len(_tools(item)) == 3)[1])
+    assert _until(lambda: (runs.conversations.take(agent, run), len(_tools(item)) == 3)[1])
     root = sdk.find_run(run)
     assert root is not None and item.status == "running"
     # O offset é o do último evento lido (o terceiro), como o SDK o deu: string opaca, igual byte a byte.
@@ -243,7 +245,7 @@ def test_offset_nao_vai_ao_celular_nem_ao_log(stack, tmp_path: Path, caplog: pyt
     agent, run = _create(runs)
     item = runs.board.get(agent, run)
     assert item is not None
-    assert _until(lambda: (runs._take(agent, run), len(_tools(item)) == 2)[1])
+    assert _until(lambda: (runs.conversations.take(agent, run), len(_tools(item)) == 2)[1])
     assert item.offset is not None
     write_conversations(tmp_path, runs, "ana", (KEY,))
     listed = runs.list_conversations()
@@ -448,7 +450,7 @@ def test_reanexar_take_e_cancelar_esperam_a_porta(tmp_path: Path) -> None:
     _write_record(tmp_path, "agent-1", "run-1", "seg-0003", account="pessoal", cwd="/tmp/repo")
     runs.restore(tmp_path / "conversations.json")
     started = time.monotonic()
-    assert runs._take("agent-1", "run-1") is True and runs._take("agent-1", "run-1", patient=True) is True
+    assert runs.conversations.take("agent-1", "run-1") is True and runs.conversations.take("agent-1", "run-1", patient=True) is True
     assert time.monotonic() - started < 0.5 and pulls == []
     assert runs.follow("agent-1", "run-1").status == 200
     cancelled = runs.cancel("agent-1", "run-1")
@@ -723,7 +725,8 @@ def test_offset_desconhecido_vira_erro_com_frase_fixa(world: World) -> None:
 def _hung_reattach(world: World, runs: Runs, monkeypatch: pytest.MonkeyPatch) -> Iterator[threading.Thread]:
     """A thread A entra no `get_run` pendurado e segura o lock de pull; ao sair, a chamada vence o prazo e repete sem pendurar."""
     monkeypatch.setitem(sdk_run.DEADLINES, "attach", 1.0)
-    monkeypatch.setattr(runs_module, "PULL_WAIT", 0.3)
+    monkeypatch.setattr(conversations, "PULL_WAIT", 0.3)
+    monkeypatch.setattr(reattach, "PULL_WAIT", 0.3)
     world.sdk.hang("get_run")
     first = threading.Thread(target=runs.reattach, name="reanexar-A")
     first.start()
@@ -745,7 +748,7 @@ def test_reanexar_e_leitura_disputam_o_lock_de_pull(world: World, monkeypatch: p
         second = threading.Thread(target=runs.reattach, name="reanexar-B")
         second.start()
         started = time.monotonic()
-        assert runs._take(agent, run, patient=True) is True  # C
+        assert runs.conversations.take(agent, run, patient=True) is True  # C
         assert time.monotonic() - started < 0.5
         second.join(timeout=5)
         assert not second.is_alive()
@@ -766,7 +769,7 @@ def test_reanexar_take_nao_bloqueado_nem_502(world: World, monkeypatch: pytest.M
     _port, runs = world.second_life()
     with _hung_reattach(world, runs, monkeypatch):
         started = time.monotonic()
-        assert runs._take(agent, run) is True
+        assert runs.conversations.take(agent, run) is True
         assert time.monotonic() - started < 0.5
         followed = runs.follow(agent, run)
         assert followed.status == 200 and time.monotonic() - started < 0.8
