@@ -3,3 +3,4 @@ package-lock.json
 .venv/
 dist/
 build/
+editor/

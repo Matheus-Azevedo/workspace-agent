@@ -1,0 +1,118 @@
+diff --git a/extensions/typescript-language-features/package.json b/extensions/typescript-language-features/package.json
+index 2d948c91989a..4af8cc916548 100644
+--- a/extensions/typescript-language-features/package.json
++++ b/extensions/typescript-language-features/package.json
+@@ -73,7 +73,7 @@
+     "onLanguage:jsonc",
+     "onWalkthrough:nodejsWelcome"
+   ],
+-  "main": "./out/extension",
++  "main": "./dist/extension",
+   "browser": "./dist/browser/extension",
+   "contributes": {
+     "jsonValidation": [
+diff --git a/product.json b/product.json
+index a7fbfc2a0b27..52aae6901ffa 100644
+--- a/product.json
++++ b/product.json
+@@ -1,6 +1,6 @@
+ {
+-	"nameShort": "Code - OSS",
+-	"nameLong": "Code - OSS",
++	"nameShort": "workspace-agent",
++	"nameLong": "workspace-agent",
+ 	"applicationName": "code-oss",
+ 	"dataFolderName": ".vscode-oss",
+ 	"sharedDataFolderName": ".vscode-oss-shared",
+@@ -22,7 +22,7 @@
+ 	"win32x64UserAppId": "{{CC6B787D-37A0-49E8-AE24-8559A032BE0C}",
+ 	"win32arm64UserAppId": "{{3AEBF0C8-F733-4AD4-BADE-FDB816D53D7B}",
+ 	"win32AppUserModelId": "Microsoft.CodeOSS",
+-	"win32ShellNameShort": "C&ode - OSS",
++	"win32ShellNameShort": "workspace-agent",
+ 	"win32TunnelServiceMutex": "vscodeoss-tunnelservice",
+ 	"win32TunnelMutex": "vscodeoss-tunnel",
+ 	"darwinBundleIdentifier": "com.visualstudio.code.oss",
+diff --git a/src/mainImpl.ts b/src/mainImpl.ts
+index aad3e1cebb80..0dba8d4ab994 100644
+--- a/src/mainImpl.ts
++++ b/src/mainImpl.ts
+@@ -69,9 +69,13 @@ perf.mark('code/didGetUserDataPath');
+ 
+ if (process.platform === 'linux') {
+ 	const snapName = process.env['SNAP_INSTANCE_NAME'];
++	const xdgData = process.env['XDG_DATA_HOME'] || path.join(os.homedir(), '.local', 'share');
++	const workspaceAgentDesktop = path.join(xdgData, 'applications', 'workspace-agent.desktop');
+ 	const installedDesktopName = product.linuxDesktopName && `/usr/share/applications/${product.linuxDesktopName}.desktop`;
+ 	if (snapName) {
+ 		app.setDesktopName(`${snapName}_${product.applicationName}.desktop`);
++	} else if (fs.existsSync(workspaceAgentDesktop)) {
++		app.setDesktopName('workspace-agent.desktop');
+ 	} else if (installedDesktopName && fs.existsSync(installedDesktopName)) {
+ 		app.setDesktopName(`${product.linuxDesktopName}.desktop`);
+ 	}
+diff --git a/src/vs/code/electron-main/app.ts b/src/vs/code/electron-main/app.ts
+index d4668ed74c98..d7a613d01acc 100644
+--- a/src/vs/code/electron-main/app.ts
++++ b/src/vs/code/electron-main/app.ts
+@@ -267,6 +267,8 @@ export class CodeApplication extends Disposable {
+ 			...alwaysAllowedPermissions,
+ 			'clipboard-read',
+ 			'clipboard-sanitized-write',
++			// Workspace-agent chat: dictation / voice buttons in extension webviews.
++			'media',
+ 			// TODO(deepak1556): Should be removed once migration is complete
+ 			// https://github.com/microsoft/vscode/issues/239228
+ 			'deprecated-sync-clipboard-read',
+diff --git a/src/vs/platform/product/common/product.ts b/src/vs/platform/product/common/product.ts
+index 7f9a5a7364ab..4217a2c40cd6 100644
+--- a/src/vs/platform/product/common/product.ts
++++ b/src/vs/platform/product/common/product.ts
+@@ -43,8 +43,6 @@ else if (globalThis._VSCODE_PRODUCT_JSON && globalThis._VSCODE_PACKAGE_JSON) {
+ 	// Running out of sources
+ 	if (env['VSCODE_DEV']) {
+ 		Object.assign(product, {
+-			nameShort: `${product.nameShort} Dev`,
+-			nameLong: `${product.nameLong} Dev`,
+ 			dataFolderName: `${product.dataFolderName}-dev`,
+ 			serverDataFolderName: product.serverDataFolderName ? `${product.serverDataFolderName}-dev` : undefined
+ 		});
+diff --git a/src/vs/platform/window/common/window.ts b/src/vs/platform/window/common/window.ts
+index 531f4b92358b..e1f23cb450c9 100644
+--- a/src/vs/platform/window/common/window.ts
++++ b/src/vs/platform/window/common/window.ts
+@@ -471,7 +471,7 @@ export function getWindowControlsStyle(configurationService: IConfigurationServi
+ 	return WindowControlsStyle.NATIVE; // default to native on all OS
+ }
+ 
+-export const DEFAULT_CUSTOM_TITLEBAR_HEIGHT = 35; // includes space for command center
++export const DEFAULT_CUSTOM_TITLEBAR_HEIGHT = 38; // inclui o campo de busca do desenho
+ 
+ /** Centers macOS traffic lights vertically, optionally keeping their horizontal inset independent of height. */
+ export function getMacOSWindowControlsPosition(height: number, osVersion: string, horizontalInset?: number): IPoint | null {
+diff --git a/src/vs/platform/windows/electron-main/windows.ts b/src/vs/platform/windows/electron-main/windows.ts
+index 76e9f5f68a43..117321160780 100644
+--- a/src/vs/platform/windows/electron-main/windows.ts
++++ b/src/vs/platform/windows/electron-main/windows.ts
+@@ -4,6 +4,7 @@
+  *--------------------------------------------------------------------------------------------*/
+ 
+ import electron, { Display, Rectangle } from 'electron';
++import { existsSync } from 'fs';
+ import { Color } from '../../../base/common/color.js';
+ import { Event } from '../../../base/common/event.js';
+ import { join } from '../../../base/common/path.js';
+@@ -231,7 +232,12 @@ export function defaultBrowserWindowOptions(accessor: ServicesAccessor, windowSt
+ 	}
+ 
+ 	if (isLinux) {
+-		options.icon = join(environmentMainService.appRoot, 'resources/linux/code.png'); // always on Linux
++		const workspaceAgentIcon = process.env['WORKSPACE_AGENT_ICON'];
++		if (workspaceAgentIcon && existsSync(workspaceAgentIcon)) {
++			options.icon = workspaceAgentIcon;
++		} else {
++			options.icon = join(environmentMainService.appRoot, 'resources/linux/code.png'); // always on Linux
++		}
+ 	} else if (isWindows) {
+ 		if (!environmentMainService.isBuilt) {
+ 			options.icon = join(environmentMainService.appRoot, 'resources/win32/code_150x150.png'); // only when running out of sources on Windows

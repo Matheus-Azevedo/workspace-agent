@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
@@ -22,10 +23,17 @@ DEV_ENV = {
     "ELECTRON_ENABLE_LOGGING": "1",
 }
 # `--force-user-env`: com `VSCODE_CLI=1` o editor não lê o ambiente do shell, e o PATH fica sem o Node do nvm.
-DEV_ARGS = (".", "--disable-extension=vscode.vscode-api-tests", "--no-sandbox", "--force-user-env")
+DEV_ARGS = (".", "--disable-extension=vscode.vscode-api-tests", "--force-user-env")
+NO_SANDBOX = "--no-sandbox"
+# A sandbox precisa de um user namespace. O Ubuntu só o permite a programa com perfil do AppArmor, e a permissão
+# depende de quem lançou o processo: por isso a pergunta é feita ao próprio Electron, no contexto de agora.
+SANDBOX_PROBE = (
+    'const r=require("child_process").spawnSync("unshare",["-Ur","true"]);process.exit(r.status===0?0:1)'
+)
 
 Launch = Callable[..., object]
 Which = Callable[[str], str | None]
+Sandbox = Callable[[Path], bool]
 
 
 def default_profile_dir() -> Path:
@@ -103,6 +111,18 @@ def built_electron(code_oss: Path) -> Path | None:
     return None
 
 
+def sandbox_works(electron: Path) -> bool:
+    """Se o Electron consegue ligar a sandbox. Sem ela funcionar, ele aborta em vez de abrir a janela."""
+    env = {**os.environ, "ELECTRON_RUN_AS_NODE": "1"}
+    try:
+        done = subprocess.run(
+            [str(electron), "-e", SANDBOX_PROBE], env=env, capture_output=True, timeout=10, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0
+
+
 def find_editor(which: Which) -> str | None:
     for name in EDITORS:
         found = which(name)
@@ -138,6 +158,7 @@ def open_window(
     lobby: bool = False,
     env: Mapping[str, str] | None = None,
     unset: tuple[str, ...] = (),
+    sandbox: Sandbox = sandbox_works,
 ) -> tuple[bool, object | None]:
     """Lança o Electron já compilado, sem `node`; o `code-oss` do PATH fica como alternativa.
 
@@ -145,7 +166,8 @@ def open_window(
     entrega o pedido à janela já aberta com o mesmo `--user-data-dir`, que vem para a frente.
     Com `space`, a janela leva o nome e a cor do espaço; com `lobby`, é o Início, sem faixa nem barra.
     `env` acrescenta ao ambiente do Electron o espaço, a escuta local e a credencial; `unset` tira nomes do que
-    seria herdado (antes de `env`, que vence), nos dois ramos.
+    seria herdado (antes de `env`, que vence), nos dois ramos. `sandbox` diz se a do Electron funciona aqui; só
+    quando não funciona a janela abre sem ela.
     """
     root = code_oss if code_oss is not None else default_code_oss()
     electron = built_electron(root)
@@ -170,7 +192,7 @@ def open_window(
     if folder and folder.strip():
         tail.append(folder.strip())
     if electron is not None:
-        args = [str(electron), *DEV_ARGS, *tail]
+        args = [str(electron), *DEV_ARGS, *([] if sandbox(electron) else [NO_SANDBOX]), *tail]
         return True, launch(args, cwd=str(root), env=_dev_env(env, unset))
     # O `code-oss` do PATH herda o ambiente do processo, onde o runtime já pôs a escuta e a credencial.
     if not unset:

@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# As mudanças do workspace-agent sobre o VS Code oficial, guardadas em editor/.
+#
+#   scripts/editor marca            a identidade da versão com as mudanças de agora
+#   scripts/editor montar PASTA     baixa a versão oficial em PASTA (nova) e aplica as mudanças
+#   scripts/editor refazer PASTA    troca a versão e as mudanças de uma PASTA já montada
+#   scripts/editor gerar PASTA      grava em editor/ o que mudou em PASTA desde a versão oficial
+#
+# PASTA fica no ramo workspace-agent, com um commit local por cima da versão oficial.
+# A mensagem dele traz a marca, e é por ela que o instalador sabe se está em dia.
+
+set -euo pipefail
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+EDITOR_DIR="$ROOT/editor"
+URL="${WORKSPACE_AGENT_VSCODE_URL:-https://github.com/microsoft/vscode.git}"
+BRANCH="workspace-agent"
+read -r TAG COMMIT < "$EDITOR_DIR/VERSAO"
+
+die() { echo "$1" >&2; exit 1; }
+
+marca() {
+  (cd "$EDITOR_DIR" && find VERSAO mudancas novos -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) \
+    | sha256sum | cut -c1-16
+}
+
+baixar() {
+  git -C "$1" fetch --depth 1 --no-tags "$URL" "refs/tags/$TAG"
+  [ "$(git -C "$1" rev-parse 'FETCH_HEAD^{commit}')" = "$COMMIT" ] \
+    || die "A versão $TAG baixada não é a esperada ($COMMIT). Nada foi aplicado."
+}
+
+aplicar() {
+  local patch
+  git -C "$1" checkout -q --detach "$COMMIT"
+  for patch in "$EDITOR_DIR"/mudancas/*.patch; do
+    git -C "$1" apply --index --whitespace=nowarn "$patch" || die "Não aplicou: ${patch##*/}."
+  done
+  cp -R "$EDITOR_DIR/novos/." "$1/"
+  (cd "$EDITOR_DIR/novos" && find . -type f -print0) | (cd "$1" && xargs -0 git add --)
+  git -C "$1" -c core.hooksPath=/dev/null -c commit.gpgsign=false \
+    -c user.name=workspace-agent -c user.email=workspace-agent@localhost \
+    commit -q -m "workspace-agent sobre o VS Code $TAG" -m "Mudancas: $(marca)"
+  git -C "$1" checkout -q -B "$BRANCH"
+}
+
+montar() {
+  local parcial="$1.parcial"
+  if [ -e "$1" ] && [ -n "$(ls -A "$1")" ]; then die "$1 já existe."; fi
+  # Só este script cria a pasta .parcial: é o resto de uma tentativa interrompida.
+  rm -rf -- "$parcial"
+  git init -q "$parcial"
+  git -C "$parcial" remote add origin "$URL"
+  baixar "$parcial"
+  aplicar "$parcial"
+  [ ! -d "$1" ] || rmdir "$1"
+  mv "$parcial" "$1"
+}
+
+refazer() {
+  git -C "$1" log -1 --format=%B | grep -q '^Mudancas: ' || die "$1 não foi montada por este script."
+  [ -z "$(git -C "$1" status --porcelain)" ] \
+    || die "$1 tem mudança não guardada. Guarde com scripts/editor gerar ou desfaça."
+  baixar "$1"
+  aplicar "$1" || { git -C "$1" checkout -q -f "$BRANCH"; exit 1; }
+}
+
+grupo() {
+  case "$1" in
+    product.json|extensions/*|*/platform/product/*|src/mainImpl.ts|*/electron-main/*|*/platform/window/*) echo 1-produto-e-janela ;;
+    */browser/parts/*|*/common/theme.ts|*/browser/layout.ts) echo 2-barras-e-metades ;;
+    *) echo 3-paineis-e-tema ;;
+  esac
+}
+
+gerar() {
+  local novo path nome
+  git -C "$1" cat-file -e "$COMMIT^{commit}" 2>/dev/null || die "Falta a versão $TAG em $1."
+  novo="$(mktemp -d)"
+  mkdir -p "$novo/mudancas" "$novo/novos"
+  git -C "$1" add --intent-to-add -A
+  git -C "$1" diff --no-renames --name-status "$COMMIT" | while IFS=$'\t' read -r nome path; do
+    if [ "$nome" = A ]; then
+      mkdir -p "$novo/novos/$(dirname "$path")"
+      cp "$1/$path" "$novo/novos/$path"
+    else
+      git -C "$1" diff --no-renames --no-ext-diff --no-color --binary --abbrev=12 "$COMMIT" -- "$path" \
+        >> "$novo/mudancas/$(grupo "$path").patch"
+    fi
+  done
+  rm -rf -- "$EDITOR_DIR/mudancas" "$EDITOR_DIR/novos"
+  mv "$novo/mudancas" "$novo/novos" "$EDITOR_DIR/"
+  rmdir "$novo"
+}
+
+case "${1:-}" in
+  marca) marca ;;
+  montar|refazer|gerar)
+    [ -n "${2:-}" ] || die "Falta a pasta do editor."
+    "$1" "$(realpath -m -- "$2")"
+    ;;
+  -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+esac

@@ -1,0 +1,443 @@
+diff --git a/src/vs/workbench/browser/layout.ts b/src/vs/workbench/browser/layout.ts
+index c8c2fbadea8e..64b72013e325 100644
+--- a/src/vs/workbench/browser/layout.ts
++++ b/src/vs/workbench/browser/layout.ts
+@@ -2413,7 +2413,8 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+ 
+ 		// The editor and panel cannot be hidden at the same time
+ 		// unless we have a maximized auxiliary bar or a chat part shows
+-		if (hidden && !this.isVisible(Parts.PANEL_PART) && !this.isAuxiliaryBarMaximized() && !this.isVisible(Parts.CHAT_PART)) {
++		// A metade do chat, na barra auxiliar, segura a janela quando a outra metade esconde o editor.
++		if (hidden && !this.isVisible(Parts.PANEL_PART) && !this.isAuxiliaryBarMaximized() && !this.isVisible(Parts.CHAT_PART) && !this.isVisible(Parts.AUXILIARYBAR_PART)) {
+ 			this.setPanelHidden(false, true);
+ 		}
+ 	}
+diff --git a/src/vs/workbench/browser/parts/activitybar/activitybarPart.ts b/src/vs/workbench/browser/parts/activitybar/activitybarPart.ts
+index ae0a09c34ce2..be51afe8f958 100644
+--- a/src/vs/workbench/browser/parts/activitybar/activitybarPart.ts
++++ b/src/vs/workbench/browser/parts/activitybar/activitybarPart.ts
+@@ -290,7 +290,7 @@ export class ActivitybarPart extends Part {
+ 				activeBackgroundColor: undefined, inactiveBackgroundColor: undefined, activeBorderBottomColor: undefined,
+ 			}),
+ 			overflowActionSize: compositeSize,
+-		}, Parts.ACTIVITYBAR_PART, this.paneCompositePart, { actionHeight: this.actionHeight, actionGap: this.actionGap });
++		}, Parts.ACTIVITYBAR_PART, this.paneCompositePart, undefined);
+ 	}
+ 
+ 	protected override createContentArea(parent: HTMLElement): HTMLElement {
+diff --git a/src/vs/workbench/browser/parts/activitybar/media/activitybarpart.css b/src/vs/workbench/browser/parts/activitybar/media/activitybarpart.css
+index a3d1701f9a5c..0d4d74ff3e31 100644
+--- a/src/vs/workbench/browser/parts/activitybar/media/activitybarpart.css
++++ b/src/vs/workbench/browser/parts/activitybar/media/activitybarpart.css
+@@ -58,9 +58,26 @@
+ }
+ 
+ .monaco-workbench .activitybar > .content > .composite-bar {
++	display: flex;
++	flex-direction: column;
++	height: 100%;
+ 	margin-bottom: auto;
+ }
+ 
++.monaco-workbench .activitybar > .content .monaco-action-bar {
++	flex: 1;
++}
++
++.monaco-workbench .activitybar > .content .monaco-action-bar .actions-container {
++	display: flex;
++	flex-direction: column;
++	height: 100%;
++}
++
++.monaco-workbench .activitybar > .content .monaco-action-bar .actions-container > .action-item:last-child {
++	margin-top: auto;
++}
++
+ /** Menu Bar */
+ 
+ .monaco-workbench .activitybar .menubar {
+diff --git a/src/vs/workbench/browser/parts/auxiliarybar/auxiliaryBarPart.ts b/src/vs/workbench/browser/parts/auxiliarybar/auxiliaryBarPart.ts
+index 88654c7bbeda..f9529a399402 100644
+--- a/src/vs/workbench/browser/parts/auxiliarybar/auxiliaryBarPart.ts
++++ b/src/vs/workbench/browser/parts/auxiliarybar/auxiliaryBarPart.ts
+@@ -60,9 +60,9 @@ export class AuxiliaryBarPart extends AbstractPaneCompositePart {
+ 	static readonly placeholdeViewContainersKey = 'workbench.auxiliarybar.placeholderPanels';
+ 	static readonly viewContainersWorkspaceStateKey = 'workbench.auxiliarybar.viewContainersWorkspaceState';
+ 
+-	// Use the side bar dimensions
+-	override readonly minimumWidth: number = 170;
+-	override readonly maximumWidth: number = Number.POSITIVE_INFINITY;
++	// A metade do chat fica na mesma largura da outra metade. O divisor não arrasta.
++	override get minimumWidth(): number { return this.halfWidth(); }
++	override get maximumWidth(): number { return this.halfWidth(); }
+ 	override readonly minimumHeight: number = 0;
+ 	override readonly maximumHeight: number = Number.POSITIVE_INFINITY;
+ 
+@@ -73,18 +73,18 @@ export class AuxiliaryBarPart extends AbstractPaneCompositePart {
+ 	}
+ 
+ 	get preferredWidth(): number | undefined {
+-		const activeComposite = this.getActivePaneComposite();
+-
+-		if (!activeComposite) {
+-			return undefined;
+-		}
++		return this.halfWidth();
++	}
+ 
+-		const width = activeComposite.getOptimalWidth();
+-		if (typeof width !== 'number') {
+-			return undefined;
++	private halfWidth(): number {
++		const total = this.layoutService.mainContainerDimension.width;
++		// Com a faixa no topo/baixo, a rail vertical some: a linha de conteúdo é a janela inteira.
++		const activityBar = this.configurationService.getValue<ActivityBarPosition>(LayoutSettings.ACTIVITY_BAR_LOCATION);
++		const railPx = activityBar === ActivityBarPosition.DEFAULT ? 48 : 0;
++		if (total <= railPx) {
++			return 280;
+ 		}
+-
+-		return Math.max(width, 300);
++		return Math.max(280, Math.round((total - railPx) / 2));
+ 	}
+ 
+ 	readonly priority = LayoutPriority.Low;
+@@ -117,6 +117,8 @@ export class AuxiliaryBarPart extends AbstractPaneCompositePart {
+ 			Parts.AUXILIARYBAR_PART,
+ 			{
+ 				hasTitle: true,
++				// workspace-agent: a barra só mostra o chat, que traz as próprias abas.
++				titleHeight: () => 0,
+ 				trailingSeparator: true,
+ 				borderWidth: () => (this.getColor(SIDE_BAR_BORDER) || this.getColor(contrastBorder)) ? 1 : 0,
+ 			},
+@@ -357,18 +359,8 @@ export class AuxiliaryBarPart extends AbstractPaneCompositePart {
+ 	}
+ 
+ 	protected shouldShowCompositeBar(): boolean {
+-		if (this.configuration.position === ActivityBarPosition.HIDDEN) {
+-			return false;
+-		}
+-
+-		// Auto-hide applies irrespective of the activity bar location
+-		// (including the default one) when there is only one visible view container.
+-		const autoHide = this.configurationService.getValue<boolean>(LayoutSettings.ACTIVITY_BAR_AUTO_HIDE);
+-		if (autoHide && this.visibleViewContainersTracker.visibleCount <= 1) {
+-			return false;
+-		}
+-
+-		return true;
++		// workspace-agent: o chat fica sozinho à direita; a faixa de ícones é só na metade esquerda.
++		return false;
+ 	}
+ 
+ 	protected getCompositeBarPosition(): CompositeBarPosition {
+diff --git a/src/vs/workbench/browser/parts/auxiliarybar/media/auxiliaryBarPart.css b/src/vs/workbench/browser/parts/auxiliarybar/media/auxiliaryBarPart.css
+index 8f67695142cb..ee4c7f2ed5c7 100644
+--- a/src/vs/workbench/browser/parts/auxiliarybar/media/auxiliaryBarPart.css
++++ b/src/vs/workbench/browser/parts/auxiliarybar/media/auxiliaryBarPart.css
+@@ -107,6 +107,12 @@
+ 	outline: var(--vscode-contrastActiveBorder, unset) dashed 1px !important;
+ }
+ 
++/* O chat fica. Estes botões escondem ou cobrem a outra metade. */
++.monaco-workbench .part.auxiliarybar > .title .title-actions,
++.monaco-workbench .part.auxiliarybar > .composite.title > .title-actions {
++	display: none;
++}
++
+ .monaco-workbench .auxiliarybar.part.pane-composite-part > .composite.title > .title-actions {
+ 	flex: 1;
+ }
+diff --git a/src/vs/workbench/browser/parts/editor/media/editorgroupview.css b/src/vs/workbench/browser/parts/editor/media/editorgroupview.css
+index 7be217ea174f..a6bc8fdfe8f1 100644
+--- a/src/vs/workbench/browser/parts/editor/media/editorgroupview.css
++++ b/src/vs/workbench/browser/parts/editor/media/editorgroupview.css
+@@ -301,3 +301,14 @@
+ 	width: 100%;
+ 	height: 100%;
+ }
++
++/* O ícone da listagem fica no mesmo desenho dos outros da barra, sem o fundo de botão ligado. */
++.monaco-workbench .editor-actions .actions-container.highlight-toggled .action-label.codicon-layout-sidebar-left.checked,
++.monaco-workbench .editor-group-container-toolbar .actions-container.highlight-toggled .action-label.codicon-layout-sidebar-left.checked {
++	background: transparent !important;
++}
++
++.monaco-workbench .editor-actions .actions-container.highlight-toggled .action-item:hover > .action-label.codicon-layout-sidebar-left.checked,
++.monaco-workbench .editor-group-container-toolbar .actions-container.highlight-toggled .action-item:hover > .action-label.codicon-layout-sidebar-left.checked {
++	background-color: var(--vscode-toolbar-hoverBackground) !important;
++}
+diff --git a/src/vs/workbench/browser/parts/paneCompositePart.ts b/src/vs/workbench/browser/parts/paneCompositePart.ts
+index 7385f0e40241..9c493c5abfba 100644
+--- a/src/vs/workbench/browser/parts/paneCompositePart.ts
++++ b/src/vs/workbench/browser/parts/paneCompositePart.ts
+@@ -773,7 +773,14 @@ export abstract class AbstractPaneCompositePart extends CompositePart<PaneCompos
+ 		if (this.contentDimension && this.dimension && this.paneCompositeBar.value) {
+ 			const padding = this.compositeBarPosition === CompositeBarPosition.TITLE ? 16 : 8;
+ 			const borderWidth = this.partId === Parts.PANEL_PART ? 0 : 1;
+-			let availableWidth = this.contentDimension.width - padding - borderWidth;
++			let widthForBar = this.contentDimension.width;
++			// Visualizador: preferir largura visual/CSS da faixa (grid pode ser 0).
++			if (this.element.classList.contains('wa-viewer-rail')) {
++				const visual = Math.round(this.element.getBoundingClientRect().width);
++				const fromCss = Math.round(parseFloat(this.layoutService.getContainer(getWindow(this.element))?.style.getPropertyValue('--wa-left-px') || '0'));
++				widthForBar = Math.max(widthForBar, visual, fromCss);
++			}
++			let availableWidth = widthForBar - padding - borderWidth;
+ 			availableWidth = Math.max(AbstractPaneCompositePart.MIN_COMPOSITE_BAR_WIDTH, availableWidth - this.getToolbarWidth());
+ 			this.paneCompositeBar.value.layout(availableWidth, this.dimension.height);
+ 		}
+diff --git a/src/vs/workbench/browser/parts/sidebar/sidebarPart.ts b/src/vs/workbench/browser/parts/sidebar/sidebarPart.ts
+index cd93a447d1c2..3f0e963d2ec3 100644
+--- a/src/vs/workbench/browser/parts/sidebar/sidebarPart.ts
++++ b/src/vs/workbench/browser/parts/sidebar/sidebarPart.ts
+@@ -5,6 +5,7 @@
+ 
+ import './media/sidebarpart.css';
+ import './sidebarActions.js';
++import { mainWindow } from '../../../../base/browser/window.js';
+ import { ActivityBarPosition, IWorkbenchLayoutService, LayoutSettings, Parts, Position as SideBarPosition } from '../../../services/layout/browser/layoutService.js';
+ import { SidebarFocusContext, ActiveViewletContext } from '../../../common/contextkeys.js';
+ import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
+@@ -45,7 +46,10 @@ export class SidebarPart extends AbstractPaneCompositePart {
+ 
+ 	//#region IView
+ 
+-	readonly minimumWidth: number = 170;
++	/** No Visualizador a sidebar só hospeda a faixa (largura 0 no grid; CSS cobre o topo do editor). */
++	get minimumWidth(): number {
++		return this.getContainer()?.classList.contains('wa-viewer-rail') ? 0 : 170;
++	}
+ 	readonly maximumWidth: number = Number.POSITIVE_INFINITY;
+ 	readonly minimumHeight: number = 0;
+ 	readonly maximumHeight: number = Number.POSITIVE_INFINITY;
+@@ -91,7 +95,7 @@ export class SidebarPart extends AbstractPaneCompositePart {
+ 	) {
+ 		super(
+ 			Parts.SIDEBAR_PART,
+-			{ hasTitle: true, trailingSeparator: false, borderWidth: () => (this.getColor(SIDE_BAR_BORDER) || this.getColor(contrastBorder)) ? 1 : 0 },
++			{ hasTitle: true, titleHeight: () => this.getContainer()?.classList.contains('wa-untitled') ? 0 : undefined, trailingSeparator: false, borderWidth: () => (this.getColor(SIDE_BAR_BORDER) || this.getColor(contrastBorder)) ? 1 : 0 },
+ 			SidebarPart.activeViewletSettingsKey,
+ 			ActiveViewletContext.bindTo(contextKeyService),
+ 			SidebarFocusContext.bindTo(contextKeyService),
+@@ -188,6 +192,17 @@ export class SidebarPart extends AbstractPaneCompositePart {
+ 			return;
+ 		}
+ 
++		// Visualizador: grid dá largura 0, mas a faixa fixed usa --wa-left-px.
++		// Sem isso a composite bar mede 0 e só resta o overflow (⋯).
++		if (this.getContainer()?.classList.contains('wa-viewer-rail')) {
++			const shell = this.layoutService.getContainer(mainWindow);
++			const cssW = Math.round(parseFloat(shell?.style.getPropertyValue('--wa-left-px') || '0'));
++			if (cssW > 0) {
++				super.layout(cssW, height, top, left);
++				return;
++			}
++		}
++
+ 		super.layout(width, height, top, left);
+ 	}
+ 
+diff --git a/src/vs/workbench/browser/parts/titlebar/commandCenterControl.ts b/src/vs/workbench/browser/parts/titlebar/commandCenterControl.ts
+index 41cb248c2769..46606461956e 100644
+--- a/src/vs/workbench/browser/parts/titlebar/commandCenterControl.ts
++++ b/src/vs/workbench/browser/parts/titlebar/commandCenterControl.ts
+@@ -221,7 +221,7 @@ class CommandCenterCenterViewItem extends BaseActionViewItem {
+ 						}
+ 
+ 						private _getLabel(): string {
+-							return that._windowTitle.getCommandCenterLabel({ showFileName: that._editorGroupService.partOptions.showTabs === 'none' });
++							return localize('wa.searchFiles', "Pesquisar arquivos por nome");
+ 						}
+ 					});
+ 				}
+diff --git a/src/vs/workbench/browser/parts/titlebar/media/titlebarpart.css b/src/vs/workbench/browser/parts/titlebar/media/titlebarpart.css
+index 87f5c5df74af..b4b00dbdd0a5 100644
+--- a/src/vs/workbench/browser/parts/titlebar/media/titlebarpart.css
++++ b/src/vs/workbench/browser/parts/titlebar/media/titlebarpart.css
+@@ -72,6 +72,12 @@
+ 	align-items: center;
+ }
+ 
++.monaco-workbench .part.titlebar .center-adjacent-toolbar-container,
++.monaco-workbench .part.titlebar .update-toolbar-container,
++.monaco-workbench .part.titlebar .action-toolbar-container {
++	display: none;
++}
++
+ .monaco-workbench .part.titlebar > .titlebar-container.has-center > .titlebar-left {
+ 	order: 0;
+ 	width: 20%;
+@@ -177,10 +183,10 @@
+ 	border: 1px solid var(--vscode-commandCenter-border);
+ 	overflow: hidden;
+ 	margin: 0 6px;
+-	border-radius: var(--vscode-cornerRadius-medium);
++	border-radius: 6px;
+ 	height: 22px;
+ 	width: 38vw;
+-	max-width: 600px;
++	max-width: 500px;
+ }
+ 
+ .monaco-workbench .part.titlebar > .titlebar-container > .titlebar-center > .window-title > .command-center .action-item.command-center-center .action-item.command-center-quick-pick {
+@@ -585,3 +591,48 @@
+ 	width: 12px;
+ 	height: 12px;
+ }
++
++.monaco-workbench .part.titlebar .wa-brand {
++	display: flex;
++	align-items: center;
++	gap: 8px;
++	min-width: 0;
++	padding-left: 14px;
++	font-size: 12px;
++	position: relative;
++	z-index: 1;
++	-webkit-app-region: no-drag;
++}
++
++.monaco-workbench .part.titlebar .wa-brand .wa-name {
++	flex: none;
++	font-weight: 600;
++	color: #e6e6e6;
++}
++
++.monaco-workbench .part.titlebar .wa-brand .wa-sep {
++	width: 1px;
++	height: 12px;
++	background: #6b6b6b;
++	flex: none;
++}
++
++.monaco-workbench .part.titlebar .wa-brand .wa-folder {
++	min-width: 0;
++	overflow: hidden;
++	text-overflow: ellipsis;
++	white-space: nowrap;
++	color: #a6a6a6;
++}
++
++.monaco-workbench.vs .part.titlebar .wa-brand .wa-name {
++	color: #141414;
++}
++
++.monaco-workbench.vs .part.titlebar .wa-brand .wa-sep {
++	background: #c8c8cc;
++}
++
++.monaco-workbench.vs .part.titlebar .wa-brand .wa-folder {
++	color: #6e6e6e;
++}
+diff --git a/src/vs/workbench/browser/parts/titlebar/titlebarPart.ts b/src/vs/workbench/browser/parts/titlebar/titlebarPart.ts
+index c274822a78ac..b798a728824d 100644
+--- a/src/vs/workbench/browser/parts/titlebar/titlebarPart.ts
++++ b/src/vs/workbench/browser/parts/titlebar/titlebarPart.ts
+@@ -14,6 +14,7 @@ import { StandardMouseEvent } from '../../../../base/browser/mouseEvent.js';
+ import { IConfigurationService, IConfigurationChangeEvent } from '../../../../platform/configuration/common/configuration.js';
+ import { DisposableStore, IDisposable, MutableDisposable } from '../../../../base/common/lifecycle.js';
+ import { IBrowserWorkbenchEnvironmentService } from '../../../services/environment/browser/environmentService.js';
++import { IProductService } from '../../../../platform/product/common/productService.js';
+ import { IColorTheme, IThemeService } from '../../../../platform/theme/common/themeService.js';
+ import { getModernUIShellBackground, TITLE_BAR_ACTIVE_BACKGROUND, TITLE_BAR_ACTIVE_FOREGROUND, TITLE_BAR_INACTIVE_FOREGROUND, TITLE_BAR_INACTIVE_BACKGROUND, TITLE_BAR_BORDER, WORKBENCH_BACKGROUND } from '../../../common/theme.js';
+ import { isMacintosh, isWindows, isLinux, isWeb, isNative, platformLocale } from '../../../../base/common/platform.js';
+@@ -233,7 +234,7 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
+ 
+ 	get minimumHeight(): number {
+ 		const wcoEnabled = isWeb && isWCOEnabled();
+-		let value = this.isCommandCenterVisible || wcoEnabled ? DEFAULT_CUSTOM_TITLEBAR_HEIGHT : 30;
++		let value = !this.isCompact || this.isCommandCenterVisible || wcoEnabled ? DEFAULT_CUSTOM_TITLEBAR_HEIGHT : 30;
+ 		if (wcoEnabled) {
+ 			value = Math.max(value, getWCOTitlebarAreaRect(getWindow(this.element))?.height ?? 0);
+ 		}
+@@ -506,6 +507,23 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
+ 		this.windowTitle.updateProperties(properties);
+ 	}
+ 
++	private brandFolder: HTMLElement | undefined;
++
++	private installBrand(): void {
++		const brand = append(this.leftContent, $('.wa-brand'));
++		const name = append(brand, $('span.wa-name'));
++		name.textContent = this.instantiationService.invokeFunction(accessor => accessor.get(IProductService).nameShort);
++		append(brand, $('span.wa-sep'));
++		this.brandFolder = append(brand, $('span.wa-folder'));
++		const paint = () => {
++			if (this.brandFolder) {
++				this.brandFolder.textContent = this.windowTitle.workspaceName;
++			}
++		};
++		paint();
++		this._register(this.windowTitle.onDidChange(paint));
++	}
++
+ 	registerVariables(variables: ITitleVariable[]): void {
+ 		this.windowTitle.registerVariables(variables);
+ 	}
+@@ -519,11 +537,7 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
+ 		this.leftContent = append(this.rootContainer, $('.titlebar-left'));
+ 		this.centerContent = append(this.rootContainer, $('.titlebar-center'));
+ 		this.rightContent = append(this.rootContainer, $('.titlebar-right'));
+-
+-		// App Icon (Windows, Linux)
+-		if ((isWindows || isLinux) && !hasNativeTitlebar(this.configurationService, this.titleBarStyle)) {
+-			this.appIcon = prepend(this.leftContent, $('a.window-appicon'));
+-		}
++		this.installBrand();
+ 
+ 		// Draggable region that we can manipulate for #52522
+ 		this.dragRegion = prepend(this.rootContainer, $('div.titlebar-drag-region'));
+diff --git a/src/vs/workbench/browser/parts/titlebar/windowTitle.ts b/src/vs/workbench/browser/parts/titlebar/windowTitle.ts
+index 7bd2572f8fd6..9d31fc66a12f 100644
+--- a/src/vs/workbench/browser/parts/titlebar/windowTitle.ts
++++ b/src/vs/workbench/browser/parts/titlebar/windowTitle.ts
+@@ -77,7 +77,6 @@ const COMMAND_CENTER_SURFACES = [
+ export class WindowTitle extends Disposable {
+ 
+ 	private static readonly NLS_USER_IS_ADMIN = isWindows ? localize('userIsAdmin', "[Administrator]") : localize('userIsSudo', "[Superuser]");
+-	private static readonly NLS_EXTENSION_HOST = localize('devExtensionWindowTitlePrefix', "[Extension Development Host]");
+ 	private static readonly TITLE_DIRTY = '\u25cf ';
+ 
+ 	private readonly properties: ITitleProperties = { isPure: true, isAdmin: false, prefix: undefined };
+@@ -361,11 +360,8 @@ export class WindowTitle extends Disposable {
+ 			prefix = this.properties.prefix;
+ 		}
+ 
+-		if (this.environmentService.isExtensionDevelopment) {
+-			prefix = !prefix
+-				? WindowTitle.NLS_EXTENSION_HOST
+-				: `${WindowTitle.NLS_EXTENSION_HOST} - ${prefix}`;
+-		}
++		// O rótulo Extension Development Host não entra no produto. A extensão da casca
++		// continua a carregar por --extensionDevelopmentPath.
+ 
+ 		if (this.properties.isAdmin) {
+ 			suffix = WindowTitle.NLS_USER_IS_ADMIN;
+diff --git a/src/vs/workbench/common/theme.ts b/src/vs/workbench/common/theme.ts
+index cf6663703e90..297941c10e5f 100644
+--- a/src/vs/workbench/common/theme.ts
++++ b/src/vs/workbench/common/theme.ts
+@@ -315,8 +315,8 @@ export const STATUS_BAR_INACTIVE_BACKGROUND = registerColor('statusBar.inactiveB
+ }, localize('statusBarInactiveBackground', "Status bar background color when a workspace or folder is opened and the window is inactive. Debugging and other background overrides take precedence. If not set, the current status bar background is used."));
+ 
+ export const STATUS_BAR_NO_FOLDER_BACKGROUND = registerColor('statusBar.noFolderBackground', {
+-	dark: '#68217A',
+-	light: '#68217A',
++	dark: '#007ACC',
++	light: '#007ACC',
+ 	hcDark: null,
+ 	hcLight: null,
+ }, localize('statusBarNoFolderBackground', "Status bar background color when no folder is opened. The status bar is shown in the bottom of the window."));
+@@ -419,8 +419,8 @@ export const ACTIVITY_BAR_FOREGROUND = registerColor('activityBar.foreground', {
+ }, localize('activityBarForeground', "Activity bar item foreground color when it is active. The activity bar is showing on the far left or right and allows to switch between views of the side bar."));
+ 
+ export const ACTIVITY_BAR_INACTIVE_FOREGROUND = registerColor('activityBar.inactiveForeground', {
+-	dark: transparent(ACTIVITY_BAR_FOREGROUND, 0.4),
+-	light: transparent(ACTIVITY_BAR_FOREGROUND, 0.4),
++	dark: transparent(ACTIVITY_BAR_FOREGROUND, 0.5),
++	light: transparent(ACTIVITY_BAR_FOREGROUND, 0.5),
+ 	hcDark: Color.white,
+ 	hcLight: editorForeground
+ }, localize('activityBarInActiveForeground', "Activity bar item foreground color when it is inactive. The activity bar is showing on the far left or right and allows to switch between views of the side bar."));

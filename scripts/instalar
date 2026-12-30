@@ -12,8 +12,8 @@
 #
 # O progresso sai em linhas "::passo <id> <estado> <texto>", com o estado
 # inicio, ok (já estava feito), feito, falta ou falhou, e no fim "::fim ok" ou
-# "::fim falhou <id>". Só o passo "sistema" pede a senha de administrador, e só
-# se faltar um pacote: o diálogo do pkexec pede, nunca este script.
+# "::fim falhou <id>". Só os passos "sistema" e "sandbox" pedem a senha de
+# administrador, e só se faltar algo: o diálogo do pkexec pede, nunca este script.
 
 set -o pipefail
 
@@ -21,10 +21,9 @@ ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 CODE_OSS="${WORKSPACE_AGENT_CODE_OSS:-$(dirname -- "$ROOT")/code-oss}"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}/workspace-agent"
 NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
-FORK="https://github.com/Matheus-Azevedo/vscode.git"
 BRANCH="workspace-agent"
 PACKAGES=(pkg-config libx11-dev libxkbfile-dev libsecret-1-dev libkrb5-dev)
-STEPS=(python sistema venv pacote code-oss node pnpm dependencias compilar electron atalho)
+STEPS=(python sistema venv pacote code-oss node pnpm dependencias compilar electron atalho sandbox)
 VENV_PY="$ROOT/.venv/bin/python"
 CLOSED_APP="Feche o workspace-agent e corra scripts/instalar no terminal."
 
@@ -45,18 +44,19 @@ label() {
     sistema) echo "Pacotes do sistema: ${PACKAGES[*]}" ;;
     venv) echo "Ambiente .venv desta cópia" ;;
     pacote) echo "workspace-agent e cursor-sdk no .venv" ;;
-    code-oss) echo "Editor em ../code-oss, ramo workspace-agent" ;;
+    code-oss) echo "Editor em ../code-oss (VS Code com as mudanças de editor/)" ;;
     node) echo "Node da .nvmrc do editor" ;;
     pnpm) echo "pnpm pelo corepack" ;;
     dependencias) echo "Dependências do editor (pnpm install)" ;;
     compilar) echo "Compilação do editor (pnpm run compile)" ;;
     electron) echo "Electron do editor (pnpm run electron)" ;;
     atalho) echo "Atalho do Início na área de trabalho e no menu de aplicações" ;;
+    sandbox) echo "Sandbox do editor (perfil do AppArmor)" ;;
   esac
 }
 
 admin() {
-  if [ "$1" = sistema ]; then echo 1; else echo 0; fi
+  case "$1" in sistema|sandbox) echo 1 ;; *) echo 0 ;; esac
 }
 
 mark() {
@@ -233,28 +233,60 @@ fix_pacote() {
   fi
 }
 
+# O editor é o VS Code oficial com as mudanças de editor/ (scripts/editor). A marca
+# no último commit diz com quais mudanças a pasta foi montada. Uma pasta sem marca,
+# no ramo workspace-agent, é o fork de antes: continua valendo e não é tocada.
+built_mark() {
+  git -C "$CODE_OSS" log -1 --format=%B 2>/dev/null | sed -n 's/^Mudancas: //p'
+}
+
+# O que foi feito para qual marca: sem isto, um editor atualizado usaria a compilação velha.
+stamped() {
+  local mark
+  mark="$(built_mark)"
+  [ -z "$mark" ] || [ "$(cat "$CODE_OSS/.build/workspace-agent/$1" 2>/dev/null)" = "$mark" ]
+}
+stamp() {
+  local mark
+  mark="$(built_mark)"
+  [ -n "$mark" ] || return 0
+  mkdir -p "$CODE_OSS/.build/workspace-agent" && printf '%s\n' "$mark" > "$CODE_OSS/.build/workspace-agent/$1"
+}
+
 check_code_oss() {
   WRONG_BRANCH=""
   [ -e "$CODE_OSS/.git" ] || return 1
-  local branch
+  local branch mark
   branch="$(git -C "$CODE_OSS" rev-parse --abbrev-ref HEAD 2>/dev/null)"
   if [ "$branch" != "$BRANCH" ]; then
     WRONG_BRANCH="${branch:-desconhecido}"
     return 1
   fi
-  NOTE="$CODE_OSS no ramo $BRANCH."
+  mark="$(built_mark)"
+  if [ -z "$mark" ]; then
+    NOTE="$CODE_OSS no ramo $BRANCH, do fork antigo."
+    return 0
+  fi
+  [ "$mark" = "$("$ROOT/scripts/editor" marca)" ] || return 1
+  NOTE="$CODE_OSS em dia com as mudanças de editor/."
 }
 fix_code_oss() {
   if [ -n "$WRONG_BRANCH" ]; then
-    FAIL="O clone em $CODE_OSS está no ramo $WRONG_BRANCH. Troque com git -C $CODE_OSS checkout $BRANCH e corra de novo."
+    FAIL="A pasta $CODE_OSS está no ramo $WRONG_BRANCH. Troque com git -C $CODE_OSS checkout $BRANCH e corra de novo."
     return 1
+  fi
+  if [ -e "$CODE_OSS/.git" ]; then
+    if [ "$MODE" = app ]; then FAIL="$CLOSED_APP"; return 1; fi
+    FAIL="O editor não foi atualizado. Veja a saída acima."
+    "$ROOT/scripts/editor" refazer "$CODE_OSS"
+    return
   fi
   if [ -e "$CODE_OSS" ] && [ -n "$(ls -A "$CODE_OSS" 2>/dev/null)" ]; then
     FAIL="$CODE_OSS existe e não é um clone git. Mova essa pasta e corra de novo."
     return 1
   fi
-  FAIL="O clone do editor não terminou. Confira a rede e corra de novo."
-  git clone --branch "$BRANCH" --single-branch --filter=blob:none "$FORK" "$CODE_OSS"
+  FAIL="O editor não foi baixado. Confira a rede e corra de novo."
+  "$ROOT/scripts/editor" montar "$CODE_OSS"
 }
 
 check_node() {
@@ -322,10 +354,10 @@ editor_step() {
 }
 
 check_dependencias() {
-  [ -f "$CODE_OSS/node_modules/.modules.yaml" ] || return 1
+  [ -f "$CODE_OSS/node_modules/.modules.yaml" ] && stamped dependencias || return 1
   NOTE="node_modules do editor no lugar."
 }
-fix_dependencias() { editor_step "O pnpm install" install --frozen-lockfile; }
+fix_dependencias() { editor_step "O pnpm install" install --frozen-lockfile && stamp dependencias; }
 
 # O Volar (Vue) só ativa com o bundle dist/extension.js da extensão TypeScript.
 TS_BUNDLE="extensions/typescript-language-features"
@@ -334,25 +366,28 @@ missing_ts_bundle() {
 }
 
 check_compilar() {
-  [ -f "$CODE_OSS/out/main.js" ] || return 1
+  [ -f "$CODE_OSS/out/main.js" ] && stamped compilar || return 1
   missing_ts_bundle && return 1
   NOTE="out/ do editor compilado."
 }
 fix_compilar() {
-  if [ "$MODE" = app ] || [ ! -f "$CODE_OSS/out/main.js" ]; then
+  local bundle=0
+  missing_ts_bundle && bundle=1
+  if [ "$MODE" = app ] || [ ! -f "$CODE_OSS/out/main.js" ] || ! stamped compilar; then
     editor_step "A compilação" run compile || return 1
+    [ -f "$CODE_OSS/$TS_BUNDLE/esbuild.mts" ] && bundle=1
   fi
-  missing_ts_bundle || return 0
+  if [ "$bundle" = 0 ]; then stamp compilar; return; fi
   find_node || { FAIL="Falta o Node v$NODE_VERSION."; return 1; }
   FAIL="O bundle da extensão TypeScript falhou. Veja a saída acima e corra de novo."
-  (cd "$CODE_OSS" && "$NODE_BIN/node" "$TS_BUNDLE/esbuild.mts")
+  (cd "$CODE_OSS" && "$NODE_BIN/node" "$TS_BUNDLE/esbuild.mts") && stamp compilar
 }
 
 check_electron() {
-  [ -x "$CODE_OSS/.build/electron/code-oss" ] || return 1
+  [ -x "$CODE_OSS/.build/electron/code-oss" ] && stamped electron || return 1
   NOTE="Electron em $CODE_OSS/.build/electron/code-oss."
 }
-fix_electron() { editor_step "O download do Electron" run electron; }
+fix_electron() { editor_step "O download do Electron" run electron && stamp electron; }
 
 check_atalho() {
   [ -x "$VENV_PY" ] || return 1
@@ -363,6 +398,41 @@ fix_atalho() {
   [ -x "$VENV_PY" ] || { FAIL="Falta o .venv."; return 1; }
   FAIL="O atalho não foi gravado. Veja a saída acima."
   PYTHONPATH="$ROOT/src" "$VENV_PY" -m workspace_agent.shortcut
+}
+
+# O Ubuntu só deixa um programa criar a sandbox se houver um perfil do AppArmor para
+# o caminho dele. O perfil não limita nem libera mais nada; sem ele o editor abre,
+# mas sem a sandbox.
+USERNS_LOCK="${WORKSPACE_AGENT_USERNS_LOCK:-/proc/sys/kernel/apparmor_restrict_unprivileged_userns}"
+PROFILE="${WORKSPACE_AGENT_APPARMOR:-/etc/apparmor.d/workspace-agent}"
+
+sandbox_profile() {
+  printf 'abi <abi/4.0>,\ninclude <tunables/global>\n\n'
+  printf 'profile workspace-agent "%s" flags=(unconfined) {\n  userns,\n}\n' "$(realpath -m -- "$CODE_OSS/.build/electron/code-oss")"
+}
+
+check_sandbox() {
+  if [ "$(cat "$USERNS_LOCK" 2>/dev/null || echo 0)" = 0 ]; then
+    NOTE="Este sistema não pede perfil para a sandbox."
+    return 0
+  fi
+  [ "$(cat "$PROFILE" 2>/dev/null)" = "$(sandbox_profile)" ] || return 1
+  NOTE="O perfil da sandbox está em $PROFILE."
+}
+fix_sandbox() {
+  FAIL="O perfil da sandbox não foi instalado. O editor abre mesmo assim, sem a sandbox. Corra de novo para tentar outra vez."
+  case "$CODE_OSS" in
+    *[\"\\*?{}[\]^@]*) FAIL="O caminho do editor tem um caractere que o AppArmor não aceita. O editor abre sem a sandbox."; return 1 ;;
+  esac
+  echo "Pede a senha de administrador para gravar $PROFILE"
+  local install='printf "%s\n" "$1" > "$2" && chmod 644 "$2" && apparmor_parser -r "$2"'
+  if command -v pkexec >/dev/null 2>&1; then
+    pkexec sh -c "$install" sh "$(sandbox_profile)" "$PROFILE"
+  elif [ -t 0 ] && command -v sudo >/dev/null 2>&1; then
+    sudo sh -c "$install" sh "$(sandbox_profile)" "$PROFILE"
+  else
+    return 1
+  fi
 }
 
 # --- execução -----------------------------------------------------------

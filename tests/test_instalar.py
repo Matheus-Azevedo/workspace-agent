@@ -181,7 +181,7 @@ def test_15_1_desktop_tab_explains_and_offers_install(tmp_path: Path) -> None:
     assert "atalho na área de trabalho e no menu de aplicações" in desktop["text"]
     assert desktop["button"] == "Instalar"
     assert [step["id"] for step in desktop["steps"]] == [key for key, _admin, _label in STEPS]
-    assert [step["id"] for step in desktop["steps"] if step["admin"]] == ["sistema"]
+    assert [step["id"] for step in desktop["steps"] if step["admin"]] == ["sistema", "sandbox"]
     assert desktop["install"]["state"] == "idle"
 
 
@@ -460,11 +460,13 @@ def test_15_4_window_launches_built_electron_without_node(tmp_path: Path, monkey
         which=lambda _name: "/usr/bin/code-oss",
         profile_dir=tmp_path / "perfil",
         folder=str(tmp_path),
+        sandbox=lambda _electron: True,
     )
 
     args, kwargs = calls[0]
     assert (opened, editor) == (True, "janela")
-    assert args[:5] == [str(electron), ".", "--disable-extension=vscode.vscode-api-tests", "--no-sandbox", "--force-user-env"]
+    assert args[:4] == [str(electron), ".", "--disable-extension=vscode.vscode-api-tests", "--force-user-env"]
+    assert "--no-sandbox" not in args
     assert "--wait" in args
     assert f"--user-data-dir={tmp_path / 'perfil'}" in args
     assert any(arg.startswith("--extensionDevelopmentPath=") for arg in args)
@@ -475,6 +477,118 @@ def test_15_4_window_launches_built_electron_without_node(tmp_path: Path, monkey
         assert env[key] == value
     assert env["WORKSPACE_AGENT_ICON"] == str(shortcut.repo_icon())
     assert "ELECTRON_RUN_AS_NODE" not in env
+
+
+def _official(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
+    """Um VS Code oficial falso e uma cópia do projeto com uma mudança e um arquivo novo sobre ele."""
+    source = tmp_path / "oficial"
+    git = ["git", "-C", str(source), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "init", "-q", str(source)], check=True)
+    (source / "product.json").write_text("nome\n", encoding="utf-8")
+    subprocess.run([*git, "add", "product.json"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "x"], check=True)
+    subprocess.run([*git, "tag", "1.0.0"], check=True)
+    commit = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    root = tmp_path / "copia"
+    (root / "scripts").mkdir(parents=True)
+    for name in ("instalar", "editor"):
+        shutil.copy2(ROOT / "scripts" / name, root / "scripts" / name)
+    (root / "editor" / "mudancas").mkdir(parents=True)
+    (root / "editor" / "novos").mkdir()
+    (root / "editor" / "VERSAO").write_text(f"1.0.0 {commit}\n", encoding="utf-8")
+    (root / "editor" / "mudancas" / "1.patch").write_text(
+        "--- a/product.json\n+++ b/product.json\n@@ -1 +1 @@\n-nome\n+workspace-agent\n", encoding="utf-8"
+    )
+    (root / "editor" / "novos" / "casca.ts").write_text("um\n", encoding="utf-8")
+    env = {
+        "PATH": "/usr/bin:/bin",
+        "HOME": str(tmp_path / "home"),
+        "LANG": "C.UTF-8",
+        "WORKSPACE_AGENT_CODE_OSS": str(tmp_path / "code-oss"),
+        "WORKSPACE_AGENT_VSCODE_URL": source.as_uri(),
+    }
+    return root, tmp_path / "code-oss", env
+
+
+def test_editor_comes_from_the_official_version_with_our_changes(tmp_path: Path) -> None:
+    root, editor, env = _official(tmp_path)
+    script = root / "scripts" / "instalar"
+
+    done = _script_at(script, env, "--passos", "code-oss")
+
+    assert _marks(done.stdout)["code-oss"][0] == "feito", done.stderr
+    assert (editor / "product.json").read_text(encoding="utf-8") == "workspace-agent\n"
+    assert (editor / "casca.ts").read_text(encoding="utf-8") == "um\n"
+    assert not (tmp_path / "code-oss.parcial").exists()
+    assert _marks(_script_at(script, env, "--passos", "code-oss").stdout)["code-oss"][0] == "ok"
+
+
+def test_editor_is_rebuilt_when_our_changes_change(tmp_path: Path) -> None:
+    root, editor, env = _official(tmp_path)
+    script = root / "scripts" / "instalar"
+    _script_at(script, env, "--passos", "code-oss")
+    mark = subprocess.run([root / "scripts" / "editor", "marca"], capture_output=True, text=True, check=True).stdout
+    (editor / "out").mkdir()
+    (editor / "out" / "main.js").write_text("x\n", encoding="utf-8")
+    (editor / ".build" / "workspace-agent").mkdir(parents=True)
+    (editor / ".build" / "workspace-agent" / "compilar").write_text(mark, encoding="utf-8")
+    (editor / ".git" / "info" / "exclude").write_text("out\n.build\n", encoding="utf-8")
+    assert _marks(_script_at(script, env, "--verificar", "--passos", "compilar").stdout)["compilar"][0] == "ok"
+    (root / "editor" / "novos" / "casca.ts").write_text("dois\n", encoding="utf-8")
+
+    assert _marks(_script_at(script, env, "--app", "--passos", "code-oss").stdout)["code-oss"][0] == "falhou"
+    assert (editor / "casca.ts").read_text(encoding="utf-8") == "um\n"
+    assert _marks(_script_at(script, env, "--passos", "code-oss").stdout)["code-oss"][0] == "feito"
+
+    assert (editor / "casca.ts").read_text(encoding="utf-8") == "dois\n"
+    assert _marks(_script_at(script, env, "--verificar", "--passos", "compilar").stdout)["compilar"][0] == "falta"
+
+
+def test_editor_with_unsaved_work_is_not_touched(tmp_path: Path) -> None:
+    root, editor, env = _official(tmp_path)
+    script = root / "scripts" / "instalar"
+    _script_at(script, env, "--passos", "code-oss")
+    (editor / "casca.ts").write_text("trabalho\n", encoding="utf-8")
+    (root / "editor" / "novos" / "casca.ts").write_text("dois\n", encoding="utf-8")
+
+    done = _script_at(script, env, "--passos", "code-oss")
+
+    assert _marks(done.stdout)["code-oss"][0] == "falhou"
+    assert (editor / "casca.ts").read_text(encoding="utf-8") == "trabalho\n"
+
+
+@pytest.mark.parametrize("status, expected", [(0, False), (1, True)])
+def test_sandbox_only_turned_off_when_electron_cannot_use_it(tmp_path: Path, status: int, expected: bool) -> None:
+    root = tmp_path / "code-oss"
+    _exe(root / ".build" / "electron" / "code-oss", f"#!/bin/sh\nexit {status}\n")
+    calls: list[list[str]] = []
+
+    window.open_window(
+        launch=lambda args, **_kwargs: calls.append(list(args)),
+        which=lambda _name: None,
+        profile_dir=tmp_path / "perfil",
+        code_oss=root,
+    )
+
+    assert ("--no-sandbox" in calls[0]) is expected
+
+
+def test_sandbox_step_asks_only_when_the_system_restricts(tmp_path: Path) -> None:
+    root, env, _calls = _code_oss(tmp_path)
+    lock, profile = tmp_path / "trava", tmp_path / "perfil-apparmor"
+    env |= {"WORKSPACE_AGENT_USERNS_LOCK": str(lock), "WORKSPACE_AGENT_APPARMOR": str(profile)}
+    _exe(tmp_path / "admin" / "apparmor_parser", "#!/bin/sh\nexit 0\n")
+    _exe(tmp_path / "admin" / "pkexec", '#!/bin/sh\nexec "$@"\n')
+    env["PATH"] = f"{tmp_path / 'admin'}:{env['PATH']}"
+
+    assert _marks(_script(env, "--verificar", "--passos", "sandbox").stdout)["sandbox"][0] == "ok"
+    lock.write_text("1\n", encoding="utf-8")
+    assert _marks(_script(env, "--verificar", "--passos", "sandbox").stdout)["sandbox"][0] == "falta"
+    assert not profile.exists()
+    assert _marks(_script(env, "--passos", "sandbox").stdout)["sandbox"][0] == "feito"
+    text = profile.read_text(encoding="utf-8")
+    assert f'"{root / ".build" / "electron" / "code-oss"}"' in text and "userns," in text
+    assert _marks(_script(env, "--verificar", "--passos", "sandbox").stdout)["sandbox"][0] == "ok"
 
 
 def test_15_4_window_falls_back_to_code_oss_on_path(tmp_path: Path) -> None:

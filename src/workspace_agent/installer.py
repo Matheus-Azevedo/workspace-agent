@@ -17,16 +17,17 @@ STEPS: tuple[tuple[str, bool, str], ...] = (
     ("sistema", True, "Pacotes do sistema: pkg-config libx11-dev libxkbfile-dev libsecret-1-dev libkrb5-dev"),
     ("venv", False, "Ambiente .venv desta cópia"),
     ("pacote", False, "workspace-agent e cursor-sdk no .venv"),
-    ("code-oss", False, "Editor em ../code-oss, ramo workspace-agent"),
+    ("code-oss", False, "Editor em ../code-oss (VS Code com as mudanças de editor/)"),
     ("node", False, "Node da .nvmrc do editor"),
     ("pnpm", False, "pnpm pelo corepack"),
     ("dependencias", False, "Dependências do editor (pnpm install)"),
     ("compilar", False, "Compilação do editor (pnpm run compile)"),
     ("electron", False, "Electron do editor (pnpm run electron)"),
     ("atalho", False, "Atalho do Início na área de trabalho e no menu de aplicações"),
+    ("sandbox", True, "Sandbox do editor (perfil do AppArmor)"),
 )
 ASK = "Instalar o que falta neste computador?"
-ADMIN = "pede a senha de administrador, se faltar algum pacote"
+ADMIN = "pede a senha de administrador, se faltar algum pacote ou a permissão da sandbox"
 DONE = "Pronto. Abra o Início pelo atalho workspace-agent ou com scripts/abrir-janela."
 TAIL = 8
 _STATE = {"inicio": "running", "ok": "skipped", "feito": "done", "falta": "todo", "falhou": "failed"}

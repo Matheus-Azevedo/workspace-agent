@@ -1,0 +1,157 @@
+diff --git a/src/vs/workbench/browser/workbench.contribution.ts b/src/vs/workbench/browser/workbench.contribution.ts
+index 6ca368944787..e7e590f84986 100644
+--- a/src/vs/workbench/browser/workbench.contribution.ts
++++ b/src/vs/workbench/browser/workbench.contribution.ts
+@@ -877,7 +877,7 @@ const registry = Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Con
+ 			},
+ 			[LayoutSettings.MODERN_UI]: {
+ 				'type': 'boolean',
+-				'default': true,
++				'default': false,
+ 				'description': localize('modernUI', "Controls whether the Modern UI Update is enabled. When on, the side bars and bottom panel are shown as floating cards with rounded corners and gaps, and a set of refreshed workbench styles is applied, matching the Agents window design."),
+ 				experiment: { mode: 'auto' },
+ 			},
+@@ -981,7 +981,7 @@ const registry = Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Con
+ 						localize('window.menuBarVisibility.compact.web', "Menu is displayed as a compact button in the side bar.") :
+ 						localize({ key: 'window.menuBarVisibility.compact', comment: ['{0}, {1} is a placeholder for a setting identifier.'] }, "Menu is displayed as a compact button in the side bar. This value is ignored when {0} is {1} and {2} is either {3} or {4}.", '`#window.titleBarStyle#`', '`native`', '`#window.menuStyle#`', '`native`', '`inherit`')
+ 				],
+-				'default': isWeb ? 'compact' : 'classic',
++				'default': 'hidden',
+ 				'scope': ConfigurationScope.APPLICATION,
+ 				'markdownDescription': isMacintosh ?
+ 					localize('menuBarVisibility.mac', "Control the visibility of the menu bar. A setting of 'toggle' means that the menu bar is hidden and executing `Focus Application Menu` will show it. A setting of 'compact' will move the menu into the side bar.") :
+diff --git a/src/vs/workbench/contrib/files/browser/explorerViewlet.ts b/src/vs/workbench/contrib/files/browser/explorerViewlet.ts
+index f39c67eb0ef8..a21e28f72c4b 100644
+--- a/src/vs/workbench/contrib/files/browser/explorerViewlet.ts
++++ b/src/vs/workbench/contrib/files/browser/explorerViewlet.ts
+@@ -257,7 +257,7 @@ const viewContainerRegistry = Registry.as<IViewContainersRegistry>(Extensions.Vi
+  */
+ export const VIEW_CONTAINER: ViewContainer = viewContainerRegistry.registerViewContainer({
+ 	id: VIEWLET_ID,
+-	title: localize2('explore', "Explorer"),
++	title: localize2('explore', "Arquivos"),
+ 	ctorDescriptor: new SyncDescriptor(ExplorerViewPaneContainer),
+ 	storageId: 'workbench.explorer.views.state',
+ 	icon: explorerViewIcon,
+@@ -266,7 +266,7 @@ export const VIEW_CONTAINER: ViewContainer = viewContainerRegistry.registerViewC
+ 	order: 0,
+ 	openCommandActionDescriptor: {
+ 		id: VIEWLET_ID,
+-		title: localize2('explore', "Explorer"),
++		title: localize2('explore', "Arquivos"),
+ 		mnemonicTitle: localize({ key: 'miViewExplorer', comment: ['&& denotes a mnemonic'] }, "&&Explorer"),
+ 		keybindings: { primary: KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyE },
+ 		order: 0
+diff --git a/src/vs/workbench/contrib/search/browser/searchQuickAccess.contribution.ts b/src/vs/workbench/contrib/search/browser/searchQuickAccess.contribution.ts
+index 3f6f20221467..a9e6487a9595 100644
+--- a/src/vs/workbench/contrib/search/browser/searchQuickAccess.contribution.ts
++++ b/src/vs/workbench/contrib/search/browser/searchQuickAccess.contribution.ts
+@@ -4,11 +4,9 @@
+  *--------------------------------------------------------------------------------------------*/
+ 
+ import * as nls from '../../../../nls.js';
+-import { AbstractGotoLineQuickAccessProvider } from '../../../../editor/contrib/quickAccess/browser/gotoLineQuickAccess.js';
+ import { Extensions as QuickAccessExtensions, IQuickAccessRegistry } from '../../../../platform/quickinput/common/quickAccess.js';
+ import { Registry } from '../../../../platform/registry/common/platform.js';
+ import { defaultQuickAccessContextKeyValue } from '../../../browser/quickaccess.js';
+-import { GotoSymbolQuickAccessProvider } from '../../codeEditor/browser/quickaccess/gotoSymbolQuickAccess.js';
+ import { AnythingQuickAccessProvider } from './anythingQuickAccess.js';
+ import { SymbolsQuickAccessProvider } from './symbolsQuickAccess.js';
+ import './searchActionsSymbol.js';
+@@ -18,7 +16,7 @@ const quickAccessRegistry = Registry.as<IQuickAccessRegistry>(QuickAccessExtensi
+ quickAccessRegistry.registerQuickAccessProvider({
+ 	ctor: AnythingQuickAccessProvider,
+ 	prefix: AnythingQuickAccessProvider.PREFIX,
+-	placeholder: nls.localize('anythingQuickAccessPlaceholder', "Search files by name (append {0} to go to line or {1} to go to symbol), or paste a link", AbstractGotoLineQuickAccessProvider.GO_TO_LINE_PREFIX, GotoSymbolQuickAccessProvider.PREFIX),
++	placeholder: nls.localize('anythingQuickAccessPlaceholder', "Pesquisar arquivos por nome"),
+ 	contextKey: defaultQuickAccessContextKeyValue,
+ 	helpEntries: [{
+ 		description: nls.localize('anythingQuickAccess', "Go to File"),
+diff --git a/src/vs/workbench/contrib/webview/browser/pre/index.html b/src/vs/workbench/contrib/webview/browser/pre/index.html
+index 19d015f34e17..665497f0d580 100644
+--- a/src/vs/workbench/contrib/webview/browser/pre/index.html
++++ b/src/vs/workbench/contrib/webview/browser/pre/index.html
+@@ -5,7 +5,7 @@
+ 	<meta charset="UTF-8">
+ 
+ 	<meta http-equiv="Content-Security-Policy"
+-		content="default-src 'none'; script-src 'sha256-zF/4Petz5KOqNoKwzhNOcYCVksE1kUEQm7q3y14NaE0=' 'self'; frame-src 'self'; style-src 'unsafe-inline';">
++		content="default-src 'none'; script-src 'sha256-YNFZZ4WPx4yi0qDPo5+YWmls2vaAOKK+GR9bYbQg8aw=' 'self'; frame-src 'self'; style-src 'unsafe-inline';">
+ 
+ 	<!-- Disable pinch zooming -->
+ 	<meta name="viewport"
+@@ -1088,7 +1088,7 @@
+ 				}
+ 				newFrame.setAttribute('sandbox', Array.from(sandboxRules).join(' '));
+ 
+-				const allowRules = ['cross-origin-isolated;', 'autoplay;'];
++				const allowRules = ['cross-origin-isolated;', 'autoplay;', 'microphone;'];
+ 				const supportedFeatures = /** @type {HTMLIFrameElement & { featurePolicy?: { features(): string[] } }} */ (newFrame).featurePolicy?.features();
+ 				if (supportedFeatures?.includes('local-network-access')) {
+ 					allowRules.push('local-network-access;');
+diff --git a/src/vs/workbench/contrib/webview/browser/webviewElement.ts b/src/vs/workbench/contrib/webview/browser/webviewElement.ts
+index c62c439d3aec..7bb12234b1d5 100644
+--- a/src/vs/workbench/contrib/webview/browser/webviewElement.ts
++++ b/src/vs/workbench/contrib/webview/browser/webviewElement.ts
+@@ -435,7 +435,7 @@ export class WebviewElement extends Disposable implements IWebviewElement, Webvi
+ 		element.className = `webview ${options.customClasses || ''}`;
+ 		element.sandbox.add('allow-scripts', 'allow-same-origin', 'allow-forms', 'allow-pointer-lock', 'allow-downloads');
+ 
+-		const allowRules = ['cross-origin-isolated', 'autoplay'];
++		const allowRules = ['cross-origin-isolated', 'autoplay', 'microphone'];
+ 		if (options.allowFullscreen) {
+ 			allowRules.push('fullscreen');
+ 		}
+diff --git a/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts b/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts
+index 31db21b878de..e8cb8031f4aa 100644
+--- a/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts
++++ b/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts
+@@ -324,7 +324,7 @@ configurationRegistry.registerConfiguration({
+ 				localize({ comment: ['This is the description for a setting. Values surrounded by single quotes are not to be translated.'], key: 'workbench.startupEditor.welcomePageInEmptyWorkbench' }, "Open the Welcome page when opening an empty workbench."),
+ 				localize({ comment: ['This is the description for a setting. Values surrounded by single quotes are not to be translated.'], key: 'workbench.startupEditor.terminal' }, "Open a new terminal in the editor area."),
+ 			],
+-			'default': 'welcomePage',
++			'default': 'none',
+ 			'description': localize('workbench.startupEditor', "Controls which editor is shown at startup, if none are restored from the previous session."),
+ 			'experiment': { mode: 'auto' },
+ 			agentsWindow: { default: 'none', readOnly: true },
+@@ -339,7 +339,7 @@ configurationRegistry.registerConfiguration({
+ 		'workbench.welcomePage.experimentalOnboarding': {
+ 			scope: ConfigurationScope.APPLICATION,
+ 			type: 'boolean',
+-			default: true,
++			default: false,
+ 			tags: ['experimental'],
+ 			description: localize('workbench.welcomePage.experimentalOnboarding', "When enabled, show the new onboarding experience instead of the classic walkthrough on first launch."),
+ 			experiment: {
+diff --git a/src/vs/workbench/services/themes/browser/workbenchThemeService.ts b/src/vs/workbench/services/themes/browser/workbenchThemeService.ts
+index 5ad7b04ec8db..d3f61e9fdad7 100644
+--- a/src/vs/workbench/services/themes/browser/workbenchThemeService.ts
++++ b/src/vs/workbench/services/themes/browser/workbenchThemeService.ts
+@@ -205,12 +205,9 @@ export class WorkbenchThemeService extends Disposable implements IWorkbenchTheme
+ 		const extDevLocs = this.environmentService.extensionDevelopmentLocationURI;
+ 		const extDevLoc = extDevLocs && extDevLocs.length === 1 ? extDevLocs[0] : undefined; // in dev mode, switch to a theme provided by the extension under dev.
+ 
++		// workspace-agent: a janela sempre sobe com a extensão em desenvolvimento, que traz os temas Cursor.
++		// O tema de cor gravado em Configurações vale; o modo de desenvolvimento não troca por um tema dela.
+ 		const initializeColorTheme = async () => {
+-			const devThemes = this.colorThemeRegistry.findThemeByExtensionLocation(extDevLoc);
+-			if (devThemes.length) {
+-				const matchedColorTheme = devThemes.find(theme => theme.type === this.currentColorTheme.type);
+-				return this.setColorTheme(matchedColorTheme ? matchedColorTheme.id : devThemes[0].id, undefined);
+-			}
+ 			let theme = this.colorThemeRegistry.findThemeBySettingsId(this.settings.colorTheme, undefined);
+ 			if (!theme) {
+ 				// If the current theme is not available, first make sure setting sync is complete
+diff --git a/src/vs/workbench/workbench.common.main.ts b/src/vs/workbench/workbench.common.main.ts
+index 9eaae1fd87ba..3a9dc32d7c55 100644
+--- a/src/vs/workbench/workbench.common.main.ts
++++ b/src/vs/workbench/workbench.common.main.ts
+@@ -282,6 +282,7 @@ import './contrib/quickaccess/browser/quickAccess.contribution.js';
+ 
+ // Explorer
+ import './contrib/files/browser/explorerViewlet.js';
++import './contrib/workspaceAgent/browser/shell.contribution.js';
+ import './contrib/files/browser/fileActions.contribution.js';
+ import './contrib/files/browser/files.contribution.js';
+ 
