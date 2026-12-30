@@ -10,7 +10,8 @@ from workspace_agent.agent.chat import render_markdown, thread_view
 from workspace_agent.core.copy_store import put_account, servers_for_run
 from conftest import space_scope
 from workspace_agent.agent.questions import Questions
-from workspace_agent.agent.runs import BUILD_PROMPT, Runs
+from workspace_agent.agent.editor_chat import BUILD_PROMPT
+from workspace_agent.agent.runs import Runs
 from workspace_agent.agent.transcript import absorb, coalesce
 from workspace_agent.agent.sdk_run import SdkPort, lines_from_delta, lines_from_message
 from workspace_agent.core.domain import Catalog, Folder, KeyGate, KeyRecord, LocalRun, RunLine
@@ -734,7 +735,7 @@ def test_editor_document_carries_blocks_and_revision() -> None:
     rev = str(doc["rev"])
     port.inbox = [RunLine("assistant", text=" mais", delta=True)]
     again = runs.editor_document()
-    patch = runs.snapshots.patch("agent-1", rev)
+    patch = runs.editor.snapshots.patch("agent-1", rev)
     assert patch is not None and patch["from"] == 1
     assert "chegando mais" in "".join(patch["blocks"])  # type: ignore[arg-type]
     assert again["rev"] != rev

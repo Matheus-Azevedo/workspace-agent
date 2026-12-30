@@ -314,7 +314,7 @@ def test_acao_stop_terminal_em_segundo_plano(monkeypatch: pytest.MonkeyPatch) ->
 def test_acao_stop_terminal_em_curso_para_a_run(monkeypatch: pytest.MonkeyPatch) -> None:
     proc, runs, _port = _conversation(monkeypatch, _shell("make build", call="b", state="running"), status="running")
     stopped: list[bool] = []
-    monkeypatch.setattr(runs, "_editor_stop", lambda: stopped.append(True))
+    monkeypatch.setattr(runs.editor, "_stop", lambda: stopped.append(True))
     assert runs.editor_act({"action": "stopTerminal", "id": "run:outro"})["refused"] == "Esse terminal já terminou."
     runs.editor_act({"action": "stopTerminal", "id": "run:b"})
     assert stopped == [True] and proc.signals == []

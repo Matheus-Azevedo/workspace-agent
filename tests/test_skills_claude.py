@@ -76,7 +76,7 @@ def _runs(tmp_path: Path, *folders: Folder) -> Runs:
 
 
 def _menu(runs: Runs, name: str = "repo") -> dict[str, dict[str, str]]:
-    return {item["name"]: item for item in runs._slash_items(name)}
+    return {item["name"]: item for item in runs.editor.slash_items(name)}
 
 
 def test_menu_so_cursor(tmp_path: Path, home: Path) -> None:

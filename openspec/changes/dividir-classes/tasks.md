@@ -14,7 +14,7 @@
 - [x] 2.4 `transcript` e os tipos
 - [x] 2.5 `RunState`, `RunRoots` e `ContextSources`
 - [x] 2.6 `ChatTabs`, `ModelChoice` e `RunQuestions`
-- [ ] 2.7 `EditorChat`
+- [x] 2.7 `EditorChat`
 - [ ] 2.8 `Conversations`, `Rewriter` e `Reattacher`
 - [ ] 2.9 Teste de que só `Runs` trava o estado
 - [ ] 2.10 Uma run de verdade no computador
