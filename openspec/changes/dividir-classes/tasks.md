@@ -17,4 +17,4 @@
 - [x] 2.7 `EditorChat`
 - [x] 2.8 `Conversations`, `Rewriter` e `Reattacher`
 - [x] 2.9 Teste de que só `Runs` trava o estado
-- [ ] 2.10 Uma run de verdade no computador
+- [x] 2.10 Uma run de verdade no computador
