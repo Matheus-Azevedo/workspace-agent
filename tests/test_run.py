@@ -368,7 +368,7 @@ def test_get_conversas_lists_the_folder(tmp_path: Path) -> None:
     assert status == 200
     assert json.loads(body) == {
         "conversations": [
-            {"agentId": "agent-local", "runId": "run-1", "folder": "repo", "status": "running"}
+            {"agentId": "agent-local", "runId": "run-1", "folder": "repo", "status": "running", "title": "um prompt", "open": True}
         ]
     }
     assert secret not in body
@@ -482,7 +482,7 @@ def test_two_prompts_stay_one_conversation(tmp_path: Path) -> None:
 
     assert status == 200
     assert json.loads(listed)["conversations"] == [
-        {"agentId": "agent-local", "runId": "run-2", "folder": "repo", "status": "running"}
+        {"agentId": "agent-local", "runId": "run-2", "folder": "repo", "status": "running", "title": "primeiro", "open": True}
     ]
     texts = [json.loads(line) for line in thread.strip().split("\n")]
     assert [item["text"] for item in texts if item["kind"] == "user"] == ["primeiro", "segundo"]

@@ -249,7 +249,7 @@ def test_offset_nao_vai_ao_celular_nem_ao_log(stack, tmp_path: Path, caplog: pyt
     assert item.offset is not None
     write_conversations(tmp_path, runs, "ana", (KEY,))
     listed = runs.list_conversations()
-    assert set(json.loads(listed.body)["conversations"][0]) == {"agentId", "runId", "folder", "status"}
+    assert set(json.loads(listed.body)["conversations"][0]) == {"agentId", "runId", "folder", "status", "title", "open"}
     runs.editor_act({"action": "open", "id": agent})
     seen = "\n".join(
         [

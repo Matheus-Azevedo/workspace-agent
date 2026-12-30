@@ -498,8 +498,11 @@ def test_guia_espaco_fechado(tmp_path: Path) -> None:
             ("acme-agent-1", "workspace-acme"),
             ("orion-agent-7", "workspace-orion"),
         ]
-        assert set(listed[1]) == {"agentId", "runId", "folder", "status"}
+        assert set(listed[1]) == {"agentId", "runId", "folder", "status", "title", "open"}
         assert listed[1]["status"] == "finished"
+        # A aba ficou marcada como aberta no arquivo, mas a janela do espaço não está no ar.
+        assert (listed[1]["title"], listed[1]["open"]) == ("conversa guardada", False)
+        assert (listed[0]["title"], listed[0]["open"]) == ("em acme", True)
         assert spawns.calls == []
     finally:
         _close(app)

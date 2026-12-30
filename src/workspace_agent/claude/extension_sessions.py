@@ -28,6 +28,10 @@ WRONG_FOLDER = "A extensão pode estar usando a pasta padrão do Claude, e não 
 REDACTED = "[oculto]"
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SESSIONS = 200
+MAX_TITLE = 120
+MAX_TITLE_LINE = 16 * 1024
+# Quanto do fim do arquivo se lê atrás do título: um registro com imagem pode ter centenas de KB.
+TITLE_WINDOWS = (256 * 1024, 4 * 1024 * 1024)
 # Um segredo conhecido mais curto que isto casaria com texto comum e esconderia a conversa toda.
 MIN_SECRET = 8
 
@@ -43,6 +47,7 @@ _METADATA = {
     "queue-operation",
     "last-prompt",
     "ai-title",
+    "custom-title",
     "mode",
     "cost-state",
     "tools-used",
@@ -358,6 +363,70 @@ def read_thread(
             os.close(descriptor)
         return session_lines(_records(raw), secrets)
     return None
+
+
+def session_title(config_dir: Path, roots: Iterable[str | Path], ref: SessionRef, secrets: Iterable[str] = ()) -> str:
+    """O título que a extensão deu à sessão, ou vazio. Ela o regrava de tempos em tempos: basta o fim do arquivo."""
+    for folder in _project_dirs(config_dir, roots):
+        try:
+            descriptor = _open_regular(folder / f"{ref.session_id}.jsonl")
+        except OSError:
+            continue
+        if descriptor is None:
+            continue
+        try:
+            for window in TITLE_WINDOWS:
+                os.lseek(descriptor, 0, os.SEEK_SET)
+                found = _last_title(_tail(descriptor, window))
+                if found or ref.size <= window:
+                    return scrub(" ".join(found.split()), secrets)[:MAX_TITLE]
+        except OSError:
+            return ""
+        finally:
+            os.close(descriptor)
+    return ""
+
+
+def _last_title(raw: bytes) -> str:
+    """O último título do trecho. O que a pessoa deu vence o que a extensão gerou."""
+    generated = ""
+    for line in reversed(raw.split(b"\n")):
+        if b'-title"' not in line or len(line) > MAX_TITLE_LINE:
+            continue
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict):
+            continue
+        if record.get("type") == "custom-title" and isinstance(record.get("customTitle"), str):
+            return str(record["customTitle"])
+        if not generated and record.get("type") == "ai-title" and isinstance(record.get("aiTitle"), str):
+            generated = str(record["aiTitle"])
+    return generated
+
+
+def open_sessions(config_dir: Path, proc: Path = Path("/proc")) -> set[str]:
+    """As sessões com um processo do Claude no ar agora, pelo registro que ele mantém em `sessions/<pid>.json`.
+
+    O registro de um processo que caiu fica para trás: o pid tem de estar vivo e ter começado na hora anotada.
+    """
+    found: set[str] = set()
+    try:
+        entries = sorted((config_dir / "sessions").glob("*.json"))
+    except OSError:
+        return found
+    for entry in entries:
+        if not entry.stem.isdigit():
+            continue
+        try:
+            record = json.loads(entry.read_text(encoding="utf-8"))
+            started = (proc / entry.stem / "stat").read_text(encoding="utf-8", errors="replace").rsplit(")", 1)[1].split()[19]
+        except (OSError, ValueError, IndexError):
+            continue
+        if isinstance(record, dict) and str(record.get("procStart")) == started and isinstance(record.get("sessionId"), str):
+            found.add(record["sessionId"])
+    return found
 
 
 def _tail(descriptor: int, max_bytes: int) -> bytes:

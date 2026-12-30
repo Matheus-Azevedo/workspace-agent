@@ -53,7 +53,7 @@ O guia SHALL continuar no ar depois que a última janela de espaço e o Início 
 
 ### Requirement: Conversas de todos os espaços
 
-`GET /conversas` com o segredo SHALL juntar as conversas de todos os espaços, abertos e fechados, as das abas abertas e as do histórico. A lista SHALL vir agrupada por espaço, na ordem de `GET /pastas`, e, dentro de cada espaço, na ordem do histórico dele. Cada item SHALL trazer `agentId`, `runId`, `folder` igual ao nome do espaço e `status`. Espaço fechado SHALL ser lido do disco, sem subir runtime. Uma conversa aberta pelo celular SHALL nascer no espaço escolhido e SHALL aparecer no histórico desse espaço no editor.
+`GET /conversas` com o segredo SHALL juntar as conversas de todos os espaços, abertos e fechados, as das abas abertas e as do histórico. A lista SHALL vir agrupada por espaço, na ordem de `GET /pastas`, e, dentro de cada espaço, na ordem do histórico dele. Cada item SHALL trazer `agentId`, `runId`, `folder` igual ao nome do espaço e `status`. Espaço fechado SHALL ser lido do disco, sem subir runtime. Uma conversa aberta pelo celular SHALL nascer no espaço escolhido e SHALL aparecer no histórico desse espaço no editor. Cada conversa SHALL trazer, quando houver, `title`, `updatedAt` e `open`; `open` só é verdadeiro se a conversa está numa janela do computador naquele momento.
 
 #### Scenario: Espaço fechado
 

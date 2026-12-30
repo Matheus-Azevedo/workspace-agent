@@ -143,6 +143,8 @@ class Runs:
                     "runId": item.run_id,
                     "folder": item.folder,
                     "status": item.status,
+                    "title": item.title,
+                    "open": item.tab_open,
                 }
                 for item in self.state.board.listed()
                 if not item.agent_id.startswith("draft-")

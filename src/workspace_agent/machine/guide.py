@@ -16,6 +16,7 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import datetime, timezone
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -24,7 +25,8 @@ from urllib.parse import parse_qs, urlencode, urlparse
 from workspace_agent.core import spaces
 from workspace_agent.machine import migration
 from workspace_agent.network.api_log import ALL_SPACES, ROUTES, TEST_HEADER, ApiLog, route_of
-from workspace_agent.core.copy_store import adopted_key_path, data_home, read_conversations
+from workspace_agent.claude.extension_sessions import scrub
+from workspace_agent.core.copy_store import adopted_key_path, conversation_file, data_home, read_conversations
 from workspace_agent.core.domain import RETIRED_NOTE, Space, is_extension, is_retired
 from workspace_agent.space.settings.texts import CLOUDFLARED_ASK, CLOUDFLARED_COPY
 from workspace_agent.space.http import (
@@ -89,6 +91,18 @@ Spawn = Callable[[str], object]
 
 class GuideBusy(Exception):
     """Outro guia já segura `guia.lock`."""
+
+
+def _described(item: dict[str, object]) -> dict[str, object]:
+    """O que a lista do celular mostra além do estado. O que não veio fica de fora."""
+    found: dict[str, object] = {}
+    for key in ("title", "updatedAt"):
+        value = item.get(key)
+        if isinstance(value, str) and value.strip():
+            found[key] = scrub(" ".join(value.split()))
+    if isinstance(item.get("open"), bool):
+        found["open"] = item["open"]
+    return found
 
 
 def _text(status: int, body: str) -> Reply:
@@ -494,11 +508,32 @@ class GuideRoutes:
                         self._agents[agent] = space.id
         return collected
 
+    def _details(self, space: Space, listed: list[dict[str, object]]) -> dict[str, dict[str, object]]:
+        """Título, hora e se a aba está aberta, das conversas do Cursor. Sem janela, nenhuma está."""
+        folder = spaces.space_dir(self.root, space.id)
+        stored = {str(item.get("agentId")): item for item in read_conversations(folder / "conversations.json", threads=False)}
+        info = self.runtimes.info(space.id)
+        window = info is not None and info.get("window") is not False
+        found: dict[str, dict[str, object]] = {}
+        for item in listed:
+            agent = str(item.get("agentId"))
+            # Um runtime de antes desta versão não manda título nem aba: vale o que ele gravou.
+            merged = {**stored.get(agent, {}), **item}
+            try:
+                # O arquivo do fio só é regravado quando a conversa muda.
+                moment = datetime.fromtimestamp(conversation_file(folder, agent).stat().st_mtime, timezone.utc)
+                merged["updatedAt"] = moment.isoformat(timespec="seconds")
+            except OSError:
+                pass
+            found[agent] = {**_described(merged), "open": window and merged.get("open") is not False}
+        return found
+
     def _conversations(self) -> Reply:
         rows: list[dict[str, object]] = []
         for space, listed in self._collect():
             if is_retired(space.provider):
                 continue
+            details = {} if is_extension(space.provider) else self._details(space, listed)
             for item in listed:
                 rows.append(
                     {
@@ -506,6 +541,7 @@ class GuideRoutes:
                         "runId": item.get("runId"),
                         "folder": space.name,
                         "status": item.get("status"),
+                        **(details.get(str(item.get("agentId"))) or _described(item)),
                     }
                 )
         return _json(200, {"conversations": rows})

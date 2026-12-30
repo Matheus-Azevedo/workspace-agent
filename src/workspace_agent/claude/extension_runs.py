@@ -9,11 +9,12 @@ aqui: a recusa não lê o texto nem toca o disco.
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from collections.abc import Callable
 from pathlib import Path
 
 from workspace_agent.core.domain import EXTENSION_AGENT_PREFIX, RunLine, Scope
-from workspace_agent.claude.extension_sessions import Note, list_sessions, read_thread
+from workspace_agent.claude.extension_sessions import Note, SessionRef, list_sessions, open_sessions, read_thread, session_title
 from workspace_agent.agent.run_types import Outcome
 from workspace_agent.agent.transcript import render_line
 
@@ -44,6 +45,7 @@ class ExtensionReadOnly:
         self._config_dir = config_dir
         self._hidden = hidden if hidden is not None else (lambda: [])
         self._note = note
+        self._titles: dict[str, tuple[SessionRef, str]] = {}
 
     # Leitura
 
@@ -69,6 +71,7 @@ class ExtensionReadOnly:
         if self._config_dir is None:
             return _json(200, {"conversations": []})
         listed = list_sessions(self._config_dir, self._roots(), note=self._note)
+        opened = open_sessions(self._config_dir)
         return _json(
             200,
             {
@@ -79,11 +82,25 @@ class ExtensionReadOnly:
                         "folder": self._scope.space_name,
                         # Nada roda por aqui: a extensão, no computador, é quem conversa.
                         "status": "finished",
+                        "title": self._title(item),
+                        "updatedAt": datetime.fromtimestamp(item.modified, timezone.utc).isoformat(timespec="seconds"),
+                        "open": item.session_id in opened,
                     }
                     for item in listed
                 ]
             },
         )
+
+    def _title(self, item: SessionRef) -> str:
+        """Lê o arquivo só quando ele mudou desde a última lista."""
+        known = self._titles.get(item.session_id)
+        if known is not None and known[0] == item:
+            return known[1]
+        assert self._config_dir is not None
+        secrets = [value for value in self._hidden() if value]
+        title = session_title(self._config_dir, self._roots(), item, secrets)
+        self._titles[item.session_id] = (item, title)
+        return title
 
     def follow(self, agent_id: str, run_id: str) -> Outcome:
         if self._config_dir is None or agent_id != EXTENSION_AGENT_PREFIX + run_id:
