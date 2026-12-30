@@ -9,7 +9,7 @@
 ## 2. GitHub
 
 - [x] 2.1 Verificação a cada push e pull request, aqui e no `cloud-agent`
-- [ ] 2.2 Primeira execução verde nos dois repositórios (depende do push do código)
+- [x] 2.2 Primeira execução verde nos dois repositórios
 
 ## 3. Documentos
 
