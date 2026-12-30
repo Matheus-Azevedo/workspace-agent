@@ -101,7 +101,7 @@ O Code-OSS desta cópia usa `editor/`, dentro desse diretório, como dados do us
 
 - O que a pessoa abre é um aplicativo. `scripts/abrir-janela` sobe a escuta e a janela Code-OSS no mesmo tempo de vida. A escuta responde antes de a janela ser lançada. Minimizar deixa os dois no ar. Fechar grava o diretório desta cópia e encerra a janela e o runtime.
 - Se a janela abrir sem esse lançador, a extensão sobe o mesmo runtime com `WORKSPACE_AGENT_JOINED=1` e, ao fechar, pede o encerramento na escuta em `127.0.0.1`. Não abre uma segunda janela.
-- O runtime usava só `cursor-sdk`, local, com `cwd` numa pasta cadastrada. Nesta entrega não entrou outro SDK; o `claude-agent-sdk` veio depois (ADR-005) e saiu com o ADR-008. Os gits continuam separados: este repositório e `Remote-Agent/code-oss`.
+- O runtime usava só `cursor-sdk`, local, com `cwd` numa pasta cadastrada. Nesta entrega não entrou outro SDK; o `claude-agent-sdk` veio depois (ADR-005) e saiu com o ADR-008. O editor é o VS Code oficial com as mudanças de `editor/` (ADR-010).
 - O celular continua na mesma API, com o mesmo segredo. A bridge e o túnel ficam em `127.0.0.1`. A chave não vai para a resposta nem para o log.
 - O desenho permanece o de `docs/design/editor.html`. Faixa, metades, listagem de Arquivos e Configurações no último ícone não mudaram.
 - O chat das conversas deste processo já está no código. A galeria também. As skills na run e os comandos continuam em `skills-na-run` e `comandos-do-editor`.
@@ -163,13 +163,13 @@ O Code-OSS desta cópia usa `editor/`, dentro desse diretório, como dados do us
 
 **Data:** 2026-12-10. O `src/` desta change ainda espera o commit de `prosseguir`.
 
-- O processo procura `code-oss` e sobe com `--user-data-dir` em `editor/` e `--extensionDevelopmentPath` em `editor-extension/`.
+- O processo lança o editor de `.editor/` e o sobe com `--user-data-dir` em `editor/` e `--extensionDevelopmentPath` em `editor-extension/`.
 - A saída desse processo grava a raiz do diretório e encerra o runtime.
 - `accounts.json` guarda as contas. Um `platform-key.json` que ainda seja o único arquivo da chave é adotado nesse caminho no arranque sem caminho explícito.
 - Cada conta tem `browser/<id>/`, modo `0700`. Relogar conserva o que está no perfil. Sair tira a conta da lista e deixa perfil, conversas, servidores e tokens. Apagar remove o perfil e esses dados dessa conta.
 - Ao fechar, a raiz cria `repositorios.json`, `mcp.json`, `skills.json`, `model.json` e `conversations.json` quando ainda não existem. A conversa gravada sai da memória da run e não leva a chave. O celular continua em `GET /conversas` e não abre o arquivo.
 - `GET /` era Configurações e Logs. `configuracoes-do-editor` tirou essa tela. O chat não está nessa rota.
-- Zoom, painéis, cores e a lista de comandos estão em `src/workspace_agent/core/editor_shell.py` e em `editor-extension/`. O código do workbench está em `Remote-Agent/code-oss`: a barra de título desse código mostra `workspace-agent`, a pasta e «Pesquisar arquivos por nome». A faixa tem Arquivos, Visualizador, Source Control, Terminal, Logs, Extensões e Configurações no fim. A metade da esquerda troca o painel inteiro. Abrir um arquivo leva ao Visualizador. A metade do chat fica ao lado, na mesma largura, e não sai. O comando `code-oss` sobe o build desse código, do ramo `workspace-agent` de `Matheus-Azevedo/vscode`.
+- Zoom, painéis, cores e a lista de comandos estão em `src/workspace_agent/core/editor_shell.py` e em `editor-extension/`. As mudanças do workbench estão em `editor/`: a barra de título desse código mostra `workspace-agent`, a pasta e «Pesquisar arquivos por nome». A faixa tem Arquivos, Visualizador, Source Control, Terminal, Logs, Extensões e Configurações no fim. A metade da esquerda troca o painel inteiro. Abrir um arquivo leva ao Visualizador. A metade do chat fica ao lado, na mesma largura, e não sai. `scripts/instalar` monta e compila o editor em `.editor/`.
 - As abas de Configurações passaram para o editor em `configuracoes-do-editor`. O fio do chat passou para `chat-do-editor`. A busca no Open VSX passou para `extensoes-do-editor`. As skills na run continuam em `skills-na-run`.
 
 ## O que `claude-na-run` deixou, e o que saiu

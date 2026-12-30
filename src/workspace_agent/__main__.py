@@ -763,7 +763,7 @@ def main_lobby(args: Arguments) -> None:
         sys.exit(0)
     if not args.joined and not running.window_open:
         print(
-            "workspace-agent: a janela não abriu. Não há ../code-oss/.build/electron/code-oss nem code-oss no PATH. "
+            "workspace-agent: a janela não abriu. O editor não está em .editor nem há code-oss no PATH. "
             "Corra scripts/instalar.",
             file=sys.stderr,
             flush=True,
@@ -847,12 +847,12 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(1)
     if not (args.joined or args.headless) and not app.running.window_open:
         app.running.listener.journal.record(
-            "A janela não abriu: nem o Electron compilado do code-oss nem code-oss no PATH. Corra scripts/instalar.",
+            "A janela não abriu: o editor não está em .editor nem há code-oss no PATH. Corra scripts/instalar.",
             error=True,
             part="Aplicativo",
         )
         print(
-            "workspace-agent: a janela não abriu. Não há ../code-oss/.build/electron/code-oss nem code-oss no PATH. "
+            "workspace-agent: a janela não abriu. O editor não está em .editor nem há code-oss no PATH. "
             "Corra scripts/instalar.",
             file=sys.stderr,
             flush=True,

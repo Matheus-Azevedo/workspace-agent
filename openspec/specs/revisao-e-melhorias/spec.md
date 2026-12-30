@@ -401,7 +401,7 @@ A aba Área de trabalho SHALL explicar e oferecer o botão Instalar, que verific
 
 #### Scenario: Já feito
 
-- **WHEN** o code-oss está clonado em dia, o Node da `.nvmrc` existe e o editor está compilado
+- **WHEN** o editor em `.editor/` está em dia, o Node da `.nvmrc` existe e o editor está compilado
 - **THEN** esses passos saem como já feitos e nada é instalado
 
 #### Scenario: Editor aberto
@@ -420,8 +420,8 @@ O atalho SHALL abrir a janela com o ambiente da sessão gráfica, sem `node` no 
 
 #### Scenario: Electron compilado
 
-- **WHEN** existe `../code-oss/.build/electron/code-oss`
-- **THEN** o runtime lança esse binário com `cwd` no code-oss, `.`, `--no-sandbox` e as variáveis do `code.sh`
+- **WHEN** existe `.editor/.build/electron/code-oss`
+- **THEN** o runtime lança esse binário com `cwd` em `.editor/`, `.` e as variáveis do `code.sh`
 
 #### Scenario: Alternativa no PATH
 

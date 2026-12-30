@@ -97,16 +97,11 @@ def default_extension_dir() -> Path:
 
 
 def default_code_oss() -> Path:
-    """O editor montado em `.editor`, ou o que `WORKSPACE_AGENT_CODE_OSS` indicar.
-
-    Até o instalador terminar a `.editor` (o Electron é o último passo), vale o `../code-oss` de quem veio do fork.
-    """
+    """O editor montado em `.editor`, ou o que `WORKSPACE_AGENT_CODE_OSS` indicar."""
     override = os.environ.get("WORKSPACE_AGENT_CODE_OSS", "").strip()
     if override:
         return Path(override)
-    root = Path(__file__).resolve().parents[3]
-    own, before = root / ".editor", root.parent / "code-oss"
-    return before if built_electron(own) is None and built_electron(before) is not None else own
+    return Path(__file__).resolve().parents[3] / ".editor"
 
 
 def built_electron(code_oss: Path) -> Path | None:

@@ -56,7 +56,7 @@ A janela de um espaço SHALL continuar igual a `docs/design/editor.html`. A faix
 
 ### Requirement: O SDK e os repositórios permanecem
 
-O agente SHALL continuar com runtime local, com `cwd` na raiz principal do espaço e `dirs` nos outros diretórios dele. O SDK da conta SHALL ser o de hoje. O git deste repositório e o git de `Remote-Agent/code-oss` SHALL continuar separados, e esta change SHALL NOT alterar o clone `Remote-Agent/code-oss`.
+O agente SHALL continuar com runtime local, com `cwd` na raiz principal do espaço e `dirs` nos outros diretórios dele. O SDK da conta SHALL ser o de hoje. O editor SHALL ser montado em `.editor/`, a partir do VS Code oficial e das mudanças de `editor/`.
 
 #### Scenario: A run local
 

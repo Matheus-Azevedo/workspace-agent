@@ -16,7 +16,7 @@
 - [x] 2.5 Montar do zero, compilar e abrir numa pasta separada
 - [x] 2.6 Editor em `.editor/`, dentro do projeto; o `../code-oss` vale até ela ficar pronta
 - [x] 2.7 Montar a `.editor/` neste computador e reabrir as janelas
-- [ ] 2.8 Aposentar o repositório do fork (pede autorização)
+- [x] 2.8 Aposentar o repositório do fork: arquivado no GitHub, pasta local apagada e reserva fora do código
 
 ## 3. Editor empacotado
 

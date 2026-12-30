@@ -545,17 +545,14 @@ def test_editor_is_rebuilt_when_our_changes_change(tmp_path: Path) -> None:
     assert _marks(_script_at(script, env, "--verificar", "--passos", "compilar").stdout)["compilar"][0] == "falta"
 
 
-def test_old_editor_is_used_until_the_new_one_is_ready(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_editor_is_the_one_inside_the_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = tmp_path / "projeto"
     monkeypatch.delenv("WORKSPACE_AGENT_CODE_OSS", raising=False)
     monkeypatch.setattr(window, "__file__", str(root / "src" / "workspace_agent" / "desktop" / "window.py"))
     assert window.default_code_oss() == root / ".editor"
 
+    # Um clone antigo ao lado do projeto não é usado.
     _exe(tmp_path / "code-oss" / ".build" / "electron" / "code-oss", "#!/bin/sh\n")
-    (root / ".editor" / "out").mkdir(parents=True)
-    assert window.default_code_oss() == tmp_path / "code-oss"
-
-    _exe(root / ".editor" / ".build" / "electron" / "code-oss", "#!/bin/sh\n")
     assert window.default_code_oss() == root / ".editor"
 
 
