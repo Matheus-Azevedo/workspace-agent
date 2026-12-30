@@ -217,10 +217,5 @@ def test_conversas_ao_mesmo_tempo_nao_travam_nem_se_misturam(seed: int) -> None:
         # Todo pedido aceito está no fio uma vez; o que a porta não recebeu está marcado como descartado.
         users = [line for line in thread if line.kind == "user"]
         assert Counter(line.text for line in users) == Counter(accepted[agent_id])
-        # Falha conhecida (design da `dividir-classes`): a run que acaba durante um direcionar aceito deixa a fila parada
-        # até o próximo envio. O pedido não se perde: segue em `pending_followups`.
-        stuck = {text for run in runs.board.runs_of(agent_id) for text in run.pending_followups}
         for line in users:
-            waiting = line.state in {"queued", "steer"} and line.text in stuck
-            places = [line.text in port.received, line.state == "dropped", waiting]
-            assert places.count(True) == 1, (line.text, line.state, places)
+            assert (line.text in port.received) != (line.state == "dropped"), (line.text, line.state)

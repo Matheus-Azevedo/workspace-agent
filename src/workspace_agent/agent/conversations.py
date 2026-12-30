@@ -321,7 +321,12 @@ class Conversations:
                 if not folder:
                     return plain_text(404, "Essa run não existe.")
                 return self.create(folder, prompt)
-            return self._steer(agent_id, active, prompt)
+            outcome = self._steer(agent_id, active, prompt)
+            current = self.state.board.active(agent_id) or active
+            if current.status != "running":
+                # A run acabou durante a chamada, e o flush dela deixou a fila por causa do `inflight`.
+                self.flush_followups(current, marked=True)
+            return outcome
         folder = next((item.folder for item in self.state.board.listed() if item.agent_id == agent_id), "")
         owned = next((item for item in self.state.board.listed() if item.agent_id == agent_id), None)
         prepared, blocked = self.model.prepare(conversation_model(owned) if own_model else None)

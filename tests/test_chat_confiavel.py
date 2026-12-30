@@ -1067,3 +1067,43 @@ def test_chat_context_usage_restaurado_com_fio(tmp_path: Path) -> None:
     again.restore(tmp_path / "conversations.json")
     again.editor_act({"action": "select", "id": "agent-1"})
     assert again.editor_document()["contextUsage"] is not None
+
+
+@pytest.mark.parametrize("answer", ["aceito", "recusado", "erro"])
+def test_run_que_acaba_durante_o_direcionar_solta_a_fila(answer: str) -> None:
+    entered, release = threading.Event(), threading.Event()
+
+    class _Late(_Port):
+        def steer(self, agent_id: str, run_id: str, text: str) -> bool | str:
+            entered.set()
+            release.wait(5)
+            if answer == "erro":
+                raise RuntimeError("caiu")
+            return answer == "aceito"
+
+    port = _Late()
+    runs = Runs(
+        space_scope(Folder("repo", WORKSPACE), account="ana"),
+        KeyGate(KeyRecord("Ana", None)),
+        lambda: KEY,
+        lambda _path: True,
+        port,
+        lambda: "auto",
+    )
+    agent, _run = _create(runs)
+    assert runs.send(agent, "da fila", delivery="queue").status == 200
+    outcomes: list[int] = []
+    steering = threading.Thread(target=lambda: outcomes.append(runs.send(agent, "direciona").status))
+    steering.start()
+    assert entered.wait(2)
+    port.events = [RunLine("status", state="finished")]
+    runs.settle()
+    port.events = []
+    assert port.sent == []
+    release.set()
+    steering.join(5)
+    # O resultado do direcionar segue o dele, e o pedido que esperava sai uma vez só.
+    assert outcomes == [{"aceito": 200, "recusado": 422, "erro": 502}[answer]]
+    assert port.sent == [(agent, "da fila")]
+    assert runs.board.any_running()
+    assert [line.state for line in runs.board.thread(agent) if line.text == "da fila"] == [""]

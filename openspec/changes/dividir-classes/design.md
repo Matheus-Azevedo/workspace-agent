@@ -68,6 +68,6 @@ A suíte já cobre envio repetido, cancelamento, fila, retomada e bridge pendura
 
 Depois do passo 5, uma run de verdade no computador, quando o limite do Cursor voltar em 2 de janeiro.
 
-### Anotado, sem corrigir junto
+### Achado na divisão, corrigido depois
 
-- **Fila parada.** Se a run acaba enquanto um direcionamento aceito está em curso, os pedidos «Na fila» só saem no próximo envio: `_steer` solta a fila apenas quando o SDK responde `followup`. Achado pelo teste de várias conversas; é do código anterior à divisão.
+- **Fila parada.** Se a run acabava enquanto um direcionamento estava em curso, os pedidos «Na fila» só saíam no próximo envio, porque `_steer` soltava a fila apenas quando o SDK respondia `followup`. Já era assim antes da divisão; o teste de várias conversas achou. Agora `Conversations` solta a fila depois do direcionar, aceito ou não.
