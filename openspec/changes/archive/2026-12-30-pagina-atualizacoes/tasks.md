@@ -19,7 +19,7 @@
 - [x] 3.1 Buscar e comparar versões
 - [x] 3.2 Página no Início: o que está instalado, a busca e as notas
 - [x] 3.3 Baixar, conferir e preparar ao lado
-- [ ] 3.4 Testes de cada cenário e uma atualização de verdade
+- [x] 3.4 Testes de cada cenário e uma atualização de verdade: busca e pacote da 0.1.0 baixados do GitHub por uma cópia marcada como 0.0.9, e troca com o Início e o guia novos no ar
 - [x] 3.5 O app do celular diz a versão dele (contrato e `cloud-agent`)
 - [x] 3.6 Trocar, com volta se a nova não abrir, e só sem run em curso
 - [x] 3.7 Primeira instalação a partir de uma versão publicada
