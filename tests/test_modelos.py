@@ -3,9 +3,9 @@ import json
 from pathlib import Path
 
 from workspace_agent.__main__ import start, stop
-from workspace_agent.keys import write_key
-from workspace_agent.models import ModelOption, ModelParam, ModelValue
-from workspace_agent.runs import Opened
+from workspace_agent.accounts.keys import write_key
+from workspace_agent.agent.models import ModelOption, ModelParam, ModelValue
+from workspace_agent.agent.runs import Opened
 from conftest import with_credential
 
 
@@ -148,7 +148,7 @@ def test_window_does_not_offer_models(tmp_path: Path) -> None:
 
 
 def test_phone_reads_models_without_the_key(tmp_path: Path) -> None:
-    from workspace_agent.spaces import space_dir
+    from workspace_agent.core.spaces import space_dir
 
     """As rotas do celular do runtime (o guia as alcança em `/celular/modelos`): a lista sem a chave."""
     from conftest import phone_gateway
@@ -212,15 +212,15 @@ GPT_X = _option("gpt-x", "GPT X", "low", "high")
 
 
 def _models_of(machine: Path, space_id: str, *listed: ModelOption) -> None:
-    from workspace_agent.models import write_model_list
-    from workspace_agent.spaces import space_dir
+    from workspace_agent.agent.models import write_model_list
+    from workspace_agent.core.spaces import space_dir
 
     write_model_list(space_dir(machine, space_id) / "modelos.json", list(listed))
 
 
 def _editor_choice(machine: Path, space_id: str, model_id: str) -> Path:
-    from workspace_agent.models import ModelChoice, save_choice
-    from workspace_agent.spaces import space_dir
+    from workspace_agent.agent.models import ModelChoice, save_choice
+    from workspace_agent.core.spaces import space_dir
 
     path = space_dir(machine, space_id) / "model.json"
     save_choice(path, ModelChoice(model_id, ()))
@@ -324,7 +324,7 @@ def test_modelo_escolha_separada_do_editor(tmp_path: Path) -> None:
 def test_modelo_escolha_na_run(tmp_path: Path) -> None:
     from test_espacos import _close
     from test_guia import _ask
-    from workspace_agent.copy_store import read_conversations
+    from workspace_agent.core.copy_store import read_conversations
 
     options = {"workspace-orion": {"list_models": lambda _secret: [AUTO, COMPOSER, GPT_X]}}
     machine, acme, orion, spawns, guide = _model_guide(tmp_path, options)

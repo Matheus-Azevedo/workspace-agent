@@ -76,6 +76,24 @@ Peças:
 | Adaptador SDK  | `cursor-sdk` com `local` e `cwd`; o provedor é fixo no espaço (ADR-006). Sobe e derruba a bridge                                                                                                                                                                                |
 | Adaptador HTTP | Atende o app. Confere o segredo. Não repassa a chave da plataforma                                                                                                                                                                                                              |
 
+### Pastas do código
+
+Cada pasta de `src/workspace_agent/` só importa as que a tabela permite. O teste `tests/test_pastas_do_codigo.py` confere.
+
+| Pasta       | O que tem                                                            | Pode importar                |
+| ----------- | -------------------------------------------------------------------- | ---------------------------- |
+| `core/`     | Domínio, espaços, pastas, gravação em disco e diário                 | nenhuma                      |
+| `tools/`    | Servidores MCP, plugins e galeria de extensões                       | `core`                       |
+| `accounts/` | Chaves, logins de linha de comando, consumo e repositórios           | `core`                       |
+| `agent/`    | Runs, SDK, chat, comandos, perguntas, terminais, worktrees e modelos | `core`                       |
+| `network/`  | Escuta da casa, cifra, contrato do celular, segredo e túnel          | `core`                       |
+| `desktop/`  | Janela do editor, atalhos e instalador                               | `core`                       |
+| `claude/`   | Espaço com a extensão do Claude: conta, instalação e sessões         | `core`, `tools`, `agent`     |
+| `space/`    | O runtime de um espaço: a escuta HTTP e as configurações             | todas acima, menos `desktop` |
+| `machine/`  | O que é um por máquina: guia, Início e migração                      | todas acima                  |
+
+Na raiz ficam as entradas (`__main__.py`, `guia.py` e `application.py`), que juntam as partes. Há uma exceção conhecida: `core/copy_store.py` chama `tools/mcp_servers.py`.
+
 ## Stack
 
 | Camada    | Escolha                                 |

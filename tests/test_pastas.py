@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 
 from workspace_agent.__main__ import start, stop
-from workspace_agent.domain import Catalog, Folder
-from workspace_agent.folders import Folders
+from workspace_agent.core.domain import Catalog, Folder
+from workspace_agent.core.folders import Folders
 from conftest import with_credential
 
 
@@ -170,7 +170,7 @@ def test_root_uses_design_screen(tmp_path: Path) -> None:
     assert "A janela é o editor" in page
     assert 'class="topbar"' not in page
     assert ">Configurações</a>" not in page
-    from workspace_agent.editor_settings import SPACE_TABS
+    from workspace_agent.space.editor_settings import SPACE_TABS
 
     assert json.loads(settings)["tabs"] == list(SPACE_TABS)
 
@@ -189,7 +189,7 @@ def _spaced(tmp_path: Path, *names: str):
 
 
 def _paths(machine: Path, space_id: str) -> list[tuple[str, str]]:
-    from workspace_agent.spaces import read_space
+    from workspace_agent.core.spaces import read_space
 
     stored = read_space(machine, space_id)
     assert stored is not None
@@ -255,7 +255,7 @@ def test_pastas_seletor_cancelado_ou_ausente(tmp_path: Path, monkeypatch: pytest
         document = silent.apply({"action": "pickFolder"})
         assert "picked" not in document
     assert _paths(machine, space_id) == before
-    from workspace_agent.folders import default_pick
+    from workspace_agent.core.folders import default_pick
 
     assert default_pick(which=lambda _name: None) is None
 
@@ -269,7 +269,7 @@ def test_pastas_retirada_confirmada(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert document["notice"]["kind"] == "ok"  # type: ignore[index]
     assert _paths(machine, space_id) == [(folders[1].name, folders[1].path)]
     assert Path(folders[0].path).is_dir()
-    from workspace_agent.spaces import read_space, workspace_file
+    from workspace_agent.core.spaces import read_space, workspace_file
 
     stored = read_space(machine, space_id)
     assert stored is not None and stored.main.path == folders[1].path
@@ -291,7 +291,7 @@ def test_pastas_ultimo_diretorio(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 
 def test_pastas_novo_arranque(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from test_espacos import _Launchers, _close, _dirs, _done_port, _open_space
-    from workspace_agent.spaces import read_space
+    from workspace_agent.core.spaces import read_space
 
     _Launchers(tmp_path, monkeypatch)
     machine, lobby, folders, space_id = _spaced(tmp_path, "acme-direct")
@@ -309,7 +309,7 @@ def test_pastas_novo_arranque(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
 def test_pastas_configuracoes_sem_pastas(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from test_espacos import _Launchers, _close, _done_port, _local, _machine, _open_space
-    from workspace_agent.spaces import read_space
+    from workspace_agent.core.spaces import read_space
 
     _Launchers(tmp_path, monkeypatch)
     machine, _lobby_, _folders, space_id = _spaced(tmp_path, "acme-direct", "acme-api")
@@ -336,8 +336,8 @@ def test_pastas_configuracoes_sem_pastas(tmp_path: Path, monkeypatch: pytest.Mon
 
 def test_pastas_diretorio_acrescentado_com_o_espaco_aberto(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from test_espacos import _Launchers, _SlowPort, _close, _dirs, _done_port, _lobby, _open_space, _phone
-    from workspace_agent.lobby import ask_runtime_to_reload
-    from workspace_agent.spaces import read_space, workspace_file
+    from workspace_agent.machine.lobby import ask_runtime_to_reload
+    from workspace_agent.core.spaces import read_space, workspace_file
 
     _Launchers(tmp_path, monkeypatch)
     machine, _lobby_, folders, space_id = _spaced(tmp_path, "acme-direct")

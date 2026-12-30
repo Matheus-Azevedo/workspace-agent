@@ -17,9 +17,9 @@ import subprocess
 import pytest
 
 from test_chat import CHAT_HTML, DESIGN, EXTENSION, ROOT, _function_body, _tem
-from workspace_agent.chat import thread_view
-from workspace_agent.domain import RunLine
-from workspace_agent.sdk_run import DEADLINES
+from workspace_agent.agent.chat import thread_view
+from workspace_agent.core.domain import RunLine
+from workspace_agent.agent.sdk_run import DEADLINES
 
 
 def _node() -> str:

@@ -15,7 +15,7 @@ import pytest
 
 from conftest import CREDENTIAL, saved_text
 from test_espacos import _close, _done_port, _machine, _open_space, _space, _until
-from workspace_agent.spaces import space_dir
+from workspace_agent.core.spaces import space_dir
 
 
 def _raw(host: str, port: int, method: str, path: str, header: str = "") -> tuple[int, str]:
@@ -178,7 +178,7 @@ class _Opener:
         self.closed: list[int] = []
 
     def __call__(self, port: int, _on_drop: object) -> object:
-        from workspace_agent.tunnel import Link
+        from workspace_agent.network.tunnel import Link
 
         self.ports.append(port)
         return Link(TUNNEL_URL, lambda: self.closed.append(port), lambda: port not in self.closed)
@@ -197,7 +197,7 @@ class _SpacePort:
         self._count = 0
 
     def open(self, request: object) -> object:
-        from workspace_agent.runs import Opened
+        from workspace_agent.agent.runs import Opened
 
         self.opened.append(request)
         self._count += 1
@@ -218,7 +218,7 @@ class _SpacePort:
         return f"{self.prefix}-run-{self._count}"
 
     def pull(self, _agent_id: str, _run_id: str) -> list[object]:
-        from workspace_agent.domain import RunLine
+        from workspace_agent.core.domain import RunLine
 
         return [RunLine("assistant", text=f"feito em {self.prefix}"), RunLine("status", state="finished")]
 
@@ -249,7 +249,7 @@ class _Spawns:
 
     def __call__(self, space_id: str) -> object:
         from test_espacos import _Launches
-        from workspace_agent.spaces import read_space
+        from workspace_agent.core.spaces import read_space
 
         self.calls.append(space_id)
         if space_id in self.fail:
@@ -268,7 +268,7 @@ class _Spawns:
 
 
 def _guide(machine: Path, spawn: object | None = None, **parts: object):
-    from workspace_agent.guide import Guide
+    from workspace_agent.machine.guide import Guide
 
     clock = _Clock()
     parts.setdefault("lan", lambda: LAN)
@@ -323,8 +323,8 @@ def _listening(host: str, port: int) -> bool:
 def test_guia_dois_lancadores_ao_mesmo_tempo(tmp_path: Path, monkeypatch) -> None:
     import threading
 
-    from workspace_agent import guide as guide_module
-    from workspace_agent.guide import GUIDE_FILE, GuideBusy, ensure_guide
+    from workspace_agent.machine import guide as guide_module
+    from workspace_agent.machine.guide import GUIDE_FILE, GuideBusy, ensure_guide
 
     machine = _machine(tmp_path)
     _space(machine, "workspace-acme", "ana", "acme-direct")
@@ -378,7 +378,7 @@ def test_guia_dois_lancadores_ao_mesmo_tempo(tmp_path: Path, monkeypatch) -> Non
 
 
 def test_guia_porta_tomada(tmp_path: Path) -> None:
-    from workspace_agent.guide import HOME_BUSY, GuideLink
+    from workspace_agent.machine.guide import HOME_BUSY, GuideLink
 
     machine = _machine(tmp_path)
     other = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -430,8 +430,8 @@ def test_guia_ultima_janela_fechada(tmp_path: Path) -> None:
 
 
 def test_guia_encerrar_o_guia(tmp_path: Path) -> None:
-    from workspace_agent.guide import GuideLink, guide_info
-    from workspace_agent.spaces import lock_is_free
+    from workspace_agent.machine.guide import GuideLink, guide_info
+    from workspace_agent.core.spaces import lock_is_free
 
     machine = _machine(tmp_path)
     opener = _Opener()
@@ -883,7 +883,7 @@ class _Recorder:
 
 
 def test_guia_pedido_encaminhado(tmp_path: Path) -> None:
-    from workspace_agent.spaces import write_runtime
+    from workspace_agent.core.spaces import write_runtime
 
     machine = _machine(tmp_path)
     acme = _space(machine, "workspace-acme", "ana", "acme-direct")

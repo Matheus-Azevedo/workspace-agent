@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from workspace_agent.domain import Catalog, KeyGate, Process
-from workspace_agent.tunnel import (
+from workspace_agent.core.domain import Catalog, KeyGate, Process
+from workspace_agent.network.tunnel import (
     RELEASE,
     Link,
     Tunnel,
@@ -72,7 +72,7 @@ def _up(
 
 def _section(guide, action: dict | None = None) -> dict:
     """A seção Celular do Início, pela porta de controle do guia."""
-    from workspace_agent.guide import GuideLink
+    from workspace_agent.machine.guide import GuideLink
 
     link = GuideLink(guide.root)
     doc = link.document() if action is None else link.act(action)

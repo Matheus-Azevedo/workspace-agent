@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from workspace_agent.plugins import (
+from workspace_agent.tools.plugins import (
     catalog,
     install_marketplace,
     lookup_market_row,
@@ -143,7 +143,7 @@ def test_lookup_market_row_by_source_or_slug() -> None:
 
 
 def test_fetch_index_falls_back_to_github(monkeypatch: pytest.MonkeyPatch) -> None:
-    from workspace_agent import plugins as mod
+    from workspace_agent.tools import plugins as mod
 
     def boom() -> object:
         raise RuntimeError("offline")

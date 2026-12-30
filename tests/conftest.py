@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from workspace_agent.domain import Folder, Scope
+from workspace_agent.core.domain import Folder, Scope
 
 # Credencial interna fixa nos testes: os auxiliares a mandam em `Authorization: Bearer`.
 CREDENTIAL = "wsi_credencial-de-teste"
@@ -17,7 +17,7 @@ def _no_real_code_oss(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pyt
 
 @pytest.fixture(autouse=True)
 def _known_credential(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("workspace_agent.spaces.new_credential", lambda: CREDENTIAL)
+    monkeypatch.setattr("workspace_agent.core.spaces.new_credential", lambda: CREDENTIAL)
     monkeypatch.delenv("WORKSPACE_AGENT_CREDENTIAL", raising=False)
     monkeypatch.delenv("WORKSPACE_AGENT_ESPACO", raising=False)
 
@@ -29,17 +29,17 @@ def _no_real_guide(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest
     def refused(*_args: object, **_kwargs: object) -> object:
         raise RuntimeError("processo de verdade em teste")
 
-    monkeypatch.setattr("workspace_agent.guide.HOME_BIND", ("127.0.0.1", 0))
-    monkeypatch.setattr("workspace_agent.guide.spawn_guide", refused)
-    monkeypatch.setattr("workspace_agent.guide.spawn_runtime", refused)
-    monkeypatch.setattr("workspace_agent.guide.open_cloudflared", refused)
+    monkeypatch.setattr("workspace_agent.machine.guide.HOME_BIND", ("127.0.0.1", 0))
+    monkeypatch.setattr("workspace_agent.machine.guide.spawn_guide", refused)
+    monkeypatch.setattr("workspace_agent.machine.guide.spawn_runtime", refused)
+    monkeypatch.setattr("workspace_agent.machine.guide.open_cloudflared", refused)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path_factory.mktemp("config")))
 
 
 @pytest.fixture(autouse=True)
 def _no_real_open_vsx(monkeypatch: pytest.MonkeyPatch) -> None:
     """Nenhum teste fala com o Open VSX de verdade: o cliente real recusa. Quem precisa de galeria injeta a sua."""
-    from workspace_agent.gallery import UNREACHABLE, ExtensionRefused, OpenVsxClient
+    from workspace_agent.tools.gallery import UNREACHABLE, ExtensionRefused, OpenVsxClient
 
     def refused(self: OpenVsxClient, url: str) -> bytes:
         raise ExtensionRefused(UNREACHABLE)
@@ -61,7 +61,7 @@ def saved_text(root: Path) -> str:
 
 def saved_records(root: Path) -> list[dict[str, object]]:
     """Os registros do índice com o fio de cada conversa em `thread`, venha do arquivo dela ou inline."""
-    from workspace_agent.copy_store import read_conversations
+    from workspace_agent.core.copy_store import read_conversations
 
     return read_conversations(root / "conversations.json")
 
@@ -82,8 +82,8 @@ def phone_gateway(running, phone_path: Path | None = None):
     Os testes do contrato do celular montam aqui a mesma escuta sobre as rotas do runtime, com o
     segredo do arquivo, e `stop` a fecha.
     """
-    from workspace_agent.http import HomeListener
-    from workspace_agent.phone import load_phone
+    from workspace_agent.space.http import HomeListener
+    from workspace_agent.network.phone import load_phone
 
     phone = running.listener.phone if phone_path is None else load_phone(phone_path)
     phone.ensure()
@@ -98,8 +98,8 @@ def space_args(
     tmp_path: Path, *, account: str | None = None, folder: str = "repo", path: Path | None = None, name: str = "workspace-teste"
 ) -> dict[str, object]:
     """Os argumentos de `start` para um espaço em `tmp_path/dados`: a conta é a ativa do arquivo de chave, se houver."""
-    from workspace_agent.copy_store import existing_active_id
-    from workspace_agent.spaces import create_space, list_spaces
+    from workspace_agent.core.copy_store import existing_active_id
+    from workspace_agent.core.spaces import create_space, list_spaces
 
     machine = tmp_path
     if account is None:

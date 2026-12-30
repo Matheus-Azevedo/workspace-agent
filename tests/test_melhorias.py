@@ -5,20 +5,20 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from workspace_agent import repos
-from workspace_agent.chat import render_markdown, thread_view
-from workspace_agent.copy_store import put_account, servers_for_run
+from workspace_agent.accounts import repos
+from workspace_agent.agent.chat import render_markdown, thread_view
+from workspace_agent.core.copy_store import put_account, servers_for_run
 from conftest import space_scope
-from workspace_agent.domain import Catalog, Folder, KeyGate, KeyRecord, LocalRun, RunLine
-from workspace_agent.editor_settings import EditorSettings
-from workspace_agent.folders import Folders
-from workspace_agent.mcp_servers import Logins, run_servers
-from workspace_agent.phone import Phone
-from workspace_agent.plugins import catalog, search
-from workspace_agent.questions import Questions
-from workspace_agent.runs import BUILD_PROMPT, Runs, absorb, coalesce
-from workspace_agent.sdk_run import SdkPort, lines_from_delta, lines_from_message
-from workspace_agent.tunnel import Tunnel
+from workspace_agent.core.domain import Catalog, Folder, KeyGate, KeyRecord, LocalRun, RunLine
+from workspace_agent.space.editor_settings import EditorSettings
+from workspace_agent.core.folders import Folders
+from workspace_agent.tools.mcp_servers import Logins, run_servers
+from workspace_agent.network.phone import Phone
+from workspace_agent.tools.plugins import catalog, search
+from workspace_agent.agent.questions import Questions
+from workspace_agent.agent.runs import BUILD_PROMPT, Runs, absorb, coalesce
+from workspace_agent.agent.sdk_run import SdkPort, lines_from_delta, lines_from_message
+from workspace_agent.network.tunnel import Tunnel
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = (ROOT / "editor-extension" / "configuracoes.html").read_text(encoding="utf-8")
@@ -532,7 +532,7 @@ def test_14_6_tool_line_has_verb_diff_and_error() -> None:
 
 
 def test_activity_boxes_group_tools_and_shorten_paths() -> None:
-    from workspace_agent.chat import short_target
+    from workspace_agent.agent.chat import short_target
 
     assert short_target("/home/user/proj/src/workspace_agent/runs.py") == "workspace_agent/runs.py"
     lines = [
@@ -587,9 +587,9 @@ def test_14_7_editor_document_pulls_while_running() -> None:
     assert "chegando" in str(doc["threadHtml"])
     assert "wait=1" in EXTENSION
     assert "Parar" in CHAT
-    assert "on_delta" in (ROOT / "src" / "workspace_agent" / "sdk_run.py").read_text(encoding="utf-8")
-    assert "0.016" not in (ROOT / "src" / "workspace_agent" / "http.py").read_text(encoding="utf-8")
-    assert "_streamed" in (ROOT / "src" / "workspace_agent" / "sdk_run.py").read_text(encoding="utf-8")
+    assert "on_delta" in (ROOT / "src" / "workspace_agent" / "agent" / "sdk_run.py").read_text(encoding="utf-8")
+    assert "0.016" not in (ROOT / "src" / "workspace_agent" / "space" / "http.py").read_text(encoding="utf-8")
+    assert "_streamed" in (ROOT / "src" / "workspace_agent" / "agent" / "sdk_run.py").read_text(encoding="utf-8")
 
 
 def test_stream_deltas_merge_like_cursor() -> None:
@@ -650,7 +650,7 @@ class _FakePort:
         self.cancelled: list[tuple[str, str]] = []
 
     def open(self, request: object) -> object:
-        from workspace_agent.runs import Opened
+        from workspace_agent.agent.runs import Opened
 
         return Opened("agent-new", "run-new")
 
@@ -707,7 +707,7 @@ def test_stream_keeps_repeated_tokens() -> None:
 
 
 def test_thread_snapshots_send_only_changed_suffix() -> None:
-    from workspace_agent.chat import ThreadSnapshots
+    from workspace_agent.agent.chat import ThreadSnapshots
 
     snaps = ThreadSnapshots()
     doc = {"working": True}
@@ -743,7 +743,7 @@ def _waiter(runs: Runs) -> object:
     import threading
     from types import SimpleNamespace
 
-    from workspace_agent.http import Listener
+    from workspace_agent.space.http import Listener
 
     holder = SimpleNamespace(_lock=threading.Lock(), chat_runs=runs, CHAT_WAIT=5.0)
     holder.chat_document = runs.editor_document

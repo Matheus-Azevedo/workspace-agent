@@ -27,19 +27,19 @@ from conftest import saved_records, space_scope
 from test_chat import _hold, _runs
 from test_chat_confiavel import KEY, PROMPT, WORKSPACE, _create, _settle, _until
 from test_run import _Port
-from workspace_agent import runs as runs_module
-from workspace_agent import sdk_run
-from workspace_agent.chat import thread_view
-from workspace_agent.copy_store import write_conversations
-from workspace_agent.domain import AgentGone, Folder, KeyGate, KeyRecord, RunLine
-from workspace_agent.runs import (
+from workspace_agent.agent import runs as runs_module
+from workspace_agent.agent import sdk_run
+from workspace_agent.agent.chat import thread_view
+from workspace_agent.core.copy_store import write_conversations
+from workspace_agent.core.domain import AgentGone, Folder, KeyGate, KeyRecord, RunLine
+from workspace_agent.agent.runs import (
     ORPHAN_NOTE,
     REATTACH_BACKOFF,
     REATTACH_FAILED,
     REATTACHING,
     Runs,
 )
-from workspace_agent.sdk_run import RunStartError, SdkPort
+from workspace_agent.agent.sdk_run import RunStartError, SdkPort
 
 
 def _tool(number: int) -> SimpleNamespace:

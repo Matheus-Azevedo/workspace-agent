@@ -7,17 +7,17 @@ from pathlib import Path
 import pytest
 
 from conftest import space_scope
-from workspace_agent.chat import thread_view
-from workspace_agent.domain import Catalog, Folder, KeyGate, RunLine
-from workspace_agent.editor_settings import EditorSettings
-from workspace_agent.folders import Folders
-from workspace_agent.gallery import gallery_view, search_url
-from workspace_agent.http import _hide
-from workspace_agent.journal import Journal
-from workspace_agent.phone import Phone
-from workspace_agent.runs import Runs
-from workspace_agent.tunnel import Tunnel
-from workspace_agent.worktrees import Worktrees
+from workspace_agent.agent.chat import thread_view
+from workspace_agent.core.domain import Catalog, Folder, KeyGate, RunLine
+from workspace_agent.space.editor_settings import EditorSettings
+from workspace_agent.core.folders import Folders
+from workspace_agent.tools.gallery import gallery_view, search_url
+from workspace_agent.space.http import _hide
+from workspace_agent.core.journal import Journal
+from workspace_agent.network.phone import Phone
+from workspace_agent.agent.runs import Runs
+from workspace_agent.network.tunnel import Tunnel
+from workspace_agent.agent.worktrees import Worktrees
 
 ROOT = Path(__file__).resolve().parents[1]
 CODE = ROOT.parent / "code-oss"
@@ -227,7 +227,7 @@ def test_title_search_and_folder_path(tmp_path: Path) -> None:
     shell_js = _compiled("contrib/workspaceAgent/browser/shell.contribution.js")
     folder = tmp_path / "app"
     folder.mkdir()
-    from workspace_agent.domain import Space, scope_of
+    from workspace_agent.core.domain import Space, scope_of
 
     assert scope_of(Space("app", "App", "ana", (Folder("app", str(folder)),))).main.path == str(folder)
     assert "Pesquisar arquivos por nome" in search_js
@@ -255,7 +255,7 @@ def test_terminal_tab_stays_open_when_last_instance_closes() -> None:
     assert 'terminal.integrated.hideOnLastClosed", false' in shell_js
     assert "ensureTerminalAlive" in shell_js
     assert "onDidChangeInstances" in shell_js
-    from workspace_agent.copy_store import WINDOW_SETTINGS
+    from workspace_agent.core.copy_store import WINDOW_SETTINGS
 
     assert WINDOW_SETTINGS["terminal.integrated.hideOnLastClosed"] is False
 
@@ -303,7 +303,7 @@ def test_logs_list_the_newest_first_without_secrets() -> None:
     assert "sk-1234567890" not in cleaned
     assert "trycloudflare.com" not in cleaned
     assert "prompt" not in cleaned
-    assert "/editor/logs" in (ROOT / "src/workspace_agent/http.py").read_text(encoding="utf-8")
+    assert "/editor/logs" in (ROOT / "src/workspace_agent/space/http.py").read_text(encoding="utf-8")
 
 
 def test_status_bar_is_blue_and_problems_open_on_the_left() -> None:
@@ -359,7 +359,7 @@ def test_editor_bar_has_open_changes_without_the_collapse() -> None:
 
 
 def test_account_detail_has_the_key_block_without_the_key(tmp_path: Path) -> None:
-    from workspace_agent.copy_store import put_account
+    from workspace_agent.core.copy_store import put_account
 
     secret = "sk-conta-secreta-987654"
     put_account(tmp_path / "accounts.json", "ana", "Ana", "ana@example.com", secret)
@@ -412,7 +412,7 @@ def test_personal_skill_is_created_and_disable_keeps_the_file(tmp_path: Path) ->
 
 
 def test_skill_summary_reads_the_folded_description() -> None:
-    from workspace_agent.editor_settings import _skill_summary
+    from workspace_agent.space.editor_settings import _skill_summary
 
     text = "---\nname: automate\ndescription: >-\n  Cria automações.\n  Segunda linha.\n---\n"
     assert _skill_summary(text) == "Cria automações"
@@ -435,7 +435,7 @@ def test_skills_start_on_and_group_by_plugin(tmp_path: Path) -> None:
 
 
 def test_window_settings_are_written_on_every_launch(tmp_path: Path) -> None:
-    from workspace_agent.copy_store import WINDOW_SETTINGS, ensure_editor_dir
+    from workspace_agent.core.copy_store import WINDOW_SETTINGS, ensure_editor_dir
 
     settings = tmp_path / "User" / "settings.json"
     settings.parent.mkdir(parents=True)
@@ -450,7 +450,7 @@ def test_window_settings_are_written_on_every_launch(tmp_path: Path) -> None:
 
 
 def test_window_settings_keep_the_user_watcher_exclude(tmp_path: Path) -> None:
-    from workspace_agent.copy_store import ensure_editor_dir
+    from workspace_agent.core.copy_store import ensure_editor_dir
 
     settings = tmp_path / "User" / "settings.json"
     settings.parent.mkdir(parents=True)
@@ -495,7 +495,7 @@ def test_cursor_themes_ship_with_the_extension() -> None:
 
 
 def test_dark_plus_colors_are_scoped_and_the_old_name_moves(tmp_path: Path) -> None:
-    from workspace_agent.copy_store import ensure_editor_dir
+    from workspace_agent.core.copy_store import ensure_editor_dir
 
     settings = tmp_path / "User" / "settings.json"
     settings.parent.mkdir(parents=True)
@@ -543,7 +543,7 @@ def test_theme_reads_the_old_name_and_none_clears_the_icons(tmp_path: Path) -> N
 
 
 def test_packaged_icon_theme_comes_from_open_vsx(tmp_path: Path) -> None:
-    from workspace_agent.http import Listener
+    from workspace_agent.space.http import Listener
 
     class Client:
         def __init__(self) -> None:
@@ -574,7 +574,7 @@ def test_packaged_icon_theme_comes_from_open_vsx(tmp_path: Path) -> None:
 def test_usage_reads_the_period_like_the_cursor_dashboard() -> None:
     from datetime import datetime, timezone
 
-    from workspace_agent.usage import read_period
+    from workspace_agent.accounts.usage import read_period
 
     calls: list[tuple[str, str]] = []
 
@@ -606,8 +606,8 @@ def test_usage_reads_the_period_like_the_cursor_dashboard() -> None:
 
 
 def test_usage_loads_in_the_background_and_the_detail_shows_it(tmp_path: Path) -> None:
-    from workspace_agent.copy_store import put_account
-    from workspace_agent.usage import PeriodCache
+    from workspace_agent.core.copy_store import put_account
+    from workspace_agent.accounts.usage import PeriodCache
 
     put_account(tmp_path / "accounts.json", "ana", "Ana", "ana@example.com", "crsr_ana")
     queued: list = []

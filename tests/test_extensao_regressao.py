@@ -11,10 +11,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from workspace_agent.copy_store import existing_cursor_id, put_account, put_extension_account, read_accounts
-from workspace_agent.domain import PROVIDERS, provider_from
-from workspace_agent.http import Listener
-from workspace_agent.lobby import PROVIDER_LABELS
+from workspace_agent.core.copy_store import existing_cursor_id, put_account, put_extension_account, read_accounts
+from workspace_agent.core.domain import PROVIDERS, provider_from
+from workspace_agent.space.http import Listener
+from workspace_agent.machine.lobby import PROVIDER_LABELS
 
 CURSOR_KEY = "crsr_ana_chave_123456"
 CLAUDE_KEY = "sk-ant-api03-chave-de-mentira-123456"
@@ -23,7 +23,7 @@ CLAUDE_KEY = "sk-ant-api03-chave-de-mentira-123456"
 def test_extensao_regressao_conta_de_extensao_nao_e_cursor(tmp_path: Path) -> None:
     from test_espacos import _board
 
-    from workspace_agent.spaces import create_space
+    from workspace_agent.core.spaces import create_space
     from test_espacos import _dirs
 
     assert "claude-extension" in PROVIDERS
@@ -107,11 +107,11 @@ def _commands(app, folder: str) -> list[dict[str, str]]:
 def test_extensao_regressao_espaco_cursor_persist_copy_e_comandos(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Task 5.1/5.2: o espaço Cursor segue com `Runs`, `GET /comandos` e os quatro arquivos de `persist_copy`."""
     from test_espacos import _close, _done_port, _machine, _open_space, _space
-    from workspace_agent.runs import Runs
-    from workspace_agent.spaces import space_dir
+    from workspace_agent.agent.runs import Runs
+    from workspace_agent.core.spaces import space_dir
 
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setattr("workspace_agent.commands.user_commands_dir", lambda: tmp_path / "sem-comandos")
+    monkeypatch.setattr("workspace_agent.agent.commands.user_commands_dir", lambda: tmp_path / "sem-comandos")
     machine = _machine(tmp_path)
     space = _space(machine, "workspace-acme", "ana", "acme-direct")
     commands = Path(space.folders[0].path) / ".cursor" / "commands"

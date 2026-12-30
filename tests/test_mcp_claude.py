@@ -8,9 +8,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from workspace_agent.domain import Folder
-from workspace_agent.editor_settings import EditorSettings
-from workspace_agent.spaces import create_space, space_dir
+from workspace_agent.core.domain import Folder
+from workspace_agent.space.editor_settings import EditorSettings
+from workspace_agent.core.spaces import create_space, space_dir
 
 TOKEN = "tok-de-mentira-123"
 HEADER_TOKEN = "Bearer cabecalho-de-mentira-456"

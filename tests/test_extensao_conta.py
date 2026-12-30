@@ -12,14 +12,14 @@ from pathlib import Path
 
 import pytest
 
-from workspace_agent.copy_store import account_of, account_ready, account_record, put_account, read_accounts
-from workspace_agent.domain import Folder
-from workspace_agent.extension_account import (
+from workspace_agent.core.copy_store import account_of, account_ready, account_record, put_account, read_accounts
+from workspace_agent.core.domain import Folder
+from workspace_agent.claude.extension_account import (
     config_dir_of,
     create_account_dir,
     has_default_account,
 )
-from workspace_agent.spaces import list_spaces, read_space, space_dir
+from workspace_agent.core.spaces import list_spaces, read_space, space_dir
 
 CURSOR_KEY = "crsr_ana_chave_123456"
 CLAUDE_KEY = "sk-ant-api03-chave-de-mentira-123456"
@@ -272,7 +272,7 @@ def test_extensao_conta_pronta_sem_chave(tmp_path: Path) -> None:
 
 
 def test_extensao_runtime_gate_conta_de_extensao_esta_pronta(tmp_path: Path) -> None:
-    from workspace_agent.keys import load_gate
+    from workspace_agent.accounts.keys import load_gate
 
     machine = _machine(tmp_path)
     lobby = _lobby(machine)
@@ -326,7 +326,7 @@ def test_extensao_espaco_cursor_ainda_adota(tmp_path: Path) -> None:
 
 def test_extensao_espaco_mesma_conta_em_dois_espacos(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Mesma conta em dois espaços: uma pasta só, e a variável da janela é a mesma nos dois."""
-    from workspace_agent.window import window_environment
+    from workspace_agent.desktop.window import window_environment
     from test_espacos import _create
 
     machine = _machine(tmp_path)

@@ -11,11 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from workspace_agent import shortcut, window
+from workspace_agent.desktop import shortcut, window
 from workspace_agent.__main__ import start, stop
-from workspace_agent.editor_settings import DESKTOP_COPY
-from workspace_agent.installer import DONE, STEPS, Installer
-from workspace_agent.tunnel import Link
+from workspace_agent.space.editor_settings import DESKTOP_COPY
+from workspace_agent.desktop.installer import DONE, STEPS, Installer
+from workspace_agent.network.tunnel import Link
 from conftest import with_credential
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -614,7 +614,7 @@ def test_15_4_window_falls_back_to_code_oss_on_path(tmp_path: Path) -> None:
 def test_15_4_main_exits_with_error_without_window(monkeypatch: pytest.MonkeyPatch) -> None:
     from workspace_agent import __main__ as entry
     from workspace_agent import application
-    from workspace_agent.journal import Journal
+    from workspace_agent.core.journal import Journal
 
     class _Running:
         window_open = False
@@ -739,7 +739,7 @@ def test_15_5_shortcut_writes_desktop_and_menu_trusted(tmp_path: Path, monkeypat
 
 def test_15_6_app_tab_turns_tunnel_off_and_keeps_home(tmp_path: Path) -> None:
     from test_guia import _guide
-    from workspace_agent.guide import GuideLink
+    from workspace_agent.machine.guide import GuideLink
 
     # O túnel e a escuta da casa são do guia: o Início pede, pela porta de controle dele.
     fake = _Fake(PUBLIC)
@@ -768,7 +768,7 @@ def test_15_6_app_tab_turns_tunnel_off_and_keeps_home(tmp_path: Path) -> None:
 
 def test_15_7_install_without_check_downloads_nothing(tmp_path: Path) -> None:
     from test_guia import _guide
-    from workspace_agent.guide import GuideLink
+    from workspace_agent.machine.guide import GuideLink
 
     calls: list[str] = []
     guide = _guide(tmp_path, opener=_Fake(None).open, lan=lambda: "10.1.2.3", locate=lambda: "/opt/cloudflared", install=lambda: calls.append("baixou"))
@@ -840,7 +840,7 @@ def test_15_8_old_page_routes_answer_404(tmp_path: Path) -> None:
 
 
 def test_15_8_window_routes_still_answer(tmp_path: Path) -> None:
-    from workspace_agent import http
+    from workspace_agent.space import http
 
     running = _up(tmp_path)
     closed: list[bool] = []

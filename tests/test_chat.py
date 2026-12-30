@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from workspace_agent.chat import (
+from workspace_agent.agent.chat import (
     ACCOUNT_URL,
     NOTICE_EMPTY,
     NOTICE_LIMIT,
@@ -16,13 +16,13 @@ from workspace_agent.chat import (
     render_markdown,
     thread_view,
 )
-from workspace_agent.copy_store import persist_copy, put_account, sign_out, write_conversations
-from workspace_agent.editor_settings import EditorSettings
-from workspace_agent.keys import read_platform_key
-from workspace_agent.models import ModelOption, ModelParam, ModelValue
-from workspace_agent.domain import AgentGone, Folder, KeyGate, KeyRecord, LocalRun, RunLine
-from workspace_agent.runs import RunRequest, Runs
-from workspace_agent.sdk_run import SdkPort, lines_from_message
+from workspace_agent.core.copy_store import persist_copy, put_account, sign_out, write_conversations
+from workspace_agent.space.editor_settings import EditorSettings
+from workspace_agent.accounts.keys import read_platform_key
+from workspace_agent.agent.models import ModelOption, ModelParam, ModelValue
+from workspace_agent.core.domain import AgentGone, Folder, KeyGate, KeyRecord, LocalRun, RunLine
+from workspace_agent.agent.runs import RunRequest, Runs
+from workspace_agent.agent.sdk_run import SdkPort, lines_from_message
 from conftest import saved_records, saved_text, space_scope
 from test_espacos import _apply
 from test_run import _Port, _home, _token, _up
@@ -30,7 +30,7 @@ from test_run import _Port, _home, _token, _up
 ROOT = Path(__file__).resolve().parents[1]
 CHAT_HTML = (ROOT / "editor-extension" / "chat.html").read_text(encoding="utf-8")
 EXTENSION = (ROOT / "editor-extension" / "extension.js").read_text(encoding="utf-8")
-HTTP = (ROOT / "src" / "workspace_agent" / "http.py").read_text(encoding="utf-8")
+HTTP = (ROOT / "src" / "workspace_agent" / "space" / "http.py").read_text(encoding="utf-8")
 SHELL = json.loads((ROOT / "editor-extension" / "shell.json").read_text(encoding="utf-8"))
 DESIGN = (ROOT / "docs" / "design" / "editor.html").read_text(encoding="utf-8")
 
@@ -209,7 +209,7 @@ def test_composer_has_its_own_undo_stack() -> None:
 
 def test_editor_document_lists_slash_commands_and_skills(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "workspace_agent.commands.user_commands_dir",
+        "workspace_agent.agent.commands.user_commands_dir",
         lambda: tmp_path / "sem-comandos-da-maquina",
     )
     repo = tmp_path / "repo"
@@ -1021,7 +1021,7 @@ def _acme(tmp_path: Path, *folders: str):
 
 def test_chat_conversa_sem_segredo(tmp_path: Path) -> None:
     from test_espacos import ANA_KEY, _close, _done_port, _open_space, _phone, _until
-    from workspace_agent.spaces import space_dir
+    from workspace_agent.core.spaces import space_dir
 
     machine, space = _acme(tmp_path)
     stored = space_dir(machine, space.id) / "conversations.json"
@@ -1058,7 +1058,7 @@ def test_chat_queda_do_processo(tmp_path: Path) -> None:
     import time
 
     from test_espacos import _close, _open_space, _phone, _until
-    from workspace_agent.spaces import space_dir
+    from workspace_agent.core.spaces import space_dir
 
     machine, space = _acme(tmp_path)
     root = space_dir(machine, space.id)
@@ -1092,8 +1092,8 @@ def test_chat_queda_do_processo(tmp_path: Path) -> None:
 
 def test_chat_processo_sobe_de_novo(tmp_path: Path) -> None:
     from test_espacos import _close, _open_space, _phone
-    from workspace_agent.domain import Space
-    from workspace_agent.spaces import write_space
+    from workspace_agent.core.domain import Space
+    from workspace_agent.core.spaces import write_space
 
     machine, space = _acme(tmp_path, "acme-direct", "acme-core")
     main, other = space.folders
@@ -1194,7 +1194,7 @@ def test_each_account_and_folder_has_its_own_client() -> None:
 
 def test_restart_resumes_the_saved_agent(tmp_path: Path) -> None:
     from conftest import space_args
-    from workspace_agent.spaces import space_dir
+    from workspace_agent.core.spaces import space_dir
 
     (tmp_path / "repo").mkdir()
     args = space_args(tmp_path, path=tmp_path / "repo", name="repo", account="pessoal")
@@ -1370,8 +1370,8 @@ def test_chat_chat_novo() -> None:
 
 
 def test_chat_conta_apagada(tmp_path: Path) -> None:
-    from workspace_agent.lobby import Lobby
-    from workspace_agent.spaces import create_space
+    from workspace_agent.machine.lobby import Lobby
+    from workspace_agent.core.spaces import create_space
 
     machine = tmp_path / "maquina"
     folder = tmp_path / "repo"
@@ -1467,7 +1467,7 @@ def stop_quietly(running) -> None:
 
 
 def test_chat_always_has_an_open_tab_and_drafts_are_not_saved(tmp_path: Path) -> None:
-    from workspace_agent.copy_store import _write_conversations
+    from workspace_agent.core.copy_store import _write_conversations
 
     runs, _port = _runs()
     first = runs.editor_document()

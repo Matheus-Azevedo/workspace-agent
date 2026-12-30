@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from test_chat import CHAT_HTML, DESIGN, EXTENSION, HTTP, ROOT, _function_body, _hold, _runs, _tem
-from workspace_agent.copy_store import write_conversations
+from workspace_agent.core.copy_store import write_conversations
 
 AGORA = 1_700_000_000_000
 NOMES_DO_RASCUNHO = (
@@ -409,7 +409,7 @@ def test_extensao_e_backend_sem_rascunho() -> None:
     """A extensão e o processo não conhecem o rascunho; as funções dele não falam com o processo."""
     for fonte in (EXTENSION, HTTP):
         assert "composerDraft" not in fonte
-    for nome in ("runs.py", "copy_store.py", "chat.py", "domain.py"):
+    for nome in ("agent/runs.py", "core/copy_store.py", "agent/chat.py", "core/domain.py"):
         assert "composerDraft" not in (ROOT / "src" / "workspace_agent" / nome).read_text(encoding="utf-8")
     for nome in NOMES_DO_RASCUNHO:
         corpo = _function_body(CHAT_HTML, nome)

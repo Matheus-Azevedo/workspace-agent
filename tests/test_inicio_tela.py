@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from workspace_agent.copy_store import ensure_editor_dir
+from workspace_agent.core.copy_store import ensure_editor_dir
 
 ROOT = Path(__file__).resolve().parents[1]
 

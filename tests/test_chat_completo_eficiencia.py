@@ -23,17 +23,18 @@ import pytest
 from conftest import saved_text
 from test_chat import _hold, _runs
 from test_melhorias import _streaming_runs, _waiter
-from workspace_agent import chat, copy_store
-from workspace_agent.chat import TOP_FIELDS, LineCache, render_markdown, thread_view
-from workspace_agent.copy_store import (
+from workspace_agent.agent import chat
+from workspace_agent.core import copy_store
+from workspace_agent.agent.chat import TOP_FIELDS, LineCache, render_markdown, thread_view
+from workspace_agent.core.copy_store import (
     ConversationWriter,
     conversation_file,
     read_conversations,
     write_conversations,
 )
-from workspace_agent.domain import RunLine
-from workspace_agent.http import Listener
-from workspace_agent.runs import SOURCES_TTL, Runs
+from workspace_agent.core.domain import RunLine
+from workspace_agent.space.http import Listener
+from workspace_agent.agent.runs import SOURCES_TTL, Runs
 
 ROOT = Path(__file__).resolve().parents[1]
 EXTENSION = ROOT / "editor-extension" / "extension.js"
@@ -434,7 +435,7 @@ def test_acao_com_fontes_vencidas_nao_espera_a_releitura(monkeypatch: pytest.Mon
         time.sleep(1.0)
         return [SimpleNamespace(name="/novo", label="Novo")]
 
-    monkeypatch.setattr("workspace_agent.runs.listed_commands", slow)
+    monkeypatch.setattr("workspace_agent.agent.runs.listed_commands", slow)
     now[0] += SOURCES_TTL + 0.1
     started = time.monotonic()
     opened = runs.editor_act({"action": "new"})

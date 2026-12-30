@@ -8,9 +8,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from workspace_agent.copy_store import account_of, account_key, provider_of, put_account, read_accounts
-from workspace_agent.domain import Folder, Space
-from workspace_agent.spaces import create_space, read_space, space_dir, write_space
+from workspace_agent.core.copy_store import account_of, account_key, provider_of, put_account, read_accounts
+from workspace_agent.core.domain import Folder, Space
+from workspace_agent.core.spaces import create_space, read_space, space_dir, write_space
 
 CLAUDE_KEY = "sk-ant-api03-chave-de-mentira-123456"
 CURSOR_KEY = "crsr_ana_chave_123456"
@@ -81,7 +81,7 @@ def test_topo_sem_chave_com_conta_claude(tmp_path: Path) -> None:
     # A chave Claude fica só na conta dela, e o arquivo segue 0600.
     assert account_key(path, "pessoal") == CLAUDE_KEY
     assert oct(path.stat().st_mode & 0o777) == oct(0o600)
-    from workspace_agent.keys import read_platform_key
+    from workspace_agent.accounts.keys import read_platform_key
 
     assert read_platform_key(path) is None
     assert account_of(path, "pessoal").provider == "claude"  # type: ignore[union-attr]
@@ -157,7 +157,7 @@ def test_adicionar_conta_sem_login_claude_ai() -> None:
 
 
 def test_topo_do_arquivo_sem_nome_com_conta_ativa_claude(tmp_path: Path) -> None:
-    from workspace_agent.keys import load_gate, read_platform_key
+    from workspace_agent.accounts.keys import load_gate, read_platform_key
 
     path = tmp_path / "accounts.json"
     put_account(path, "pessoal", "Ana", "ana@example.com", CLAUDE_KEY, provider="claude")
@@ -177,7 +177,7 @@ def test_topo_do_arquivo_sem_nome_com_conta_ativa_claude(tmp_path: Path) -> None
 
 
 def test_write_key_legado_nao_sobrescreve_conta_claude(tmp_path: Path) -> None:
-    from workspace_agent.keys import write_key
+    from workspace_agent.accounts.keys import write_key
 
     path = tmp_path / "accounts.json"
     put_account(path, "cursor", "Bia", None, CURSOR_KEY)
@@ -204,8 +204,8 @@ def test_write_key_legado_nao_sobrescreve_conta_claude(tmp_path: Path) -> None:
 
 
 def test_apagar_chave_legado_so_toca_conta_cursor(tmp_path: Path) -> None:
-    from workspace_agent.domain import KeyGate
-    from workspace_agent.keys import PlatformKeys, load_gate
+    from workspace_agent.core.domain import KeyGate
+    from workspace_agent.accounts.keys import PlatformKeys, load_gate
 
     path = tmp_path / "accounts.json"
     put_account(path, "cursor", "Bia", None, CURSOR_KEY)

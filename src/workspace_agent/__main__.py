@@ -13,9 +13,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from workspace_agent.cli_logins import CliLogins
-from workspace_agent import shortcut, spaces
-from workspace_agent.copy_store import (
+from workspace_agent.accounts.cli_logins import CliLogins
+from workspace_agent.core import spaces
+from workspace_agent.desktop import shortcut
+from workspace_agent.core.copy_store import (
     ConversationWriter,
     account_record,
     adopted_key_path,
@@ -25,7 +26,7 @@ from workspace_agent.copy_store import (
     secrets_in,
     write_conversations,
 )
-from workspace_agent.domain import (
+from workspace_agent.core.domain import (
     DEFAULT_PROVIDER,
     RETIRED_NOTE,
     Catalog,
@@ -37,17 +38,17 @@ from workspace_agent.domain import (
     mark_process_up,
     scope_of,
 )
-from workspace_agent.folders import Folders, Pick, default_pick
-from workspace_agent.extension_account import DEFAULT_CONFIG, config_dir_of
-from workspace_agent import extension_install
-from workspace_agent.extension_install import ExtensionInstaller, UpdateLoop
-from workspace_agent.extension_runs import ExtensionReadOnly
-from workspace_agent.extension_sessions import default_folder_warning
-from workspace_agent.gallery import GalleryClient, OpenVsxClient
-from workspace_agent.http import HomeListener, Listener, PhoneRoutes
-from workspace_agent.journal import Journal
-from workspace_agent.keys import load_gate, PlatformKeys, read_platform_key
-from workspace_agent.models import (
+from workspace_agent.core.folders import Folders, Pick, default_pick
+from workspace_agent.claude.extension_account import DEFAULT_CONFIG, config_dir_of
+from workspace_agent.claude import extension_install
+from workspace_agent.claude.extension_install import ExtensionInstaller, UpdateLoop
+from workspace_agent.claude.extension_runs import ExtensionReadOnly
+from workspace_agent.claude.extension_sessions import default_folder_warning
+from workspace_agent.tools.gallery import GalleryClient, OpenVsxClient
+from workspace_agent.space.http import HomeListener, Listener, PhoneRoutes
+from workspace_agent.core.journal import Journal
+from workspace_agent.accounts.keys import load_gate, PlatformKeys, read_platform_key
+from workspace_agent.agent.models import (
     MODEL_LIST,
     ModelChoice,
     fetch_models,
@@ -55,12 +56,12 @@ from workspace_agent.models import (
     save_choice,
     write_model_list,
 )
-from workspace_agent.phone import load_phone
-from workspace_agent.runs import Runs
-from workspace_agent.sdk_run import SdkPort, skills_listing, tools_listing_text
-from workspace_agent.spaces import SpaceBusy, SpaceLock, SpaceMissing, SpaceRetired
-from workspace_agent.tunnel import Link, Tunnel
-from workspace_agent.window import Launch, Which, open_window, window_environment, window_unset
+from workspace_agent.network.phone import load_phone
+from workspace_agent.agent.runs import Runs
+from workspace_agent.agent.sdk_run import SdkPort, skills_listing, tools_listing_text
+from workspace_agent.core.spaces import SpaceBusy, SpaceLock, SpaceMissing, SpaceRetired
+from workspace_agent.network.tunnel import Link, Tunnel
+from workspace_agent.desktop.window import Launch, Which, open_window, window_environment, window_unset
 
 USAGE = (
     "Uso: python -m workspace_agent --espaco <id> [--joined | --sem-janela]\n"
@@ -751,7 +752,7 @@ def bring_to_front(
 def main_lobby(args: Arguments) -> None:
     """`--inicio`: o Início, uma janela só com a lista de espaços e as contas. Fechar a janela o encerra."""
     from workspace_agent.application import _end_editor
-    from workspace_agent import lobby as lobby_module
+    from workspace_agent.machine import lobby as lobby_module
 
     try:
         running = lobby_module.start_lobby(launch_window=not args.joined, notice=args.notice)
@@ -799,7 +800,7 @@ def main_lobby(args: Arguments) -> None:
 
 def _ensure_guide_quietly(journal: Journal | None) -> None:
     """O espaço subiu e o guia não respondeu: sobe o guia. Falhar fica só no log."""
-    from workspace_agent import guide
+    from workspace_agent.machine import guide
 
     try:
         found = guide.ensure_guide()

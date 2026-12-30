@@ -9,7 +9,7 @@ import pytest
 
 from test_espacos import _close, _done_port, _machine, _open_space, _space
 from test_guia import _ask, _guide, _raw
-from workspace_agent.api_log import (
+from workspace_agent.network.api_log import (
     LIMIT,
     ORIGIN_CABLE,
     ORIGIN_TEST,
@@ -22,7 +22,7 @@ from workspace_agent.api_log import (
     origin_of,
     route_of,
 )
-from workspace_agent.guide import GuideLink
+from workspace_agent.machine.guide import GuideLink
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -217,7 +217,7 @@ def test_controle_do_guia_pede_credencial(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(("alive", "old"), [(True, True), (False, False)])
 def test_inicio_sem_guia_ou_com_guia_antigo(tmp_path: Path, alive: bool, old: bool) -> None:
-    from workspace_agent.lobby import Lobby
+    from workspace_agent.machine.lobby import Lobby
 
     class Link:
         def api(self) -> None:

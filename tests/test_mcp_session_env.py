@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from workspace_agent.mcp_servers import run_config, session_env
+from workspace_agent.tools.mcp_servers import run_config, session_env
 
 
 def test_session_env_only_keeps_present_keys() -> None:

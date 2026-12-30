@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from workspace_agent.copy_store import EXTENSION_SETTINGS, ensure_editor_dir
+from workspace_agent.core.copy_store import EXTENSION_SETTINGS, ensure_editor_dir
 
 ROOT = Path(__file__).resolve().parent.parent
 EXTENSION = ROOT / "editor-extension"
@@ -424,8 +424,8 @@ def test_extensao_aba_sem_conversa_do_workspace(tmp_path: Path) -> None:
 
 
 def _extension_board(tmp_path: Path, provider: str = "claude-extension"):
-    from workspace_agent.copy_store import put_account, put_extension_account
-    from workspace_agent.editor_settings import EditorSettings
+    from workspace_agent.core.copy_store import put_account, put_extension_account
+    from workspace_agent.space.editor_settings import EditorSettings
 
     machine = tmp_path / "maquina"
     space = machine / "espacos" / "plano"
@@ -522,9 +522,9 @@ def test_extensao_design_mostra_a_variante() -> None:
 
 def _window_space(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config: str, name: str = "Acme", account: str = "empresa"):
     from test_espacos import _fake_electron
-    from workspace_agent.copy_store import put_extension_account
-    from workspace_agent.domain import Folder
-    from workspace_agent.spaces import create_space
+    from workspace_agent.core.copy_store import put_extension_account
+    from workspace_agent.core.domain import Folder
+    from workspace_agent.core.spaces import create_space
 
     machine = tmp_path / "maquina"
     machine.mkdir(exist_ok=True)
@@ -559,9 +559,9 @@ def _first_env(launches) -> dict[str, str]:
 def test_extensao_espaco_duas_contas_em_espacos_diferentes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Duas contas de extensão em espaços diferentes."""
     from test_espacos import _Launches, _close
-    from workspace_agent.copy_store import put_extension_account
-    from workspace_agent.domain import Folder
-    from workspace_agent.spaces import create_space
+    from workspace_agent.core.copy_store import put_extension_account
+    from workspace_agent.core.domain import Folder
+    from workspace_agent.core.spaces import create_space
 
     machine, acme, _home = _window_space(tmp_path, monkeypatch, "contas-claude/empresa")
     put_extension_account(machine / "accounts.json", "pessoal", "Pessoal", "default")
@@ -642,7 +642,7 @@ def test_extensao_credencial_outros_espacos_mantem_o_ambiente(tmp_path: Path, mo
 def test_extensao_credencial_ramo_do_code_oss_do_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """O `code-oss` do PATH também recebe o ambiente limpo e a pasta da conta."""
     from test_espacos import _Launches
-    from workspace_agent.window import open_window, window_environment, window_unset
+    from workspace_agent.desktop.window import open_window, window_environment, window_unset
 
     monkeypatch.setenv("ANTHROPIC_API_KEY", "falso")
     monkeypatch.setenv("CLAUDE_CODE_SSE_PORT", "1")
@@ -692,7 +692,7 @@ def test_extensao_credencial_extensao_fora_da_pasta_da_conta(tmp_path: Path, mon
     import os
     import time
     from test_espacos import _close
-    from workspace_agent.extension_sessions import WRONG_FOLDER, encode_project_dir
+    from workspace_agent.claude.extension_sessions import WRONG_FOLDER, encode_project_dir
 
     machine, space, home = _window_space(tmp_path, monkeypatch, "contas-claude/empresa")
     app = _open_window_space(machine, space)
@@ -736,7 +736,7 @@ def test_extensao_pasta_da_conta_invalida_nao_abre_na_pasta_padrao(tmp_path: Pat
     """Conta que não é a padrão com pasta insegura (`contas-claude` link): a janela não abre, nem com a variável herdada."""
     from test_espacos import _Launches, _close, _phone
     from workspace_agent.__main__ import ACCOUNT_FOLDER_REFUSED, show_window
-    from workspace_agent.window import window_unset
+    from workspace_agent.desktop.window import window_unset
 
     machine, space, home = _window_space(tmp_path, monkeypatch, "contas-claude/empresa")
     elsewhere = tmp_path / "outro-lugar"

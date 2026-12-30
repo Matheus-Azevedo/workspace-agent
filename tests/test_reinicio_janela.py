@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from workspace_agent.copy_store import ensure_editor_dir, read_editor_settings
-from workspace_agent.editor_settings import EditorSettings
+from workspace_agent.core.copy_store import ensure_editor_dir, read_editor_settings
+from workspace_agent.space.editor_settings import EditorSettings
 
 ROOT = Path(__file__).resolve().parents[1]
 SHELL_OUT = ROOT.parent / "code-oss" / "out/vs/workbench/contrib/workspaceAgent/browser/shell.contribution.js"

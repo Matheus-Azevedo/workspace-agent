@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 
 from workspace_agent.__main__ import start, stop
-from workspace_agent.domain import KeyGate
-from workspace_agent.keys import (
+from workspace_agent.core.domain import KeyGate
+from workspace_agent.accounts.keys import (
     Account,
     Confirmation,
     PlatformKeys,
@@ -266,9 +266,10 @@ def test_chave_duas_gravacoes_juntas(tmp_path: Path, monkeypatch) -> None:
     import threading
     import time
 
-    from workspace_agent import copy_store, editor_settings
-    from workspace_agent.copy_store import put_account, read_accounts
-    from workspace_agent.editor_settings import EditorSettings
+    from workspace_agent.core import copy_store
+    from workspace_agent.space import editor_settings
+    from workspace_agent.core.copy_store import put_account, read_accounts
+    from workspace_agent.space.editor_settings import EditorSettings
 
     accounts = tmp_path / "accounts.json"
     put_account(accounts, "ana", "Ana", "ana@acme.example", "crsr_ana_inicial")
@@ -312,8 +313,8 @@ def test_chave_duas_gravacoes_juntas(tmp_path: Path, monkeypatch) -> None:
 
 
 def _fixed_board(machine: Path, space, confirm):
-    from workspace_agent.editor_settings import EditorSettings
-    from workspace_agent.spaces import space_dir
+    from workspace_agent.space.editor_settings import EditorSettings
+    from workspace_agent.core.spaces import space_dir
 
     board = EditorSettings(
         space_dir(machine, space.id),
@@ -333,13 +334,13 @@ def _on(board, action: dict[str, object]) -> str | None:
 
 
 def _ana(machine: Path):
-    from workspace_agent.copy_store import put_account
+    from workspace_agent.core.copy_store import put_account
 
     put_account(machine / "accounts.json", "ana", "Chave antiga", "ana@acme.example", "crsr_ana_antiga_123456")
 
 
 def test_chave_nova_aceita(tmp_path: Path) -> None:
-    from workspace_agent.copy_store import account_key
+    from workspace_agent.core.copy_store import account_key
     from test_espacos import _dirs, _space
 
     machine = tmp_path / "maquina"
@@ -360,8 +361,8 @@ def test_chave_nova_aceita(tmp_path: Path) -> None:
 
 
 def test_chave_nova_recusada(tmp_path: Path) -> None:
-    from workspace_agent.copy_store import account_key
-    from workspace_agent.editor_settings import KEY_OFFLINE, KEY_REFUSED
+    from workspace_agent.core.copy_store import account_key
+    from workspace_agent.space.editor_settings import KEY_OFFLINE, KEY_REFUSED
     from test_espacos import _space
 
     machine = tmp_path / "maquina"
@@ -377,8 +378,8 @@ def test_chave_nova_recusada(tmp_path: Path) -> None:
 
 
 def test_chave_chave_de_outra_conta(tmp_path: Path) -> None:
-    from workspace_agent.copy_store import account_key, put_account
-    from workspace_agent.editor_settings import ASK_OTHER_NAME, OTHER_ACCOUNT
+    from workspace_agent.core.copy_store import account_key, put_account
+    from workspace_agent.space.editor_settings import ASK_OTHER_NAME, OTHER_ACCOUNT
     from test_espacos import _space
 
     machine = tmp_path / "maquina"
@@ -402,9 +403,9 @@ def test_chave_chave_de_outra_conta(tmp_path: Path) -> None:
 
 
 def test_chave_apagar(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from workspace_agent.copy_store import account_key
+    from workspace_agent.core.copy_store import account_key
     from test_espacos import _Launchers, _close, _create, _dirs, _done_port, _lobby, _local, _open_space, _phone
-    from workspace_agent.spaces import read_space, space_dir
+    from workspace_agent.core.spaces import read_space, space_dir
 
     _Launchers(tmp_path, monkeypatch)
     machine = tmp_path / "maquina"
@@ -442,7 +443,7 @@ def test_chave_apagar(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_chave_conta_nova_pelo_formulario(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from workspace_agent.copy_store import account_key
+    from workspace_agent.core.copy_store import account_key
     from test_espacos import _Launchers, _accepting, _create, _dirs, _lobby
 
     _Launchers(tmp_path, monkeypatch)
@@ -469,7 +470,7 @@ def test_chave_conta_nova_pelo_formulario(tmp_path: Path, monkeypatch: pytest.Mo
 
 
 def test_chave_sem_troca_na_janela(tmp_path: Path) -> None:
-    from workspace_agent.copy_store import put_account
+    from workspace_agent.core.copy_store import put_account
     from test_espacos import _space
 
     machine = tmp_path / "maquina"
@@ -496,10 +497,10 @@ def test_chave_sem_troca_na_janela(tmp_path: Path) -> None:
 
 
 def _arguments(machine: Path):
-    from workspace_agent.domain import Catalog
-    from workspace_agent.folders import Folders
-    from workspace_agent.phone import Phone
-    from workspace_agent.tunnel import Tunnel
+    from workspace_agent.core.domain import Catalog
+    from workspace_agent.core.folders import Folders
+    from workspace_agent.network.phone import Phone
+    from workspace_agent.network.tunnel import Tunnel
 
     return (
         Folders(Catalog(), machine / "folders.json"),

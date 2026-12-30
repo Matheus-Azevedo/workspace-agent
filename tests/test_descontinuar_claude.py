@@ -19,9 +19,9 @@ from test_extensao_conta import _snapshot
 from test_extensao_instalacao import _extension_space, _open, _publish
 from test_extensoes import FakeGallery
 from test_guia import _ask, _guide, _Spawns
-from workspace_agent import spaces
+from workspace_agent.core import spaces
 from workspace_agent.__main__ import main, start
-from workspace_agent.copy_store import (
+from workspace_agent.core.copy_store import (
     account_record,
     existing_cursor_id,
     provider_of,
@@ -30,11 +30,11 @@ from workspace_agent.copy_store import (
     write_accounts,
     write_conversations,
 )
-from workspace_agent.domain import PROVIDERS, RETIRED_NOTE, Folder, RunLine, Space, provider_from
-from workspace_agent.editor_settings import EditorSettings
-from workspace_agent.extension_account import create_account_dir
-from workspace_agent.lobby import RETIRED_ADMIN_KEY, start_lobby, stop_lobby
-from workspace_agent.models import MODEL_LIST, ModelOption, write_model_list
+from workspace_agent.core.domain import PROVIDERS, RETIRED_NOTE, Folder, RunLine, Space, provider_from
+from workspace_agent.space.editor_settings import EditorSettings
+from workspace_agent.claude.extension_account import create_account_dir
+from workspace_agent.machine.lobby import RETIRED_ADMIN_KEY, start_lobby, stop_lobby
+from workspace_agent.agent.models import MODEL_LIST, ModelOption, write_model_list
 
 # Texto que a versão anterior gravava na linha `checkpoint_restored` (Restore checkpoint, só no Claude).
 OLD_NOTE = "Arquivos restaurados ao ponto desta mensagem."

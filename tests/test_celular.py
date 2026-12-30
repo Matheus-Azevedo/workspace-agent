@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 
 from conftest import CREDENTIAL
-from workspace_agent.domain import Catalog, KeyGate, Process
-from workspace_agent.phone import Phone
+from workspace_agent.core.domain import Catalog, KeyGate, Process
+from workspace_agent.network.phone import Phone
 
 
 PAGE = (Path(__file__).resolve().parents[1] / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
@@ -107,7 +107,7 @@ def test_celular_escuta_no_ar(tmp_path: Path) -> None:
 
 def test_celular_sem_endereco(tmp_path: Path) -> None:
     from test_espacos import _machine
-    from workspace_agent.guide import HOME_BUSY, NO_HOME
+    from workspace_agent.machine.guide import HOME_BUSY, NO_HOME
     from test_guia import _guide
 
     machine = _machine(tmp_path)
@@ -163,7 +163,7 @@ def test_celular_novo_segredo(tmp_path: Path) -> None:
 def test_celular_sem_credencial(tmp_path: Path) -> None:
     from test_espacos import _machine, _space
     from test_guia import _guide, _Recorder, _Spawns
-    from workspace_agent.spaces import space_dir, write_runtime
+    from workspace_agent.core.spaces import space_dir, write_runtime
 
     machine = _machine(tmp_path)
     acme = _space(machine, "workspace-acme", "ana", "acme-direct")
@@ -237,7 +237,7 @@ def test_celular_subir_com_a_sessao(tmp_path: Path) -> None:
 
     from test_espacos import _lobby, _machine
     from test_guia import _guide
-    from workspace_agent.guide import autostart_path
+    from workspace_agent.machine.guide import autostart_path
 
     machine = _machine(tmp_path)
     guide = _guide(machine, script=Path("/repo/scripts/abrir-janela"))
@@ -288,7 +288,7 @@ def test_celular_encerrar_e_subir_o_guia_pelo_inicio(tmp_path: Path) -> None:
 
 def test_celular_instalar_este_computador(tmp_path: Path) -> None:
     from test_espacos import _lobby, _machine
-    from workspace_agent.installer import Installer
+    from workspace_agent.desktop.installer import Installer
 
     machine = _machine(tmp_path)
     later: list[object] = []

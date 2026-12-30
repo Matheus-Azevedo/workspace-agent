@@ -12,11 +12,11 @@ from workspace_agent.application import (
     minimize,
     open_application,
 )
-from workspace_agent.editor_shell import contract
-from workspace_agent.keys import write_key
-from workspace_agent.sdk_run import RUNTIME, SDK_NAME
-from workspace_agent.tunnel import cloudflared_command
-from workspace_agent.window import EDITORS, default_extension_dir
+from workspace_agent.core.editor_shell import contract
+from workspace_agent.accounts.keys import write_key
+from workspace_agent.agent.sdk_run import RUNTIME, SDK_NAME
+from workspace_agent.network.tunnel import cloudflared_command
+from workspace_agent.desktop.window import EDITORS, default_extension_dir
 from workspace_agent.__main__ import editor_has_left
 from urllib.parse import urlparse
 
@@ -287,7 +287,7 @@ def _space_app(tmp_path: Path, *folders: str, port: object | None = None, launch
 
 def test_aplicativo_abrir(tmp_path: Path) -> None:
     from test_espacos import _close, _phone, _done_port, _machine, _open_space, _space
-    from workspace_agent.spaces import space_dir, workspace_file
+    from workspace_agent.core.spaces import space_dir, workspace_file
 
     machine = _machine(tmp_path)
     space = _space(machine, "workspace-acme", "ana", "acme-direct", "acme-core")
@@ -337,7 +337,7 @@ def test_aplicativo_abrir(tmp_path: Path) -> None:
 
 def test_aplicativo_fechar(tmp_path: Path) -> None:
     from test_espacos import _Launches, _close
-    from workspace_agent.spaces import lock_is_free, space_dir
+    from workspace_agent.core.spaces import lock_is_free, space_dir
 
     from test_guia import _ask, _guide
 
@@ -449,7 +449,7 @@ def test_aplicativo_pedido_sem_o_segredo(tmp_path: Path) -> None:
 def test_aplicativo_a_run_local(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import fake_sdk
     from test_espacos import ANA_KEY, _close, _phone
-    from workspace_agent.sdk_run import SdkPort
+    from workspace_agent.agent.sdk_run import SdkPort
 
     sdk = fake_sdk.install(monkeypatch)
     port = SdkPort()
@@ -495,7 +495,7 @@ def test_window_contract_stays_the_closed_design() -> None:
 def test_aplicativo_a_janela_do_espaco(tmp_path: Path) -> None:
     import json
 
-    from workspace_agent.editor_settings import SPACE_TABS
+    from workspace_agent.space.editor_settings import SPACE_TABS
     from test_espacos import _close, _done_port, _local, _machine, _open_space, _space
 
     manifest = json.loads((Path(__file__).resolve().parents[1] / "editor-extension" / "package.json").read_text(encoding="utf-8"))

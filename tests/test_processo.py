@@ -4,8 +4,8 @@ import socket
 import pytest
 
 from workspace_agent.__main__ import start, stop
-from workspace_agent.domain import Process, mark_process_up
-from workspace_agent.http import Listener
+from workspace_agent.core.domain import Process, mark_process_up
+from workspace_agent.space.http import Listener
 from conftest import with_credential
 
 
@@ -136,7 +136,7 @@ def _space_runtime(tmp_path, port: object | None = None):
 
 
 def test_processo_endereco_da_janela(tmp_path) -> None:
-    from workspace_agent.spaces import read_runtime, space_dir
+    from workspace_agent.core.spaces import read_runtime, space_dir
 
     running, machine, space = _space_runtime(tmp_path)
     root = space_dir(machine, space.id)
@@ -159,8 +159,8 @@ def test_processo_endereco_da_janela(tmp_path) -> None:
 def test_processo_runtime_encerrado(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     import fake_sdk
     from test_guia import _ask, _guide
-    from workspace_agent.sdk_run import SdkPort
-    from workspace_agent.spaces import lock_is_free, space_dir
+    from workspace_agent.agent.sdk_run import SdkPort
+    from workspace_agent.core.spaces import lock_is_free, space_dir
 
     sdk = fake_sdk.install(monkeypatch)
     port = SdkPort()

@@ -11,10 +11,10 @@ from pathlib import Path
 
 import pytest
 
-from workspace_agent.copy_store import put_account
-from workspace_agent.domain import Folder, Space, space_id_for, validate_space
-from workspace_agent.editor_settings import EditorSettings
-from workspace_agent.spaces import create_space, list_spaces, read_space, space_dir, workspace_file
+from workspace_agent.core.copy_store import put_account
+from workspace_agent.core.domain import Folder, Space, space_id_for, validate_space
+from workspace_agent.space.editor_settings import EditorSettings
+from workspace_agent.core.spaces import create_space, list_spaces, read_space, space_dir, workspace_file
 from conftest import saved_text
 
 
@@ -97,10 +97,10 @@ def _board(tmp_path: Path, space: Space, **kwargs: object) -> EditorSettings:
 
 
 def _apply(board: EditorSettings, action: dict[str, object], pick=lambda: None) -> str | None:
-    from workspace_agent.folders import Folders
-    from workspace_agent.domain import Catalog
-    from workspace_agent.phone import Phone
-    from workspace_agent.tunnel import Tunnel
+    from workspace_agent.core.folders import Folders
+    from workspace_agent.core.domain import Catalog
+    from workspace_agent.network.phone import Phone
+    from workspace_agent.network.tunnel import Tunnel
 
     return board.apply(
         action,
@@ -250,7 +250,7 @@ class _SlowPort:
         self._count = 0
 
     def open(self, request: object) -> object:
-        from workspace_agent.runs import Opened
+        from workspace_agent.agent.runs import Opened
 
         self.opened.append(request)
         self._count += 1
@@ -262,7 +262,7 @@ class _SlowPort:
         return f"run-{self._count}"
 
     def pull(self, _agent_id: str, _run_id: str) -> list[object]:
-        from workspace_agent.domain import RunLine
+        from workspace_agent.core.domain import RunLine
 
         if not self.done:
             return []
@@ -278,7 +278,7 @@ class _SlowPort:
 def _done_port():
     """A porta de `test_run` com a run terminada na primeira puxada: fechar não espera por ela."""
     from test_run import _Port
-    from workspace_agent.domain import RunLine
+    from workspace_agent.core.domain import RunLine
 
     port = _Port()
     port.events = [RunLine("status", state="finished")]
@@ -362,8 +362,8 @@ def test_espaco_outra_conta_ativa_no_arquivo(tmp_path: Path) -> None:
 
 def test_espaco_duas_conversas_em_paralelo(monkeypatch: pytest.MonkeyPatch) -> None:
     import fake_sdk
-    from workspace_agent.runs import RunRequest
-    from workspace_agent.sdk_run import SdkPort
+    from workspace_agent.agent.runs import RunRequest
+    from workspace_agent.agent.sdk_run import SdkPort
 
     sdk = fake_sdk.install(monkeypatch)
     port = SdkPort()
@@ -395,9 +395,9 @@ def test_espaco_run_com_dois_diretorios(tmp_path: Path, monkeypatch: pytest.Monk
     import fake_sdk
     from conftest import space_scope
     from test_run import _Port
-    from workspace_agent.domain import KeyGate, KeyRecord
-    from workspace_agent.runs import RunRequest, Runs
-    from workspace_agent.sdk_run import SdkPort
+    from workspace_agent.core.domain import KeyGate, KeyRecord
+    from workspace_agent.agent.runs import RunRequest, Runs
+    from workspace_agent.agent.sdk_run import SdkPort
 
     first, second = _dirs(tmp_path, "a", "b")
     port = _Port()
@@ -430,9 +430,9 @@ def test_espaco_run_com_dois_diretorios(tmp_path: Path, monkeypatch: pytest.Monk
 def test_espaco_ordem_trocada(tmp_path: Path) -> None:
     from conftest import space_scope
     from test_chat import _ResumePort
-    from workspace_agent.copy_store import write_conversations
-    from workspace_agent.domain import KeyGate, KeyRecord
-    from workspace_agent.runs import Runs
+    from workspace_agent.core.copy_store import write_conversations
+    from workspace_agent.core.domain import KeyGate, KeyRecord
+    from workspace_agent.agent.runs import Runs
 
     first, second = _dirs(tmp_path, "a", "b")
 
@@ -467,10 +467,10 @@ def test_espaco_ordem_trocada(tmp_path: Path) -> None:
 def test_espaco_comandos_das_duas_raizes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from conftest import space_scope
     from test_run import _Port
-    from workspace_agent.domain import KeyGate, KeyRecord
-    from workspace_agent.runs import Runs
+    from workspace_agent.core.domain import KeyGate, KeyRecord
+    from workspace_agent.agent.runs import Runs
 
-    monkeypatch.setattr("workspace_agent.commands.user_commands_dir", lambda: tmp_path / "sem-comandos")
+    monkeypatch.setattr("workspace_agent.agent.commands.user_commands_dir", lambda: tmp_path / "sem-comandos")
     first, second = _dirs(tmp_path, "a", "b")
     for folder, name in ((first, "deploy"), (second, "teste")):
         commands = Path(folder.path) / ".cursor" / "commands"
@@ -503,7 +503,7 @@ def _close(app, poll: float = 0.05) -> None:
 def test_espaco_atalho_duas_vezes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from test_run import _Port
     from workspace_agent import __main__ as runtime
-    from workspace_agent.spaces import SpaceBusy, read_runtime
+    from workspace_agent.core.spaces import SpaceBusy, read_runtime
 
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
     machine = _machine(tmp_path / "xdg" / "workspace-agent")
@@ -547,7 +547,7 @@ def test_espaco_atalho_duas_vezes(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
 
 def test_espaco_dois_espacos_abertos(tmp_path: Path) -> None:
     from test_run import _Port
-    from workspace_agent.spaces import read_runtime
+    from workspace_agent.core.spaces import read_runtime
 
     machine = _machine(tmp_path)
     acme = _space(machine, "workspace-acme", "ana", "acme-direct")
@@ -579,7 +579,7 @@ def test_espaco_dois_espacos_abertos(tmp_path: Path) -> None:
 
 def test_espaco_fechar_com_outro_espaco_aberto(tmp_path: Path) -> None:
     from test_run import _Port
-    from workspace_agent.spaces import lock_is_free
+    from workspace_agent.core.spaces import lock_is_free
 
     machine = _machine(tmp_path)
     acme = _space(machine, "workspace-acme", "ana", "acme-direct")
@@ -619,7 +619,7 @@ def test_espaco_fechar_com_outro_espaco_aberto(tmp_path: Path) -> None:
 def test_espaco_fechar_com_run_em_curso(tmp_path: Path) -> None:
     import threading
 
-    from workspace_agent.spaces import lock_is_free
+    from workspace_agent.core.spaces import lock_is_free
 
     machine = _machine(tmp_path)
     acme = _space(machine, "workspace-acme", "ana", "acme-direct")
@@ -708,7 +708,7 @@ def test_espaco_duas_janelas_lado_a_lado(tmp_path: Path, monkeypatch: pytest.Mon
 
 
 def test_espaco_troca_de_tema(tmp_path: Path) -> None:
-    from workspace_agent.copy_store import ensure_editor_dir
+    from workspace_agent.core.copy_store import ensure_editor_dir
 
     machine = _machine(tmp_path)
     space = _colored(machine, "workspace-acme", "ana", "#8b0000", "acme-direct")
@@ -736,7 +736,7 @@ class _Launchers:
     """A área de trabalho e o menu de mentira, e o script desta cópia."""
 
     def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, script: bool = True) -> None:
-        from workspace_agent import shortcut
+        from workspace_agent.desktop import shortcut
 
         self.desktop = tmp_path / "mesa"
         self.menu = tmp_path / "xdg" / "applications"
@@ -757,13 +757,13 @@ class _Launchers:
 
 
 def _accepting(name: str = "Ana", email: str | None = "ana@acme.example"):
-    from workspace_agent.keys import Account, Confirmation
+    from workspace_agent.accounts.keys import Account, Confirmation
 
     return lambda _key: Confirmation("accepted", Account(name, email))
 
 
 def _lobby(machine: Path, **kwargs: object):
-    from workspace_agent.lobby import Lobby
+    from workspace_agent.machine.lobby import Lobby
 
     kwargs.setdefault("confirm", _accepting())
     kwargs.setdefault("spawn", lambda _id: True)
@@ -805,7 +805,7 @@ def _lobby_call(running, method: str, payload: dict[str, object] | None = None, 
 
 def test_espaco_lancador_geral(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from workspace_agent import __main__ as runtime
-    from workspace_agent.lobby import SpaceBusy, start_lobby, stop_lobby
+    from workspace_agent.machine.lobby import SpaceBusy, start_lobby, stop_lobby
 
     _fake_electron(tmp_path, monkeypatch)
     machine = _machine(tmp_path)
@@ -965,7 +965,7 @@ def test_processo_sem_espaco_nem_inicio_sai_com_erro(tmp_path: Path, monkeypatch
 # Início: Escolher conta avisa e Renomear conta
 
 def _orphan_space(tmp_path: Path, conversations: list[dict[str, object]]):
-    from workspace_agent.copy_store import sign_out
+    from workspace_agent.core.copy_store import sign_out
 
     machine = _machine(tmp_path)
     lobby = _lobby(machine)
@@ -997,7 +997,7 @@ def test_inicio_escolher_conta_com_conversas_pede_confirmacao_e_nao_muda(tmp_pat
 
 
 def test_inicio_escolher_conta_confirmada_aplica_e_as_conversas_ficam_no_disco(tmp_path: Path) -> None:
-    from workspace_agent.copy_store import read_conversations
+    from workspace_agent.core.copy_store import read_conversations
 
     machine, lobby, space = _orphan_space(tmp_path, [_talk("a1", "ana")])
     lobby.apply({"action": "chooseAccount", "id": space.id, "account": "bia", "confirm": True})
@@ -1006,7 +1006,7 @@ def test_inicio_escolher_conta_confirmada_aplica_e_as_conversas_ficam_no_disco(t
 
 
 def test_inicio_escolher_a_conta_original_mostra_as_conversas_de_novo(tmp_path: Path) -> None:
-    from workspace_agent.copy_store import sign_out
+    from workspace_agent.core.copy_store import sign_out
 
     machine, lobby, space = _orphan_space(tmp_path, [_talk("a1", "ana")])
     lobby.apply({"action": "chooseAccount", "id": space.id, "account": "bia", "confirm": True})

@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 from pathlib import Path
 
-from workspace_agent.speech import SpeechError, transcribe_pcm16, transcribe_request
+from workspace_agent.space.speech import SpeechError, transcribe_pcm16, transcribe_request
 
 ROOT = Path(__file__).resolve().parents[1]
 CHAT = (ROOT / "editor-extension" / "chat.html").read_text(encoding="utf-8")
@@ -54,7 +54,7 @@ def test_transcribe_request_decodes_base64(monkeypatch) -> None:
         captured["lang"] = lang
         return "olá mundo"
 
-    monkeypatch.setattr("workspace_agent.speech.transcribe_pcm16", fake)
+    monkeypatch.setattr("workspace_agent.space.speech.transcribe_pcm16", fake)
     audio = base64.b64encode(b"\x00\x01" * 8).decode("ascii")
     result = transcribe_request({"audio": audio, "rate": 16000, "lang": "pt-BR"})
     assert result == {"ok": True, "text": "olá mundo"}
@@ -74,7 +74,7 @@ def test_transcribe_pcm16_parses_google_lines(monkeypatch) -> None:
             return False
 
     monkeypatch.setattr(
-        "workspace_agent.speech.urllib.request.urlopen",
+        "workspace_agent.space.speech.urllib.request.urlopen",
         lambda *args, **kwargs: _Resp(),
     )
     text = transcribe_pcm16(b"\x00\x00" * 100, sample_rate=16000)

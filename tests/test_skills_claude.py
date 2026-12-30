@@ -11,9 +11,9 @@ import pytest
 from conftest import space_scope
 from test_chat import _Port
 
-from workspace_agent.domain import Folder, KeyGate, KeyRecord
-from workspace_agent.editor_settings import EditorSettings
-from workspace_agent.runs import Runs
+from workspace_agent.core.domain import Folder, KeyGate, KeyRecord
+from workspace_agent.space.editor_settings import EditorSettings
+from workspace_agent.agent.runs import Runs
 
 
 def _file(path: Path, text: str) -> Path:
@@ -98,7 +98,7 @@ def test_menu_so_cursor(tmp_path: Path, home: Path) -> None:
 
 
 def test_comandos_cursor_como_hoje(tmp_path: Path, home: Path) -> None:
-    from workspace_agent.commands import expand_command, listed_commands
+    from workspace_agent.agent.commands import expand_command, listed_commands
 
     repo = tmp_path / "repo"
     _file(repo / ".cursor" / "commands" / "ops" / "fluxo.md", "---\ndescription: Fluxo\n---\nCorpo.\n")

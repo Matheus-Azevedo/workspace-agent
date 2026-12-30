@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
-from workspace_agent.chat import LineCache, step_phrase, thread_view
-from workspace_agent.domain import RunLine
-from workspace_agent.runs import absorb, render_line
-from workspace_agent.sdk_run import SUBAGENT_LIMIT, lines_from_message
+from workspace_agent.agent.chat import LineCache, step_phrase, thread_view
+from workspace_agent.core.domain import RunLine
+from workspace_agent.agent.runs import absorb, render_line
+from workspace_agent.agent.sdk_run import SUBAGENT_LIMIT, lines_from_message
 
 ARGS = {
     "description": "Mapear a espera",

@@ -22,11 +22,11 @@ from conftest import saved_records, saved_text, space_scope
 from test_chat import _hold, _runs
 from test_chat_confiavel import KEY, PROMPT, WORKSPACE, _create, _settle
 from test_run import _Port
-from workspace_agent import sdk_run
-from workspace_agent.copy_store import write_conversations
-from workspace_agent.domain import Folder, KeyGate, KeyRecord, RunLine
-from workspace_agent.runs import MESSAGES, SENDING, SUMMARY_RUNNING, Runs
-from workspace_agent.sdk_run import SdkPort
+from workspace_agent.agent import sdk_run
+from workspace_agent.core.copy_store import write_conversations
+from workspace_agent.core.domain import Folder, KeyGate, KeyRecord, RunLine
+from workspace_agent.agent.runs import MESSAGES, SENDING, SUMMARY_RUNNING, Runs
+from workspace_agent.agent.sdk_run import SdkPort
 
 
 @pytest.fixture
@@ -136,7 +136,7 @@ def test_summarize_agente_que_sumiu_do_sdk_vira_404(stack) -> None:
 
 
 def _conversation(agent: str):
-    from workspace_agent.domain import LocalRun
+    from workspace_agent.core.domain import LocalRun
 
     item = LocalRun(agent, "run-1", "finished", "repo", "ana")
     item.cwd = WORKSPACE
@@ -345,7 +345,7 @@ def test_summarize_porta_sem_summarize_vira_erro_e_o_item_segue_habilitado() -> 
 
 
 def test_summarize_builtin_vence_o_comando_de_pasta_de_mesmo_nome(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("workspace_agent.commands.user_commands_dir", lambda: tmp_path / "sem-comandos-da-maquina")
+    monkeypatch.setattr("workspace_agent.agent.commands.user_commands_dir", lambda: tmp_path / "sem-comandos-da-maquina")
     folder = tmp_path / "repo"
     (folder / ".cursor" / "commands").mkdir(parents=True)
     (folder / ".cursor" / "commands" / "compact.md").write_text("Corpo.", encoding="utf-8")

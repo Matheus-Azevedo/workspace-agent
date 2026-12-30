@@ -6,20 +6,20 @@ import os
 from pathlib import Path
 
 from workspace_agent.__main__ import start, stop
-from workspace_agent.copy_store import existing_active_id, put_account, servers_for_run
-from workspace_agent.domain import Catalog, Folder
-from workspace_agent.editor_settings import (
+from workspace_agent.core.copy_store import existing_active_id, put_account, servers_for_run
+from workspace_agent.core.domain import Catalog, Folder
+from workspace_agent.space.editor_settings import (
     DESKTOP_COPY,
     UNREAD,
     EditorSettings,
     composer_allowed,
     paint_icons,
 )
-from workspace_agent.editor_shell import Chrome, chat_mounted, show_pane
-from workspace_agent.folders import Folders
-from workspace_agent.keys import write_key
-from workspace_agent.phone import Phone
-from workspace_agent.tunnel import Tunnel
+from workspace_agent.core.editor_shell import Chrome, chat_mounted, show_pane
+from workspace_agent.core.folders import Folders
+from workspace_agent.accounts.keys import write_key
+from workspace_agent.network.phone import Phone
+from workspace_agent.network.tunnel import Tunnel
 from conftest import with_credential
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -317,7 +317,7 @@ def test_root_is_not_the_product_screen(tmp_path: Path) -> None:
 def _two_spaces(tmp_path: Path, **kwargs: object):
     """Dois espaços de duas contas, cada um com o seu quadro de Configurações (conta fixa)."""
     from test_espacos import _machine, _space
-    from workspace_agent.spaces import space_dir
+    from workspace_agent.core.spaces import space_dir
 
     machine = _machine(tmp_path)
     acme = _space(machine, "workspace-acme", "ana", "acme-direct")
@@ -391,8 +391,8 @@ def test_config_consumo_ilegivel(tmp_path: Path) -> None:
 
 
 def test_config_github_de_cada_espaco(tmp_path: Path) -> None:
-    from workspace_agent import repos
-    from workspace_agent.spaces import space_dir
+    from workspace_agent.accounts import repos
+    from workspace_agent.core.spaces import space_dir
 
     machine, acme, orion, board_acme, board_orion = _two_spaces(tmp_path)
 
@@ -424,7 +424,7 @@ SERVERS = {
 
 
 def test_config_servidores(tmp_path: Path) -> None:
-    from workspace_agent.spaces import space_dir
+    from workspace_agent.core.spaces import space_dir
 
     machine, acme, _orion, board, _other = _two_spaces(tmp_path)
     (space_dir(machine, acme.id) / "mcp.json").write_text(json.dumps(SERVERS), encoding="utf-8")
@@ -440,7 +440,7 @@ def test_config_servidores(tmp_path: Path) -> None:
 
 
 def test_config_plugins(tmp_path: Path) -> None:
-    from workspace_agent.spaces import space_dir
+    from workspace_agent.core.spaces import space_dir
 
     machine, acme, _orion, board, _other = _two_spaces(tmp_path)
     (space_dir(machine, acme.id) / "mcp.json").write_text(json.dumps(SERVERS), encoding="utf-8")
@@ -459,7 +459,7 @@ def _jira(account: str, secret: str) -> str:
 
 
 def test_config_jira_de_cada_espaco(tmp_path: Path) -> None:
-    from workspace_agent.spaces import space_dir
+    from workspace_agent.core.spaces import space_dir
 
     machine, acme, orion, board_acme, board_orion = _two_spaces(tmp_path)
     (space_dir(machine, acme.id) / "mcp.json").write_text(_jira("ana", "seg-acme"), encoding="utf-8")
@@ -478,7 +478,7 @@ def test_config_jira_de_cada_espaco(tmp_path: Path) -> None:
 
 
 def test_config_dois_espacos_duas_contas(tmp_path: Path) -> None:
-    from workspace_agent.spaces import space_dir
+    from workspace_agent.core.spaces import space_dir
 
     machine, acme, orion, board_acme, board_orion = _two_spaces(tmp_path)
     (space_dir(machine, acme.id) / "mcp.json").write_text(_jira("ana", "seg-acme"), encoding="utf-8")
@@ -528,7 +528,7 @@ def test_config_lancador_do_espaco(tmp_path: Path, monkeypatch) -> None:
 
 
 def test_config_aba_grava_o_arquivo_dela(tmp_path: Path) -> None:
-    from workspace_agent.spaces import space_dir
+    from workspace_agent.core.spaces import space_dir
 
     skill = tmp_path / "skills" / "sdk" / "SKILL.md"
     skill.parent.mkdir(parents=True)

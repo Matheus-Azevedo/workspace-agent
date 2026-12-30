@@ -17,9 +17,9 @@ from pathlib import Path
 
 import pytest
 
-from workspace_agent.extension_account import create_account_dir
-from workspace_agent.extension_runs import READ_ONLY
-from workspace_agent.extension_sessions import UNRECOGNIZED, encode_project_dir
+from workspace_agent.claude.extension_account import create_account_dir
+from workspace_agent.claude.extension_runs import READ_ONLY
+from workspace_agent.claude.extension_sessions import UNRECOGNIZED, encode_project_dir
 
 from test_extensao_instalacao import FakeGallery, _extension_space, _Never, _publish
 from test_extensao_sessoes import _result, _say, _use, _user, _write
@@ -84,8 +84,8 @@ def _logs(app) -> str:
 
 
 def test_extensao_celular_sem_sdk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from workspace_agent.extension_runs import ExtensionReadOnly
-    from workspace_agent.runs import Runs
+    from workspace_agent.claude.extension_runs import ExtensionReadOnly
+    from workspace_agent.agent.runs import Runs
 
     # Importar um dos dois SDKs levantaria `ImportError` aqui: o ramo da extensão nunca os toca.
     for name in ("claude_agent_sdk", "cursor_sdk"):
@@ -127,9 +127,9 @@ def test_extensao_envio_sem_modelo_do_espaco_com_extensao(tmp_path: Path) -> Non
     from test_espacos import ANA_KEY, BIA_KEY, _machine, _space
     from test_modelos import AUTO, COMPOSER, _models_of
     from test_guia import _SpacePort
-    from workspace_agent.copy_store import put_extension_account
-    from workspace_agent.domain import Folder
-    from workspace_agent.spaces import create_space
+    from workspace_agent.core.copy_store import put_extension_account
+    from workspace_agent.core.domain import Folder
+    from workspace_agent.core.spaces import create_space
 
     machine = _machine(tmp_path)
     cursor = _space(machine, "workspace-acme", "ana", "acme-direct")
@@ -471,8 +471,8 @@ def test_extensao_envio_parar_recusado(tmp_path: Path) -> None:
 def test_extensao_celular_leitor_somente_leitura_puro(tmp_path: Path) -> None:
     """`ExtensionReadOnly` sem pasta de conta válida: lista vazia, fio 404, escrita sempre `409`, e `rescope` só de raízes."""
     from conftest import space_scope
-    from workspace_agent.domain import Folder
-    from workspace_agent.extension_runs import ExtensionReadOnly
+    from workspace_agent.core.domain import Folder
+    from workspace_agent.claude.extension_runs import ExtensionReadOnly
 
     first, second = Folder("a", str(tmp_path / "a")), Folder("b", str(tmp_path / "b"))
     reader = ExtensionReadOnly(space_scope(first, name="Plano", account="empresa"), None)
@@ -503,7 +503,7 @@ class _Stuck(FakeGallery):
 
 
 def test_extensao_lista_nao_espera_a_instalacao(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from workspace_agent import extension_install
+    from workspace_agent.claude import extension_install
 
     # `GET /extensao` (só da janela) esperaria o limite inteiro: aqui o limite é curto e a lista nem passa por ele.
     monkeypatch.setattr(extension_install, "FIRST_WAIT", 0.2)

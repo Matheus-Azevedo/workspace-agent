@@ -5,8 +5,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from workspace_agent.mcp_servers import find_node, harden_stdio, run_config
-from workspace_agent.plugins import plugin_servers
+from workspace_agent.tools.mcp_servers import find_node, harden_stdio, run_config
+from workspace_agent.tools.plugins import plugin_servers
 
 
 def _exe(path: Path) -> Path:

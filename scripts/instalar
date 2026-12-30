@@ -391,13 +391,13 @@ fix_electron() { editor_step "O download do Electron" run electron && stamp elec
 
 check_atalho() {
   [ -x "$VENV_PY" ] || return 1
-  PYTHONPATH="$ROOT/src" "$VENV_PY" -m workspace_agent.shortcut --verificar || return 1
+  PYTHONPATH="$ROOT/src" "$VENV_PY" -m workspace_agent.desktop.shortcut --verificar || return 1
   NOTE="O atalho do Início e os dos espaços já apontam para esta cópia."
 }
 fix_atalho() {
   [ -x "$VENV_PY" ] || { FAIL="Falta o .venv."; return 1; }
   FAIL="O atalho não foi gravado. Veja a saída acima."
-  PYTHONPATH="$ROOT/src" "$VENV_PY" -m workspace_agent.shortcut
+  PYTHONPATH="$ROOT/src" "$VENV_PY" -m workspace_agent.desktop.shortcut
 }
 
 # O Ubuntu só deixa um programa criar a sandbox se houver um perfil do AppArmor para

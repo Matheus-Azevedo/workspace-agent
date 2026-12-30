@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from workspace_agent.shortcut import install_shortcut, repo_icon, repo_script
+from workspace_agent.desktop.shortcut import install_shortcut, repo_icon, repo_script
 
 
 def test_shortcut_points_at_this_copy(tmp_path: Path) -> None:
@@ -37,7 +37,7 @@ import time
 import pytest
 
 from test_espacos import _Launchers, _create, _dirs, _lobby, _machine
-from workspace_agent.spaces import list_spaces, read_space, space_dir
+from workspace_agent.core.spaces import list_spaces, read_space, space_dir
 
 ROOT = Path(__file__).resolve().parent.parent
 OPEN = ROOT / "scripts" / "abrir-janela"
@@ -47,7 +47,7 @@ INSTALL = ROOT / "scripts" / "instalar"
 def _wired(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, script: bool = True):
     launchers = _Launchers(tmp_path, monkeypatch, script)
     machine = tmp_path / "xdg" / "workspace-agent"
-    from workspace_agent.copy_store import put_account
+    from workspace_agent.core.copy_store import put_account
 
     put_account(machine / "accounts.json", "ana", "Ana", None, "crsr_" + "a" * 24, active=True)
     put_account(machine / "accounts.json", "bia", "Bia", None, "crsr_" + "b" * 24, active=False)
@@ -55,7 +55,7 @@ def _wired(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, script: bool = True)
 
 
 def test_atalho_lancador_geral(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from workspace_agent import shortcut
+    from workspace_agent.desktop import shortcut
 
     launchers, machine = _wired(tmp_path, monkeypatch)
     _create(_lobby(machine), "workspace-acme", "ana", _dirs(machine, "acme-direct"))
@@ -107,7 +107,7 @@ def test_atalho_espaco_apagado(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_atalho_instalar_com_espacos(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from workspace_agent import shortcut
+    from workspace_agent.desktop import shortcut
 
     launchers, machine = _wired(tmp_path, monkeypatch)
     lobby = _lobby(machine)
@@ -134,7 +134,7 @@ def test_atalho_instalar_com_espacos(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
 
 def test_atalho_mesma_lista_de_passos() -> None:
-    from workspace_agent.installer import STEPS
+    from workspace_agent.desktop.installer import STEPS
 
     listed = subprocess.run(["bash", str(INSTALL), "--lista"], capture_output=True, text=True, check=True).stdout
 

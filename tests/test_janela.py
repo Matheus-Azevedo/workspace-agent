@@ -7,7 +7,7 @@ import socket
 from pathlib import Path
 
 from workspace_agent.__main__ import editor_has_left, start, stop
-from workspace_agent.copy_store import (
+from workspace_agent.core.copy_store import (
     adopted_key_path,
     data_home,
     ensure_profile,
@@ -17,8 +17,8 @@ from workspace_agent.copy_store import (
     servers_for_run,
     sign_out,
 )
-from workspace_agent.domain import Catalog, Folder, RunLine
-from workspace_agent.editor_shell import (
+from workspace_agent.core.domain import Catalog, Folder, RunLine
+from workspace_agent.core.editor_shell import (
     Chrome,
     apply_line,
     chat_mounted,
@@ -39,7 +39,7 @@ from workspace_agent.editor_shell import (
     title_visible,
     zoom_to,
 )
-from workspace_agent.keys import read_platform_key, write_key
+from workspace_agent.accounts.keys import read_platform_key, write_key
 from conftest import saved_text, with_credential
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -463,7 +463,7 @@ def _close_from_the_window(app) -> None:
 
 
 def test_janela_fechar_encerra_o_espaco(tmp_path: Path) -> None:
-    from workspace_agent.spaces import lock_is_free, space_dir
+    from workspace_agent.core.spaces import lock_is_free, space_dir
     from test_espacos import _Launches, _done_port, _machine, _open_space, _space
 
     machine = _machine(tmp_path)
@@ -497,7 +497,7 @@ def test_janela_janela_aberta_sem_o_runtime(tmp_path: Path, monkeypatch) -> None
     import pytest
 
     from workspace_agent import __main__ as runtime
-    from workspace_agent.spaces import read_runtime, space_dir
+    from workspace_agent.core.spaces import read_runtime, space_dir
     from test_espacos import _Launches, _close, _done_port, _local, _machine, _open_space, _space
 
     machine = _machine(tmp_path)
@@ -549,7 +549,7 @@ def test_janela_janela_aberta_sem_o_runtime(tmp_path: Path, monkeypatch) -> None
 
 
 def test_janela_diretorio_desta_copia(tmp_path: Path, monkeypatch) -> None:
-    from workspace_agent.spaces import space_dir
+    from workspace_agent.core.spaces import space_dir
     from test_espacos import _Launches, _close, _done_port, _machine, _open_space, _plugin, _space
 
     home = tmp_path / "home"
@@ -597,7 +597,7 @@ def test_janela_diretorio_desta_copia(tmp_path: Path, monkeypatch) -> None:
 
 
 def test_janela_dois_espacos_da_mesma_conta(tmp_path: Path, monkeypatch) -> None:
-    from workspace_agent import mcp_servers
+    from workspace_agent.tools import mcp_servers
     from test_espacos import _board, _machine, _space
 
     machine = _machine(tmp_path)
@@ -620,7 +620,7 @@ def test_janela_dois_espacos_da_mesma_conta(tmp_path: Path, monkeypatch) -> None
 
 
 def test_janela_celular_nao_abre_o_arquivo(tmp_path: Path) -> None:
-    from workspace_agent.spaces import space_dir
+    from workspace_agent.core.spaces import space_dir
     from test_espacos import _close, _done_port, _machine, _open_space, _phone, _space
 
     machine = _machine(tmp_path)
@@ -670,7 +670,7 @@ def test_janela_chave_so_do_usuario(tmp_path: Path) -> None:
 
 def test_janela_controles_da_janela(tmp_path: Path) -> None:
     from workspace_agent.application import minimize
-    from workspace_agent.spaces import workspace_file
+    from workspace_agent.core.spaces import workspace_file
     from test_espacos import _Launches, _close, _done_port, _local, _machine, _open_space, _space
 
     machine = _machine(tmp_path)
@@ -718,7 +718,7 @@ def test_janela_abrir_nao_empurra_a_janela(tmp_path: Path) -> None:
 
 
 def test_janela_pesquisar_arquivo(tmp_path: Path) -> None:
-    from workspace_agent.spaces import workspace_file
+    from workspace_agent.core.spaces import workspace_file
     from test_espacos import _machine, _space
 
     machine = _machine(tmp_path)

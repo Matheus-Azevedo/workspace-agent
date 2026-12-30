@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 
 from workspace_agent.__main__ import start, stop
-from workspace_agent.domain import Catalog, KeyGate, Process
-from workspace_agent.journal import Journal
-from workspace_agent.tunnel import Link
+from workspace_agent.core.domain import Catalog, KeyGate, Process
+from workspace_agent.core.journal import Journal
+from workspace_agent.network.tunnel import Link
 from conftest import with_credential
 
 
@@ -91,7 +91,7 @@ def test_logs_empty_shows_startup(tmp_path: Path) -> None:
 
 def _guide_logs(tmp_path: Path, opener, action: dict[str, object]) -> tuple[object, list[dict[str, object]], str]:
     from test_guia import _guide
-    from workspace_agent.guide import GuideLink
+    from workspace_agent.machine.guide import GuideLink
 
     guide = _guide(tmp_path, opener=opener)
     try:
@@ -162,9 +162,9 @@ def test_logs_run_failure_omits_prompt(tmp_path: Path) -> None:
 
 
 def test_logs_include_run_return_and_response(tmp_path: Path) -> None:
-    from workspace_agent.domain import RunLine
-    from workspace_agent.keys import write_key
-    from workspace_agent.runs import Opened
+    from workspace_agent.core.domain import RunLine
+    from workspace_agent.accounts.keys import write_key
+    from workspace_agent.agent.runs import Opened
 
     class _Port:
         def open(self, _request: object) -> Opened:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from workspace_agent.guide import main
+from workspace_agent.machine.guide import main
 
 if __name__ == "__main__":
     raise SystemExit(main())

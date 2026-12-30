@@ -19,11 +19,11 @@ from fake_ports import SummarizeMixin, port_with
 from conftest import saved_text, space_scope
 from test_chat import _hold, _ResumePort, _runs
 from test_chat_confiavel import KEY, WORKSPACE, _settle
-from workspace_agent import runs as runs_module
-from workspace_agent import sdk_run
-from workspace_agent.copy_store import read_conversations, write_conversations
-from workspace_agent.domain import Folder, KeyGate, KeyRecord, LocalRun, RunBoard, RunLine
-from workspace_agent.runs import (
+from workspace_agent.agent import runs as runs_module
+from workspace_agent.agent import sdk_run
+from workspace_agent.core.copy_store import read_conversations, write_conversations
+from workspace_agent.core.domain import Folder, KeyGate, KeyRecord, LocalRun, RunBoard, RunLine
+from workspace_agent.agent.runs import (
     CANCELLING,
     EDIT_CHANGED,
     EDIT_RUNNING,
@@ -38,7 +38,7 @@ from workspace_agent.runs import (
     Runs,
     seed_prompt,
 )
-from workspace_agent.sdk_run import SdkPort
+from workspace_agent.agent.sdk_run import SdkPort
 
 PAIRS = (
     ("primeira pergunta", "primeira resposta"),

@@ -7,8 +7,8 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from workspace_agent.editor_shell import Chrome, on_close, on_minimize
-from workspace_agent.sdk_run import RUNTIME, SDK_NAME
+from workspace_agent.core.editor_shell import Chrome, on_close, on_minimize
+from workspace_agent.agent.sdk_run import RUNTIME, SDK_NAME
 
 BRIDGE_HOST = "127.0.0.1"
 

@@ -9,11 +9,11 @@ import pytest
 
 from workspace_agent.__main__ import start, stop
 from conftest import space_scope
-from workspace_agent.domain import Folder, KeyGate, KeyRecord
-from workspace_agent.keys import write_key
-from workspace_agent.runs import Opened, RunRequest, Runs
-from workspace_agent.sdk_run import lines_from_message
-from workspace_agent.domain import RunLine
+from workspace_agent.core.domain import Folder, KeyGate, KeyRecord
+from workspace_agent.accounts.keys import write_key
+from workspace_agent.agent.runs import Opened, RunRequest, Runs
+from workspace_agent.agent.sdk_run import lines_from_message
+from workspace_agent.core.domain import RunLine
 from conftest import with_credential
 
 
@@ -735,7 +735,7 @@ def test_slash_command_lists_the_name_and_expands_for_the_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        "workspace_agent.commands.user_commands_dir",
+        "workspace_agent.agent.commands.user_commands_dir",
         lambda: tmp_path / "sem-comandos-da-maquina",
     )
     port = _Port()
@@ -786,7 +786,7 @@ def test_machine_command_is_listed_for_the_folder(
         "---\nname: /todos\ndescription: Para todas as pastas\n---\nTexto de todas.\n",
         encoding="utf-8",
     )
-    monkeypatch.setattr("workspace_agent.commands.user_commands_dir", lambda: shared)
+    monkeypatch.setattr("workspace_agent.agent.commands.user_commands_dir", lambda: shared)
     port = _Port()
     port.events = [RunLine("status", state="finished")]
     running = _up(tmp_path, port, key=_token("lida-"))
@@ -818,7 +818,7 @@ def test_machine_command_is_listed_for_the_folder(
 def test_folder_command_replaces_the_machine_command(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from workspace_agent.commands import expand_command
+    from workspace_agent.agent.commands import expand_command
 
     shared = tmp_path / "usuario" / "commands"
     shared.mkdir(parents=True)
@@ -832,7 +832,7 @@ def test_folder_command_replaces_the_machine_command(
         "---\nname: /todos\ndescription: Da pasta\n---\nTexto da pasta.\n",
         encoding="utf-8",
     )
-    monkeypatch.setattr("workspace_agent.commands.user_commands_dir", lambda: shared)
+    monkeypatch.setattr("workspace_agent.agent.commands.user_commands_dir", lambda: shared)
 
     assert expand_command(str(tmp_path / "repo"), "/todos") == "Texto da pasta."
 
@@ -840,10 +840,10 @@ def test_folder_command_replaces_the_machine_command(
 def test_nested_command_lists_and_expands_with_path_name(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from workspace_agent.commands import expand_command, listed_commands
+    from workspace_agent.agent.commands import expand_command, listed_commands
 
     monkeypatch.setattr(
-        "workspace_agent.commands.user_commands_dir",
+        "workspace_agent.agent.commands.user_commands_dir",
         lambda: tmp_path / "sem-comandos-da-maquina",
     )
     nested = tmp_path / "repo" / ".cursor" / "commands" / "ops"
@@ -868,10 +868,10 @@ def test_nested_command_lists_and_expands_with_path_name(
 def test_child_project_commands_are_listed_under_chosen_folder(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from workspace_agent.commands import expand_command, listed_commands
+    from workspace_agent.agent.commands import expand_command, listed_commands
 
     monkeypatch.setattr(
-        "workspace_agent.commands.user_commands_dir",
+        "workspace_agent.agent.commands.user_commands_dir",
         lambda: tmp_path / "sem-comandos-da-maquina",
     )
     project = tmp_path / "Projetos" / "Remote-Agent" / "workspace-agent" / ".cursor" / "commands"
@@ -904,10 +904,10 @@ def test_child_project_commands_are_listed_under_chosen_folder(
 def test_command_prefix_of_accented_project_is_ascii(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from workspace_agent.commands import expand_command, listed_commands
+    from workspace_agent.agent.commands import expand_command, listed_commands
 
     monkeypatch.setattr(
-        "workspace_agent.commands.user_commands_dir",
+        "workspace_agent.agent.commands.user_commands_dir",
         lambda: tmp_path / "sem-comandos-da-maquina",
     )
     for project, body in (("Justiça", "Corpo da justica."), ("Rastro", "Corpo do rastro.")):
@@ -926,10 +926,10 @@ def test_command_prefix_of_accented_project_is_ascii(
 def test_folder_with_io_error_does_not_break_command_listing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from workspace_agent.commands import listed_commands
+    from workspace_agent.agent.commands import listed_commands
 
     monkeypatch.setattr(
-        "workspace_agent.commands.user_commands_dir",
+        "workspace_agent.agent.commands.user_commands_dir",
         lambda: tmp_path / "sem-comandos-da-maquina",
     )
     locked = tmp_path / "Projetos" / "Cofre"
@@ -1026,7 +1026,7 @@ def _guided(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *folders: str):
     from test_espacos import _machine, _space
     from test_guia import _guide, _Spawns
 
-    monkeypatch.setattr("workspace_agent.commands.user_commands_dir", lambda: tmp_path / "sem-comandos")
+    monkeypatch.setattr("workspace_agent.agent.commands.user_commands_dir", lambda: tmp_path / "sem-comandos")
     machine = _machine(tmp_path)
     space = _space(machine, "workspace-acme", "ana", *(folders or ("acme-direct",)))
     port = _Port()

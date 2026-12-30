@@ -10,12 +10,12 @@ import pytest
 from conftest import CREDENTIAL, space_scope
 from test_espacos import _close, _machine, _open_space, _space
 from test_guia import _ask, _guide, _SpacePort
-from workspace_agent.domain import Folder, KeyRecord, LocalRun
-from workspace_agent.extension_runs import ExtensionReadOnly
-from workspace_agent.http import PhoneRoutes
-from workspace_agent.keys import KeyGate
-from workspace_agent.questions import SKIPPED
-from workspace_agent.runs import Runs
+from workspace_agent.core.domain import Folder, KeyRecord, LocalRun
+from workspace_agent.claude.extension_runs import ExtensionReadOnly
+from workspace_agent.space.http import PhoneRoutes
+from workspace_agent.accounts.keys import KeyGate
+from workspace_agent.agent.questions import SKIPPED
+from workspace_agent.agent.runs import Runs
 
 BANK = {"prompt": "Qual banco?", "options": ["Postgres", "SQLite"], "multiple": False}
 END = {"prompt": "O que rodar no fim?", "options": ["Testes", "Lint"], "multiple": True}

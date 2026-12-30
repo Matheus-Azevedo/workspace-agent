@@ -11,16 +11,16 @@ from pathlib import Path
 
 import pytest
 
-from workspace_agent.copy_store import EXTENSION_SETTINGS, ensure_editor_dir, put_extension_account
-from workspace_agent.domain import Folder
-from workspace_agent.extension_install import ExtensionInstaller, UpdateLoop, update_phrase, version_phrase
-from workspace_agent.gallery import (
+from workspace_agent.core.copy_store import EXTENSION_SETTINGS, ensure_editor_dir, put_extension_account
+from workspace_agent.core.domain import Folder
+from workspace_agent.claude.extension_install import ExtensionInstaller, UpdateLoop, update_phrase, version_phrase
+from workspace_agent.tools.gallery import (
     ExtensionRefused,
     claude_platform,
     fetch_stable,
     latest_url,
 )
-from workspace_agent.spaces import create_space, space_dir
+from workspace_agent.core.spaces import create_space, space_dir
 
 from test_extensoes import FakeGallery, _vsix
 
@@ -512,7 +512,7 @@ def _zip_with_modes(version: str, files: dict[str, int]) -> bytes:
 
 
 def test_extensao_instalacao_preserva_bit_de_execucao(tmp_path: Path) -> None:
-    from workspace_agent.gallery import extract_vsix
+    from workspace_agent.tools.gallery import extract_vsix
 
     blob = _zip_with_modes("2.1.0", {"resources/native-binary/claude": 0o100755, "resources/native-binary/outro": 0o104700})
     extract_vsix(blob, tmp_path / "extensions")
@@ -523,14 +523,14 @@ def test_extensao_instalacao_preserva_bit_de_execucao(tmp_path: Path) -> None:
 
 
 def test_extensao_instalacao_arquivo_comum_sem_execucao(tmp_path: Path) -> None:
-    from workspace_agent.gallery import extract_vsix
+    from workspace_agent.tools.gallery import extract_vsix
 
     blob = _zip_with_modes("2.1.0", {"dist/extension.js": 0o100644, "LEIAME": 0o100664})
     extract_vsix(blob, tmp_path / "extensions")
     root = tmp_path / "extensions" / f"{EXT}-2.1.0"
     assert (root / "dist" / "extension.js").stat().st_mode & 0o777 == 0o644
     assert (root / "LEIAME").stat().st_mode & 0o777 == 0o664
-    from workspace_agent.gallery import _file_mode
+    from workspace_agent.tools.gallery import _file_mode
 
     assert _file_mode(0) == 0o644 and _file_mode(0o106755) == 0o755
 
@@ -589,7 +589,7 @@ def test_extensao_sobra_de_instalacao_interrompida_nao_conta(tmp_path: Path) -> 
 
 
 def test_extensao_pacote_errado_nao_apaga_pasta_preexistente(tmp_path: Path) -> None:
-    from workspace_agent.gallery import WRONG_PACKAGE, StableVersion, download_stable
+    from workspace_agent.tools.gallery import WRONG_PACKAGE, StableVersion, download_stable
 
     extensions = tmp_path / "extensions"
     url = f"{BASE}/2.1.1/file/{EXT}-2.1.1.vsix"
@@ -607,7 +607,7 @@ def test_extensao_pacote_errado_nao_apaga_pasta_preexistente(tmp_path: Path) -> 
 
 
 def test_extensao_pacote_errado_apaga_so_o_que_criou(tmp_path: Path) -> None:
-    from workspace_agent.gallery import WRONG_PACKAGE, StableVersion, download_stable
+    from workspace_agent.tools.gallery import WRONG_PACKAGE, StableVersion, download_stable
 
     extensions = tmp_path / "extensions"
     url = f"{BASE}/2.1.1/file/{EXT}-2.1.1.vsix"
@@ -642,7 +642,7 @@ def test_extensao_atualizacao_com_janela_aberta_nao_repara_nem_apaga(tmp_path: P
     binary.write_bytes(b"x")
     binary.chmod(0o644)
     # Mesmo que o chmod não resolva, a pasta em uso não pode ser apagada com a janela aberta.
-    monkeypatch.setattr("workspace_agent.extension_install.restore_executables", lambda _folder: False)
+    monkeypatch.setattr("workspace_agent.claude.extension_install.restore_executables", lambda _folder: False)
     gallery = FakeGallery()
     _publish(gallery, "2.1.0")
     notes: list[str] = []
@@ -655,8 +655,8 @@ def test_extensao_atualizacao_com_janela_aberta_nao_repara_nem_apaga(tmp_path: P
 
 def test_extensao_inicio_recusa_instalar_com_o_espaco_aberto(tmp_path: Path) -> None:
     from test_extensao_conta import _add, _folders, _lobby
-    from workspace_agent.lobby import EXTENSION_SPACE_OPEN
-    from workspace_agent.spaces import LOCK_FILE, SpaceLock
+    from workspace_agent.machine.lobby import EXTENSION_SPACE_OPEN
+    from workspace_agent.core.spaces import LOCK_FILE, SpaceLock
 
     machine = tmp_path / "maquina"
     machine.mkdir()

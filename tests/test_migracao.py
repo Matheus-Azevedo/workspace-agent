@@ -14,10 +14,10 @@ from pathlib import Path
 import pytest
 
 from test_espacos import _create, _lobby, _machine
-from workspace_agent import migration
-from workspace_agent.domain import Folder, RunLine, Space
-from workspace_agent.spaces import create_space, read_space, space_dir
-from workspace_agent.worktrees import digest_of
+from workspace_agent.machine import migration
+from workspace_agent.core.domain import Folder, RunLine, Space
+from workspace_agent.core.spaces import create_space, read_space, space_dir
+from workspace_agent.agent.worktrees import digest_of
 
 DATE = "2026-12-18"
 ANA_TOKEN = "ghp_token-da-ana"
@@ -291,7 +291,7 @@ def test_migracao_duas_subidas_juntas(tmp_path: Path) -> None:
 
 
 def test_migracao_guia_migra_na_subida(tmp_path: Path) -> None:
-    from workspace_agent.guide import Guide
+    from workspace_agent.machine.guide import Guide
 
     machine = _machine(tmp_path)
     _legacy(machine)
@@ -306,7 +306,7 @@ def test_migracao_guia_migra_na_subida(tmp_path: Path) -> None:
 
 
 def test_migracao_guia_sobe_mesmo_se_a_migracao_falha(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from workspace_agent.guide import Guide
+    from workspace_agent.machine.guide import Guide
 
     machine = _machine(tmp_path)
     _legacy(machine)
@@ -314,7 +314,7 @@ def test_migracao_guia_sobe_mesmo_se_a_migracao_falha(tmp_path: Path, monkeypatc
     def broken(*_args: object, **_kwargs: object) -> str:
         raise OSError("disco cheio")
 
-    monkeypatch.setattr("workspace_agent.migration.migrate", broken)
+    monkeypatch.setattr("workspace_agent.machine.migration.migrate", broken)
     guide = Guide(machine, lan=lambda: None).start()
     try:
         assert guide.control is not None
@@ -648,7 +648,7 @@ def test_inicio_html_tem_a_interface_da_migracao() -> None:
 
 
 def test_migracao_inicio_vazio_com_dados_antigos(tmp_path: Path) -> None:
-    from workspace_agent.guide import Guide
+    from workspace_agent.machine.guide import Guide
 
     machine = _machine(tmp_path)
     _legacy(machine)
@@ -667,7 +667,7 @@ def test_migracao_inicio_vazio_com_dados_antigos(tmp_path: Path) -> None:
 
 
 def test_migracao_guia_segunda_subida_nao_move(tmp_path: Path) -> None:
-    from workspace_agent.guide import Guide
+    from workspace_agent.machine.guide import Guide
 
     machine = _machine(tmp_path)
     dirs = _legacy(machine)
@@ -685,7 +685,7 @@ def test_migracao_guia_segunda_subida_nao_move(tmp_path: Path) -> None:
 
 
 def test_migracao_descartar_e_a_proxima_subida_nao_migra(tmp_path: Path) -> None:
-    from workspace_agent.guide import Guide
+    from workspace_agent.machine.guide import Guide
 
     machine, _dirs = _migrated(tmp_path)
     assert migration.discard(machine) is True  # sem nenhum espaço criado: `espacos/` nem existe

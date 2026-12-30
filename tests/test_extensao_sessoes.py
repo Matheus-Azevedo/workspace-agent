@@ -17,9 +17,9 @@ from pathlib import Path
 
 import pytest
 
-from workspace_agent import extension_sessions
-from workspace_agent.extension_account import config_dir_of, create_account_dir
-from workspace_agent.extension_sessions import (
+from workspace_agent.claude import extension_sessions
+from workspace_agent.claude.extension_account import config_dir_of, create_account_dir
+from workspace_agent.claude.extension_sessions import (
     MAX_SESSIONS,
     REDACTED,
     UNRECOGNIZED,
@@ -538,7 +538,7 @@ def test_extensao_dominio_sem_sdk_nem_socket() -> None:
     # O módulo de leitura não importa SDK, socket nem http: confere num processo limpo.
     code = (
         "import sys; sys.path.insert(0, 'src');"
-        "import workspace_agent.extension_sessions;"
+        "import workspace_agent.claude.extension_sessions;"
         "banned = ('claude_agent_sdk', 'cursor_sdk', 'socket', 'http.client', 'urllib.request');"
         "bad = [name for name in banned if name in sys.modules];"
         "print(','.join(bad)); sys.exit(1 if bad else 0)"
