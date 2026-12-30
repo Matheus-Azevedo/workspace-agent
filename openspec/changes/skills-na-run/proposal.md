@@ -6,7 +6,7 @@ Esta change leva a pergunta ao celular e devolve a escolha à mesma run. A tela 
 
 A primeira parte desta change, a run usar só as skills ligadas, já está no código pela `revisao-e-melhorias` (task 13.1, requisito «Skills ligadas na run do chat»). Ela sai daqui.
 
-**Depende de `espacos` (#24).** Esta change se implementa depois dela: o celular fala com o guia, que encaminha ao espaço dono da conversa.
+A `espacos` (#24), de que esta change dependia, já está arquivada: o celular fala com o guia, que encaminha ao espaço dono da conversa.
 
 ## What Changes
 
@@ -14,7 +14,7 @@ A primeira parte desta change, a run usar só as skills ligadas, já está no c�
   - `GET /runs/{agentId}/pergunta`: a pergunta pendente dessa conversa (título, perguntas, opções, se aceita várias), ou 204 sem pergunta.
   - `POST /runs/{agentId}/pergunta`: a escolha (`answers`) ou o pular (`skip`). A run recebe a resposta como se viesse do editor.
 - A pergunta é uma só para os dois lados: o que responder primeiro, editor ou celular, vale; o outro passa a ver a pergunta respondida. O fio da conversa registra a resposta como hoje.
-- Vale para qualquer espaço: a run do Cursor e, depois de `claude-na-run`, a do Claude (`AskUserQuestion` usa o mesmo `Questions`).
+- Vale só para a run do Cursor. O provedor `claude` foi descontinuado (ADR-008), e o espaço com a extensão do Claude é só leitura no celular: `GET` responde 204 e `POST`, 409.
 - As nove rotas que o app usa hoje não mudam. O app de hoje não chama as rotas novas; a versão com `pergunta-na-conversa` passa a chamá-las enquanto a run está em `running`.
 
 ## Capabilities
@@ -31,7 +31,7 @@ A primeira parte desta change, a run usar só as skills ligadas, já está no c�
 
 - Código: `http.py` (as duas rotas na escuta do espaço), `runs.py` (ler e responder a pergunta pendente de um agente sem depender do foco da janela), `questions.py` (a resposta de fora do editor) e o encaminhamento do guia.
 - O app `../cloud-agent` muda na change `pergunta-na-conversa`, que desenha a tela. Este repositório não toca o app.
-- Sem biblioteca nova. Não se implementa código até que seja pedido.
+- Sem biblioteca nova. Implementação pedida em 30/12/2026.
 
 ## Non-goals
 

@@ -58,16 +58,20 @@ A pergunta pendente SHALL ser a mesma para o editor e para o celular. A primeira
 - **WHEN** o celular responde a pergunta
 - **THEN** o cartão do editor fecha e o fio mostra a resposta vinda do celular
 
-### Requirement: Pergunta de qualquer provedor
+### Requirement: Espaço com extensão
 
-As duas rotas SHALL responder igual para a run do Cursor (ferramenta `ask_question`) e para a run do Claude (`AskUserQuestion`), sem o celular saber o provedor. Logs SHALL registrar só «pergunta respondida pelo celular» ou «pergunta pulada pelo celular», sem o texto da pergunta, das opções ou da resposta, e sem chave, segredo ou credencial.
+Num espaço com a extensão do Claude, que é só leitura no celular, `GET /runs/{agentId}/pergunta` SHALL responder 204 e `POST /runs/{agentId}/pergunta` SHALL responder 409 com a frase de só leitura.
 
-#### Scenario: Run do Claude
+#### Scenario: Espaço com extensão
 
-- **WHEN** uma run num espaço Claude pergunta com `AskUserQuestion` e o celular pede `GET /runs/{agentId}/pergunta`
-- **THEN** a resposta tem o mesmo formato da pergunta da run do Cursor
+- **WHEN** o celular pede a pergunta e depois envia uma resposta para uma conversa `ext-`
+- **THEN** as respostas são 204 e 409
+
+### Requirement: Log da pergunta
+
+Logs SHALL registrar só «Pergunta respondida pelo celular.» ou «Pergunta pulada pelo celular.», sem o texto da pergunta, das opções ou da resposta, e sem chave, segredo ou credencial. A leitura da pergunta SHALL NOT entrar em Logs.
 
 #### Scenario: Log sem o texto
 
 - **WHEN** o celular responde «SQLite» à pergunta «Qual banco?»
-- **THEN** o log tem «pergunta respondida pelo celular» e não contém «Qual banco?» nem «SQLite»
+- **THEN** o log tem «Pergunta respondida pelo celular.» e não contém «Qual banco?» nem «SQLite»

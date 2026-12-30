@@ -4,7 +4,7 @@ Hoje a pergunta com alternativas vive em `questions.py`: `Questions.ask` cria a 
 
 A parte de skills desta change foi feita na `revisao-e-melhorias` (task 13.1, `tests/test_melhorias.py::test_13_1_run_skills_respect_disabled_and_personal`): a run recebe as skills ligadas por `read_skill`, lidas de `skills.json` a cada envio. Depois da `espacos`, esse `skills.json` é o do espaço.
 
-Esta change vem depois da `espacos` (#24): o celular fala com o guia, e o guia encaminha `/runs/{agentId}/…` ao runtime dono do agente.
+A `espacos` (#24) já está no código: o celular fala com o guia, e o guia encaminha `/runs/{agentId}/…` ao runtime dono do agente.
 
 ## Goals / Non-Goals
 
@@ -45,11 +45,11 @@ O `id` vem de `Question.id`, que já existe. Ele evita que uma escolha atrasada 
 
 ### D3. Uma pergunta, dois lados
 
-`Questions` passa a ter `answer_by_id(agent_id, id, answers)` e `skip_by_id(agent_id, id)`, sem depender do foco. O editor continua por `_answer`. O primeiro que responder resolve a pergunta; o segundo recebe 409 (celular) ou vê o cartão fechado (editor). `Runs` registra no fio a pergunta e a resposta como hoje (`_record_question`), com «respondida pelo celular» no estado, para o editor saber de onde veio.
+`Questions` passa a ter `answer_by_id(agent_id, id, answers)` e `skip_by_id(agent_id, id)`, sem depender do foco. O editor continua por `_answer`. O primeiro que responder resolve a pergunta; o segundo recebe 409 (celular) ou vê o cartão fechado (editor). `Runs` registra no fio a pergunta e a resposta como hoje (`_record_question`), com a marca `phone` nos dados da linha. O estado continua `answered` ou `skipped`, que o chat já desenha, e o cartão respondido diz «Respondida pelo celular» ou «Pulada pelo celular».
 
-### D4. Os dois provedores
+### D4. Só a run do Cursor
 
-A run do Cursor pergunta pela ferramenta `ask_question` do processo; a do Claude, depois da `claude-na-run`, por `AskUserQuestion` no `can_use_tool`. As duas passam por `Questions.ask`. As rotas novas não sabem o provedor.
+A run do Cursor pergunta pela ferramenta `ask_question` do processo, que passa por `Questions.ask`. O provedor `claude` saiu (ADR-008). No espaço com a extensão, a pergunta fica na janela dela: `GET` responde 204 e `POST`, 409 de só leitura.
 
 ### D5. O que não entra no log
 

@@ -34,6 +34,8 @@ Enquanto o cliente está ligado, o processo entrega o texto do assistente e cada
 
 Falha não some em silêncio. A run que termina em erro deixa no fio uma linha com o motivo do SDK (`error_message`, `error_code`, `request_id`), gravada com a conversa. Chave recusada, limite de uso (com o tempo de espera quando o SDK o dá), agente ocupado, falha de rede e prazo esgotado têm cada um a sua mensagem; «A run não começou.» fica para o que não cabe nesses tipos. Toda chamada ao SDK tem prazo, e uma bridge pendurada não trava as outras conversas nem o Parar. A bridge que morreu é relançada: só `cancel` e a falha antes de a chamada chegar à bridge repetem; `send`, `steer` e `open` tardios não repetem sozinhos. O chat mostra o erro da run como aviso acima do compositor, com «Tentar de novo» e «Copiar pedido»; quando a extensão não alcança o processo, mostra «Reconectando…» no fio e, depois de falhas repetidas, o aviso «Falha de conexão». O envio que não chegou devolve o texto ao compositor. Os prazos da extensão são maiores que os do backend para a mesma operação. Disco cheio ao gravar conversas não derruba o chat: o erro vai ao log e a rodada seguinte grava de novo.
 
+A run que pergunta com alternativas espera sem prazo. A pergunta é a mesma no chat do editor e no celular, que a lê e responde em `/runs/{agentId}/pergunta`. Vale a primeira resposta.
+
 ### RF-005 — Continuação e cancelamento
 
 Uma continuação entra no mesmo agente. Cancelar termina a run ativa, e só vale depois de o SDK confirmar o término: sem confirmação no prazo a resposta é 504 e a run continua em curso, podendo ser cancelada de novo. Cancelar descarta a fila «Na fila» da conversa e diz isso no fio. A run cancelada não retoma.

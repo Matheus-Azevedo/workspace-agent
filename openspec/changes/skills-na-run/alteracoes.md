@@ -10,3 +10,10 @@ A change foi proposta antes da `espacos`, com duas partes: skills ligadas na run
 - A pergunta é uma só para editor e celular; vale a primeira resposta (D3). Vale para Cursor e, depois da `claude-na-run`, Claude (D4).
 - Novo delta `guia`: «Encaminhar ao espaço» ganha as duas rotas.
 - A issue #12 estava fechada com a change ativa; foi reaberta.
+
+## 2026-12-30 — Construção
+
+- A `espacos` foi arquivada e o provedor `claude` foi descontinuado (ADR-008). Saem o requisito «Pergunta de qualquer provedor» e a espera pela `claude-na-run`. Entra o requisito «Espaço com extensão».
+- A origem da resposta fica na marca `phone` da linha, não no estado, porque o chat só desenha como respondida a linha `answered` ou `skipped`.
+- O log ganhou requisito próprio, e a leitura da pergunta não entra em Logs: o app a repete a cada 2 segundos.
+- `answers` com mais respostas do que perguntas, ou com resposta em branco, também recebe 400.
