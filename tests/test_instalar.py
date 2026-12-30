@@ -11,11 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from workspace_agent.desktop import shortcut, window
 from workspace_agent.__main__ import start, stop
-from workspace_agent.space.editor_settings import DESKTOP_COPY
+from workspace_agent.desktop import shortcut, window
 from workspace_agent.desktop.installer import DONE, STEPS, Installer
 from workspace_agent.network.tunnel import Link
+from workspace_agent.space.editor_settings import DESKTOP_COPY
 from conftest import with_credential
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -542,6 +542,20 @@ def test_editor_is_rebuilt_when_our_changes_change(tmp_path: Path) -> None:
 
     assert (editor / "casca.ts").read_text(encoding="utf-8") == "dois\n"
     assert _marks(_script_at(script, env, "--verificar", "--passos", "compilar").stdout)["compilar"][0] == "falta"
+
+
+def test_old_editor_is_used_until_the_new_one_is_ready(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = tmp_path / "projeto"
+    monkeypatch.delenv("WORKSPACE_AGENT_CODE_OSS", raising=False)
+    monkeypatch.setattr(window, "__file__", str(root / "src" / "workspace_agent" / "desktop" / "window.py"))
+    assert window.default_code_oss() == root / ".editor"
+
+    _exe(tmp_path / "code-oss" / ".build" / "electron" / "code-oss", "#!/bin/sh\n")
+    (root / ".editor" / "out").mkdir(parents=True)
+    assert window.default_code_oss() == tmp_path / "code-oss"
+
+    _exe(root / ".editor" / ".build" / "electron" / "code-oss", "#!/bin/sh\n")
+    assert window.default_code_oss() == root / ".editor"
 
 
 def test_editor_with_unsaved_work_is_not_touched(tmp_path: Path) -> None:

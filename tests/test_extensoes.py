@@ -10,8 +10,8 @@ from zipfile import ZipFile
 
 from workspace_agent.__main__ import start, stop
 from workspace_agent.core.domain import Catalog
-from workspace_agent.space.editor_settings import EditorSettings
 from workspace_agent.core.folders import Folders
+from workspace_agent.space.editor_settings import EditorSettings
 from workspace_agent.tools.gallery import (
     ABSENT,
     CLOSED,
@@ -31,11 +31,11 @@ from workspace_agent.tools.gallery import (
     search_url,
     uninstall_extension,
 )
-from workspace_agent.space.http import HomeListener
 from workspace_agent.accounts.keys import write_key
+from workspace_agent.desktop.window import open_window
 from workspace_agent.network.phone import Phone
 from workspace_agent.network.tunnel import Tunnel
-from workspace_agent.desktop.window import open_window
+from workspace_agent.space.http import HomeListener
 from conftest import with_credential
 
 ROOT = Path(__file__).resolve().parents[1]

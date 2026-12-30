@@ -6,9 +6,9 @@ import json
 from types import SimpleNamespace
 
 from workspace_agent.agent.chat import LineCache, step_phrase, thread_view
-from workspace_agent.core.domain import RunLine
 from workspace_agent.agent.runs import absorb, render_line
 from workspace_agent.agent.sdk_run import SUBAGENT_LIMIT, lines_from_message
+from workspace_agent.core.domain import RunLine
 
 ARGS = {
     "description": "Mapear a espera",

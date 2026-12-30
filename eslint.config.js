@@ -16,7 +16,14 @@ const unusedVars = {
 /** @type {import("eslint").Linter.Config[]} */
 export default [
   {
-    ignores: ["node_modules/**", ".venv/**", "dist/**", "build/**", "package-lock.json"],
+    ignores: [
+      "node_modules/**",
+      ".venv/**",
+      ".editor/**",
+      "dist/**",
+      "build/**",
+      "package-lock.json",
+    ],
   },
   {
     files: ["editor-extension/**/*.js"],

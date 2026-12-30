@@ -15,7 +15,7 @@ npm run lint
 npx prettier --check .
 ```
 
-Sem o editor em `../code-oss`, os testes que o leem são pulados. As mesmas verificações rodam no GitHub a cada pull request.
+Sem o editor em `.editor/`, os testes que o leem são pulados. As mesmas verificações rodam no GitHub a cada pull request.
 
 ## Regras
 

@@ -17,7 +17,7 @@ STEPS: tuple[tuple[str, bool, str], ...] = (
     ("sistema", True, "Pacotes do sistema: pkg-config libx11-dev libxkbfile-dev libsecret-1-dev libkrb5-dev"),
     ("venv", False, "Ambiente .venv desta cópia"),
     ("pacote", False, "workspace-agent e cursor-sdk no .venv"),
-    ("code-oss", False, "Editor em ../code-oss (VS Code com as mudanças de editor/)"),
+    ("code-oss", False, "Editor em .editor (VS Code com as mudanças de editor/)"),
     ("node", False, "Node da .nvmrc do editor"),
     ("pnpm", False, "pnpm pelo corepack"),
     ("dependencias", False, "Dependências do editor (pnpm install)"),

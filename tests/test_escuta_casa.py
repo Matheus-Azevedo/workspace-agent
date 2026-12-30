@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from workspace_agent.network.home_server import ORIGINS, REFUSAL_WINDOW, REFUSALS, Refusals
-from workspace_agent.space.http import HOME_LOG, MAX_BODY, HomeListener
 from workspace_agent.core.journal import LIMIT, Journal
+from workspace_agent.network.home_server import ORIGINS, REFUSAL_WINDOW, REFUSALS, Refusals
 from workspace_agent.network.phone import Phone
+from workspace_agent.space.http import HOME_LOG, MAX_BODY, HomeListener
 
 SECRET = "wsa_segredo-de-teste"
 JSON = "application/json; charset=utf-8"

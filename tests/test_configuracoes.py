@@ -15,9 +15,9 @@ from workspace_agent.space.editor_settings import (
     composer_allowed,
     paint_icons,
 )
+from workspace_agent.accounts.keys import write_key
 from workspace_agent.core.editor_shell import Chrome, chat_mounted, show_pane
 from workspace_agent.core.folders import Folders
-from workspace_agent.accounts.keys import write_key
 from workspace_agent.network.phone import Phone
 from workspace_agent.network.tunnel import Tunnel
 from conftest import with_credential

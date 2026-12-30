@@ -13,8 +13,8 @@ import pytest
 
 from workspace_agent.core.copy_store import put_account
 from workspace_agent.core.domain import Folder, Space, space_id_for, validate_space
-from workspace_agent.space.editor_settings import EditorSettings
 from workspace_agent.core.spaces import create_space, list_spaces, read_space, space_dir, workspace_file
+from workspace_agent.space.editor_settings import EditorSettings
 from conftest import saved_text
 
 

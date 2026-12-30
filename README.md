@@ -33,14 +33,13 @@ Cada projeto vira um **espaço**: uma janela do editor com a própria conta, os 
 ## Instalar e abrir
 
 ```sh
-mkdir Remote-Agent && cd Remote-Agent
 git clone https://github.com/Matheus-Azevedo/workspace-agent.git
 cd workspace-agent
 scripts/instalar
 scripts/abrir-janela
 ```
 
-O `scripts/instalar` confere cada passo e só faz o que falta, então pode ser repetido. Ele baixa o editor para `../code-oss`, por isso a pasta de fora. A senha de administrador só é pedida para pacotes do sistema que faltem e para liberar a sandbox do editor no Ubuntu. `scripts/instalar --verificar` mostra o estado sem mudar nada.
+O `scripts/instalar` confere cada passo e só faz o que falta, então pode ser repetido. O editor é montado em `.editor/`, dentro da pasta do projeto. A senha de administrador só é pedida para pacotes do sistema que faltem e para liberar a sandbox do editor no Ubuntu. `scripts/instalar --verificar` mostra o estado sem mudar nada.
 
 No fim, um atalho aparece na área de trabalho e no menu. No Início, crie uma conta em **Contas**, depois um espaço em **Novo espaço**. Para o celular, siga a página **Celular**.
 
@@ -93,7 +92,7 @@ Os testes não usam rede nem gastam conta. Comece por [CONTRIBUTING.md](CONTRIBU
 
 ## In English
 
-An unofficial, personal project: a code editor with AI agents that runs on your Linux computer and that you can also drive from an Android phone. Each project is a _space_ with its own account, folders and conversations. Spaces use either the Cursor SDK, with your own API key, or the official Claude Code extension. It needs Linux with `apt`, Python 3.11+ and about 5 GB, since the editor (official VS Code sources plus a small set of patches) is built on your machine. Clone it into an empty parent folder, run `scripts/instalar`, then `scripts/abrir-janela`. The interface and documentation are in Portuguese. The editor still runs in development mode, so open only projects you trust.
+An unofficial, personal project: a code editor with AI agents that runs on your Linux computer and that you can also drive from an Android phone. Each project is a _space_ with its own account, folders and conversations. Spaces use either the Cursor SDK, with your own API key, or the official Claude Code extension. It needs Linux with `apt`, Python 3.11+ and about 5 GB, since the editor (official VS Code sources plus a small set of patches) is built on your machine. Clone it, run `scripts/instalar`, then `scripts/abrir-janela`. The interface and documentation are in Portuguese. The editor still runs in development mode, so open only projects you trust.
 
 ## Licença
 

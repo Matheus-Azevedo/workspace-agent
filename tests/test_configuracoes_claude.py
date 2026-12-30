@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 from test_extensao_janela import _extension_board
 
-from workspace_agent.claude.claude_config import ClaudeConfig, Refused
 from workspace_agent.accounts.cli_logins import CliLogins
+from workspace_agent.claude.claude_config import ClaudeConfig, Refused
 from workspace_agent.core.domain import Catalog
 from workspace_agent.core.folders import Folders
 

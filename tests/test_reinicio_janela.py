@@ -10,10 +10,11 @@ from pathlib import Path
 import pytest
 
 from workspace_agent.core.copy_store import ensure_editor_dir, read_editor_settings
+from workspace_agent.desktop.window import default_code_oss
 from workspace_agent.space.editor_settings import EditorSettings
 
 ROOT = Path(__file__).resolve().parents[1]
-SHELL_OUT = ROOT.parent / "code-oss" / "out/vs/workbench/contrib/workspaceAgent/browser/shell.contribution.js"
+SHELL_OUT = default_code_oss() / "out/vs/workbench/contrib/workspaceAgent/browser/shell.contribution.js"
 
 COMMENTED = """{
   // tema da pessoa

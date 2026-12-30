@@ -14,8 +14,9 @@
 - [x] 2.3 Mudanças em `editor/`, com `scripts/editor` para montar, refazer e gerar
 - [x] 2.4 Instalador monta o editor da versão oficial e recompila quando as mudanças mudam
 - [x] 2.5 Montar do zero, compilar e abrir numa pasta separada
-- [ ] 2.6 Trocar o editor em uso, com as janelas fechadas
-- [ ] 2.7 Aposentar o repositório do fork (pede autorização)
+- [x] 2.6 Editor em `.editor/`, dentro do projeto; o `../code-oss` vale até ela ficar pronta
+- [ ] 2.7 Montar a `.editor/` neste computador e reabrir as janelas
+- [ ] 2.8 Aposentar o repositório do fork (pede autorização)
 
 ## 3. Editor empacotado
 

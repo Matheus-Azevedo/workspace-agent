@@ -17,14 +17,14 @@ import pytest
 from test_espacos import _close, _done_port, _machine, _open_space, _space
 from test_guia import _ask, _guide
 from workspace_agent.agent import chat, runs
+from workspace_agent.agent.runs import Outcome
 from workspace_agent.claude import extension_runs
 from workspace_agent.machine import guide as guide_module
 from workspace_agent.network import api_contract, api_log
-from workspace_agent.space import http as http_module
 from workspace_agent.network.api_contract import error_code
 from workspace_agent.network.house_tls import CERT_FILE, load_house_tls, proof
-from workspace_agent.agent.runs import Outcome
 from workspace_agent.network.send_once import SendOnce
+from workspace_agent.space import http as http_module
 
 NONCE = "abcdefghijklmnopqrstuv"
 

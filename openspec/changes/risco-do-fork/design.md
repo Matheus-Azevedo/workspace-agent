@@ -26,6 +26,8 @@ Decisão no [ADR-010](../../../docs/adr/ADR-010-editor-por-mudancas.md). O arqui
 
 A pasta com trabalho não guardado não é tocada. O fork de antes, sem marca, continua aceito.
 
+A pasta montada é `.editor/`, dentro do projeto e fora do git: quem instala clona um repositório só. O Electron é o último passo da montagem, e só com ele no lugar a janela passa a usar a `.editor/`. Por isso a primeira troca pode ser feita com as janelas abertas.
+
 ## Achado
 
 Em modo de desenvolvimento o editor abre portas de depuração em `127.0.0.1`. Some com o editor empacotado.

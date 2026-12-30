@@ -16,13 +16,13 @@ from workspace_agent.agent.chat import (
     render_markdown,
     thread_view,
 )
-from workspace_agent.core.copy_store import persist_copy, put_account, sign_out, write_conversations
-from workspace_agent.space.editor_settings import EditorSettings
 from workspace_agent.accounts.keys import read_platform_key
 from workspace_agent.agent.models import ModelOption, ModelParam, ModelValue
-from workspace_agent.core.domain import AgentGone, Folder, KeyGate, KeyRecord, LocalRun, RunLine
 from workspace_agent.agent.runs import RunRequest, Runs
 from workspace_agent.agent.sdk_run import SdkPort, lines_from_message
+from workspace_agent.core.copy_store import persist_copy, put_account, sign_out, write_conversations
+from workspace_agent.core.domain import AgentGone, Folder, KeyGate, KeyRecord, LocalRun, RunLine
+from workspace_agent.space.editor_settings import EditorSettings
 from conftest import saved_records, saved_text, space_scope
 from test_espacos import _apply
 from test_run import _Port, _home, _token, _up

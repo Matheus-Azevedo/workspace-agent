@@ -14,10 +14,10 @@ from pathlib import Path
 import pytest
 
 from test_espacos import _create, _lobby, _machine
-from workspace_agent.machine import migration
+from workspace_agent.agent.worktrees import digest_of
 from workspace_agent.core.domain import Folder, RunLine, Space
 from workspace_agent.core.spaces import create_space, read_space, space_dir
-from workspace_agent.agent.worktrees import digest_of
+from workspace_agent.machine import migration
 
 DATE = "2026-12-18"
 ANA_TOKEN = "ghp_token-da-ana"

@@ -1,4 +1,6 @@
 .venv/
+.editor/
+.editor.parcial/
 __pycache__/
 *.py[cod]
 .pytest_cache/

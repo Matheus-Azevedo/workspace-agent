@@ -8,8 +8,10 @@ from pathlib import Path
 import pytest
 
 from workspace_agent.core.copy_store import ensure_editor_dir
+from workspace_agent.desktop.window import default_code_oss
 
 ROOT = Path(__file__).resolve().parents[1]
+CODE = default_code_oss()
 
 
 def _stored(editor: Path) -> Path:
@@ -104,9 +106,9 @@ def test_espacos_nao_gasta_altura_a_toa() -> None:
 
 
 def test_o_fork_nao_trava_o_tamanho_do_inicio() -> None:
-    source = ROOT.parent / "code-oss" / "src/vs/platform/windows/electron-main/windowImpl.ts"
+    source = CODE / "src/vs/platform/windows/electron-main/windowImpl.ts"
     if not source.is_file():
-        pytest.skip("sem o fork ao lado")
+        pytest.skip("sem o editor montado")
     window = source.read_text(encoding="utf-8")
     assert "isLobbyUserData" not in window
     assert "options.resizable = false" not in window

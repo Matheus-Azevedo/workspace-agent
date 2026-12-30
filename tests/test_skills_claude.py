@@ -11,9 +11,9 @@ import pytest
 from conftest import space_scope
 from test_chat import _Port
 
+from workspace_agent.agent.runs import Runs
 from workspace_agent.core.domain import Folder, KeyGate, KeyRecord
 from workspace_agent.space.editor_settings import EditorSettings
-from workspace_agent.agent.runs import Runs
 
 
 def _file(path: Path, text: str) -> Path:

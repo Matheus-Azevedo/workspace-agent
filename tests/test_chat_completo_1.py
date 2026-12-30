@@ -13,12 +13,12 @@ import pytest
 
 from test_chat import _Named, _hold, _runs
 from test_espacos import _machine, _space
-from workspace_agent.agent import chat
 from workspace_agent.__main__ import start, stop
+from workspace_agent.agent import chat
 from workspace_agent.agent.chat import context_usage
-from workspace_agent.core.domain import RunLine, Space
 from workspace_agent.agent.models import ModelOption, ModelParam, ModelValue
 from workspace_agent.agent.sdk_run import _skill_description, skills_listing
+from workspace_agent.core.domain import RunLine, Space
 
 # Sem texto de fonte na estimativa (o `_runs` não tem `toolsText` nem `mcpText`), estas linhas não aparecem.
 _OLD_IDS = {"system", "tools", "mcp", "subagents"}

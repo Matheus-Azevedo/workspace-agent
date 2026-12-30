@@ -8,19 +8,20 @@ import pytest
 
 from conftest import space_scope
 from workspace_agent.agent.chat import thread_view
-from workspace_agent.core.domain import Catalog, Folder, KeyGate, RunLine
-from workspace_agent.space.editor_settings import EditorSettings
-from workspace_agent.core.folders import Folders
-from workspace_agent.tools.gallery import gallery_view, search_url
-from workspace_agent.space.http import _hide
-from workspace_agent.core.journal import Journal
-from workspace_agent.network.phone import Phone
 from workspace_agent.agent.runs import Runs
-from workspace_agent.network.tunnel import Tunnel
 from workspace_agent.agent.worktrees import Worktrees
+from workspace_agent.core.domain import Catalog, Folder, KeyGate, RunLine
+from workspace_agent.core.folders import Folders
+from workspace_agent.core.journal import Journal
+from workspace_agent.desktop.window import default_code_oss
+from workspace_agent.network.phone import Phone
+from workspace_agent.network.tunnel import Tunnel
+from workspace_agent.space.editor_settings import EditorSettings
+from workspace_agent.space.http import _hide
+from workspace_agent.tools.gallery import gallery_view, search_url
 
 ROOT = Path(__file__).resolve().parents[1]
-CODE = ROOT.parent / "code-oss"
+CODE = default_code_oss()
 EXTENSION = ROOT / "editor-extension"
 PAGE = (EXTENSION / "extensoes.html").read_text(encoding="utf-8")
 CHAT = (EXTENSION / "chat.html").read_text(encoding="utf-8")
@@ -29,10 +30,10 @@ SOURCE = (EXTENSION / "extension.js").read_text(encoding="utf-8")
 
 
 def _compiled(path: str) -> str:
-    """O JavaScript compilado do fork. Num clone sem `../code-oss` compilado, o teste é pulado."""
+    """O JavaScript compilado do fork. Num clone sem ele, o teste é pulado."""
     source = CODE / "out/vs/workbench" / path
     if not source.is_file():
-        pytest.skip("sem o fork compilado em ../code-oss")
+        pytest.skip("sem o editor compilado")
     return source.read_text(encoding="utf-8")
 
 

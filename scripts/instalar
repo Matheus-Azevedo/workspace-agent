@@ -4,8 +4,8 @@
 # Cada passo verifica primeiro e só faz o que falta. Correr de novo não estraga nada.
 #
 #   scripts/instalar               tudo, no terminal, com o app fechado
-#   scripts/instalar --app         o modo do botão Instalar: dependências, compilação
-#                                  e Electron do editor só são verificados
+#   scripts/instalar --app         o modo do botão Instalar: um editor já em uso só é
+#                                  verificado, não é trocado
 #   scripts/instalar --verificar   só verifica; não muda nada
 #   scripts/instalar --passos a,b  só esses passos
 #   scripts/instalar --lista       os passos: id, pede senha (1/0) e rótulo
@@ -18,7 +18,7 @@
 set -o pipefail
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-CODE_OSS="${WORKSPACE_AGENT_CODE_OSS:-$(dirname -- "$ROOT")/code-oss}"
+CODE_OSS="${WORKSPACE_AGENT_CODE_OSS:-$ROOT/.editor}"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}/workspace-agent"
 NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 BRANCH="workspace-agent"
@@ -44,7 +44,7 @@ label() {
     sistema) echo "Pacotes do sistema: ${PACKAGES[*]}" ;;
     venv) echo "Ambiente .venv desta cópia" ;;
     pacote) echo "workspace-agent e cursor-sdk no .venv" ;;
-    code-oss) echo "Editor em ../code-oss (VS Code com as mudanças de editor/)" ;;
+    code-oss) echo "Editor em .editor (VS Code com as mudanças de editor/)" ;;
     node) echo "Node da .nvmrc do editor" ;;
     pnpm) echo "pnpm pelo corepack" ;;
     dependencias) echo "Dependências do editor (pnpm install)" ;;
@@ -341,9 +341,10 @@ fix_pnpm() {
   (cd "$CODE_OSS" && PATH="$NODE_BIN:$PATH" COREPACK_ENABLE_DOWNLOAD_PROMPT=0 "$NODE_BIN/corepack" install)
 }
 
-# Pelo botão, a janela aberta usa o out/ e o node_modules do editor: só verifica.
+# Pelo botão, a janela aberta usa o out/ e o node_modules do editor: só verifica. Um editor
+# ainda sem Electron não está em uso, e pode ser montado com as janelas abertas.
 editor_step() {
-  if [ "$MODE" = app ]; then
+  if [ "$MODE" = app ] && [ -x "$CODE_OSS/.build/electron/code-oss" ]; then
     FAIL="$CLOSED_APP"
     return 1
   fi

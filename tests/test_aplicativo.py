@@ -12,12 +12,12 @@ from workspace_agent.application import (
     minimize,
     open_application,
 )
-from workspace_agent.core.editor_shell import contract
+from workspace_agent.__main__ import editor_has_left
 from workspace_agent.accounts.keys import write_key
 from workspace_agent.agent.sdk_run import RUNTIME, SDK_NAME
-from workspace_agent.network.tunnel import cloudflared_command
+from workspace_agent.core.editor_shell import contract
 from workspace_agent.desktop.window import EDITORS, default_extension_dir
-from workspace_agent.__main__ import editor_has_left
+from workspace_agent.network.tunnel import cloudflared_command
 from urllib.parse import urlparse
 
 from conftest import phone_gateway, with_credential

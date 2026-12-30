@@ -14,7 +14,7 @@ from workspace_agent.core.spaces import space_dir
 
 EDITORS = ("code-oss",)
 ELECTRON = Path(".build") / "electron" / "code-oss"
-# O que `../code-oss/scripts/code.sh` exporta antes de lançar o Electron.
+# O que o `scripts/code.sh` do editor exporta antes de lançar o Electron.
 DEV_ENV = {
     "NODE_ENV": "development",
     "VSCODE_DEV": "1",
@@ -97,11 +97,16 @@ def default_extension_dir() -> Path:
 
 
 def default_code_oss() -> Path:
-    """O clone do editor ao lado desta cópia, ou o que `WORKSPACE_AGENT_CODE_OSS` indicar."""
+    """O editor montado em `.editor`, ou o que `WORKSPACE_AGENT_CODE_OSS` indicar.
+
+    Até o instalador terminar a `.editor` (o Electron é o último passo), vale o `../code-oss` de quem veio do fork.
+    """
     override = os.environ.get("WORKSPACE_AGENT_CODE_OSS", "").strip()
     if override:
         return Path(override)
-    return Path(__file__).resolve().parents[4] / "code-oss"
+    root = Path(__file__).resolve().parents[3]
+    own, before = root / ".editor", root.parent / "code-oss"
+    return before if built_electron(own) is None and built_electron(before) is not None else own
 
 
 def built_electron(code_oss: Path) -> Path | None:

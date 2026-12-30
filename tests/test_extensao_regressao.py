@@ -13,8 +13,8 @@ import pytest
 
 from workspace_agent.core.copy_store import existing_cursor_id, put_account, put_extension_account, read_accounts
 from workspace_agent.core.domain import PROVIDERS, provider_from
-from workspace_agent.space.http import Listener
 from workspace_agent.machine.lobby import PROVIDER_LABELS
+from workspace_agent.space.http import Listener
 
 CURSOR_KEY = "crsr_ana_chave_123456"
 CLAUDE_KEY = "sk-ant-api03-chave-de-mentira-123456"

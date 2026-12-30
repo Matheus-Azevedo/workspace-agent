@@ -10,9 +10,9 @@ import pytest
 import fake_sdk
 from test_chat import _hold, _runs
 from workspace_agent.agent.chat import context_usage
-from workspace_agent.core.domain import RunLine
 from workspace_agent.agent.runs import RunRequest
 from workspace_agent.agent.sdk_run import CONTEXT_METHODS, SdkPort, parse_prompt_context
+from workspace_agent.core.domain import RunLine
 
 # Os números do screenshot do Cursor.
 _CATEGORIES = [

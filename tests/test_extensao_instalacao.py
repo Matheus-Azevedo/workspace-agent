@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
+from workspace_agent.claude.extension_install import ExtensionInstaller, UpdateLoop, update_phrase, version_phrase
 from workspace_agent.core.copy_store import EXTENSION_SETTINGS, ensure_editor_dir, put_extension_account
 from workspace_agent.core.domain import Folder
-from workspace_agent.claude.extension_install import ExtensionInstaller, UpdateLoop, update_phrase, version_phrase
 from workspace_agent.tools.gallery import (
     ExtensionRefused,
     claude_platform,

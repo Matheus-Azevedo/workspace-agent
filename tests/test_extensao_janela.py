@@ -16,10 +16,11 @@ from pathlib import Path
 import pytest
 
 from workspace_agent.core.copy_store import EXTENSION_SETTINGS, ensure_editor_dir
+from workspace_agent.desktop.window import default_code_oss
 
 ROOT = Path(__file__).resolve().parent.parent
 EXTENSION = ROOT / "editor-extension"
-SHELL_OUT = ROOT.parent / "code-oss" / "out/vs/workbench/contrib/workspaceAgent/browser/shell.contribution.js"
+SHELL_OUT = default_code_oss() / "out/vs/workbench/contrib/workspaceAgent/browser/shell.contribution.js"
 
 PROBE = r"""
 const Module = require("module");
@@ -220,7 +221,7 @@ def _probe(mode: str, tmp_path: Path, **extra: str) -> dict:
 def _shell_method(name: str) -> str:
     """O corpo de um método do `shell.contribution.js` compilado do fork (`pnpm run build-fast --client-only`)."""
     if not SHELL_OUT.is_file():
-        pytest.skip("../code-oss/out sem o shell compilado (rode `pnpm run build-fast --client-only` no clone)")
+        pytest.skip("sem o editor compilado")
     text = SHELL_OUT.read_text(encoding="utf-8")
     found = re.search(rf"\n  (?:get )?{re.escape(name)}\([^)]*\) \{{\n(.*?)\n  \}}\n", text, re.S)
     assert found, f"método {name} não está no shell compilado"

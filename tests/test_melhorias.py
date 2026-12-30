@@ -9,16 +9,16 @@ from workspace_agent.accounts import repos
 from workspace_agent.agent.chat import render_markdown, thread_view
 from workspace_agent.core.copy_store import put_account, servers_for_run
 from conftest import space_scope
-from workspace_agent.core.domain import Catalog, Folder, KeyGate, KeyRecord, LocalRun, RunLine
-from workspace_agent.space.editor_settings import EditorSettings
-from workspace_agent.core.folders import Folders
-from workspace_agent.tools.mcp_servers import Logins, run_servers
-from workspace_agent.network.phone import Phone
-from workspace_agent.tools.plugins import catalog, search
 from workspace_agent.agent.questions import Questions
 from workspace_agent.agent.runs import BUILD_PROMPT, Runs, absorb, coalesce
 from workspace_agent.agent.sdk_run import SdkPort, lines_from_delta, lines_from_message
+from workspace_agent.core.domain import Catalog, Folder, KeyGate, KeyRecord, LocalRun, RunLine
+from workspace_agent.core.folders import Folders
+from workspace_agent.network.phone import Phone
 from workspace_agent.network.tunnel import Tunnel
+from workspace_agent.space.editor_settings import EditorSettings
+from workspace_agent.tools.mcp_servers import Logins, run_servers
+from workspace_agent.tools.plugins import catalog, search
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = (ROOT / "editor-extension" / "configuracoes.html").read_text(encoding="utf-8")

@@ -10,9 +10,9 @@ import pytest
 from test_chat import _hold, _runs
 from workspace_agent.agent import terminals
 from workspace_agent.agent.chat import thread_view
-from workspace_agent.core.domain import SHELL_OUTPUT_LIMIT, RunLine
 from workspace_agent.agent.runs import absorb, coalesce, render_line
 from workspace_agent.agent.sdk_run import lines_from_delta, lines_from_message
+from workspace_agent.core.domain import SHELL_OUTPUT_LIMIT, RunLine
 
 BRIDGE = 100
 MARK = "marca-da-ponte"

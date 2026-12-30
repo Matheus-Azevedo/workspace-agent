@@ -19,11 +19,11 @@ from conftest import saved_records, saved_text, space_scope
 from test_chat import _hold, _runs
 from test_run import _Port
 from workspace_agent.agent import sdk_run
-from workspace_agent.core.copy_store import write_conversations
-from workspace_agent.core.domain import Folder, KeyGate, KeyRecord, LocalRun, RunLine
 from workspace_agent.agent import runs as runs_module
 from workspace_agent.agent.runs import CANCELLING, MESSAGES, QUEUE_DROPPED_MARK, RUN_FAILED, Runs, explain
 from workspace_agent.agent.sdk_run import RunStartError, SdkPort, classify
+from workspace_agent.core.copy_store import write_conversations
+from workspace_agent.core.domain import Folder, KeyGate, KeyRecord, LocalRun, RunLine
 
 KEY = "chave-secreta-abcdef"
 PROMPT = "refatora o módulo de pagamentos agora"

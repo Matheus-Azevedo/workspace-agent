@@ -37,3 +37,8 @@ O instalador SHALL montar o editor com a versão do VS Code escrita em `editor/V
 
 - **WHEN** a pasta do editor tem mudança não guardada
 - **THEN** o passo falha e nada nela muda
+
+#### Scenario: Editor antigo até o novo ficar pronto
+
+- **WHEN** a `.editor/` ainda não tem o Electron e existe um `../code-oss` compilado
+- **THEN** as janelas abrem com o `../code-oss`
