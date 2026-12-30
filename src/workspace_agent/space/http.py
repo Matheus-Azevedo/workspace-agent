@@ -16,7 +16,7 @@ from html import escape
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from workspace_agent.network.api_contract import API_HEADER, API_VERSION, IDENTITY, JSON_TYPE, error_body, split_version
+from workspace_agent.network.api_contract import API_HEADER, API_VERSION, IDENTITY, JSON_TYPE, app_version, error_body, split_version
 from workspace_agent.network.api_log import ORIGIN_TEST, TEST_HEADER, ApiLog, allowed_methods, origin_of
 from workspace_agent.space.editor_settings import EditorSettings
 from workspace_agent.space.settings.skills import machine_skill_roots
@@ -415,11 +415,13 @@ class HomeListener:
         tls: HouseTls | None = None,
         wifi_locked: Callable[[], bool] | None = None,
         lock_wifi: Callable[[], None] | None = None,
+        note_app: Callable[[str], None] | None = None,
     ) -> None:
         self.tls = tls
         # Depois do primeiro pedido cifrado pelo Wi-Fi, o Wi-Fi sem cifra deixa de ser atendido.
         self.wifi_locked = wifi_locked if wifi_locked is not None else (lambda: False)
         self.lock_wifi = lock_wifi if lock_wifi is not None else (lambda: None)
+        self.note_app = note_app if note_app is not None else (lambda _version: None)
         self.phone = phone
         self.router = router
         self.journal = journal
@@ -438,6 +440,15 @@ class HomeListener:
     def route(self, method: str, path: str, raw: bytes, query: str = "") -> tuple[int, str, str] | None:
         router = self.router
         return router(method, path, raw, query) if router is not None else None
+
+    def note_client(self, agent: str) -> None:
+        """Guarda a versão do app. Um defeito ao gravar não muda a resposta ao celular."""
+        version = app_version(agent)
+        if version:
+            try:
+                self.note_app(version)
+            except OSError:
+                return
 
     def _note_api(
         self, method: str, path: str, status: int, started: float, origin: str, raw: bytes, query: str, reason: str
@@ -500,6 +511,7 @@ class HomeListener:
                     return
                 if outside and self._secure() and not home.wifi_locked():
                     home.lock_wifi()
+                home.note_client(self.headers.get("User-Agent", ""))
                 if length is None:
                     self._reject(path, started, 400, BAD_REQUEST, 0)
                     return

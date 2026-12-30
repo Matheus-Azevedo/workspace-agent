@@ -55,7 +55,7 @@ from workspace_agent.claude.extension_account import (
 from workspace_agent.claude.extension_install import NOT_INSTALLED, ExtensionInstaller, version_phrase
 from workspace_agent.core.folders import Pick, default_pick
 from workspace_agent.tools.gallery import GalleryClient, OpenVsxClient
-from workspace_agent.machine.guide import GuideLink
+from workspace_agent.machine.guide import GuideLink, read_app_version
 from workspace_agent.space.http import REFUSED_BODY, credential_accepted
 from workspace_agent.desktop.installer import ADMIN, ASK, Installer
 from workspace_agent.accounts.keys import Confirmation, confirm_account
@@ -888,6 +888,7 @@ class Lobby:
     def _updates(self, action: dict[str, object]) -> dict[str, object]:
         """A página Atualizações. Só a parte dela volta, para não desmanchar um formulário aberto noutra."""
         found = self.updates.act(action)
+        found["app"] = read_app_version(self.root)
         latest = found["latest"]
         if found["status"] in ("new", "failed") and isinstance(latest, dict) and found["newer"]:
             version = str(latest["version"])

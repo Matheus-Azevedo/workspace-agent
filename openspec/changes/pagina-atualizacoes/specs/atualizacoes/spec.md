@@ -14,6 +14,11 @@ O Início SHALL ter a página Atualizações, com a versão instalada do program
 - **WHEN** a busca falha
 - **THEN** a página diz que não conseguiu procurar e mantém a data da última busca que deu certo
 
+#### Scenario: App do celular
+
+- **WHEN** o app conecta com o segredo certo e diz a versão dele
+- **THEN** a página mostra essa versão; com um app que não a diz, mostra «Não informada»
+
 ### Requirement: Atualizar com volta
 
 Atualizar SHALL preparar a versão nova ao lado da atual e trocar só no fim. SHALL NOT começar a troca com um espaço aberto ou uma run em curso, nem fechar a janela de um espaço pela pessoa. Se a preparação ou a primeira abertura falhar, a versão anterior SHALL continuar valendo.

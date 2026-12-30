@@ -211,7 +211,7 @@ function paginaAtualizacoes() {
       "off",
       "Sem conferir",
       "O computador só avisa. A instalação é feita no celular.",
-      linhasDeVersao([["Último a conectar", "Não informada"]]),
+      linhasDeVersao([["Último a conectar", found.app || "Não informada"]]),
       '<a class="novo" href="' + esc(found.appPage) + '">Abrir página do app</a>',
     ) +
     "</div>"

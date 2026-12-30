@@ -11,8 +11,11 @@ import pytest
 
 import telas
 from test_espacos import _lobby, _machine
+from test_guia import _guide, _raw
 from workspace_agent.machine import updates
+from workspace_agent.machine.guide import read_app_version
 from workspace_agent.machine.updates import Updates
+from workspace_agent.network.api_contract import app_version
 
 ADDRESS = updates.DOWNLOADS + "v0.2.0/versao.json"
 FILE = "workspace-agent-0.2.0-linux-x64.tar.gz"
@@ -245,3 +248,30 @@ def test_pagina_e_desenho_mostram_as_atualizacoes() -> None:
     )
     # As notas vêm da rede: entram como texto.
     assert "esc(notes)" in page and "esc(found.failure)" in page
+
+
+def test_a_pagina_mostra_a_versao_do_ultimo_app_a_conectar(tmp_path: Path) -> None:
+    machine = _machine(tmp_path)
+    lobby = _lobby(machine, updates=Updates(machine, copy=_copy(tmp_path), get=_github()))
+    assert lobby.apply({"action": "updates"})["updates"]["app"] == ""
+    guide = _guide(machine)
+
+    def ask(agent: str, secret: str) -> int:
+        header = f"Authorization: Bearer {secret}\r\nUser-Agent: {agent}\r\n"
+        return _raw(guide.home.host, guide.home.port, "GET", "/v1/pastas", header)[0]
+
+    try:
+        # Sem o segredo, o que o pedido diz não vale.
+        assert ask("cloud-agent/9.9.9", "wsa_errado") == 401 and read_app_version(machine) == ""
+        assert ask("okhttp/4.12.0", guide.phone.secret) == 200 and read_app_version(machine) == ""
+        assert ask("cloud-agent/0.1.0", guide.phone.secret) == 200
+        assert lobby.apply({"action": "updates"})["updates"]["app"] == "0.1.0"
+        assert ask("cloud-agent/0.2.0", guide.phone.secret) == 200
+    finally:
+        guide.stop()
+    assert read_app_version(machine) == "0.2.0"
+
+
+@pytest.mark.parametrize("agent", ["", "cloud-agent", "cloud-agent/1.2", "cloud-agent/<b>1</b>", "x cloud-agent/1.2.3"])
+def test_so_a_forma_combinada_diz_a_versao_do_app(agent: str) -> None:
+    assert app_version(agent) == "" and app_version("cloud-agent/1.2.3") == "1.2.3"

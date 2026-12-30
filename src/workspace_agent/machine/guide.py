@@ -154,6 +154,12 @@ def _write_json(path: Path, payload: dict[str, object]) -> None:
     spaces._atomic(path, (json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8"), 0o600)
 
 
+def read_app_version(root: Path) -> str:
+    """A versão do último app que conectou, para a página Atualizações."""
+    found = _read_json(root / GUIDE_FILE).get("app")
+    return found if isinstance(found, str) else ""
+
+
 def read_phone_choice(root: Path) -> ModelChoice | None:
     """A escolha de modelo do celular, gravada em `guia.json`. `None` se o celular nunca escolheu."""
     raw = _read_json(root / GUIDE_FILE).get("modelo")
@@ -683,6 +689,7 @@ class GuideState:
     def __init__(self, root: Path) -> None:
         self.path = root / GUIDE_FILE
         self._wifi_locked: bool | None = None
+        self._app = ""
         self._lock = threading.Lock()
 
     def update(self, **fields: object) -> None:
@@ -703,6 +710,12 @@ class GuideState:
     def lock_wifi(self, on: bool) -> None:
         self._wifi_locked = on
         self.update(wifiCifrado=True if on else None)
+
+    def note_app(self, version: str) -> None:
+        """A versão do último app a conectar. Só grava quando muda: o app pede a toda hora."""
+        if version != self._app:
+            self.update(app=version)
+            self._app = version
 
     def phone_choice(self) -> ModelChoice | None:
         return read_phone_choice(self.path.parent)
@@ -784,6 +797,7 @@ class Guide:
                     tls=self._house_tls(),
                     wifi_locked=self.state.wifi_locked,
                     lock_wifi=self._lock_wifi,
+                    note_app=self.state.note_app,
                 )
             except OSError:
                 # A porta está com outro programa: o guia avisa e continua para o Início.

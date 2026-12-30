@@ -7,6 +7,7 @@ anterior e continua com o erro em texto. O corpo de uma resposta boa é o mesmo 
 from __future__ import annotations
 
 import json
+import re
 
 from workspace_agent.core.domain import RETIRED_NOTE
 
@@ -14,6 +15,8 @@ API_VERSION = "1"
 API_HEADER = "X-Workspace-Agent-Api"
 PREFIX = "/v1"
 IDENTITY = "/identidade"
+# O app diz a versão dele no `User-Agent` de cada pedido.
+_APP = re.compile(r"cloud-agent/(\d{1,6}\.\d{1,6}\.\d{1,6})(?: .*)?", re.ASCII)
 JSON_TYPE = "application/json; charset=utf-8"
 
 BY_STATUS = {
@@ -53,6 +56,12 @@ BY_TEXT = {
     "O espaço não respondeu.": "space_unreachable",
     "A run não começou.": "run_not_started",
 }
+
+
+def app_version(agent: str) -> str:
+    """A versão no `User-Agent` do app. Vazio se quem pede é outro programa ou um app que ainda não a diz."""
+    found = _APP.fullmatch(agent)
+    return found[1] if found else ""
 
 
 def split_version(path: str) -> tuple[bool, str]:
