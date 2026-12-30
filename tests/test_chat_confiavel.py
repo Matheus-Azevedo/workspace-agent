@@ -596,7 +596,7 @@ def test_run_segunda_acao_no_mesmo_agente_devolve_409(stack, monkeypatch: pytest
     thread = threading.Thread(target=lambda: answers.update(first=runs.send(agent, "um", delivery="steer")))
     thread.start()
     try:
-        assert _until(lambda: agent in runs._inflight)
+        assert _until(lambda: agent in runs.state.inflight)
         started = time.monotonic()
         second = runs.send(agent, "dois", delivery="steer")
         assert time.monotonic() - started < 0.5
@@ -605,7 +605,7 @@ def test_run_segunda_acao_no_mesmo_agente_devolve_409(stack, monkeypatch: pytest
         thread.join(timeout=5)
     assert answers["first"].body == MESSAGES["timeout"]  # type: ignore[attr-defined]
     # Passada a chamada, o agente volta a aceitar ação.
-    assert agent not in runs._inflight
+    assert agent not in runs.state.inflight
 
 
 def test_run_estado_livre_enquanto_o_open_pendura() -> None:
@@ -687,7 +687,7 @@ def test_run_cancelar_duas_vezes_no_mesmo_agente_devolve_409(stack, monkeypatch:
     thread = threading.Thread(target=lambda: answers.update(first=runs.cancel(agent, run)))
     thread.start()
     try:
-        assert _until(lambda: agent in runs._cancelling)
+        assert _until(lambda: agent in runs.state.cancelling)
         second = runs.cancel(agent, run)
         assert second.status == 409 and second.body == CANCELLING
     finally:
@@ -697,9 +697,9 @@ def test_run_cancelar_duas_vezes_no_mesmo_agente_devolve_409(stack, monkeypatch:
 
 
 def test_run_estado_reentrante_solta_e_retoma_a_profundidade() -> None:
-    from workspace_agent.agent.runs import _State
+    from workspace_agent.agent.run_state import StateLock
 
-    state = _State()
+    state = StateLock()
     other = threading.Event()
 
     def grab() -> None:
@@ -852,13 +852,13 @@ def test_run_flush_marca_o_agente_enquanto_continua() -> None:
 
     class _Watch(_Port):
         def send(self, agent_id: str, prompt: str) -> str:
-            seen["inflight"] = agent_id in runs._inflight
+            seen["inflight"] = agent_id in runs.state.inflight
             return super().send(agent_id, prompt)
 
     runs.port = _Watch()
     runs._flush_followups(item)
     assert seen == {"inflight": True}
-    assert "agent-1" not in runs._inflight
+    assert "agent-1" not in runs.state.inflight
     assert runs.board.active("agent-1") is not None
 
 
@@ -893,9 +893,9 @@ def test_run_flush_com_run_ativa_devolve_a_fila_a_ela() -> None:
 def test_run_flush_com_envio_em_curso_deixa_a_fila_para_o_envio() -> None:
     runs, port = _runs()
     old = _queued(_hold(runs, "agent-1", "repo", "pessoal", "pedido"))
-    runs._inflight.add("agent-1")
+    runs.state.inflight.add("agent-1")
     runs._flush_followups(old)
-    runs._inflight.discard("agent-1")
+    runs.state.inflight.discard("agent-1")
     assert port.sent == [] and old.pending_followups == ["depois"]
     # O envio do usuário adota a fila ao abrir a run.
     assert runs.send("agent-1", "pedido novo").status == 201

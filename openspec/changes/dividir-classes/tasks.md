@@ -12,7 +12,7 @@
 - [x] 2.2 Desenho da divisão
 - [x] 2.3 Teste de várias conversas ao mesmo tempo, passando com o código de hoje
 - [x] 2.4 `transcript` e os tipos
-- [ ] 2.5 `RunState`, `RunRoots` e `ContextSources`
+- [x] 2.5 `RunState`, `RunRoots` e `ContextSources`
 - [ ] 2.6 `ChatTabs`, `ModelChoice` e `RunQuestions`
 - [ ] 2.7 `EditorChat`
 - [ ] 2.8 `Conversations`, `Rewriter` e `Reattacher`

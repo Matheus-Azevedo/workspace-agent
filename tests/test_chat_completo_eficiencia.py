@@ -32,7 +32,8 @@ from workspace_agent.core.copy_store import (
     read_conversations,
     write_conversations,
 )
-from workspace_agent.agent.runs import Runs, SOURCES_TTL
+from workspace_agent.agent.context_sources import SOURCES_TTL
+from workspace_agent.agent.runs import Runs
 from workspace_agent.core.domain import RunLine
 from workspace_agent.space.http import Listener
 
@@ -364,7 +365,7 @@ def test_editor_document_nao_faz_es_com_a_trava() -> None:
 
     def watch(real: Callable[..., object]) -> Callable[..., object]:
         def wrapped(*args: object) -> object:
-            owned.append(runs._state._lock._is_owned())  # type: ignore[attr-defined]
+            owned.append(runs.state.lock._lock._is_owned())  # type: ignore[attr-defined]
             return real(*args)
 
         return wrapped
@@ -435,7 +436,7 @@ def test_acao_com_fontes_vencidas_nao_espera_a_releitura(monkeypatch: pytest.Mon
         time.sleep(1.0)
         return [SimpleNamespace(name="/novo", label="Novo")]
 
-    monkeypatch.setattr("workspace_agent.agent.runs.listed_commands", slow)
+    monkeypatch.setattr("workspace_agent.agent.context_sources.listed_commands", slow)
     now[0] += SOURCES_TTL + 0.1
     started = time.monotonic()
     opened = runs.editor_act({"action": "new"})
@@ -469,7 +470,7 @@ def test_invalidar_durante_a_leitura_nao_guarda_o_velho() -> None:
     runs.invalidate_sources()
     release.set()
     reader.join(5)
-    assert runs._read_sources()["models"] == ["novo"]
+    assert runs.sources.read()["models"] == ["novo"]
 
 
 def test_editor_act_devolve_o_estado_pos_acao() -> None:

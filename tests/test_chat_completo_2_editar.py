@@ -199,7 +199,7 @@ def test_editar_run_em_curso_409() -> None:
 def test_editar_durante_o_cancelar_e_recusado() -> None:
     runs, port = _edit_runs()
     _talk(runs)
-    runs._cancelling.add("agent-1")
+    runs.state.cancelling.add("agent-1")
     outcome = runs.edit("agent-1", _user_at(runs, "agent-1", 1), "segunda pergunta", "novo texto")
     assert outcome.status == 409 and outcome.body == CANCELLING
     assert port.opened == []
@@ -337,7 +337,7 @@ def test_editar_falha_da_porta_nao_trunca() -> None:
     assert outcome.status == 502 and "SEGREDO" not in outcome.body
     assert _snapshot(runs, "agent-1") == before
     assert runs.board.knows("agent-1") and not runs.board.knows("agent-novo-1")
-    assert runs.retired == set() and runs._inflight == set()
+    assert runs.retired == set() and runs.state.inflight == set()
     document = runs.editor_act(
         {"action": "edit", "line": _user_at(runs, "agent-1", 1), "original": "segunda pergunta", "text": "texto novo"}
     )
@@ -359,7 +359,7 @@ def test_editar_fio_mudou_durante_o_open_nao_troca_o_agente() -> None:
     outcome = runs.edit("agent-1", second, "segunda pergunta", "texto novo")
     assert outcome.status == 409 and outcome.body == EDIT_CHANGED
     assert runs.board.knows("agent-1") and not runs.board.knows("agent-novo-1")
-    assert runs.retired == set() and runs._inflight == set()
+    assert runs.retired == set() and runs.state.inflight == set()
     assert "texto novo" not in [line.text for line in runs.board.thread("agent-1")]
 
 
@@ -594,7 +594,7 @@ def test_editar_falha_do_sdk_nao_trunca(stack) -> None:
     outcome = runs.edit("agent-velho", _user_at(runs, "agent-velho", 1), "segunda pergunta", "texto novo")
     assert outcome.status == 502 and outcome.body == MESSAGES["network"] and "SEGREDO" not in outcome.body
     assert _snapshot(runs, "agent-velho") == before
-    assert runs.retired == set() and runs._inflight == set()
+    assert runs.retired == set() and runs.state.inflight == set()
 
 
 def test_editar_prazo_open_nao_muda_o_fio(stack, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -608,7 +608,7 @@ def test_editar_prazo_open_nao_muda_o_fio(stack, monkeypatch: pytest.MonkeyPatch
     outcome = runs.edit("agent-velho", _user_at(runs, "agent-velho", 1), "segunda pergunta", "texto novo")
     assert outcome.status == 502 and outcome.body == MESSAGES["timeout"]
     assert _snapshot(runs, "agent-velho") == before
-    assert runs.board.knows("agent-velho") and runs.retired == set() and runs._inflight == set()
+    assert runs.board.knows("agent-velho") and runs.retired == set() and runs.state.inflight == set()
     write_conversations(tmp_path, runs, "ana", (KEY,))
     assert saved_text(tmp_path) == stored
 
@@ -639,7 +639,7 @@ def test_editar_cancelar_noutra_conversa_com_open_pendurado(stack, monkeypatch: 
     assert stopped.status == 200 and quick < 0.8
     assert answers["edit"].body == MESSAGES["timeout"]  # type: ignore[attr-defined]
     assert runs.board.knows("agent-velho") and _snapshot(runs, "agent-velho") == before
-    assert runs._inflight == set() and runs._cancelling == set()
+    assert runs.state.inflight == set() and runs.state.cancelling == set()
 
 
 def test_editar_duas_acoes_no_mesmo_agente_409_enviando(stack, monkeypatch: pytest.MonkeyPatch) -> None:

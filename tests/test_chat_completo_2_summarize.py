@@ -93,7 +93,7 @@ def test_summarize_grava_a_linha_summary(stack, tmp_path: Path) -> None:
     again, _plain = _runs("ana")
     again.restore(tmp_path / "conversations.json")
     assert _summaries(again, agent) == ["resumo X"]
-    assert runs._inflight == set() and runs._summarizing == set()
+    assert runs.state.inflight == set() and runs.state.summarizing == set()
 
 
 def test_summarize_reabre_o_agente_salvo_depois_do_reinicio(stack, tmp_path: Path) -> None:
@@ -216,7 +216,7 @@ def test_summarize_prazo_nao_barra_o_cancelar(stack, monkeypatch: pytest.MonkeyP
     assert quick < 0.8
     assert answers["summarize"].body == MESSAGES["timeout"]  # type: ignore[attr-defined]
     assert _summaries(runs, first) == []
-    assert runs._inflight == set() and runs._summarizing == set()
+    assert runs.state.inflight == set() and runs.state.summarizing == set()
 
 
 def test_summarize_segura_o_inflight_e_recusa_o_envio_do_mesmo_agente() -> None:
@@ -252,7 +252,7 @@ def test_summarize_run_em_curso_recusada() -> None:
 
 def test_summarize_durante_o_cancelar_e_recusado() -> None:
     runs, port, _item = _with_summary()
-    runs._cancelling.add("agent-1")
+    runs.state.cancelling.add("agent-1")
     assert runs.summarize("agent-1").status == 409
     assert port.summarized == []
 
@@ -315,7 +315,7 @@ def test_summarize_falha_da_porta_vira_erro_e_o_fio_nao_muda() -> None:
     document = runs.editor_act({"action": "summarize"})
     assert document["error"] == MESSAGES["limit"] + " Tente de novo em 30 s."
     assert _snapshot(runs, "agent-1") == before
-    assert runs._inflight == set() and runs._summarizing == set()
+    assert runs.state.inflight == set() and runs.state.summarizing == set()
 
 
 # -- 2.4 (backend): menu `/` -------------------------------------------------------------------------

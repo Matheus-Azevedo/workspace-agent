@@ -460,7 +460,7 @@ def _start_locked(
             }
             return {
                 "skillsText": skills_listing(skills),
-                "rulesText": rules_text(runs._root_paths()),
+                "rulesText": rules_text(runs.roots.paths()),
                 "toolsText": tools_listing_text(skills),
                 "mcpText": json.dumps(shown, sort_keys=True) if shown else "",
             }

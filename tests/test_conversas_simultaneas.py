@@ -44,7 +44,7 @@ class _SlowPort:
 
     def _call(self, name: str) -> None:
         assert self.runs is not None
-        if self.runs._state._depth():
+        if self.runs.state.lock._depth():
             self.faults.append(f"{name} com o estado travado")
         time.sleep(random.uniform(0.0005, 0.003))
 
@@ -185,8 +185,8 @@ def test_conversas_ao_mesmo_tempo_nao_travam_nem_se_misturam(seed: int) -> None:
 
     def busy() -> bool:
         # Entre o fim de uma run e a próxima da fila, o quadro fica sem run em curso: o envio ainda está marcado.
-        with runs._state:
-            return runs.board.any_running() or bool(runs._inflight)
+        with runs.state.lock:
+            return runs.board.any_running() or bool(runs.state.inflight)
 
     limit = time.monotonic() + DEADLINE
     chats = [watch(chat, index) for index in range(CHATS)]
@@ -204,7 +204,7 @@ def test_conversas_ao_mesmo_tempo_nao_travam_nem_se_misturam(seed: int) -> None:
     assert not any(thread.is_alive() for thread in readers), "uma leitura travou"
     assert port.faults == []
     assert not runs.board.any_running()
-    assert not runs._inflight and not runs._cancelling
+    assert not runs.state.inflight and not runs.state.cancelling
 
     assert len(port.owner) == CHATS
     repeated = [text for text, count in Counter(port.received).items() if count > 1]

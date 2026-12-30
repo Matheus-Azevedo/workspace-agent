@@ -14,7 +14,7 @@ import pytest
 
 from conftest import saved_records
 from test_chat import _hold, _runs
-from workspace_agent.agent.runs import Changes
+from workspace_agent.agent.run_state import Changes
 from workspace_agent.core.copy_store import ConversationWriter, write_conversations
 
 SECRET_TEXT = "CONTEUDO-SECRETO-DA-CONVERSA"
