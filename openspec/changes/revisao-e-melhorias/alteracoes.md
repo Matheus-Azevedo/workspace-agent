@@ -96,3 +96,9 @@ O menu lateral do Início também passa a ter a altura da janela e fica parado q
 ## 2026-12-30 — a página Celular no padrão do Início
 
 Celular era a única página sem título, numa coluna central e com os botões à esquerda. Passa a ter o cabeçalho das outras e três cartões: Cabo e Wi-Fi, Túnel e Guia. Cada um mostra o estado dele, e os avisos aparecem dentro do cartão a que se referem. As ações e as confirmações não mudam. O endereço da casa ganha Copiar.
+
+## 2026-12-30 — as páginas do Início rolam do mesmo jeito
+
+Com muitos espaços, só Espaços rolava a janela inteira: a barra de rolagem estreitava a página e o menu tremia no fim. O Início passa a ter sempre a altura da janela, e só o conteúdo ao lado do menu rola, com o espaço da barra reservado. O título fica no mesmo ponto nas quatro páginas, e trocar de página começa do alto.
+
+Espaços ainda passava da janela com sete espaços. O caminho do diretório fica numa linha, com `~` no lugar da pasta pessoal e o inteiro no `title`, e «Dados da versão anterior» sem conversa a trazer ocupa uma linha. Quando a lista não cabe mesmo assim, o título e os botões da página ficam à vista.

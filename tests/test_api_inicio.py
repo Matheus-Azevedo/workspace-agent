@@ -252,6 +252,6 @@ def test_pagina_e_desenho_mostram_a_api() -> None:
 def test_a_api_cabe_na_janela_e_as_listas_rolam() -> None:
     page = (ROOT / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
     design = (ROOT / "docs" / "design" / "inicio.html").read_text(encoding="utf-8")
-    assert ".inicio:has(.api-duas) {\n          height: calc(100vh / var(--z));" in page
+    assert ".inicio-body:has(.api-duas) {" in page
     assert page.count('<div class="api-rola">') == design.count('<div class="api-rola">') == 2
     assert page.index("const volta = rolagemApi();") < page.index("corpo.innerHTML = html;") < page.index("volta();")

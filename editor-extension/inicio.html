@@ -49,7 +49,8 @@
         zoom: var(--z);
         display: grid;
         grid-template-columns: clamp(180px, 15vw, 240px) minmax(0, 1fr);
-        min-height: calc(100vh / var(--z));
+        grid-template-rows: minmax(0, 1fr);
+        height: calc(100vh / var(--z));
       }
       @media (min-width: 1600px) {
         .inicio {
@@ -70,11 +71,6 @@
         display: flex;
         flex-direction: column;
         gap: 2px;
-        /* Da altura da janela e parado: o estado do guia não muda de lugar com o tamanho da página. */
-        position: sticky;
-        top: 0;
-        align-self: start;
-        height: calc(100vh / var(--z));
         overflow: auto;
         padding: 14px 8px;
         background: var(--soft);
@@ -121,6 +117,16 @@
       }
       #dados-antigos {
         margin-top: 28px;
+      }
+      #dados-antigos.vazio {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        margin-top: 20px;
+      }
+      #dados-antigos.vazio .hint {
+        margin: 0;
       }
       .mig {
         width: 100%;
@@ -184,9 +190,12 @@
         padding-left: 18px;
         font-size: 12px;
       }
+      /* Só o conteúdo rola, em todas as páginas. O espaço da barra fica reservado: a largura não muda. */
       .inicio-body {
         padding: 28px 32px;
         min-width: 0;
+        overflow: auto;
+        scrollbar-gutter: stable;
       }
       .inicio-body h2 {
         font-size: 20px;
@@ -204,6 +213,17 @@
         align-items: flex-start;
         justify-content: space-between;
         gap: 12px;
+      }
+      /* O título e os botões da página ficam à vista quando o conteúdo rola. */
+      .inicio-body > .head-row {
+        position: sticky;
+        top: -28px;
+        z-index: 2;
+        background: var(--bg);
+      }
+      .inicio-body > .head-row:first-child {
+        margin-top: -28px;
+        padding-top: 28px;
       }
       .work {
         padding: 10px 12px;
@@ -285,7 +305,7 @@
         position: absolute;
         top: calc(50% + 18px);
         right: 12px;
-        z-index: 1;
+        z-index: 3;
         width: 220px;
         padding: 4px;
         background: var(--soft);
@@ -491,6 +511,14 @@
       .grade .espaco small {
         margin-top: 2px;
         overflow-wrap: anywhere;
+      }
+      .grade .espaco .caminho {
+        display: flex;
+        white-space: pre;
+      }
+      .caminho > span:first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .grade .espaco .acts {
         grid-column: 2;
@@ -698,14 +726,9 @@
       }
       /* A API cabe na janela: quem rola são as duas listas. Em janela estreita, a página rola. */
       @media (min-width: 1241px) {
-        .inicio:has(.api-duas) {
-          height: calc(100vh / var(--z));
-        }
         .inicio-body:has(.api-duas) {
           display: flex;
           flex-direction: column;
-          padding-block: 20px;
-          overflow: auto;
         }
         .inicio-body:has(.api-duas) > * {
           flex: none;
@@ -1034,11 +1057,17 @@
               '">Criar espaço</button></td></tr>',
           )
           .join("");
-        const table = pairs.length
-          ? '<table class="mig"><tr><th>Conta</th><th>Pasta</th><th>Conversas</th><th></th></tr>' +
-            rows +
-            "</table>"
-          : '<p class="hint">Nenhuma conversa antiga ficou sem espaço.</p>';
+        // Sem conversa a trazer, uma linha basta: o bloco inteiro empurraria a página para fora da janela.
+        if (!pairs.length) {
+          return (
+            '<section class="vazio" id="dados-antigos"><p class="hint">Dados da versão anterior: nenhuma conversa antiga ficou sem espaço.</p>' +
+            '<button class="fechar" type="button" data-go="discardOld">Descartar dados antigos</button></section>'
+          );
+        }
+        const table =
+          '<table class="mig"><tr><th>Conta</th><th>Pasta</th><th>Conversas</th><th></th></tr>' +
+          rows +
+          "</table>";
         return (
           '<section class="bloco" id="dados-antigos"><h2>Dados da versão anterior</h2>' +
           '<p class="hint">As conversas de cada par de conta e pasta entram no espaço que você criar com eles. O que nenhum espaço trouxer continua guardado.</p>' +
@@ -1093,6 +1122,10 @@
           '<div class="acts"><button class="novo" type="button" id="cancelar">Cancelar</button>' +
           '<button class="fechar" type="button" id="confirmar-descartar">Descartar dados antigos</button></div></div>'
         );
+      }
+      // O caminho inteiro fica no `title`.
+      function caminhoCurto(path) {
+        return path.replace(/^\/home\/[^/]+(?=\/|$)/, "~");
       }
       function linha(item) {
         const first = item.folders[0] ? item.folders[0].path : "";
@@ -1152,10 +1185,13 @@
           esc(item.name) +
           "</b>" +
           account +
-          '<small class="mono">' +
-          esc(first) +
+          '<small class="mono caminho" title="' +
+          esc(first + more) +
+          '"><span>' +
+          esc(caminhoCurto(first)) +
+          "</span><span>" +
           esc(more) +
-          '</small></div><div class="acts">' +
+          '</span></small></div><div class="acts">' +
           state +
           main +
           stop +
@@ -2069,6 +2105,7 @@
         nav.querySelectorAll("[data-page]").forEach((button) => {
           button.addEventListener("click", () => {
             page = button.getAttribute("data-page");
+            corpo.scrollTop = 0;
             view = { kind: "list" };
             menu = "";
             apiToast = null;

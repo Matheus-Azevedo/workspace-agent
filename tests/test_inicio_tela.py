@@ -75,11 +75,14 @@ def test_pagina_e_desenho_usam_cartoes_na_largura_toda() -> None:
     assert "Nenhuma conta ainda." in page
 
 
-def test_o_estado_do_guia_fica_no_mesmo_lugar_em_todas_as_paginas() -> None:
+def test_so_o_conteudo_rola_em_todas_as_paginas() -> None:
     page = (ROOT / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
-    nav = page.split(".inicio-nav {", 1)[1].split("}", 1)[0]
-    for rule in ("position: sticky;", "align-self: start;", "height: calc(100vh / var(--z));"):
-        assert rule in nav
+    window = page.split("      .inicio {", 1)[1].split("}", 1)[0]
+    body = page.split("      .inicio-body {", 1)[1].split("}", 1)[0]
+    assert "\n        height: calc(100vh / var(--z));" in window
+    assert "overflow: auto;" in body and "scrollbar-gutter: stable;" in body
+    assert "padding-block" not in page
+    assert "min-height: calc(100vh" not in page
 
 
 def test_celular_tem_titulo_e_cartoes_como_as_outras_paginas() -> None:
@@ -90,6 +93,14 @@ def test_celular_tem_titulo_e_cartoes_como_as_outras_paginas() -> None:
         assert text in " ".join(page.split()) and text in " ".join(design.split())
     for button, field in (("copiar-casa", "endereco-casa"), ("copiar-segredo", "segredo"), ("copiar-endereco", "endereco-tunel")):
         assert f'on("{button}", () => copiar("{field}"));' in page
+
+
+def test_espacos_nao_gasta_altura_a_toa() -> None:
+    page = (ROOT / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
+    # Caminho numa linha só, com o inteiro no `title`; dados antigos sem conversa ocupam uma linha.
+    assert 'class="mono caminho" title="' in page
+    assert '<section class="vazio" id="dados-antigos">' in page
+    assert ".inicio-body > .head-row {\n        position: sticky;" in page
 
 
 def test_o_fork_nao_trava_o_tamanho_do_inicio() -> None:

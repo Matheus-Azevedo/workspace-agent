@@ -97,6 +97,7 @@
 - [x] 16.1 O Início usa a largura toda da janela: espaços e contas em cartões, com o número de colunas pela largura, e a página cresce na mesma proporção em tela larga. Formulários ficam numa coluna de até 760 px no centro.
 - [x] 16.2 A janela do Início abre maximizada, com a barra de título. Só o modo gravado muda; tamanho, posição e zoom ficam. A janela de um espaço continua com o tamanho dela.
 - [x] 16.3 A página Celular segue as outras: título, um cartão por assunto na largura da janela, o estado no alto de cada cartão e Copiar ao lado de cada campo.
+- [x] 16.4 As quatro páginas têm o título, a largura e o menu no mesmo lugar. Só o conteúdo rola, e trocar de página começa do alto.
 
 ## 17. Reiniciar a janela
 

@@ -487,6 +487,14 @@
         margin-top: 2px;
         overflow-wrap: anywhere;
       }
+      .grade .espaco .caminho {
+        display: flex;
+        white-space: pre;
+      }
+      .caminho > span:first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
       .grade .espaco .acts {
         grid-column: 2;
         flex-wrap: wrap;
@@ -747,8 +755,11 @@
                   <div>
                     <b>workspace-acme</b>
                     <small>Ana · ana@acme.example</small>
-                    <small class="mono"
-                      >/home/ana/dev/Acme/acme-direct · mais 2 diretórios</small
+                    <small
+                      class="mono caminho"
+                      title="/home/ana/dev/Acme/acme-direct · mais 2 diretórios"
+                      ><span>~/dev/Acme/acme-direct</span
+                      ><span> · mais 2 diretórios</span></small
                     >
                   </div>
                   <div class="acts">
@@ -762,7 +773,9 @@
                   <div>
                     <b>pessoal</b>
                     <small>Ana · ana@example.com</small>
-                    <small class="mono">/home/ana/dev/loja-api</small>
+                    <small class="mono caminho" title="/home/ana/dev/loja-api"
+                      ><span>~/dev/loja-api</span><span></span
+                    ></small>
                   </div>
                   <div class="acts">
                     <span class="estado"><i class="ponto"></i>Sem janela, atendendo o celular</span>
@@ -776,8 +789,11 @@
                   <div>
                     <b>workspace-orion</b>
                     <small>Ana · ana@orion.example</small>
-                    <small class="mono"
-                      >/home/ana/dev/Orion/loja_virtual_exemplo · mais 1 diretório</small
+                    <small
+                      class="mono caminho"
+                      title="/home/ana/dev/Orion/loja_virtual_exemplo · mais 1 diretório"
+                      ><span>~/dev/Orion/loja_virtual_exemplo</span
+                      ><span> · mais 1 diretório</span></small
                     >
                   </div>
                   <div class="acts">
