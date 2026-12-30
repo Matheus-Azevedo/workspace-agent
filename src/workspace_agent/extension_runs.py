@@ -1,8 +1,8 @@
 """O lado do celular num espaço com extensão do Claude: só leitura (D6). Sem SDK, sem socket, sem segredo gravado.
 
 `ExtensionReadOnly` tem a mesma interface de leitura de `Runs` (`list_folders`, `list_conversations`, `list_commands`,
-`follow`, `scope`, `settle`, `close`), mas lê as sessões que a extensão gravou, pelo leitor de `extension_sessions`, e
-recusa tudo o que escreve (`create`, `send`, `cancel`) com `409` e a frase fixa `READ_ONLY`. Nenhum prompt chega
+`follow`, `pending_question`, `scope`, `settle`, `close`), mas lê as sessões que a extensão gravou, pelo leitor de `extension_sessions`, e
+recusa tudo o que escreve (`create`, `send`, `cancel`, `answer_question`) com `409` e a frase fixa `READ_ONLY`. Nenhum prompt chega
 aqui: a recusa não lê o texto nem toca o disco.
 """
 
@@ -94,7 +94,14 @@ class ExtensionReadOnly:
         lines.append(RunLine("status", state="finished"))
         return _text(200, "\n".join(render_line(line) for line in lines) + "\n")
 
+    def pending_question(self, agent_id: str) -> Outcome:
+        """A pergunta da extensão fica na janela dela: para o celular não há pergunta."""
+        return _text(204, "")
+
     # Escrita: sempre recusada
+
+    def answer_question(self, agent_id: str, payload: dict[str, object]) -> Outcome:
+        return _text(409, READ_ONLY)
 
     def create(self, folder_name: str, prompt: str, phone_choice: object | None = None) -> Outcome:
         return _text(409, READ_ONLY)

@@ -82,6 +82,7 @@ def lan_ipv4() -> str | None:
 
 _RUN = re.compile(r"^/runs/([^/]+)/([^/]+)$")
 _RUN_CANCEL = re.compile(r"^/runs/([^/]+)/([^/]+)/cancel$")
+_QUESTION = re.compile(r"^/runs/([^/]+)/pergunta$")
 _AGENT = re.compile(r"^/runs/([^/]+)$")
 
 _TUNNEL_URL = re.compile(r"https://[^\s\"']*trycloudflare\.com[^\s\"']*")
@@ -209,6 +210,9 @@ class PhoneRoutes:
         runs = self.runs
         if runs is None:
             return None
+        if method in {"GET", "POST"} and (match := _QUESTION.fullmatch(path)):
+            # Antes de `/runs/{a}/{r}`, que também casa. Fora do diário comum: o texto da pergunta não entra em Logs.
+            return self._question(runs, method, match.group(1), raw)
         folder = ""
         prompt = ""
         if method == "GET" and path == "/pastas":
@@ -238,6 +242,17 @@ class PhoneRoutes:
             if prompt.strip():
                 self._hidden.append(prompt.strip())
             self._note_run(method, path, outcome.status, outcome.body, folder)
+        return outcome.status, outcome.body, outcome.content_type
+
+    def _question(self, runs: Runs | ExtensionReadOnly, method: str, agent_id: str, raw: bytes) -> tuple[int, str, str]:
+        if method == "GET":
+            outcome = runs.pending_question(agent_id)
+        else:
+            payload = _json_payload(raw)
+            outcome = runs.answer_question(agent_id, payload)
+            if outcome.status == 200 and self.journal is not None:
+                done = "pulada" if payload.get("skip") is True else "respondida"
+                self.journal.record(f"Pergunta {done} pelo celular.", part="Run")
         return outcome.status, outcome.body, outcome.content_type
 
     def _own_name(self, space_id: object) -> str:

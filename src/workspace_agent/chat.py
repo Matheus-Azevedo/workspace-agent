@@ -1677,4 +1677,6 @@ def _answered(line: object) -> str:
         rows.append(
             f'<p>{html.escape(prompt)}</p><p class="ask-answer">{html.escape(answer or "Sem resposta")}</p>'
         )
+    if extra.get("phone") is True:
+        rows.append(f"<p>{'Pulada' if skipped else 'Respondida'} pelo celular</p>")
     return '<div class="ask done">' + "".join(rows) + "</div>"

@@ -27,6 +27,7 @@ from workspace_agent.domain import RETIRED_NOTE, Space, is_extension, is_retired
 from workspace_agent.editor_settings import CLOUDFLARED_ASK, CLOUDFLARED_COPY
 from workspace_agent.http import (
     _AGENT,
+    _QUESTION,
     _RUN,
     _RUN_CANCEL,
     HOME_PORT,
@@ -403,6 +404,8 @@ class GuideRoutes:
             return self._commands(query)
         if method == "POST" and path == "/runs":
             return self._create(raw)
+        if method in {"GET", "POST"} and (match := _QUESTION.fullmatch(path)):
+            return self._agent(match.group(1), method, path, query, raw, SPACE_FAILED)
         if method == "GET" and (match := _RUN.fullmatch(path)):
             return self._agent(match.group(1), method, path, query, raw, SPACE_FAILED)
         if method == "POST" and (match := _RUN_CANCEL.fullmatch(path)):

@@ -110,3 +110,24 @@ class Questions:
             return None
         question.skip()
         return question
+
+    def answer_by_id(self, agent_id: str, question_id: str, answers: list[str]) -> Question | None:
+        """Responde só se `question_id` ainda é a pergunta pendente. `None` quando outro lado chegou antes."""
+        question = self._take(agent_id, question_id)
+        if question is not None:
+            question.resolve(answers)
+        return question
+
+    def skip_by_id(self, agent_id: str, question_id: str) -> Question | None:
+        question = self._take(agent_id, question_id)
+        if question is not None:
+            question.skip()
+        return question
+
+    def _take(self, agent_id: str, question_id: str) -> Question | None:
+        with self._lock:
+            question = self._pending.get(agent_id)
+            if question is None or question.done or question.id != question_id:
+                return None
+            del self._pending[agent_id]
+        return question

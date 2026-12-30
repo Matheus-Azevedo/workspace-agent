@@ -377,6 +377,10 @@ def render_line(line: RunLine) -> str:
     return json.dumps(payload, ensure_ascii=False)
 
 
+QUESTION_DONE = "Essa pergunta já foi respondida."
+QUESTION_INCOMPLETE = "Responda todas as perguntas."
+
+
 class _State:
     """Trava do estado de `Runs`: reentrante, e dá para soltar por inteiro em volta de uma chamada ao SDK.
 
@@ -984,6 +988,42 @@ class Runs:
         self.on_lines(agent_id)
         self.on_settled(item.agent_id)
         return _json(201, {"agentId": item.agent_id, "runId": item.run_id, "status": item.status})
+
+    @_guarded
+    def pending_question(self, agent_id: str) -> Outcome:
+        """A pergunta que segura a run deste agente, para o celular. `204` sem pergunta."""
+        if not self.board.knows(agent_id):
+            return _text(404, "Essa run não existe.")
+        pending = self.questions.pending(agent_id)
+        if pending is None:
+            return _text(204, "")
+        return _json(200, {"id": pending.id, "title": pending.title, "questions": pending.items})
+
+    @_guarded
+    def answer_question(self, agent_id: str, payload: dict[str, object]) -> Outcome:
+        """A resposta do celular. Vale a primeira, do editor ou do celular: o `id` diz qual pergunta é."""
+        if not self.board.knows(agent_id):
+            return _text(404, "Essa run não existe.")
+        pending = self.questions.pending(agent_id)
+        question_id = payload.get("id")
+        if pending is None or not isinstance(question_id, str) or question_id != pending.id:
+            return _text(409, QUESTION_DONE)
+        if payload.get("skip") is True:
+            taken = self.questions.skip_by_id(agent_id, question_id)
+            given: list[str] = []
+        else:
+            raw = payload.get("answers")
+            given = [item.strip() for item in raw if isinstance(item, str)] if isinstance(raw, list) else []
+            if len(given) != len(pending.items) or not all(given):
+                return _text(400, QUESTION_INCOMPLETE)
+            taken = self.questions.answer_by_id(agent_id, question_id, given)
+        if taken is None:
+            return _text(409, QUESTION_DONE)
+        state = "skipped" if taken.skipped else "answered"
+        self._record_question(agent_id, taken.title, taken.items, given, state, phone=True)
+        self.on_lines(agent_id)
+        self.changes.bump()
+        return _json(200, {"id": taken.id, "status": state})
 
     @_guarded
     def cancel(self, agent_id: str, run_id: str) -> Outcome:
@@ -2136,6 +2176,7 @@ class Runs:
         items: list[dict[str, object]],
         answers: list[str],
         state: str,
+        phone: bool = False,
     ) -> None:
         target = self.board.active(agent_id) or next(
             (item for item in self.board.listed() if item.agent_id == agent_id), None
@@ -2148,7 +2189,7 @@ class Runs:
                 "question",
                 text=title or first,
                 state=state,
-                extra={"items": items, "answers": answers},
+                extra={"items": items, "answers": answers, **({"phone": True} if phone else {})},
             )
         )
 
