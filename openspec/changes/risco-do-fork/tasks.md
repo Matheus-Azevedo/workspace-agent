@@ -20,4 +20,5 @@
 
 ## 3. Editor empacotado
 
-- [ ] 3.1 Compilar com o computador livre e medir memória, tamanho e tempo
+- [ ] 3.1 Compilar no GitHub, por uma rotina acionada à mão, e medir memória, tamanho e tempo
+- [ ] 3.2 Baixar o resultado e abrir com perfil separado: telas, sandbox e portas

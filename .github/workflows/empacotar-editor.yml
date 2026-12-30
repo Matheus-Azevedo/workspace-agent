@@ -1,0 +1,60 @@
+# Compila o editor já pronto para usar (VS Code oficial com as mudanças de editor/).
+# Só roda quando alguém aciona. O resultado fica na própria execução por alguns dias; não publica versão.
+name: Empacotar editor
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: empacotar-editor-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-x64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pacotes do sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libx11-dev libxkbfile-dev libsecret-1-dev libkrb5-dev
+      - name: Montar o editor e instalar as dependências
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: scripts/instalar --passos code-oss,node,pnpm,dependencias
+      - name: Compilar e medir
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node_dir="$(ls -d "${NVM_DIR:-$HOME/.nvm}"/versions/node/v"$(cat .editor/.nvmrc)"/bin \
+            "$HOME/.local/share/workspace-agent/node/v$(cat .editor/.nvmrc)"/bin 2>/dev/null | head -1)"
+          export PATH="$node_dir:$PATH"
+          (while sleep 2; do free -m | awk '/^Mem:/ {print $3}' >> "$RUNNER_TEMP/memoria"; done) &
+          medidor=$!
+          inicio=$SECONDS
+          (cd .editor && npm run gulp -- vscode-linux-x64-min)
+          duracao=$((SECONDS - inicio))
+          kill "$medidor"
+          tar -czf workspace-agent-editor-linux-x64.tar.gz VSCode-linux-x64
+          sha256sum workspace-agent-editor-linux-x64.tar.gz > workspace-agent-editor-linux-x64.tar.gz.sha256
+          {
+            echo "| Medida | Valor |"
+            echo "| --- | --- |"
+            echo "| Tempo da compilação | $((duracao / 60)) min $((duracao % 60)) s |"
+            echo "| Pico de memória da máquina | $(sort -n "$RUNNER_TEMP/memoria" | tail -1) MB |"
+            echo "| Pasta pronta | $(du -sm VSCode-linux-x64 | cut -f1) MB |"
+            echo "| Arquivo para baixar | $(du -m workspace-agent-editor-linux-x64.tar.gz | cut -f1) MB |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: workspace-agent-editor-linux-x64
+          path: workspace-agent-editor-linux-x64.tar.gz*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

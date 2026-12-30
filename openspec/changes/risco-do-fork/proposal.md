@@ -16,4 +16,4 @@ O editor abria sempre com `--no-sandbox`, sem a proteção que separa as telas d
 
 - Trocar o editor em uso pelo montado de `editor/`: recompila o que as janelas abertas usam, então espera a pessoa escolher a hora.
 - Apagar o repositório do fork no GitHub: só com autorização, depois da troca.
-- Editor empacotado: a compilação pede até 8 GB de memória. Até lá o editor segue em modo de desenvolvimento.
+- Usar o editor empacotado no lugar do montado em `.editor/`. Esta change só o compila, no GitHub, e mede. Até a troca o editor segue em modo de desenvolvimento.

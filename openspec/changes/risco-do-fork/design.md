@@ -31,3 +31,7 @@ A pasta montada é `.editor/`, dentro do projeto e fora do git: quem instala clo
 ## Achado
 
 Em modo de desenvolvimento o editor abre portas de depuração em `127.0.0.1`. Some com o editor empacotado.
+
+## Editor empacotado
+
+Compilar no computador de quem usa não serve. Em 30/12/2026, num computador de 16 GB com as janelas abertas, a compilação com teto de 8 GB levou o Ubuntu a encerrar a sessão gráfica inteira. Por isso ela roda em `.github/workflows/empacotar-editor.yml`, só quando alguém aciona. O resultado fica sete dias na execução e não vira versão publicada.
