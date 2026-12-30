@@ -18,7 +18,7 @@
 
 ## 3. Celular e fechamento
 
-- [ ] 3.1 Change no `cloud-agent`: caixa de mensagem, cartão de permissão e estado desligado
+- [x] 3.1 Change no `cloud-agent`: caixa de mensagem, cartão de permissão e estado desligado
 - [ ] 3.2 Teste de verdade com a janela aberta e com ela fechada, no aparelho
 - [x] 3.3 README e SECURITY.md
 - [ ] 3.4 Pergunta à Anthropic antes de divulgar a função

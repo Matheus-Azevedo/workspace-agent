@@ -158,6 +158,10 @@ def _tool_results(items: list[object]) -> dict[str, bool]:
     return found
 
 
+# O que o Claude grava no lugar da mensagem quando a pessoa para a run. Não foi ela que escreveu.
+_INTERRUPTED = re.compile(r"^\[Request interrupted by user[^\]]*\]$")
+
+
 def _user_lines(record: dict[str, object], secrets: tuple[str, ...]) -> list[RunLine]:
     if any(record.get(flag) is True for flag in _NOT_SPOKEN):
         return []
@@ -172,7 +176,7 @@ def _user_lines(record: dict[str, object], secrets: tuple[str, ...]) -> list[Run
             for block in content
             if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str)
         ]
-    text = "\n\n".join(part for part in parts if part.strip())
+    text = "\n\n".join(part for part in parts if part.strip() and not _INTERRUPTED.match(part.strip()))
     return [RunLine("user", text=scrub(text, secrets))] if text.strip() else []
 
 

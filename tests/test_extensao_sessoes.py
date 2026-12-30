@@ -155,6 +155,11 @@ def test_extensao_le_ferramenta_com_erro() -> None:
     assert "SAIDA-COM-ERRO" not in json.dumps([(line.text, line.extra) for line in lines])
 
 
+def test_extensao_run_parada_nao_vira_mensagem() -> None:
+    stopped = [_user([{"type": "text", "text": f"[Request interrupted by user{end}]"}]) for end in ("", " for tool use")]
+    assert [line.text for line in session_lines([_user("conte até mil"), *stopped])] == ["conte até mil"]
+
+
 def test_extensao_le_sessao_grande(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config = _config(tmp_path)
     limit = 20 * 1024 * 1024
