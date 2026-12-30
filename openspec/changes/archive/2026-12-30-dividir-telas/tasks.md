@@ -9,4 +9,4 @@
 - [x] 7. Código do chat
 - [x] 8. Fotos de antes e depois nos três temas
 - [x] 9. Levar os passos para a pasta em uso
-- [ ] 10. Reabrir o guia e as janelas
+- [x] 10. Reabrir o guia e as janelas

@@ -5,7 +5,7 @@
 - [x] 1.1 Medir com e sem perfil do AppArmor
 - [x] 1.2 Ligar a sandbox sempre que funcionar
 - [x] 1.3 Passo `sandbox` no instalador
-- [ ] 1.4 Instalar o perfil neste computador e abrir pelo menu (pede a senha da pessoa)
+- [x] 1.4 Instalar o perfil neste computador e abrir pelo menu (pede a senha da pessoa)
 
 ## 2. Fork
 
@@ -15,7 +15,7 @@
 - [x] 2.4 Instalador monta o editor da versão oficial e recompila quando as mudanças mudam
 - [x] 2.5 Montar do zero, compilar e abrir numa pasta separada
 - [x] 2.6 Editor em `.editor/`, dentro do projeto; o `../code-oss` vale até ela ficar pronta
-- [ ] 2.7 Montar a `.editor/` neste computador e reabrir as janelas
+- [x] 2.7 Montar a `.editor/` neste computador e reabrir as janelas
 - [ ] 2.8 Aposentar o repositório do fork (pede autorização)
 
 ## 3. Editor empacotado
