@@ -20,4 +20,4 @@
 ## 4. Caderno
 
 - [x] 4.1 Registrar na visão e nos requisitos que a pergunta chega ao celular por `GET`/`POST /runs/{agentId}/pergunta` e que a tela das opções é do app (`pergunta-na-conversa`, no `../cloud-agent`, que este repositório não altera).
-- [ ] 4.2 Pergunta de uma run real respondida pelo celular, com o app da `pergunta-na-conversa`.
+- [ ] 4.2 Pergunta de uma run real respondida pelo celular, com o app da `pergunta-na-conversa`. Em 30/12/2026 as rotas foram usadas pelo app no celular, com um agente falso. Falta a run real: a conta do Cursor está no limite de uso.

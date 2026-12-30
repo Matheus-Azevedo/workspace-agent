@@ -73,7 +73,7 @@ O guia SHALL continuar no ar depois que a última janela de espaço e o Início 
 
 ### Requirement: Encaminhar ao espaço
 
-O guia SHALL encaminhar `POST /runs` e `GET /comandos?pasta=` ao runtime do espaço com o nome pedido. O guia SHALL encaminhar `GET /runs/{agentId}/{runId}`, `POST /runs/{agentId}` e `POST /runs/{agentId}/{runId}/cancel` ao runtime dono do agente. O status e o corpo do runtime SHALL voltar ao celular sem mudança. Nome que não é espaço SHALL ter 404 «Essa pasta não está na lista.». Agente que nenhum espaço tem SHALL ter 404, depois de o guia reler as conversas do disco.
+O guia SHALL encaminhar `POST /runs` e `GET /comandos?pasta=` ao runtime do espaço com o nome pedido. O guia SHALL encaminhar `GET /runs/{agentId}/{runId}`, `POST /runs/{agentId}`, `POST /runs/{agentId}/{runId}/cancel`, `GET /runs/{agentId}/pergunta` e `POST /runs/{agentId}/pergunta` ao runtime dono do agente. O status e o corpo do runtime SHALL voltar ao celular sem mudança. Nome que não é espaço SHALL ter 404 «Essa pasta não está na lista.». Agente que nenhum espaço tem SHALL ter 404, depois de o guia reler as conversas do disco.
 
 #### Scenario: Run no espaço
 
@@ -90,6 +90,17 @@ O guia SHALL encaminhar `POST /runs` e `GET /comandos?pasta=` ao runtime do espa
 
 - **WHEN** o celular envia `POST /runs` com um nome que não é espaço
 - **THEN** a resposta é 404 e nenhum runtime é subido
+
+#### Scenario: Pergunta pelo agente
+
+- **WHEN** o celular envia `GET /runs/{agentId}/pergunta` ou `POST /runs/{agentId}/pergunta` de uma conversa de Orion
+- **THEN** o runtime de Orion recebe o pedido com a credencial interna, sem o segredo do celular
+- **THEN** o celular recebe o status e o corpo do runtime sem mudança
+
+#### Scenario: Sem segredo
+
+- **WHEN** o cliente envia `POST /runs/{agentId}/pergunta` sem o segredo
+- **THEN** a resposta é 401 e nenhum runtime recebe o pedido
 
 ### Requirement: Espaço fechado sobe sem janela
 
