@@ -13,6 +13,7 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 from workspace_agent.core.domain import DEFAULT_PROVIDER, EXTENSION_PROVIDER, is_extension, provider_from
@@ -774,15 +775,33 @@ def _index_record(item: object, account_id: str | None, redactions: tuple[str, .
     }
 
 
-def _put_thread(root: Path, agent_id: str, lines: list[object], digests: dict[str, str] | None) -> bool:
-    """Grava o arquivo de uma conversa (tmp, fsync, replace). Mesmos bytes da última gravação: não toca o disco."""
+def _same_bytes(path: Path, raw: bytes) -> bool:
+    try:
+        return path.stat().st_size == len(raw) and path.read_bytes() == raw
+    except OSError:
+        return False
+
+
+def rewrite_index(root: Path, records: list[dict[str, object]]) -> None:
+    """Troca o índice das conversas. Só com o runtime do espaço parado, ou antes de ele ler as conversas."""
+    _write_bytes(root / "conversations.json", _encode({"conversations": records}), False)
+
+
+def _put_thread(
+    root: Path, agent_id: str, lines: list[object], digests: dict[str, str] | None, written: set[str] | None = None
+) -> bool:
+    """Grava o arquivo de uma conversa (tmp, fsync, replace). Mesmos bytes: não toca o disco. `written` diz quem mudou."""
     target = conversation_file(root, agent_id)
     try:
         raw = _encode({"agentId": agent_id, "thread": lines})
         digest = hashlib.sha256(raw).hexdigest()
         if digests is not None and digests.get(agent_id) == digest and target.is_file():
             return True
-        _write_bytes(target, raw, False)
+        # Na primeira gravação da subida ainda não há hash guardado: vale o que está no disco.
+        if not _same_bytes(target, raw):
+            _write_bytes(target, raw, False)
+            if written is not None:
+                written.add(agent_id)
     except (OSError, ValueError) as exc:
         # Só o tipo e o errno: nunca o conteúdo da conversa.
         _LOG.warning("Não gravou uma conversa (%s, errno %s).", type(exc).__name__, getattr(exc, "errno", None))
@@ -849,7 +868,15 @@ def _write_conversations(
             continue
         meta = _index_record(item, account_id, redactions)
         lines = list(board.thread(agent)) if board is not None else list(item.lines)
-        if _put_thread(root, agent, [_line_record(line, redactions) for line in lines], digests):
+        written: set[str] = set()
+        put = _put_thread(root, agent, [_line_record(line, redactions) for line in lines], digests, written)
+        # A data é a da última mudança do fio. Abrir a aba ou regravar o mesmo fio não a muda.
+        kept_date = old.get("updatedAt") if old is not None else None
+        if agent in written:
+            meta["updatedAt"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        elif isinstance(kept_date, str):
+            meta["updatedAt"] = kept_date
+        if put:
             meta["threadFile"] = conversation_file(root, agent).name
         elif old is not None and "threadFile" in old:
             failed.add(agent)

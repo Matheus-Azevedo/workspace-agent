@@ -1040,7 +1040,7 @@ def test_medidores_antes_depois(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     digests: dict[str, str] = {}
     write_conversations(tmp_path, board, "pessoal", (), digests=digests)
     sizes = _Bytes(monkeypatch)
-    write_conversations(tmp_path, board, "pessoal", ())
+    write_conversations(tmp_path / "antes", board, "pessoal", ())
     before_disk = sizes.total
     sizes.total = 0
     board.board.get("a", "run-1").lines.append(RunLine("assistant", text="nova"))  # type: ignore[union-attr]

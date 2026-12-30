@@ -16,17 +16,17 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import datetime, timezone
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
-from workspace_agent.core import spaces
+from workspace_agent.core import retention, spaces
 from workspace_agent.machine import migration
 from workspace_agent.network.api_log import ALL_SPACES, CLAUDE, CURSOR, ROUTES, TEST_HEADER, ApiLog, route_of
+from workspace_agent.claude.extension_account import CONFIG_ROOT
 from workspace_agent.claude.extension_sessions import scrub
-from workspace_agent.core.copy_store import adopted_key_path, conversation_file, data_home, read_conversations
+from workspace_agent.core.copy_store import adopted_key_path, data_home, read_conversations
 from workspace_agent.core.domain import RETIRED_NOTE, Space, is_extension, is_retired
 from workspace_agent.space.settings.texts import CLOUDFLARED_ASK, CLOUDFLARED_COPY
 from workspace_agent.space.http import (
@@ -74,6 +74,7 @@ HOME_BUSY = "A porta 8765 está ocupada por outro programa."
 NO_HOME = "O endereço da casa não está disponível."
 SECRET_HINT = "O segredo vale para todos os espaços. Ele não é a chave da plataforma."
 START_LIMIT = 10.0
+TIDY_EVERY = 6 * 3600.0
 FORWARD_TIMEOUT = 30.0
 # Menor que o prazo do `GuideLink`, para a falha voltar com texto.
 TEST_TIMEOUT = 8.0
@@ -532,12 +533,9 @@ class GuideRoutes:
             agent = str(item.get("agentId"))
             # Um runtime de antes desta versão não manda título nem aba: vale o que ele gravou.
             merged = {**stored.get(agent, {}), **item}
-            try:
-                # O arquivo do fio só é regravado quando a conversa muda.
-                moment = datetime.fromtimestamp(conversation_file(folder, agent).stat().st_mtime, timezone.utc)
+            moment = retention.last_activity(folder, merged)
+            if moment is not None:
                 merged["updatedAt"] = moment.isoformat(timespec="seconds")
-            except OSError:
-                pass
             found[agent] = {**_described(merged), "open": window and merged.get("open") is not False}
         return found
 
@@ -873,6 +871,7 @@ class Guide:
                 homePort=self.home.port if self.home is not None else None,
                 homeBusy=self.home_busy,
             )
+            threading.Thread(target=self._keep_tidy, name="workspace-agent-limpeza", daemon=True).start()
             if self.home is not None:
                 self.journal.record("Guia no ar. A escuta da casa atende o celular por todos os espaços.", part="Guia")
         except BaseException:
@@ -881,6 +880,42 @@ class Guide:
             self.lock.release()
             raise
         return self
+
+    def _keep_tidy(self) -> None:
+        """A limpeza das conversas antigas, na subida e a cada 6 horas."""
+        while not self._down:
+            try:
+                self.tidy_conversations()
+            except Exception as exc:  # noqa: BLE001 - limpar nunca derruba o guia
+                self.journal.record(f"A limpeza das conversas não terminou ({type(exc).__name__}).", error=True, part="Conversas")
+            if self.stopped.wait(TIDY_EVERY):
+                return
+
+    def tidy_conversations(self) -> int:
+        """Apaga as conversas antigas dos espaços fechados. O espaço aberto faz a dele quando sobe."""
+        days = retention.retention_days(self.root)
+        if days is None:
+            return 0
+        accounts = self.root / CONFIG_ROOT
+        if accounts.is_dir() and not accounts.is_symlink():
+            for folder in accounts.iterdir():
+                if folder.is_dir() and not folder.is_symlink():
+                    retention.set_claude_days(folder, days)
+        total = 0
+        for space in spaces.list_spaces(self.root):
+            folder = spaces.space_dir(self.root, space.id)
+            if is_extension(space.provider) or not retention.has_old(folder, days):
+                continue
+            lock = SpaceLock(folder / spaces.LOCK_FILE)
+            if not lock.acquire():
+                continue
+            try:
+                total += retention.tidy(folder, days)
+            finally:
+                lock.release()
+        if total:
+            self.journal.record(f"Conversas paradas há mais de {days} dias apagadas: {total}.", part="Conversas")
+        return total
 
     def _house_tls(self) -> HouseTls | None:
         try:

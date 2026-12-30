@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from workspace_agent.accounts.cli_logins import CliLogins
-from workspace_agent.core import spaces
+from workspace_agent.core import retention, spaces
 from workspace_agent.desktop import shortcut
 from workspace_agent.core.copy_store import (
     ConversationWriter,
@@ -383,6 +383,11 @@ def _start_locked(
             run_port if run_port is not None else SdkPort(),
             lambda: load_choice(stored_model).for_run(),
         )
+        try:
+            # Antes de ler: quem segura o lock do espaço é esta subida.
+            retention.tidy(root, retention.retention_days(machine))
+        except OSError as exc:
+            journal.record(f"A limpeza das conversas antigas não terminou ({type(exc).__name__}).", error=True, part="Conversas")
         runs.restore(root / "conversations.json")
 
         def _save_model(choice: object) -> None:
