@@ -91,3 +91,8 @@
 - [x] 15.9 Os testes da página antiga saem ou passam a usar editor_settings e /editor/configuracoes.
 - [x] 15.10 README, docs/02-requisitos.md, docs/03-arquitetura-e-stack.md, CONVENCOES e ADR deixam de citar a página antiga e o botão de atalho, e o README manda correr scripts/instalar.
 - [x] 15.11 Com o ambiente da sessão gráfica (env -i e systemctl --user show-environment) e sem node no PATH, o Exec do atalho abre a janela.
+
+## 16. Início na janela inteira
+
+- [x] 16.1 O Início usa a largura toda da janela: espaços e contas em cartões, com o número de colunas pela largura, e a página cresce na mesma proporção em tela larga. Formulários e Celular ficam numa coluna de até 760 px no centro.
+- [x] 16.2 A janela do Início abre maximizada, com a barra de título. Só o modo gravado muda; tamanho, posição e zoom ficam. A janela de um espaço continua com o tamanho dela.

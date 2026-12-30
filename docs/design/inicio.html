@@ -98,11 +98,11 @@
         background: #f48771;
       }
       .inicio-body {
-        padding: 18px 20px;
+        padding: 28px 32px;
         min-width: 0;
       }
       .inicio-body h2 {
-        font-size: 16px;
+        font-size: 20px;
         color: #e6e6e6;
         margin-bottom: 4px;
       }
@@ -451,6 +451,79 @@
         border-left: 1px solid #3c3c3c;
         border-right: 1px solid #3c3c3c;
       }
+      /* A janela abre maximizada; aqui o quadro largo mostra as colunas. */
+      .win-frame.larga {
+        max-width: 1280px;
+      }
+      .inicio-body .bloco h2 {
+        font-size: 16px;
+      }
+      /* Lista em cartões: as colunas acompanham a largura da janela. */
+      .grade {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+        gap: 14px;
+      }
+      .grade .work {
+        margin: 0;
+        padding: 16px;
+      }
+      .grade .espaco {
+        grid-template-columns: 6px minmax(0, 1fr);
+        grid-template-rows: 1fr auto;
+        gap: 14px;
+      }
+      .grade .espaco .cor {
+        grid-row: 1 / -1;
+      }
+      .grade .espaco > div:nth-child(2) {
+        align-self: start;
+      }
+      .grade .espaco b {
+        margin-bottom: 4px;
+        font-size: 16px;
+      }
+      .grade .espaco small {
+        margin-top: 2px;
+        overflow-wrap: anywhere;
+      }
+      .grade .espaco .acts {
+        grid-column: 2;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+      .grade .espaco .estado {
+        margin-right: auto;
+      }
+      /* Com Encerrar, o estado fica numa linha só dele e os botões não se separam. */
+      .grade .espaco .estado:has(~ .fechar) {
+        flex-basis: 100%;
+      }
+      .grade .menu.flutua {
+        top: auto;
+        bottom: 52px;
+      }
+      .grade .conta {
+        grid-template-columns: minmax(0, 1fr);
+        align-content: space-between;
+      }
+      .grade .conta small {
+        overflow-wrap: anywhere;
+      }
+      .grade .conta .sub {
+        order: 1;
+      }
+      .grade .conta .acts {
+        order: 2;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        margin-top: 6px;
+      }
+      /* Formulário e Celular: coluna de leitura no centro da janela. */
+      .form-largo {
+        max-width: 760px;
+        margin: 0 auto;
+      }
     </style>
   </head>
   <body>
@@ -480,7 +553,7 @@
             deles. O menu dos três pontos flutua sobre os cartões de baixo.
           </p>
         </header>
-        <div class="win-frame">
+        <div class="win-frame larga">
           <div class="win-title">
             <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
             <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
@@ -504,65 +577,69 @@
                   <button class="acao" type="button">Novo espaço</button>
                 </div>
               </div>
-              <div class="work espaco">
-                <span class="cor" style="background: #8b0000"></span>
-                <div>
-                  <b>workspace-acme</b>
-                  <small>Ana · ana@acme.example</small>
-                  <small class="mono">/home/ana/dev/Acme/acme-direct · mais 2 diretórios</small>
+              <div class="grade">
+                <div class="work espaco">
+                  <span class="cor" style="background: #8b0000"></span>
+                  <div>
+                    <b>workspace-acme</b>
+                    <small>Ana · ana@acme.example</small>
+                    <small class="mono"
+                      >/home/ana/dev/Acme/acme-direct · mais 2 diretórios</small
+                    >
+                  </div>
+                  <div class="acts">
+                    <span class="estado"><i class="ponto"></i>Aberto</span>
+                    <button class="novo" type="button">Trazer</button>
+                    <button class="novo mais" type="button" aria-label="Mais">⋯</button>
+                  </div>
                 </div>
-                <div class="acts">
-                  <span class="estado"><i class="ponto"></i>Aberto</span>
-                  <button class="novo" type="button">Trazer</button>
-                  <button class="novo mais" type="button" aria-label="Mais">⋯</button>
+                <div class="work espaco">
+                  <span class="cor" style="background: #3a7d44"></span>
+                  <div>
+                    <b>pessoal</b>
+                    <small>Ana · ana@example.com</small>
+                    <small class="mono">/home/ana/dev/loja-api</small>
+                  </div>
+                  <div class="acts">
+                    <span class="estado"><i class="ponto"></i>Sem janela, atendendo o celular</span>
+                    <button class="novo" type="button">Trazer</button>
+                    <button class="fechar" type="button">Encerrar</button>
+                    <button class="novo mais" type="button" aria-label="Mais">⋯</button>
+                  </div>
                 </div>
-              </div>
-              <div class="work espaco">
-                <span class="cor" style="background: #3a7d44"></span>
-                <div>
-                  <b>pessoal</b>
-                  <small>Ana · ana@example.com</small>
-                  <small class="mono">/home/ana/dev/loja-api</small>
+                <div class="work espaco">
+                  <span class="cor" style="background: #00508b"></span>
+                  <div>
+                    <b>workspace-orion</b>
+                    <small>Ana · ana@orion.example</small>
+                    <small class="mono"
+                      >/home/ana/dev/Orion/loja_virtual_exemplo · mais 1 diretório</small
+                    >
+                  </div>
+                  <div class="acts">
+                    <span class="estado"><i class="ponto off"></i>Fechado</span>
+                    <button class="acao" type="button">Abrir</button>
+                    <button class="novo mais" type="button" aria-label="Mais">⋯</button>
+                  </div>
+                  <div class="menu flutua" aria-label="Mais ações de workspace-orion">
+                    <span class="on">Editar diretórios</span><span>Renomear e cor</span
+                    ><span>Recriar atalho</span><span class="perigo">Apagar espaço</span>
+                  </div>
                 </div>
-                <div class="acts">
-                  <span class="estado"><i class="ponto"></i>Sem janela, atendendo o celular</span>
-                  <button class="novo" type="button">Trazer</button>
-                  <button class="fechar" type="button">Encerrar</button>
-                  <button class="novo mais" type="button" aria-label="Mais">⋯</button>
-                </div>
-              </div>
-              <div class="work espaco">
-                <span class="cor" style="background: #00508b"></span>
-                <div>
-                  <b>workspace-orion</b>
-                  <small>Ana · ana@orion.example</small>
-                  <small class="mono"
-                    >/home/ana/dev/Orion/loja_virtual_exemplo · mais 1 diretório</small
-                  >
-                </div>
-                <div class="acts">
-                  <span class="estado"><i class="ponto off"></i>Fechado</span>
-                  <button class="acao" type="button">Abrir</button>
-                  <button class="novo mais" type="button" aria-label="Mais">⋯</button>
-                </div>
-                <div class="menu flutua" aria-label="Mais ações de workspace-orion">
-                  <span class="on">Editar diretórios</span><span>Renomear e cor</span
-                  ><span>Recriar atalho</span><span class="perigo">Apagar espaço</span>
-                </div>
-              </div>
-              <div class="work espaco">
-                <span class="cor" style="background: #6c3483"></span>
-                <div>
-                  <b>pesquisa</b><span class="tag">Descontinuado</span>
-                  <small>pessoal · Claude (descontinuado)</small>
-                  <small
-                    >O provedor Claude foi descontinuado. Crie um espaço com a Extensão do
-                    Claude.</small
-                  >
-                  <small class="mono">/home/ana/dev/pesquisa</small>
-                </div>
-                <div class="acts">
-                  <button class="fechar" type="button">Apagar espaço</button>
+                <div class="work espaco">
+                  <span class="cor" style="background: #6c3483"></span>
+                  <div>
+                    <b>pesquisa</b><span class="tag">Descontinuado</span>
+                    <small>pessoal · Claude (descontinuado)</small>
+                    <small
+                      >O provedor Claude foi descontinuado. Crie um espaço com a Extensão do
+                      Claude.</small
+                    >
+                    <small class="mono">/home/ana/dev/pesquisa</small>
+                  </div>
+                  <div class="acts">
+                    <button class="fechar" type="button">Apagar espaço</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -857,16 +934,20 @@
                 O lançador foi gravado, mas o ambiente não o marcou como confiável. Clique com o
                 botão direito nele e escolha Permitir iniciar.
               </div>
-              <div class="work espaco">
-                <span class="cor" style="background: #8b0000"></span>
-                <div>
-                  <b>workspace-acme</b>
-                  <small>Ana · ana@acme.example</small>
-                  <small class="mono">/home/ana/dev/Acme/acme-direct · mais 2 diretórios</small>
-                </div>
-                <div class="acts">
-                  <span class="estado"><i class="ponto off"></i>Fechado</span>
-                  <button class="acao" type="button">Abrir agora</button>
+              <div class="grade">
+                <div class="work espaco">
+                  <span class="cor" style="background: #8b0000"></span>
+                  <div>
+                    <b>workspace-acme</b>
+                    <small>Ana · ana@acme.example</small>
+                    <small class="mono"
+                      >/home/ana/dev/Acme/acme-direct · mais 2 diretórios</small
+                    >
+                  </div>
+                  <div class="acts">
+                    <span class="estado"><i class="ponto off"></i>Fechado</span>
+                    <button class="acao" type="button">Abrir agora</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -970,7 +1051,7 @@
             e Apagar; com chave Admin, avisa que Apagar a remove.
           </p>
         </header>
-        <div class="win-frame">
+        <div class="win-frame larga">
           <div class="win-title">
             <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
             <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
@@ -991,69 +1072,71 @@
                 </div>
                 <button class="acao" type="button">Adicionar conta</button>
               </div>
-              <div class="work conta">
-                <div class="who">
-                  <span class="avatar" aria-hidden="true">A</span>
-                  <span><b>Ana</b><small>Cursor · Acme · ana@acme.example</small></span>
+              <div class="grade">
+                <div class="work conta">
+                  <div class="who">
+                    <span class="avatar" aria-hidden="true">A</span>
+                    <span><b>Ana</b><small>Cursor · Acme · ana@acme.example</small></span>
+                  </div>
+                  <div class="acts">
+                    <button class="novo" type="button">Renomear</button
+                    ><button class="novo" type="button">Sair</button
+                    ><button class="fechar" type="button">Apagar</button>
+                  </div>
+                  <small class="sub">Usada por workspace-acme</small>
                 </div>
-                <div class="acts">
-                  <button class="novo" type="button">Renomear</button
-                  ><button class="novo" type="button">Sair</button
-                  ><button class="fechar" type="button">Apagar</button>
+                <div class="work conta">
+                  <div class="who">
+                    <span class="avatar" aria-hidden="true">A</span>
+                    <span><b>Ana</b><small>Cursor · Pessoal · ana@example.com</small></span>
+                  </div>
+                  <div class="acts">
+                    <button class="novo" type="button">Renomear</button
+                    ><button class="novo" type="button">Sair</button
+                    ><button class="fechar" type="button">Apagar</button>
+                  </div>
+                  <small class="sub">Usada por workspace-orion e pessoal</small>
                 </div>
-                <small class="sub">Usada por workspace-acme</small>
-              </div>
-              <div class="work conta">
-                <div class="who">
-                  <span class="avatar" aria-hidden="true">A</span>
-                  <span><b>Ana</b><small>Cursor · Pessoal · ana@example.com</small></span>
+                <div class="work conta">
+                  <div class="who">
+                    <span class="avatar" aria-hidden="true">P</span>
+                    <span><b>pessoal</b><small>Claude (descontinuado)</small></span>
+                  </div>
+                  <div class="acts">
+                    <button class="novo" type="button">Sair</button
+                    ><button class="fechar" type="button">Apagar</button>
+                  </div>
+                  <small class="sub">Usada por pesquisa</small>
+                  <small class="sub"
+                    >O provedor Claude foi descontinuado. Crie um espaço com a Extensão do Claude.
+                    Há uma chave Admin gravada nesta conta; Apagar a remove.</small
+                  >
                 </div>
-                <div class="acts">
-                  <button class="novo" type="button">Renomear</button
-                  ><button class="novo" type="button">Sair</button
-                  ><button class="fechar" type="button">Apagar</button>
+                <div class="work conta">
+                  <div class="who">
+                    <span class="avatar" aria-hidden="true">P</span>
+                    <span><b>Plano</b><small>Extensão do Claude · Pasta própria</small></span>
+                  </div>
+                  <div class="acts">
+                    <button class="novo" type="button">Renomear</button
+                    ><button class="fechar" type="button">Apagar</button>
+                  </div>
+                  <small class="sub">Usada por plano</small>
+                  <small class="sub"
+                    >Gasto, plano, uso da sessão (5 h) e semanal (7 dias) e o e-mail da conta ficam
+                    no painel da extensão, em Account &amp; Usage → View details. O workspace não
+                    guarda chave nem credencial desta conta.</small
+                  >
                 </div>
-                <small class="sub">Usada por workspace-orion e pessoal</small>
-              </div>
-              <div class="work conta">
-                <div class="who">
-                  <span class="avatar" aria-hidden="true">P</span>
-                  <span><b>pessoal</b><small>Claude (descontinuado)</small></span>
-                </div>
-                <div class="acts">
-                  <button class="novo" type="button">Sair</button
-                  ><button class="fechar" type="button">Apagar</button>
-                </div>
-                <small class="sub">Usada por pesquisa</small>
-                <small class="sub"
-                  >O provedor Claude foi descontinuado. Crie um espaço com a Extensão do Claude. Há
-                  uma chave Admin gravada nesta conta; Apagar a remove.</small
-                >
-              </div>
-              <div class="work conta">
-                <div class="who">
-                  <span class="avatar" aria-hidden="true">P</span>
-                  <span><b>Plano</b><small>Extensão do Claude · Pasta própria</small></span>
-                </div>
-                <div class="acts">
-                  <button class="novo" type="button">Renomear</button
-                  ><button class="fechar" type="button">Apagar</button>
-                </div>
-                <small class="sub">Usada por plano</small>
-                <small class="sub"
-                  >Gasto, plano, uso da sessão (5 h) e semanal (7 dias) e o e-mail da conta ficam no
-                  painel da extensão, em Account &amp; Usage → View details. O workspace não guarda
-                  chave nem credencial desta conta.</small
-                >
-              </div>
-              <div class="work conta">
-                <!-- Renomear: só o nome de exibição; e-mail e chave não mudam -->
-                <label class="field" style="margin-top: 0"
-                  >Nome da conta<input value="Ana"
-                /></label>
-                <div class="acts">
-                  <button class="acao" type="button">Salvar</button
-                  ><button class="novo" type="button">Cancelar</button>
+                <div class="work conta">
+                  <!-- Renomear: só o nome de exibição; e-mail e chave não mudam -->
+                  <label class="field" style="margin-top: 0"
+                    >Nome da conta<input value="Ana"
+                  /></label>
+                  <div class="acts">
+                    <button class="acao" type="button">Salvar</button
+                    ><button class="novo" type="button">Cancelar</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1140,16 +1223,18 @@
               ><span class="guia"><i class="ponto"></i>Guia no ar</span>
             </nav>
             <div class="inicio-body">
-              <div class="work espaco">
-                <span class="cor" style="background: #00508b"></span>
-                <div>
-                  <b>workspace-orion</b>
-                  <small style="color: #f48771">Sem conta. A run não começa.</small>
-                  <small class="mono">/home/ana/dev/Orion/loja_virtual_exemplo</small>
-                </div>
-                <div class="acts">
-                  <button class="acao" type="button">Escolher conta</button>
-                  <button class="novo mais" type="button" aria-label="Mais">⋯</button>
+              <div class="grade">
+                <div class="work espaco">
+                  <span class="cor" style="background: #00508b"></span>
+                  <div>
+                    <b>workspace-orion</b>
+                    <small style="color: #f48771">Sem conta. A run não começa.</small>
+                    <small class="mono">/home/ana/dev/Orion/loja_virtual_exemplo</small>
+                  </div>
+                  <div class="acts">
+                    <button class="acao" type="button">Escolher conta</button>
+                    <button class="novo mais" type="button" aria-label="Mais">⋯</button>
+                  </div>
                 </div>
               </div>
               <div class="dialogo">

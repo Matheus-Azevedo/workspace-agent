@@ -482,3 +482,18 @@ A escuta local SHALL servir só a janela: `/editor/*`, `/mcp/retorno` e `/aplica
 
 - **WHEN** a janela pede `/editor/configuracoes`, `/editor/logs`, `/mcp/retorno` ou `/aplicativo/fechar`
 - **THEN** a escuta responde como antes
+
+### Requirement: Início na janela inteira
+
+A janela do Início SHALL abrir maximizada, com a barra de título. A página SHALL usar a largura toda: os espaços e as contas SHALL aparecer em cartões, com o número de colunas pela largura, e SHALL NOT criar rolagem horizontal. Os formulários e a página Celular SHALL ficar no centro, em até 760 px. A janela de um espaço SHALL continuar a abrir com o tamanho que tinha.
+
+#### Scenario: Janela que tinha outro tamanho
+
+- **WHEN** a pessoa fechou o Início numa janela menor e o abre de novo
+- **THEN** o Início abre maximizado
+- **THEN** a posição, o tamanho restaurado e o zoom gravados continuam
+
+#### Scenario: Tela larga e tela estreita
+
+- **WHEN** a janela tem 1920 px ou 1280 px de largura
+- **THEN** os cartões preenchem a largura, com mais colunas na janela mais larga
