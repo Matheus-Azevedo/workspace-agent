@@ -124,3 +124,15 @@ def test_faixa_tem_um_lugar_so_para_os_pins() -> None:
     assert "setWindowPinnedViewContainers" not in shell
     # O editor apaga a cópia do workspace a cada início; gravar nela perde a escolha.
     assert "StorageScope.WORKSPACE" not in shell
+
+
+def test_fechar_com_arquivo_nao_salvo_pergunta(tmp_path: Path) -> None:
+    """A janela abre no modo de extensão, sem cópia do que não foi salvo: a saída rápida perderia o texto sem aviso."""
+    from workspace_agent.core.copy_store import ensure_editor_dir
+
+    settings = tmp_path / "User" / "settings.json"
+    settings.parent.mkdir()
+    settings.write_text('{"files.hotExit": "onExit", "editor.fontSize": 15}', encoding="utf-8")
+    ensure_editor_dir(tmp_path, space_name="pessoal")
+    saved = json.loads(settings.read_text(encoding="utf-8"))
+    assert saved["files.hotExit"] == "off" and saved["editor.fontSize"] == 15

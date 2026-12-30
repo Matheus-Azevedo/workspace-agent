@@ -413,6 +413,9 @@ WATCHER_EXCLUDE: dict[str, object] = {"**/node_modules/**": True, "**/.venv/**":
 
 WINDOW_SETTINGS: dict[str, object] = {
     "files.watcherExclude": WATCHER_EXCLUDE,
+    # A janela abre no modo de extensão, que não guarda cópia do que não foi salvo. Com a saída rápida desligada,
+    # fechar com arquivo não salvo pergunta; ligada, o texto se perde sem aviso.
+    "files.hotExit": "off",
     "window.commandCenter": True,
     "workbench.navigationControl.enabled": False,
     "workbench.layoutControl.enabled": False,
