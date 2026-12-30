@@ -67,3 +67,30 @@ Encerrar o runtime de um espaço SHALL fechar a escuta local dele, a ponte do SD
 - **WHEN** o guia encerra com o túnel ligado
 - **THEN** a escuta da casa deixa de aceitar conexão
 - **THEN** a ligação de saída é fechada
+
+### Requirement: Pastas por assunto
+
+O código de `src/workspace_agent/` SHALL ficar em pastas por assunto. Uma pasta SHALL importar só as que a arquitetura permite. Os comandos que sobem o processo e o guia SHALL continuar os mesmos.
+
+#### Scenario: Importação fora da regra
+
+- **WHEN** um arquivo importa uma pasta que a dele não pode importar
+- **THEN** o teste falha e diz o arquivo e a pasta
+
+### Requirement: Uma pasta por tela
+
+Cada tela do editor SHALL ter a própria pasta, com estrutura, estilo e código em arquivos separados. O que duas telas ou mais usam SHALL ficar na pasta comum.
+
+#### Scenario: Arquivo sem uso
+
+- **WHEN** um arquivo de estilo ou de código de uma tela não é carregado por nenhuma
+- **THEN** a verificação falha e diz qual é
+
+### Requirement: Tela só executa código da extensão
+
+Toda tela SHALL executar apenas código que vem dos arquivos da extensão. Código embutido na página ou no texto do agente SHALL NOT ser executado.
+
+#### Scenario: Código de fora
+
+- **WHEN** a resposta do agente ou um dado do espaço traz código para a tela
+- **THEN** o editor recusa executá-lo
