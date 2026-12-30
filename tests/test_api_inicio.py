@@ -15,6 +15,7 @@ from workspace_agent.api_log import (
     ORIGIN_TEST,
     ORIGIN_TUNNEL,
     ORIGIN_WIFI,
+    ORIGIN_WIFI_PLAIN,
     ROUTES,
     UNKNOWN_ROUTE,
     ApiLog,
@@ -53,13 +54,13 @@ def test_lista_mascara_ids_e_nao_guarda_corpo_nem_segredo(tmp_path: Path) -> Non
         assert _ask(guide, "GET", "/pastas")[0] == 200
         assert _ask(guide, "POST", "/runs/agente-sigiloso", {"prompt": "texto-do-pedido"})[0] == 404
         assert _ask(guide, "POST", "/runs", {"folder": "nome-inventado", "prompt": "texto-do-pedido"})[0] == 404
-        assert _ask(guide, "GET", f"/{secret}/caminho-solto")[0] == 204
+        assert _ask(guide, "GET", f"/{secret}/caminho-solto")[0] == 404
         assert _ask(guide, "GET", "/pastas", secret="segredo-errado")[0] == 401
         document = guide.api_document()
         rows = document["entries"]
         assert [(row["method"], row["route"], row["status"], row["failed"]) for row in rows] == [
             ("GET", "/pastas", 401, True),
-            ("GET", UNKNOWN_ROUTE, 204, True),
+            ("GET", UNKNOWN_ROUTE, 404, True),
             ("POST", "/runs", 404, True),
             ("POST", "/runs/{conversa}", 404, True),
             ("GET", "/pastas", 200, False),
@@ -141,8 +142,8 @@ def test_limite_limpar_e_motivo_curto() -> None:
 
 
 def test_origem() -> None:
-    assert origin_of("192.168.0.7", {}) == ORIGIN_WIFI
-    assert origin_of("192.168.0.7", {"Cf-Ray": "x"}) == ORIGIN_WIFI
+    assert origin_of("192.168.0.7", {}) == ORIGIN_WIFI_PLAIN
+    assert origin_of("192.168.0.7", {"Cf-Ray": "x"}, secure=True) == ORIGIN_WIFI
     assert origin_of("127.0.0.1", {}) == ORIGIN_CABLE
     assert origin_of("127.0.0.1", {"Cf-Ray": "x"}) == ORIGIN_TUNNEL
 
@@ -206,7 +207,7 @@ def test_controle_do_guia_pede_credencial(tmp_path: Path) -> None:
         # O segredo do celular não abre o controle, e a escuta do celular não tem esta rota.
         phone = f"Authorization: Bearer {guide.phone.secret}\r\n"
         assert _raw("127.0.0.1", port, "GET", "/guia/api", phone)[0] == 401
-        assert _ask(guide, "GET", "/guia/api")[0] == 204
+        assert _ask(guide, "GET", "/guia/api")[0] == 404
         link = GuideLink(machine)
         assert link.api()["guide"] is True
         assert link.api_act({"action": "apiClear"})["entries"] == []
@@ -246,3 +247,11 @@ def test_pagina_e_desenho_mostram_a_api() -> None:
         assert item.template in design and item.label in design
     assert design.count('class="inicio-nav"') == design.count("<span>API</span") + design.count('class="on">API</span')
     assert "document.hidden" in page
+
+
+def test_a_api_cabe_na_janela_e_as_listas_rolam() -> None:
+    page = (ROOT / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
+    design = (ROOT / "docs" / "design" / "inicio.html").read_text(encoding="utf-8")
+    assert ".inicio:has(.api-duas) {\n          height: calc(100vh / var(--z));" in page
+    assert page.count('<div class="api-rola">') == design.count('<div class="api-rola">') == 2
+    assert page.index("const volta = rolagemApi();") < page.index("corpo.innerHTML = html;") < page.index("volta();")

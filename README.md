@@ -56,7 +56,7 @@ A janela aberta é o Code-OSS, no mesmo tempo de vida do runtime. A faixa mostra
 **Configurações**, nesta ordem:
 
 - **Chave.** A chave da conta, no formato `crsr_`, é confirmada antes de gravar e fica só neste computador. Sem ela, uma run local não começa. O app, na tela Diretório local, lista os modelos e os pontos dessa conta. Auto é o padrão. A run local usa a escolha gravada por lá.
-- **Cabo e Wi-Fi**, na aba App. Mostra o endereço desta máquina na rede da casa e o segredo gerado aqui. O app copia os dois. No Wi-Fi, o endereço no app leva `http://`. Gerar outro segredo invalida o anterior na hora.
+- **Cabo e Wi-Fi**, na aba App. Mostra o endereço desta máquina na rede da casa e o segredo gerado aqui. O app copia os dois. No Wi-Fi, a conexão do app é cifrada ([ADR-009](docs/adr/ADR-009-wifi-cifrado.md)). Gerar outro segredo invalida o anterior na hora.
 - **Túnel**, na aba App. Começa desligado. Ligar abre um caminho de saída para o celular fora de casa, sem conta e sem porta no roteador, e mostra o endereço de fora com Copiar endereço. Desligar túnel fecha esse caminho; a escuta da casa continua. A seção também confere o `cloudflared` e, com confirmação, instala o binário oficial em `~/.local/bin`.
 - **Área de trabalho.** O botão Instalar verifica e instala o que este computador precisa para abrir o workspace-agent, e cria o atalho na área de trabalho e no menu de aplicações.
 - **Pastas.** A pessoa escolhe um diretório deste computador. O app só lê os nomes, para abrir uma run numa pasta já cadastrada.
@@ -81,3 +81,4 @@ Unofficial local application that starts a new Grok Build run in a folder on thi
 | [ADR-002](docs/adr/ADR-002-rede-e-segredo.md)      | Bridge em loopback e segredo para o celular         |
 | [ADR-003](docs/adr/ADR-003-tunel-de-saida.md)      | Túnel de saída para o celular fora de casa          |
 | [ADR-004](docs/adr/ADR-004-aplicativo-unico.md)    | Janela e runtime no mesmo aplicativo                |
+| [ADR-009](docs/adr/ADR-009-wifi-cifrado.md)        | Wi-Fi cifrado e contrato do celular na versão 1     |

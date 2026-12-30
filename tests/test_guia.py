@@ -684,8 +684,8 @@ def test_guia_rota_desconhecida(tmp_path: Path) -> None:
     spawns = _Spawns(machine)
     guide = _guide(machine, spawns)
     try:
-        assert _ask(guide, "GET", "/caminho-qualquer") == (204, "")
-        assert _ask(guide, "POST", "/outra/rota", {"x": "y"}) == (204, "")
+        assert _ask(guide, "GET", "/caminho-qualquer") == (404, "O computador não tem essa rota.")
+        assert _ask(guide, "POST", "/outra/rota", {"x": "y"}) == (404, "O computador não tem essa rota.")
         assert _ask(guide, "GET", "/caminho-qualquer", secret=None)[0] == 401
         assert spawns.calls == []
     finally:

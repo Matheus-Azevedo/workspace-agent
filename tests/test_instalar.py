@@ -646,7 +646,7 @@ def test_15_6_app_tab_turns_tunnel_off_and_keeps_home(tmp_path: Path) -> None:
     assert off["toast"] == {"text": "Túnel desligado. A escuta da casa continua.", "error": False}
     assert again["toast"] is None
     assert fake.closed == 1
-    assert home_status == 204
+    assert home_status == 404
 
 
 # --- 15.7 -----------------------------------------------------------------

@@ -519,7 +519,7 @@ A janela de um espaço SHALL reabrir com o tema de cor, o tema de ícones, a ord
 
 ### Requirement: API no Início
 
-O Início SHALL mostrar os pedidos do celular ao guia, com método, rota sem ids, espaço, origem, retorno, tempo e motivo da falha. A lista SHALL ficar só na memória do guia, com no máximo 200 linhas. O pedido, a resposta do agente, o segredo, os ids e o endereço do túnel SHALL NOT aparecer. Testar SHALL existir só nas consultas e SHALL NOT subir o runtime de um espaço fechado.
+O Início SHALL mostrar os pedidos do celular ao guia, com método, rota sem ids, espaço, origem, retorno, tempo e motivo da falha. A lista SHALL ficar só na memória do guia, com no máximo 200 linhas. O pedido, a resposta do agente, o segredo, os ids e o endereço do túnel SHALL NOT aparecer. Testar SHALL existir só nas consultas e SHALL NOT subir o runtime de um espaço fechado. Em janela larga, a página SHALL caber na altura da janela, com a rolagem dentro das listas.
 
 #### Scenario: Pedido recusado
 
@@ -554,3 +554,35 @@ A escuta da casa SHALL conferir o segredo antes de ler o corpo e SHALL limitar o
 
 - **WHEN** uma origem erra o segredo mais de 30 vezes num minuto e depois apresenta o certo
 - **THEN** as recusas a mais recebem 429 e o pedido certo é atendido
+
+### Requirement: Contrato do celular na versão 1
+
+As rotas do celular SHALL atender em `/v1` com o erro em JSON, com código e texto, e SHALL continuar sem prefixo com o erro em texto. Rota desconhecida SHALL dar 404, método errado SHALL dar 405 e corpo que não é um objeto JSON SHALL dar 400.
+
+#### Scenario: Espaço que não existe
+
+- **WHEN** o app pede `POST /v1/runs` com um espaço fora da lista
+- **THEN** a resposta é 404 com o código `space_not_found`
+
+### Requirement: Envio sem repetição
+
+Um envio com o mesmo `sendId`, a mesma rota e o mesmo texto SHALL devolver a run já aberta e SHALL NOT abrir outra.
+
+#### Scenario: Repetido com o primeiro em curso
+
+- **WHEN** o mesmo envio chega de novo antes de o primeiro terminar
+- **THEN** uma run abre, e os dois pedidos recebem a mesma resposta
+
+### Requirement: Wi-Fi cifrado
+
+A escuta da casa SHALL atender HTTPS na mesma porta e SHALL provar que conhece o segredo sem o receber, com a prova amarrada ao certificado. Depois de um pedido cifrado com o segredo certo, SHALL recusar com 426 o Wi-Fi sem cifra.
+
+#### Scenario: Computador no meio do caminho
+
+- **WHEN** outro computador repassa a prova com um certificado diferente
+- **THEN** a prova não confere com o certificado visto pelo app
+
+#### Scenario: Aplicativo anterior depois do novo
+
+- **WHEN** o app novo já conectou pelo Wi-Fi e chega um pedido do Wi-Fi sem cifra
+- **THEN** a resposta é 426, e o cabo e o túnel continuam a atender

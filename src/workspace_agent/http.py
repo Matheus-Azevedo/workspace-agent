@@ -6,6 +6,7 @@ import hmac
 import json
 import re
 import socket
+import ssl
 import threading
 import time
 from collections import deque
@@ -15,7 +16,8 @@ from html import escape
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from workspace_agent.api_log import ORIGIN_TEST, TEST_HEADER, ApiLog, origin_of
+from workspace_agent.api_contract import API_HEADER, API_VERSION, IDENTITY, JSON_TYPE, error_body, split_version
+from workspace_agent.api_log import ORIGIN_TEST, TEST_HEADER, ApiLog, allowed_methods, origin_of
 from workspace_agent.editor_settings import EditorSettings, machine_skill_roots
 from workspace_agent.folders import Folders
 from workspace_agent.gallery import (
@@ -28,8 +30,9 @@ from workspace_agent.gallery import (
 from workspace_agent.domain import EXTENSION_AGENT_PREFIX
 from workspace_agent.extension_runs import ExtensionReadOnly
 from workspace_agent.home_server import REFUSAL_WINDOW, REFUSALS, HomeServer, Refusals
+from workspace_agent.house_tls import NONCE, HouseTls, proof
 from workspace_agent.journal import Journal
-from workspace_agent import spaces
+from workspace_agent import api_log, spaces
 from workspace_agent.copy_store import account_of, secrets_in
 from workspace_agent.keys import PlatformKeys, confirm_account, read_platform_key
 from workspace_agent.chat import TOP_FIELDS, merge_model_choice
@@ -42,6 +45,7 @@ from workspace_agent.models import (
 )
 from workspace_agent.phone import Phone
 from workspace_agent.runs import Outcome, Runs
+from workspace_agent.send_once import SEND_FIELD, SendOnce
 from workspace_agent.tunnel import Tunnel
 
 HOME_PORT = 8765
@@ -58,6 +62,8 @@ IMAGE_PREFIX = "/editor/imagem/"
 REFUSED_BODY = "Pedido recusado.".encode("utf-8")
 WRONG_SECRET = "O segredo apresentado não é o atual."
 NO_ROUTE = "O computador não tem essa rota."
+WRONG_METHOD = "Essa rota não aceita este método."
+PLAIN_WIFI = "O Wi-Fi só atende com cifra. Atualize o app do celular."
 TOO_MANY = "Muitos pedidos com o segredo errado. Espere um minuto."
 BAD_REQUEST = "O pedido chegou incompleto ou malformado."
 TOO_LARGE = "O pedido passa do tamanho aceito."
@@ -162,6 +168,10 @@ def _json_payload(raw: bytes) -> dict[str, object]:
     return payload if isinstance(payload, dict) else {}
 
 
+def _still_sending() -> Outcome:
+    return Outcome(409, "Enviando…", "text/plain; charset=utf-8")
+
+
 def _json_delivery(raw: bytes) -> str:
     try:
         payload = json.loads(raw.decode("utf-8"))
@@ -214,6 +224,7 @@ class PhoneRoutes:
         self._logged_lines: dict[str, int] = {}
         self._logged_body: dict[str, str] = {}
         self._hidden: list[str] = []
+        self._sends = SendOnce()
         self._lock = threading.Lock()
 
     def route(self, method: str, path: str, raw: bytes, query: str = "") -> tuple[int, str, str] | None:
@@ -243,14 +254,26 @@ class PhoneRoutes:
             folder, prompt = _json_fields(raw)
             payload = _json_payload(raw)
             folder = self._own_name(payload.get(SPACE_FIELD)) or folder
-            outcome = runs.create(folder, prompt, phone_choice=self._phone_model(payload.get(PHONE_MODEL_FIELD)))
+            choice = self._phone_model(payload.get(PHONE_MODEL_FIELD))
+            outcome = self._sends.run(
+                payload.get(SEND_FIELD),
+                (path, folder, prompt),
+                lambda: runs.create(folder, prompt, phone_choice=choice),
+                _still_sending,
+            )
         elif method == "GET" and (match := _RUN.fullmatch(path)):
             outcome = runs.follow(match.group(1), match.group(2))
         elif method == "POST" and (match := _RUN_CANCEL.fullmatch(path)):
             outcome = runs.cancel(match.group(1), match.group(2))
         elif method == "POST" and (match := _AGENT.fullmatch(path)):
             _folder, prompt = _json_fields(raw)
-            outcome = runs.send(match.group(1), prompt, delivery=_json_delivery(raw), own_model=True)
+            agent = match.group(1)
+            outcome = self._sends.run(
+                _json_payload(raw).get(SEND_FIELD),
+                (path, prompt),
+                lambda: runs.send(agent, prompt, delivery=_json_delivery(raw), own_model=True),
+                _still_sending,
+            )
         else:
             return None
         # O lock do celular guarda só o diário. O `Runs` tem a trava própria: uma chamada pendurada ao SDK não segura as outras.
@@ -372,8 +395,8 @@ class PhoneRoutes:
 class HomeListener:
     """A escuta da casa: confere o segredo do celular e entrega o pedido ao roteador.
 
-    Sem o segredo atual, 401, sem ler o corpo; insistir leva a 429. Rota que o roteador não conhece, 204 vazio. O log guarda só método,
-    caminho e status.
+    Sem o segredo atual, 401, sem ler o corpo; insistir leva a 429. Rota desconhecida, 404;
+    método errado, 405. Com `tls`, a mesma porta atende HTTPS. O log guarda só método, caminho e status.
     """
 
     def __init__(
@@ -386,7 +409,14 @@ class HomeListener:
         api: ApiLog | None = None,
         space_label: Callable[[str, str, bytes, str], str] | None = None,
         hidden: Callable[[], list[str]] | None = None,
+        tls: HouseTls | None = None,
+        wifi_locked: Callable[[], bool] | None = None,
+        lock_wifi: Callable[[], None] | None = None,
     ) -> None:
+        self.tls = tls
+        # Depois do primeiro pedido cifrado pelo Wi-Fi, o Wi-Fi sem cifra deixa de ser atendido.
+        self.wifi_locked = wifi_locked if wifi_locked is not None else (lambda: False)
+        self.lock_wifi = lock_wifi if lock_wifi is not None else (lambda: None)
         self.phone = phone
         self.router = router
         self.journal = journal
@@ -399,7 +429,7 @@ class HomeListener:
         self.log: deque[str] = deque(maxlen=HOME_LOG)
         self.refusals = Refusals()
         self._lock = threading.Lock()
-        self._httpd = HomeServer(bind, self._handler())
+        self._httpd = HomeServer(bind, self._handler(), tls.context if tls is not None else None)
         self._thread: threading.Thread | None = None
 
     def route(self, method: str, path: str, raw: bytes, query: str = "") -> tuple[int, str, str] | None:
@@ -434,7 +464,15 @@ class HomeListener:
             def _origin(self) -> str:
                 if hmac.compare_digest(self.headers.get(TEST_HEADER, "").encode("utf-8", "replace"), home.test_token.encode()):
                     return ORIGIN_TEST
-                return origin_of(str(self.client_address[0]), self.headers)
+                return origin_of(str(self.client_address[0]), self.headers, self._secure())
+
+            def _secure(self) -> bool:
+                return isinstance(self.connection, ssl.SSLSocket)
+
+            def do_PUT(self) -> None:
+                self._reply()
+
+            do_PATCH = do_DELETE = do_HEAD = do_OPTIONS = do_PUT
 
             def version_string(self) -> str:
                 return "workspace-agent"
@@ -442,41 +480,62 @@ class HomeListener:
             def _reply(self) -> None:
                 started = time.monotonic()
                 parsed = urlparse(self.path)
+                self.versioned, path = split_version(parsed.path)
+                if self.versioned and path == IDENTITY and self.command == "GET" and self._secure():
+                    self._identify(parsed.query)
+                    return
+                outside = not api_log.is_loopback(str(self.client_address[0]))
+                if outside and not self._secure() and home.wifi_locked():
+                    self._reject(path, started, 426, PLAIN_WIFI, 0)
+                    return
                 header = self.headers.get("Authorization", "")
                 presented = header[7:] if header.startswith("Bearer ") else ""
                 length = self._length()
                 # O segredo vem antes do corpo: quem não o tem não faz o guia guardar nada.
                 if presented == "" or not home.phone.accepts(presented):
-                    self._refuse(parsed.path, started, length)
+                    self._refuse(path, started, length)
                     return
+                if outside and self._secure() and not home.wifi_locked():
+                    home.lock_wifi()
                 if length is None:
-                    self._reject(parsed.path, started, 400, BAD_REQUEST, 0)
+                    self._reject(path, started, 400, BAD_REQUEST, 0)
                     return
                 if length > MAX_BODY:
-                    self._reject(parsed.path, started, 413, TOO_LARGE, length)
+                    self._reject(path, started, 413, TOO_LARGE, length)
                     return
                 raw = self.rfile.read(length) if length else b""
                 self._read_done()
                 if len(raw) < length:
-                    self._reject(parsed.path, started, 400, BAD_REQUEST, 0)
+                    self._reject(path, started, 400, BAD_REQUEST, 0)
                     return
                 try:
-                    routed = home.route(self.command, parsed.path, raw, parsed.query)
+                    routed = home.route(self.command, path, raw, parsed.query)
                 except Exception as error:  # noqa: BLE001
                     if home.journal is not None:
                         # Só o tipo: a mensagem do erro pode trazer o pedido.
                         home.journal.record(f"Pedido do celular falhou: {type(error).__name__}.", error=True, part="Casa")
-                    self._reject(parsed.path, started, 500, INTERNAL, 0)
+                    self._reject(path, started, 500, INTERNAL, 0)
                     return
                 if routed is None:
-                    home._note_api(self.command, parsed.path, 204, started, self._origin(), b"", "", NO_ROUTE)
-                    self._finish(parsed.path, 204, b"")
+                    status, text = (405, WRONG_METHOD) if allowed_methods(path) else (404, NO_ROUTE)
+                    self._reject(path, started, status, text, 0)
                     return
                 status, text, content_type = routed
                 # Só o motivo da recusa, em texto. O corpo de uma resposta boa nunca vai para a lista.
                 reason = text if status >= 400 and content_type.startswith("text/plain") else ""
-                home._note_api(self.command, parsed.path, status, started, self._origin(), raw, parsed.query, reason)
-                self._finish(parsed.path, status, text.encode("utf-8"), content_type)
+                home._note_api(self.command, path, status, started, self._origin(), raw, parsed.query, reason)
+                self._finish(path, status, text.encode("utf-8"), content_type)
+
+            def _identify(self, query: str) -> None:
+                """Sem segredo no pedido: é o computador que prova ao app que o conhece."""
+                self._read_done()
+                nonce = parse_qs(query).get("n", [""])[0]
+                secret = home.phone.secret
+                if home.tls is None or secret is None or not NONCE.fullmatch(nonce):
+                    self._finish(IDENTITY, 400, BAD_REQUEST.encode("utf-8"))
+                    return
+                body = json.dumps({"proof": proof(secret, nonce, home.tls.fingerprint)})
+                self._finish(IDENTITY, 200, body.encode("ascii"), JSON_TYPE)
 
             def _length(self) -> int | None:
                 """O tamanho anunciado do corpo, ou `None` se o cabeçalho não é um número."""
@@ -525,15 +584,21 @@ class HomeListener:
                 body: bytes,
                 content_type: str = "text/plain; charset=utf-8",
             ) -> None:
+                if self.versioned and status >= 400 and content_type.startswith("text/plain"):
+                    body = error_body(status, body.decode("utf-8")).encode("utf-8")
+                    content_type = JSON_TYPE
                 with home._lock:
                     home.log.append(f"{self.command} {path[:200]} {status}")
                 self.send_response(status)
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(body)))
+                self.send_header(API_HEADER, API_VERSION)
+                if status == 405:
+                    self.send_header("Allow", ", ".join(allowed_methods(path)))
                 if status == 429:
                     self.send_header("Retry-After", str(int(REFUSAL_WINDOW)))
                 self.end_headers()
-                if body:
+                if body and self.command != "HEAD":
                     self.wfile.write(body)
 
             def log_message(self, format: str, *args: object) -> None:

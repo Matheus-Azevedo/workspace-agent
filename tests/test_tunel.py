@@ -230,8 +230,8 @@ def test_drop_hides_url_and_keeps_home(tmp_path: Path) -> None:
     assert doc["tunnelDown"] is True
     assert PUBLIC not in json.dumps(doc)
     assert "O caminho de fora caiu." in logs
-    assert home_status == 204
-    assert home_body == ""
+    assert home_status == 404
+    assert home_body == "O computador não tem essa rota."
 
 
 def test_home_log_omits_public_url(tmp_path: Path) -> None:

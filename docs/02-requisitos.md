@@ -42,7 +42,7 @@ Uma continuação entra no mesmo agente. Cancelar termina a run ativa, e só val
 
 ### RF-006 — Segredo
 
-Pedido sem o segredo deste processo é recusado. O segredo não é a chave da plataforma.
+Pedido sem o segredo deste processo é recusado. O segredo não é a chave da plataforma. No Wi-Fi, o app só manda o segredo por HTTPS, depois de o computador provar que o conhece ([ADR-009](adr/ADR-009-wifi-cifrado.md)).
 
 O segredo é do guia, um por máquina, e vale para todos os espaços. A seção Celular do Início mostra o segredo e o endereço em que o celular alcança esta máquina na rede da casa. A pessoa copia o segredo. Ela não digita um segredo inventado. Gerar outro invalida o anterior na hora. Os espaços, as contas e as chaves continuam.
 

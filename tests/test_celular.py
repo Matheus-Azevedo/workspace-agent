@@ -199,8 +199,8 @@ def test_celular_credencial_certa(tmp_path: Path) -> None:
     finally:
         guide.stop()
 
-    assert (status, body) == (204, "")
-    assert unknown == (204, "")
+    assert (status, body) == (404, "O computador não tem essa rota.")
+    assert unknown == (404, "O computador não tem essa rota.")
 
 
 def test_celular_log_sem_segredo(tmp_path: Path) -> None:

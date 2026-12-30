@@ -22,7 +22,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
 from workspace_agent import migration, spaces
-from workspace_agent.api_log import ALL_SPACES, ROUTES, TEST_HEADER, ApiLog
+from workspace_agent.api_log import ALL_SPACES, ROUTES, TEST_HEADER, ApiLog, route_of
 from workspace_agent.copy_store import adopted_key_path, data_home, read_conversations
 from workspace_agent.domain import RETIRED_NOTE, Space, is_extension, is_retired
 from workspace_agent.editor_settings import CLOUDFLARED_ASK, CLOUDFLARED_COPY
@@ -31,6 +31,7 @@ from workspace_agent.http import (
     _QUESTION,
     _RUN,
     _RUN_CANCEL,
+    BAD_REQUEST,
     HOME_PORT,
     NO_KEY,
     PHONE_MODEL_FIELD,
@@ -41,6 +42,7 @@ from workspace_agent.http import (
     credential_accepted,
     lan_ipv4,
 )
+from workspace_agent.house_tls import HouseTls, load_house_tls
 from workspace_agent.journal import Journal
 from workspace_agent.models import (
     MODEL_LIST,
@@ -401,6 +403,13 @@ class GuideRoutes:
         self._lock = threading.Lock()
 
     def route(self, method: str, path: str, raw: bytes, query: str = "") -> Reply | None:
+        if method == "POST" and not _RUN_CANCEL.fullmatch(path) and route_of(method, path) is not None:
+            try:
+                body = json.loads(raw.decode("utf-8"))
+            except (ValueError, RecursionError):
+                body = None
+            if not isinstance(body, dict):
+                return _text(400, BAD_REQUEST)
         if method == "GET" and path == "/pastas":
             return self._folders()
         if method == "GET" and path == "/conversas":
@@ -672,6 +681,7 @@ class GuideState:
 
     def __init__(self, root: Path) -> None:
         self.path = root / GUIDE_FILE
+        self._wifi_locked: bool | None = None
         self._lock = threading.Lock()
 
     def update(self, **fields: object) -> None:
@@ -683,6 +693,15 @@ class GuideState:
                 else:
                     current[key] = value
             _write_json(self.path, current)
+
+    def wifi_locked(self) -> bool:
+        if self._wifi_locked is None:
+            self._wifi_locked = _read_json(self.path).get("wifiCifrado") is True
+        return self._wifi_locked
+
+    def lock_wifi(self, on: bool) -> None:
+        self._wifi_locked = on
+        self.update(wifiCifrado=True if on else None)
 
     def phone_choice(self) -> ModelChoice | None:
         return read_phone_choice(self.path.parent)
@@ -761,6 +780,9 @@ class Guide:
                     api=self.api,
                     space_label=self.routes.space_label,
                     hidden=self.hidden,
+                    tls=self._house_tls(),
+                    wifi_locked=self.state.wifi_locked,
+                    lock_wifi=self._lock_wifi,
                 )
             except OSError:
                 # A porta está com outro programa: o guia avisa e continua para o Início.
@@ -787,6 +809,18 @@ class Guide:
             self.lock.release()
             raise
         return self
+
+    def _house_tls(self) -> HouseTls | None:
+        try:
+            return load_house_tls(self.root)
+        except Exception as exc:  # noqa: BLE001
+            # O cabo e o túnel continuam. O app novo não manda o segredo pelo Wi-Fi sem cifra.
+            self.journal.record(f"O Wi-Fi ficou sem cifra: {type(exc).__name__}.", error=True, part="Casa")
+            return None
+
+    def _lock_wifi(self) -> None:
+        self.state.lock_wifi(True)
+        self.journal.record("O celular conectou com cifra. O Wi-Fi sem cifra deixa de ser atendido.", part="Casa")
 
     def _migrate(self) -> None:
         """Primeira subida sem `espacos/`: os dados antigos vão para `migracao-<data>/` (D14).
@@ -870,6 +904,8 @@ class Guide:
         kind = action.get("action")
         if kind == "replaceSecret":
             self.phone.replace()
+            # Segredo novo é pareamento novo: um app anterior volta a poder conectar.
+            self.state.lock_wifi(False)
             self._announce("Segredo novo gerado. O anterior deixou de valer. O valor não entra neste log.", "Cabo e Wi-Fi")
         elif kind == "tunnelOn":
             self.tunnel.connect(self.home.port if self.home is not None else None)
@@ -996,7 +1032,7 @@ class Guide:
         connection = http.client.HTTPConnection("127.0.0.1", self.home.port, timeout=TEST_TIMEOUT)
         try:
             headers = {"Authorization": f"Bearer {self.phone.ensure()}", TEST_HEADER: self.home.test_token}
-            connection.request("GET", target, headers=headers)
+            connection.request("GET", "/v1" + target, headers=headers)
             response = connection.getresponse()
             response.read()
         except (OSError, http.client.HTTPException):

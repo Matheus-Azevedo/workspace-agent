@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import socket
+import ssl
 import threading
 import time
 from collections import OrderedDict, deque
@@ -25,7 +26,10 @@ ORIGINS = 256
 class HomeServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, bind: tuple[str, int], handler: type[BaseHTTPRequestHandler]) -> None:
+    def __init__(
+        self, bind: tuple[str, int], handler: type[BaseHTTPRequestHandler], tls: ssl.SSLContext | None = None
+    ) -> None:
+        self.tls = tls
         self.max_connections = MAX_CONNECTIONS
         self.max_per_peer = MAX_PER_PEER
         self.read_deadline = READ_DEADLINE
@@ -56,9 +60,36 @@ class HomeServer(ThreadingHTTPServer):
 
     def process_request_thread(self, request: socket.socket, client_address: tuple[str, int]) -> None:  # type: ignore[override]
         try:
+            # A mesma porta atende HTTP e HTTPS: o primeiro byte de um aperto de mão TLS é sempre 0x16.
+            if self.tls is not None and request.recv(1, socket.MSG_PEEK) == b"\x16":
+                request = self._secure(request)
+        except OSError:
+            self.shutdown_request(request)
+            self._release(request)
+            return
+        try:
             super().process_request_thread(request, client_address)
         finally:
             self._release(request)
+
+    def _secure(self, request: socket.socket) -> socket.socket:
+        """O soquete cifrado toma o lugar do outro nas contas de vagas e prazos, e só depois negocia."""
+        assert self.tls is not None
+        with self._slots:
+            peer = self._open.pop(request)
+            deadline = self._deadlines.pop(request, None)
+            wrapped = self.tls.wrap_socket(request, server_side=True, do_handshake_on_connect=False)
+            self._open[wrapped] = peer
+            # Sem prazo, ele já venceu: o soquete está fechado e o aperto de mão falha sozinho.
+            if deadline is not None:
+                self._deadlines[wrapped] = deadline
+        try:
+            wrapped.do_handshake()
+        except (OSError, ValueError) as error:
+            self._release(wrapped)
+            wrapped.close()
+            raise OSError("aperto de mão recusado") from error
+        return wrapped
 
     def _release(self, request: socket.socket) -> None:
         with self._slots:
@@ -79,7 +110,8 @@ class HomeServer(ThreadingHTTPServer):
             for request in [item for item, limit in self._deadlines.items() if limit <= now]:
                 del self._deadlines[request]
                 try:
-                    request.shutdown(socket.SHUT_RDWR)
+                    # O `shutdown` do SSLSocket mexe no estado que a outra thread está a usar.
+                    socket.socket.shutdown(request, socket.SHUT_RDWR)
                 except OSError:
                     pass
 

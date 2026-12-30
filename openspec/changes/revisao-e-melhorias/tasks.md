@@ -109,6 +109,7 @@
 - [x] 18.2 A página API mostra o estado da casa e do túnel, o último pedido, os totais desde que o guia subiu, os pedidos recentes e as onze rotas. Atualiza sozinha enquanto está à vista, sem desfazer um formulário aberto noutra página.
 - [x] 18.3 Testar existe nas quatro consultas e não sobe o runtime de um espaço fechado. Limpar lista mantém os totais.
 - [x] 18.4 Com o guia fora do ar ou anterior a esta página, a API diz o que fazer.
+- [x] 18.5 A página API cabe na janela: Pedidos recentes e Rotas rolam dentro do cartão, e a atualização não tira a lista do lugar. Em janela estreita, a página rola.
 
 ## 19. Escuta da casa exposta à rede
 
@@ -117,3 +118,11 @@
 - [x] 19.3 Depois de 30 recusas de segredo por minuto da mesma origem, 429 com `Retry-After`. O segredo certo passa sempre.
 - [x] 19.4 Segredo com acento dá 401, e defeito numa rota dá 500 sem o texto do erro. O cabeçalho `Server` não diz a versão do Python.
 - [x] 19.5 O registro de Logs guarda as 5000 linhas mais novas, e o da escuta, 500.
+
+## 20. Contrato do celular na versão 1
+
+- [x] 20.1 Rotas em `/v1` com o erro em JSON e um código por motivo. As rotas sem prefixo continuam para o app anterior.
+- [x] 20.2 Rota desconhecida dá 404, método errado dá 405 com `Allow`, e corpo que não é um objeto JSON dá 400.
+- [x] 20.3 O mesmo `sendId` com o mesmo texto não abre outra run, também com o primeiro envio ainda em curso.
+- [x] 20.4 A porta da casa atende HTTPS com certificado próprio e prova ao app que conhece o segredo. Depois do primeiro pedido cifrado, o Wi-Fi sem cifra recebe 426.
+- [x] 20.5 Conferir no celular, pelo Wi-Fi, com o app da change `contrato-cifrado` do `cloud-agent`.

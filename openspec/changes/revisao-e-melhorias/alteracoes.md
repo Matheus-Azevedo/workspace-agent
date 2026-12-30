@@ -82,3 +82,13 @@ O Início não mostrava o que o celular pedia nem por que um pedido falhava. A p
 ## 2026-12-30 — tetos na escuta da casa
 
 A revisão das rotas do celular mostrou que um pedido sem segredo fazia o guia guardar o corpo inteiro, que uma conexão parada nunca caía e que não havia limite de recusas nem de registros. `home_server.py` põe os tetos. As rotas e as respostas que o app já recebe não mudam; 400, 413, 429 e 500 aparecem só onde antes a conexão caía ou o abuso passava. Ficam para outra change, porque mexem no app: 404 e 405 no lugar do 204, id por envio, versão da API e HTTPS no Wi-Fi.
+
+## 2026-12-30 — contrato do celular na versão 1
+
+Entram os quatro pontos que a revisão das rotas deixou para depois, junto com a change `contrato-cifrado` do `cloud-agent`: envio com id, códigos corretos, erro em JSON com `/v1` e HTTPS no Wi-Fi. A decisão está no ADR-009. O 204 para rota desconhecida sai também das rotas sem prefixo, porque parecia sucesso. `cryptography` passa a dependência direta. Na página API, um pedido do Wi-Fi sem cifra aparece como «Wi-Fi sem cifra».
+
+## 2026-12-30 — a página API cabe na janela
+
+Com a lista cheia, a página API passava da altura do monitor. Ela passa a ter a altura da janela, e quem rola são as duas listas, com o cabeçalho parado. As linhas de Rotas ficam mais baixas, para as onze caberem num monitor de 1920×1080. Abaixo de 1240 px de largura os cartões ficam um embaixo do outro e a página rola.
+
+O menu lateral do Início também passa a ter a altura da janela e fica parado quando a página rola. Antes ele crescia com o conteúdo, e «Guia no ar» mudava de altura entre Espaços e as outras páginas.

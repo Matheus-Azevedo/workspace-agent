@@ -418,7 +418,7 @@ def test_gallery_route_stays_on_loopback_and_hides_the_key(tmp_path: Path) -> No
                 f"Host: 127.0.0.1\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n"
             ).encode("utf-8"),
         )
-        assert phone_status == 204
+        assert phone_status == 404
         assert "installed" not in phone_body
         assert secret not in phone_body
     finally:

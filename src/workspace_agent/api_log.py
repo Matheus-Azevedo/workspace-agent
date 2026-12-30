@@ -19,6 +19,7 @@ UNKNOWN_ROUTE = "Rota desconhecida"
 ALL_SPACES = "todos"
 
 ORIGIN_WIFI = "Wi-Fi"
+ORIGIN_WIFI_PLAIN = "Wi-Fi sem cifra"
 ORIGIN_CABLE = "Cabo"
 ORIGIN_TUNNEL = "Túnel"
 ORIGIN_TEST = "Teste"
@@ -61,10 +62,19 @@ def route_of(method: str, path: str) -> Route | None:
     return next((item for item in ROUTES if item.method == method and item.pattern.fullmatch(path)), None)
 
 
-def origin_of(peer: str, headers: Mapping[str, str]) -> str:
+def is_loopback(peer: str) -> bool:
+    return peer.startswith("127.")
+
+
+def allowed_methods(path: str) -> list[str]:
+    """Os métodos de um caminho que existe; vazio se a rota é desconhecida."""
+    return sorted({item.method for item in ROUTES if item.pattern.fullmatch(path)})
+
+
+def origin_of(peer: str, headers: Mapping[str, str], secure: bool = False) -> str:
     """Por onde o pedido veio. Só informa: quem decide a entrada é o segredo."""
-    if not peer.startswith("127."):
-        return ORIGIN_WIFI
+    if not is_loopback(peer):
+        return ORIGIN_WIFI if secure else ORIGIN_WIFI_PLAIN
     return ORIGIN_TUNNEL if headers.get(TUNNEL_HEADER) else ORIGIN_CABLE
 
 
