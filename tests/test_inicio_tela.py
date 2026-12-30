@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from workspace_agent.copy_store import ensure_editor_dir
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -71,3 +73,12 @@ def test_pagina_e_desenho_usam_cartoes_na_largura_toda() -> None:
     for name in ("novo", "pastas", "renomear", "celular"):
         assert f"""'<div class="form-largo">' + {name}() + "</div>\"""" in page
     assert "Nenhuma conta ainda." in page
+
+
+def test_o_fork_nao_trava_o_tamanho_do_inicio() -> None:
+    source = ROOT.parent / "code-oss" / "src/vs/platform/windows/electron-main/windowImpl.ts"
+    if not source.is_file():
+        pytest.skip("sem o fork ao lado")
+    window = source.read_text(encoding="utf-8")
+    assert "isLobbyUserData" not in window
+    assert "options.resizable = false" not in window
