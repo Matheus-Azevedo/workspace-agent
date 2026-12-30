@@ -15,7 +15,7 @@ from workspace_agent.__main__ import start, stop
 from workspace_agent.desktop import shortcut, window
 from workspace_agent.desktop.installer import DONE, STEPS, Installer
 from workspace_agent.network.tunnel import Link
-from workspace_agent.space.editor_settings import DESKTOP_COPY
+from workspace_agent.space.settings.texts import DESKTOP_COPY
 from conftest import with_credential
 
 ROOT = Path(__file__).resolve().parents[1]

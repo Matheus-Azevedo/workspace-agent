@@ -441,8 +441,8 @@ def _extension_board(tmp_path: Path, provider: str = "claude-extension"):
 
 
 def _space_document(board) -> dict[str, object]:
-    accounts = board._public_accounts()
-    return board._space_document(accounts, board._theme(), (), None)
+    accounts = board.accounts.listed()
+    return board._space_document(accounts, board.themes.current(), (), None)
 
 
 def test_extensao_detalhes_com_aviso(tmp_path: Path) -> None:

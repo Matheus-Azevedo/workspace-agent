@@ -8,13 +8,10 @@ from pathlib import Path
 from workspace_agent.__main__ import start, stop
 from workspace_agent.core.copy_store import existing_active_id, put_account, servers_for_run
 from workspace_agent.core.domain import Catalog, Folder
-from workspace_agent.space.editor_settings import (
-    DESKTOP_COPY,
-    UNREAD,
-    EditorSettings,
-    composer_allowed,
-    paint_icons,
-)
+from workspace_agent.space.editor_settings import EditorSettings
+from workspace_agent.space.settings.accounts import composer_allowed
+from workspace_agent.space.settings.texts import DESKTOP_COPY, UNREAD
+from workspace_agent.space.settings.themes import paint_icons
 from workspace_agent.accounts.keys import write_key
 from workspace_agent.core.editor_shell import Chrome, chat_mounted, show_pane
 from workspace_agent.core.folders import Folders

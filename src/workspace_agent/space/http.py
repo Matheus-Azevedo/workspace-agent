@@ -18,7 +18,8 @@ from urllib.parse import parse_qs, urlparse
 
 from workspace_agent.network.api_contract import API_HEADER, API_VERSION, IDENTITY, JSON_TYPE, error_body, split_version
 from workspace_agent.network.api_log import ORIGIN_TEST, TEST_HEADER, ApiLog, allowed_methods, origin_of
-from workspace_agent.space.editor_settings import EditorSettings, machine_skill_roots
+from workspace_agent.space.editor_settings import EditorSettings
+from workspace_agent.space.settings.skills import machine_skill_roots
 from workspace_agent.core.folders import Folders
 from workspace_agent.tools.gallery import (
     EmptyGallery,

@@ -123,8 +123,8 @@ def test_espaco_servidor_de_um_espaco(tmp_path: Path) -> None:
     assert stored["servers"][0]["account"] == "ana"
     assert not (space_dir(tmp_path, orion.id) / "mcp.json").exists()
     assert not (tmp_path / "mcp.json").exists()
-    assert [item["name"] for item in board._mcp_public()] == ["Jira"]
-    assert other._mcp_public() == []
+    assert [item["name"] for item in board.servers.listed()] == ["Jira"]
+    assert other.servers.listed() == []
     assert other.servers_for_run("ana") == {}
 
 
@@ -136,12 +136,12 @@ def test_espaco_conta_compartilhada(tmp_path: Path) -> None:
     first = _board(tmp_path, acme)
     second = _board(tmp_path, loja)
     assert first.key_of("ana") == second.key_of("ana") == "crsr_ana_123456"
-    assert first._accounts_path() == second._accounts_path() == tmp_path / "accounts.json"
+    assert first.ctx.accounts_path() == second.ctx.accounts_path() == tmp_path / "accounts.json"
     assert _apply(first, {"action": "relogin", "id": "ana"}) is None
     assert _apply(second, {"action": "relogin", "id": "ana"}) is None
     assert (tmp_path / "browser" / "ana").is_dir()
     assert sorted(item.name for item in (tmp_path / "browser").iterdir()) == ["ana", "bia"]
-    assert first._profile_label() == second._profile_label() == "browser/ana"
+    assert first.accounts.profile_label() == second.accounts.profile_label() == "browser/ana"
     assert not (space_dir(tmp_path, acme.id) / "browser").exists()
     assert not (space_dir(tmp_path, acme.id) / "accounts.json").exists()
 
@@ -157,7 +157,7 @@ def _plugin(tmp_path: Path, name: str, skill: str) -> Path:
 
 
 def _skill_names(board: EditorSettings) -> set[str]:
-    return {item["name"] for group in board._skills_public()["groups"] for item in group["items"]}  # type: ignore[index]
+    return {item["name"] for group in board.skills.listed()["groups"] for item in group["items"]}  # type: ignore[index]
 
 
 def test_espaco_skill_de_plugin(tmp_path: Path) -> None:
@@ -202,7 +202,7 @@ def test_espaco_janela_nao_troca_conta_nem_pasta(tmp_path: Path) -> None:
     assert _apply(board, {"action": "activate", "id": "bia"}) == "fixed"
     assert _apply(board, {"action": "selectFolder", "name": "acme-direct"}) == "fixed"
     assert (tmp_path / "accounts.json").read_text(encoding="utf-8") == before
-    assert board._account() == "ana"
+    assert board.ctx.own_account() == "ana"
 
 
 # Ajudantes do runtime de um espaço: SDK falso, janela falsa, escutas em 127.0.0.1 porta 0.

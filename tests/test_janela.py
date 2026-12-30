@@ -608,14 +608,14 @@ def test_janela_dois_espacos_da_mesma_conta(tmp_path: Path, monkeypatch) -> None
     browser = lambda name: "/usr/bin/chromium" if name == "chromium" else None  # noqa: E731
     first = _board(machine, acme)
     second = _board(machine, loja)
-    assert mcp_servers.open_in_profile(first.machine_root, first._account(), "https://jira.example", browser)
+    assert mcp_servers.open_in_profile(first.machine_root, first.ctx.own_account(), "https://jira.example", browser)
     profile = machine / "browser" / "ana"
     assert f"--user-data-dir={profile}" in opened[0]
     (profile / "Cookies").write_bytes(b"sessao-do-jira")
-    assert mcp_servers.open_in_profile(second.machine_root, second._account(), "https://jira.example", browser)
+    assert mcp_servers.open_in_profile(second.machine_root, second.ctx.own_account(), "https://jira.example", browser)
     assert f"--user-data-dir={profile}" in opened[1]
     assert (profile / "Cookies").read_bytes() == b"sessao-do-jira"
-    assert first._profile_label() == second._profile_label() == "browser/ana"
+    assert first.accounts.profile_label() == second.accounts.profile_label() == "browser/ana"
     assert not any((machine / "espacos").rglob("Cookies"))
 
 

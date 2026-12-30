@@ -26,7 +26,7 @@ from workspace_agent.machine import migration
 from workspace_agent.network.api_log import ALL_SPACES, ROUTES, TEST_HEADER, ApiLog, route_of
 from workspace_agent.core.copy_store import adopted_key_path, data_home, read_conversations
 from workspace_agent.core.domain import RETIRED_NOTE, Space, is_extension, is_retired
-from workspace_agent.space.editor_settings import CLOUDFLARED_ASK, CLOUDFLARED_COPY
+from workspace_agent.space.settings.texts import CLOUDFLARED_ASK, CLOUDFLARED_COPY
 from workspace_agent.space.http import (
     _AGENT,
     _QUESTION,

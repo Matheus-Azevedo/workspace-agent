@@ -97,5 +97,5 @@ def test_logout_por_host(tmp_path: Path) -> None:
 def test_documento_do_espaco_com_extensao(tmp_path: Path) -> None:
     board, _space = _extension_board(tmp_path)
     folders = Folders(Catalog(), tmp_path / "folders.json")
-    document = board._claude_document(folders)
+    document = board.claude.document(folders)
     assert document["notice"] == "" and document["servers"] == []

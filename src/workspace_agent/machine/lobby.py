@@ -41,7 +41,7 @@ from workspace_agent.core.copy_store import (
     sign_out,
 )
 from workspace_agent.core.domain import PROVIDERS, RETIRED_NOTE, Folder, Space, is_extension, is_retired, validate_space
-from workspace_agent.space.editor_settings import DESKTOP_COPY, EXTENSION_NOTE, INSTALL
+from workspace_agent.space.settings.texts import DESKTOP_COPY, EXTENSION_NOTE, INSTALL
 from workspace_agent.claude.extension_account import (
     CONFIG_ROOT,
     DEFAULT_CONFIG,

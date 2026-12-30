@@ -92,6 +92,8 @@ Cada pasta de `src/workspace_agent/` só importa as que a tabela permite. O test
 | `space/`    | O runtime de um espaço: a escuta HTTP e as configurações             | todas acima, menos `desktop` |
 | `machine/`  | O que é um por máquina: guia, Início e migração                      | todas acima                  |
 
+Em `space/settings/` há uma classe por aba de Configurações. `space/editor_settings.py` monta o documento e entrega cada ação à aba dela.
+
 Na raiz ficam as entradas (`__main__.py`, `guia.py` e `application.py`), que juntam as partes. Há uma exceção conhecida: `core/copy_store.py` chama `tools/mcp_servers.py`.
 
 ## Stack

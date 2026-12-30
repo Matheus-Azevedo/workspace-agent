@@ -170,7 +170,7 @@ def test_root_uses_design_screen(tmp_path: Path) -> None:
     assert "A janela é o editor" in page
     assert 'class="topbar"' not in page
     assert ">Configurações</a>" not in page
-    from workspace_agent.space.editor_settings import SPACE_TABS
+    from workspace_agent.space.settings.texts import SPACE_TABS
 
     assert json.loads(settings)["tabs"] == list(SPACE_TABS)
 

@@ -365,7 +365,7 @@ def test_account_detail_has_the_key_block_without_the_key(tmp_path: Path) -> Non
     secret = "sk-conta-secreta-987654"
     put_account(tmp_path / "accounts.json", "ana", "Ana", "ana@example.com", secret)
     board = EditorSettings(tmp_path)
-    board.detail_id = "ana"
+    board.accounts.detail_id = "ana"
     folders = Folders(Catalog(), tmp_path / "folders.json")
     phone = Phone(tmp_path / "phone.json")
     detail = board.document(folders, phone, None, Tunnel(lambda *_args: None))["detail"]
@@ -413,7 +413,7 @@ def test_personal_skill_is_created_and_disable_keeps_the_file(tmp_path: Path) ->
 
 
 def test_skill_summary_reads_the_folded_description() -> None:
-    from workspace_agent.space.editor_settings import _skill_summary
+    from workspace_agent.space.settings.skills import _skill_summary
 
     text = "---\nname: automate\ndescription: >-\n  Cria automações.\n  Segunda linha.\n---\n"
     assert _skill_summary(text) == "Cria automações"
@@ -614,7 +614,7 @@ def test_usage_loads_in_the_background_and_the_detail_shows_it(tmp_path: Path) -
     queued: list = []
     board = EditorSettings(tmp_path)
     board.usage = PeriodCache(board.key_of, read=lambda key: {"auto": 50, "other": 10, "limited": True, "seen": key}, background=queued.append)
-    board.detail_id = "ana"
+    board.accounts.detail_id = "ana"
     folders = Folders(Catalog(), tmp_path / "folders.json")
     phone = Phone(tmp_path / "phone.json")
     first = board.document(folders, phone, None, Tunnel(lambda *_args: None))

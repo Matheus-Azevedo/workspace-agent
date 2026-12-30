@@ -82,7 +82,7 @@ def test_settings_ilegivel_nao_e_regravado(tmp_path: Path) -> None:
     broken = '{"workbench.colorTheme": "Monokai", '
     path = _settings(tmp_path / "editor", broken)
     ensure_editor_dir(tmp_path / "editor", space_name="Acme")
-    EditorSettings(tmp_path)._merge_theme(**{"workbench.colorTheme": "Dark+"})
+    EditorSettings(tmp_path).themes.merge(**{"workbench.colorTheme": "Dark+"})
     assert read_editor_settings(path) is None
     assert path.read_text(encoding="utf-8") == broken
 
@@ -95,7 +95,7 @@ def test_settings_vazio_recebe_o_padrao(tmp_path: Path) -> None:
 
 def test_tema_fora_da_aba_aparece_pelo_nome(tmp_path: Path) -> None:
     _settings(tmp_path / "editor", COMMENTED)
-    theme = EditorSettings(tmp_path)._theme()
+    theme = EditorSettings(tmp_path).themes.current()
     assert (theme["current"], theme["label"], theme["colorTheme"]) == ("", "Monokai", "Monokai")
 
 

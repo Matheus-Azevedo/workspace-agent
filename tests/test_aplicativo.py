@@ -495,7 +495,7 @@ def test_window_contract_stays_the_closed_design() -> None:
 def test_aplicativo_a_janela_do_espaco(tmp_path: Path) -> None:
     import json
 
-    from workspace_agent.space.editor_settings import SPACE_TABS
+    from workspace_agent.space.settings.texts import SPACE_TABS
     from test_espacos import _close, _done_port, _local, _machine, _open_space, _space
 
     manifest = json.loads((Path(__file__).resolve().parents[1] / "editor-extension" / "package.json").read_text(encoding="utf-8"))

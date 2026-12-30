@@ -47,7 +47,7 @@ def _board(tmp_path: Path, home: Path) -> EditorSettings:
 
 
 def _groups(board: EditorSettings) -> dict[str, list[str]]:
-    view = board._skills_public()
+    view = board.skills.listed()
     return {group["label"]: [item["name"] for item in group["items"]] for group in view["groups"]}  # type: ignore[index]
 
 

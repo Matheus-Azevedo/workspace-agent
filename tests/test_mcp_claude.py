@@ -55,9 +55,9 @@ def test_aba_mcp_lista_do_espaco(tmp_path: Path) -> None:
     _write_mcp(pesquisa_root, {"servers": [_server("busca", command="x")], "plugins": []})
     _write_mcp(loja_root, {"servers": [_server("pagamentos", command="y")], "plugins": [{"account": "conta", "name": "docs", "origin": "machine", "enabled": True}]})
     board = _board(tmp_path, pesquisa_root, pesquisa, "Pesquisa", "cursor")
-    assert [row["name"] for row in board._mcp_public()] == ["busca"]
-    assert board._plugins_public() == []
-    assert [row["name"] for row in board._other_spaces()] == ["Loja"]
+    assert [row["name"] for row in board.servers.listed()] == ["busca"]
+    assert board.plugins.listed() == []
+    assert [row["name"] for row in board.plugins.other_spaces()] == ["Loja"]
     assert _read_mcp(loja_root)["servers"][0]["name"] == "pagamentos"
 
 
@@ -65,7 +65,7 @@ def test_nome_workspace_segue_no_espaco_cursor(tmp_path: Path) -> None:
     root, space_id = _make_space(tmp_path, "Loja", "cursor")
     board = _board(tmp_path, root, space_id, "Loja", "cursor")
     assert _act(board, {"action": "addServer", "name": "workspace", "form": "computer", "command": "npx -y x"}) is None
-    assert [row["name"] for row in board._mcp_public()] == ["workspace"]
+    assert [row["name"] for row in board.servers.listed()] == ["workspace"]
 
 
 def _loja_with_login(machine: Path) -> Path:
@@ -97,7 +97,7 @@ def test_trazer_de_outro_espaco_sem_token(tmp_path: Path) -> None:
     board = _board(tmp_path, root, space_id, "Pesquisa", "cursor")
     notes: list[str] = []
     board.note = lambda text, part, error: notes.append(text)
-    loja_id = board._other_spaces()[0]["id"]
+    loja_id = board.plugins.other_spaces()[0]["id"]
     assert _act(board, {"action": "bring", "id": loja_id}) is None
     servers = {item["name"]: item for item in _read_mcp(root)["servers"]}
     github = servers["github"]
@@ -116,10 +116,10 @@ def test_trazer_nome_repetido(tmp_path: Path) -> None:
     root, space_id = _make_space(tmp_path, "Pesquisa", "cursor")
     _write_mcp(root, {"servers": [_server("postgres", command="meu-pg")], "plugins": []})
     board = _board(tmp_path, root, space_id, "Pesquisa", "cursor")
-    assert _act(board, {"action": "bring", "id": board._other_spaces()[0]["id"]}) is None
+    assert _act(board, {"action": "bring", "id": board.plugins.other_spaces()[0]["id"]}) is None
     servers = {item["name"]: item for item in _read_mcp(root)["servers"]}
     assert servers["postgres"]["command"] == "meu-pg"
-    assert board.bring_notice == "Vieram 1 e já existiam 1."
+    assert board.plugins.bring_notice == "Vieram 1 e já existiam 1."
     assert (loja_root / "mcp.json").exists()
 
 
@@ -139,13 +139,13 @@ def test_trazer_plugin_copia_pasta(tmp_path: Path) -> None:
     _write_mcp(loja_root, {"servers": [], "plugins": [{"account": "conta", "name": "docs", "origin": "marketplace", "enabled": True, "state": "ready", "path": str(folder)}]})
     root, space_id = _make_space(tmp_path, "Pesquisa", "cursor")
     board = _board(tmp_path, root, space_id, "Pesquisa", "cursor")
-    assert _act(board, {"action": "bring", "id": board._other_spaces()[0]["id"]}) is None
+    assert _act(board, {"action": "bring", "id": board.plugins.other_spaces()[0]["id"]}) is None
     document = _read_mcp(root)
     plugin = document["plugins"][0]
     assert plugin["enabled"] is False and plugin["path"] == str(root / "plugins" / "docs")
     assert (root / "plugins" / "docs" / ".mcp.json").is_file()
-    assert [row["name"] for row in board._mcp_public()] == ["docs-srv"]
-    assert board._plugins_public()[0]["servers"] == 1
+    assert [row["name"] for row in board.servers.listed()] == ["docs-srv"]
+    assert board.plugins.listed()[0]["servers"] == 1
     assert _read_mcp(loja_root)["plugins"][0]["enabled"] is True
 
 
@@ -172,7 +172,7 @@ def test_trazer_plugin_esta_maquina(tmp_path: Path) -> None:
     _write_mcp(loja_root, {"servers": [], "plugins": [{"account": "conta", "name": "meu", "origin": "machine", "enabled": True, "state": "ready", "path": str(machine_plugin)}]})
     root, space_id = _make_space(tmp_path, "Pesquisa", "cursor")
     board = _board(tmp_path, root, space_id, "Pesquisa", "cursor")
-    _act(board, {"action": "bring", "id": board._other_spaces()[0]["id"]})
+    _act(board, {"action": "bring", "id": board.plugins.other_spaces()[0]["id"]})
     plugin = _read_mcp(root)["plugins"][0]
     assert plugin["path"] == str(machine_plugin) and plugin["enabled"] is False
     assert not (root / "plugins").exists()
@@ -195,6 +195,6 @@ def test_catalogo_do_cursor(tmp_path: Path) -> None:
     board = _board(tmp_path, root, space_id, "Loja", "cursor")
     board.fetch_index = lambda: {"plugins": [{"name": "teaching", "source": "teaching", "description": "t"}]}
     _act(board, {"action": "searchMarket", "text": ""})
-    assert [hit["source"] for hit in board.market_hits] == ["teaching"]
+    assert [hit["source"] for hit in board.plugins.market_hits] == ["teaching"]
     market = board._space_document([], {"fileIcon": ""}, (), None)["market"]
     assert "cursor/plugins" in market["label"]  # type: ignore[index]

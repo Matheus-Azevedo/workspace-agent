@@ -126,7 +126,7 @@ def test_conta_e_espaco_legados_nunca_sao_lidos_como_cursor(tmp_path: Path) -> N
     asked: list[str] = []
     settings.confirm = asked.append
     assert settings.key_of("antiga") == ""
-    assert settings._replace_key("antiga", "sk-ant-nova", False) == "unavailable"
+    assert settings.accounts.replace_key("antiga", "sk-ant-nova", False) == "unavailable"
     assert asked == [] and account_record(accounts, "antiga")["key"] == "sk-ant-legada"
 
 
@@ -242,11 +242,11 @@ def test_trazer_de_um_espaco_descontinuado_nao_toca_na_origem(tmp_path: Path) ->
     board.space = {"id": loja.id, "name": loja.name, "color": "", "provider": "cursor"}
     board.background = lambda work: None
 
-    assert "velho" in [item["id"] for item in board._other_spaces()]
+    assert "velho" in [item["id"] for item in board.plugins.other_spaces()]
     answer = board.apply({"action": "bring", "id": "velho"}, folders=None, phone=None, tunnel=None, pick=lambda: None)  # type: ignore[arg-type]
 
     assert answer is None
-    assert [item["name"] for item in board._mcp_public()] == ["busca"]
+    assert [item["name"] for item in board.servers.listed()] == ["busca"]
     assert _snapshot(root) == before
 
 

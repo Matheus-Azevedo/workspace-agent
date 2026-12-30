@@ -267,7 +267,7 @@ def test_chave_duas_gravacoes_juntas(tmp_path: Path, monkeypatch) -> None:
     import time
 
     from workspace_agent.core import copy_store
-    from workspace_agent.space import editor_settings
+    from workspace_agent.space.settings import accounts as accounts_tab
     from workspace_agent.core.copy_store import put_account, read_accounts
     from workspace_agent.space.editor_settings import EditorSettings
 
@@ -281,7 +281,7 @@ def test_chave_duas_gravacoes_juntas(tmp_path: Path, monkeypatch) -> None:
         return found
 
     monkeypatch.setattr(copy_store, "read_accounts", slow)
-    monkeypatch.setattr(editor_settings, "read_accounts", slow)
+    monkeypatch.setattr(accounts_tab, "read_accounts", slow)
     space = tmp_path / "espacos" / "workspace-acme"
     board = EditorSettings(space, machine_root=tmp_path, account="ana")
     start = threading.Barrier(2)
@@ -294,7 +294,7 @@ def test_chave_duas_gravacoes_juntas(tmp_path: Path, monkeypatch) -> None:
     def espaco() -> None:
         start.wait()
         for number in range(15):
-            assert board._set_key("ana", f"crsr_ana_{number}") is None
+            assert board.accounts._set_key("ana", f"crsr_ana_{number}") is None
 
     threads = [threading.Thread(target=inicio), threading.Thread(target=espaco)]
     for thread in threads:
@@ -355,14 +355,14 @@ def test_chave_nova_aceita(tmp_path: Path) -> None:
     assert account_key(machine / "accounts.json", "ana") == "crsr_ana_nova_654321"
     assert other.key_of("ana") == "crsr_ana_nova_654321"
     assert (machine / "accounts.json").stat().st_mode & 0o777 == 0o600
-    shown = board._detail(board._public_accounts())
+    shown = board.accounts.detail(board.accounts.listed())
     assert shown is not None and shown["name"] == "Chave nova" and shown["keyNotice"] == ""
-    assert "crsr_ana_nova_654321" not in json.dumps(board._space_document(board._public_accounts(), {"fileIcon": "None"}, (), None))  # type: ignore[arg-type]
+    assert "crsr_ana_nova_654321" not in json.dumps(board._space_document(board.accounts.listed(), {"fileIcon": "None"}, (), None))  # type: ignore[arg-type]
 
 
 def test_chave_nova_recusada(tmp_path: Path) -> None:
     from workspace_agent.core.copy_store import account_key
-    from workspace_agent.space.editor_settings import KEY_OFFLINE, KEY_REFUSED
+    from workspace_agent.space.settings.texts import KEY_OFFLINE, KEY_REFUSED
     from test_espacos import _space
 
     machine = tmp_path / "maquina"
@@ -373,13 +373,13 @@ def test_chave_nova_recusada(tmp_path: Path) -> None:
         board = _fixed_board(machine, acme, lambda _key, kind=kind: Confirmation(kind))
         assert _on(board, {"action": "replaceKey", "id": "ana", "key": "crsr_ana_nova_654321"}) in {"rejected", "offline"}
         assert account_key(machine / "accounts.json", "ana") == "crsr_ana_antiga_123456"
-        assert board.key_notice == text
-        assert board._detail(board._public_accounts())["keyNotice"] == text  # type: ignore[index]
+        assert board.accounts.key_notice == text
+        assert board.accounts.detail(board.accounts.listed())["keyNotice"] == text  # type: ignore[index]
 
 
 def test_chave_chave_de_outra_conta(tmp_path: Path) -> None:
     from workspace_agent.core.copy_store import account_key, put_account
-    from workspace_agent.space.editor_settings import ASK_OTHER_NAME, OTHER_ACCOUNT
+    from workspace_agent.space.settings.texts import ASK_OTHER_NAME, OTHER_ACCOUNT
     from test_espacos import _space
 
     machine = tmp_path / "maquina"
@@ -390,13 +390,13 @@ def test_chave_chave_de_outra_conta(tmp_path: Path) -> None:
     board = _fixed_board(machine, acme, lambda _key: Confirmation("accepted", Account("Chave nova", "bia@orion.example")))
     assert _on(board, {"action": "replaceKey", "id": "ana", "key": "crsr_bia_999999"}) == "other_account"
     assert (machine / "accounts.json").read_text(encoding="utf-8") == before
-    assert board.key_notice == OTHER_ACCOUNT == "Essa chave é de outra conta. Para usar outra conta, crie outro espaço."
+    assert board.accounts.key_notice == OTHER_ACCOUNT == "Essa chave é de outra conta. Para usar outra conta, crie outro espaço."
     # Sem e-mail dos dois lados, o nome da chave decide; se diferir, a pessoa confirma.
     put_account(machine / "accounts.json", "sem-mail", "Chave A", None, "crsr_sem_mail_123456", active=False)
     semail = _space(machine, "workspace-solto", "sem-mail", "solto")
     asking = _fixed_board(machine, semail, lambda _key: Confirmation("accepted", Account("Chave B", None)))
     assert _on(asking, {"action": "replaceKey", "id": "sem-mail", "key": "crsr_sem_mail_654321"}) == "confirm"
-    assert asking.key_notice == ASK_OTHER_NAME and asking.key_ask is True
+    assert asking.accounts.key_notice == ASK_OTHER_NAME and asking.accounts.key_ask is True
     assert account_key(machine / "accounts.json", "sem-mail") == "crsr_sem_mail_123456"
     assert _on(asking, {"action": "replaceKey", "id": "sem-mail", "key": "crsr_sem_mail_654321", "confirmed": True}) is None
     assert account_key(machine / "accounts.json", "sem-mail") == "crsr_sem_mail_654321"
@@ -493,7 +493,7 @@ def test_chave_sem_troca_na_janela(tmp_path: Path) -> None:
         before = (machine / "accounts.json").read_text(encoding="utf-8")
         assert _on(board, {"action": action, "id": "bia", "name": "x", "key": "k"}) == "fixed"
         assert (machine / "accounts.json").read_text(encoding="utf-8") == before
-    assert board._account() == "ana"
+    assert board.ctx.own_account() == "ana"
 
 
 def _arguments(machine: Path):
