@@ -518,7 +518,7 @@ def _failed(runs: Runs, agent: str = "agent-1", text: str = "cota estourada") ->
         RunLine("status", text=text, state="error", extra={"code": "E1", "request_id": "r-9", "dismissed": False})
     )
     runs.board.hold(item)
-    runs._focus[("repo", "pessoal")] = agent
+    runs.tabs.focus[("repo", "pessoal")] = agent
     return item
 
 

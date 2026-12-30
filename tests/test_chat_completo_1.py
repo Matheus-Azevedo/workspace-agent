@@ -35,7 +35,7 @@ def _ctx() -> ModelOption:
 
 
 def _choose(runs, model_id: str, **params: str) -> None:
-    runs._model_override = {"id": model_id, "params": [{"id": key, "value": value} for key, value in params.items()]}
+    runs.model.override = {"id": model_id, "params": [{"id": key, "value": value} for key, value in params.items()]}
 
 
 def _usage_of(runs) -> dict:
@@ -219,7 +219,7 @@ def test_context_usage_modelo_sem_context_sem_percentual() -> None:
     runs.read_models = lambda: [_Named()]
     for choice in ("auto", "grok-4.7"):
         if choice == "auto":
-            runs._model_override = None
+            runs.model.override = None
         else:
             _choose(runs, choice, effort="medium")
         usage = _usage_of(runs)

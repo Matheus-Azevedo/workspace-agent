@@ -125,7 +125,7 @@ def _hold(runs: Runs, agent_id: str, folder: str, account: str, text: str, statu
     item.lines.append(RunLine("user", text=text))
     runs.board.hold(item)
     if item.tab_open:
-        runs._focus[(folder, account)] = agent_id
+        runs.tabs.focus[(folder, account)] = agent_id
     return item
 
 
@@ -474,7 +474,7 @@ def test_editor_parallel_while_running_opens_another_agent() -> None:
     assert previous is not None
     assert previous.status == "running"
     assert previous.run_id == "run-1"
-    focus = runs._focused()
+    focus = runs.tabs.focused()
     assert focus is not None
     assert focus.agent_id != "agent-1"
     assert focus.status == "running"
@@ -898,7 +898,7 @@ def test_context_usage_modal_and_composer_actions_exist() -> None:
     runs, _port = _runs()
     _hold(runs, "agent-1", "repo", "pessoal", "um fio " * 200)
     runs.read_models = lambda: [_Named()]
-    runs._model_override = {"id": "grok-4.7", "params": [{"id": "effort", "value": "medium"}]}
+    runs.model.override = {"id": "grok-4.7", "params": [{"id": "effort", "value": "medium"}]}
     document = runs.editor_document()
     usage = document["contextUsage"]
     # `_Named` só tem `effort`: sem parâmetro `context` não há limite nem percentual (o limite padrão saiu).
@@ -916,7 +916,7 @@ def test_model_menu_has_search_auto_and_parameters() -> None:
     runs, _port = _runs()
     _hold(runs, "agent-1", "repo", "pessoal", "um fio")
     runs.read_models = lambda: [_Named()]
-    runs._model_override = "grok-4.7"
+    runs.model.override = "grok-4.7"
     document = runs.editor_document()
     assert document["search"] == "Search models"
     assert document["model"] == "Grok 4.7 Medium"
@@ -945,9 +945,9 @@ def test_auto_router_replaces_the_fixed_auto_row() -> None:
     runs, _port = _runs()
     runs.read_models = lambda: [router]
     runs.editor_act({"action": "param", "id": "optimize_for", "value": "cost"})
-    assert runs._model_override == {"id": "auto-smart", "params": [{"id": "optimize_for", "value": "cost"}]}
+    assert runs.model.override == {"id": "auto-smart", "params": [{"id": "optimize_for", "value": "cost"}]}
     runs.editor_act({"action": "model", "id": "auto"})
-    assert runs._model_override == {"id": "auto-smart", "params": [{"id": "optimize_for", "value": "balanced"}]}
+    assert runs.model.override == {"id": "auto-smart", "params": [{"id": "optimize_for", "value": "balanced"}]}
 
 
 def test_second_agent_opens_while_a_run_is_going(tmp_path: Path) -> None:

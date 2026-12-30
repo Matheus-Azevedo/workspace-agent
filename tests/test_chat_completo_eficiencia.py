@@ -291,7 +291,7 @@ def _two_conversations() -> Runs:
     runs, _port = _runs()
     _hold(runs, "agent-1", "repo", "pessoal", "primeira")
     _hold(runs, "agent-2", "repo", "pessoal", "segunda", status="running")
-    runs._focus[("repo", "pessoal")] = "agent-1"
+    runs.tabs.focus[("repo", "pessoal")] = "agent-1"
     return runs
 
 

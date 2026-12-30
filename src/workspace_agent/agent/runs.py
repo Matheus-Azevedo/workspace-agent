@@ -11,32 +11,26 @@ from pathlib import Path
 
 from workspace_agent.agent import terminals
 from workspace_agent.agent.chat import (
-    ACCOUNT_URL,
-    AUTO_ROUTER,
     EMPTY,
     MODES,
     NOTICE_EMPTY,
-    NOTICE_LIMIT,
     PLACEHOLDER,
     QUEUE_DROPPED_MARK,
     REFUSED,
     SEARCH,
-    SPENDING_URL,
     ThreadSnapshots,
     chip_label,
-    choice_param_map,
     context_usage,
-    decide_model,
-    is_composer,
     last_summary,
-    merge_model_choice,
     model_identity,
     model_rows,
     thread_view,
 )
+from workspace_agent.agent.chat_tabs import ChatTabs
 from workspace_agent.agent.commands import expand_command, listed_commands
 from workspace_agent.agent.context_sources import ContextSources
-from workspace_agent.agent.questions import Questions
+from workspace_agent.agent.model_choice import ModelChoice, conversation_model, model_record
+from workspace_agent.agent.run_questions import RunQuestions
 from workspace_agent.agent.run_roots import RunRoots
 from workspace_agent.agent.run_state import RunState
 from workspace_agent.agent.run_types import (
@@ -98,8 +92,6 @@ TERMINALS_TTL = 1.0
 # Quanto o cancelar espera um pull já em curso da mesma run: acima do prazo do pull na porta (5 s).
 PULL_WAIT = 6.0
 ERROR_LIMIT = 300
-QUESTION_DONE = "Essa pergunta já foi respondida."
-QUESTION_INCOMPLETE = "Responda todas as perguntas."
 
 
 def _worktree_hint(rest: str) -> tuple[str, str]:
@@ -108,26 +100,6 @@ def _worktree_hint(rest: str) -> tuple[str, str]:
         return "", ""
     first, _, follow = cleaned.partition(" ")
     return first.strip(), follow.strip()
-
-
-def _model_record(choice: object) -> tuple[str, tuple[tuple[str, str], ...]]:
-    """O modelo que a conversa grava: id (ou `auto`) e os pontos."""
-    ident = model_identity(choice)
-    if ident is None:
-        return "auto", ()
-    return ident, tuple(choice_param_map(choice).items())
-
-
-def _conversation_model(owned: LocalRun | None) -> object | None:
-    """O modelo gravado na conversa; `None` quando ela não gravou, e vale a escolha do espaço."""
-    if owned is None or not owned.model_id:
-        return None
-    if owned.model_id == "auto":
-        return "auto"
-    choice: dict[str, object] = {"id": owned.model_id}
-    if owned.model_params:
-        choice["params"] = [{"id": key, "value": value} for key, value in owned.model_params]
-    return choice
 
 
 def _carry(owned: LocalRun, item: LocalRun) -> None:
@@ -188,6 +160,8 @@ class Runs:
     read_period = _Forward("sources")
     skills_for = _Forward("sources")
     clock = _Forward("sources")
+    save_model = _Forward("model")
+    questions = _Forward("asking")
 
     def __init__(
         self,
@@ -201,18 +175,12 @@ class Runs:
         self.state = RunState(port)
         self.roots = RunRoots(self.state, scope, is_dir)
         self.sources = ContextSources(self.state, self.roots, read_model)
+        self.tabs = ChatTabs(self.state, self.roots)
+        self.model = ModelChoice(self.sources, self.tabs)
+        self.asking = RunQuestions(self.state)
         self.gate = gate
         self.read_key = read_key
         self.read_skill: Callable[[str], str | None] = lambda _name: None
-        self.save_model = None
-        self.notice: str | None = None
-        self.notice_hidden = False
-        self._model_override: object | None = None
-        self._focus: dict[tuple[str, str], str] = {}
-        self._drafts = 0
-        self._refused = ""
-        self._error = ""
-        self.composer_fallback = "composer-2"
         self.worktrees = None
         # O recuo entre as tentativas de `reattach`: os testes trocam por um que não dorme.
         self.pause: Callable[[float], None] = time.sleep
@@ -223,7 +191,6 @@ class Runs:
         # Agente → (a linha editada, o prompt semeado que o SDK recebeu). Só em memória: leva texto da conversa e serve
         # a `_clean_error`, para o erro do SDK não repetir a transcrição. Vale enquanto aquela linha for o último pedido.
         self._seeds: dict[str, tuple[RunLine, str]] = {}
-        self.questions = Questions()
         self.image_base = ""
         self.image_query = ""
         self._images: list[str] = []
@@ -271,7 +238,7 @@ class Runs:
         key = self.read_key()
         if key is None:
             return plain_text(409, "Sem chave gravada, uma run local não começa.")
-        prepared, blocked = self._prepare_model(phone_choice)
+        prepared, blocked = self.model.prepare(phone_choice)
         if blocked:
             return plain_text(403, NOTICE_EMPTY)
         cwd, dirs = self.roots.effective()
@@ -279,8 +246,8 @@ class Runs:
         request.model = prepared
         request.account = self.roots.scope.account
         # O modo vale o da aba de agora: lido uma vez, antes do I/O, para a troca de aba no meio não gravar outro.
-        mode = self._next_mode()
-        request.mode = self._sdk_mode(mode)
+        mode = self.tabs.next_mode()
+        request.mode = self.model.sdk_mode(mode)
         try:
             with self.state.io():
                 opened = self.state.port.open(request)  # type: ignore[attr-defined]
@@ -292,10 +259,10 @@ class Runs:
         item.dirs = tuple(request.dirs)
         item.mode = mode
         # A conversa grava o modelo com que nasceu: a continuação usa esse.
-        item.model_id, item.model_params = _model_record(prepared)
+        item.model_id, item.model_params = model_record(prepared)
         item.title = prompt.strip()[:48]
         item.lines.append(RunLine("user", text=prompt.strip()))
-        self._set_focus(self.roots.key(), item.agent_id)
+        self.tabs.set_focus(self.roots.key(), item.agent_id)
         self.state.changes.bump()
         return as_json(
             201,
@@ -380,7 +347,7 @@ class Runs:
         self._prune_pulls()
         if settled and item is not None:
             self.state.board.release(agent_id, run_id)
-            self.questions.skip(agent_id)
+            self.asking.questions.skip(agent_id)
             self._flush_followups(item)
             self.state.on_settled(agent_id)
         return True
@@ -521,7 +488,7 @@ class Runs:
             return self._steer(agent_id, active, prompt)
         folder = next((item.folder for item in self.state.board.listed() if item.agent_id == agent_id), "")
         owned = next((item for item in self.state.board.listed() if item.agent_id == agent_id), None)
-        prepared, blocked = self._prepare_model(_conversation_model(owned) if own_model else None)
+        prepared, blocked = self.model.prepare(conversation_model(owned) if own_model else None)
         if blocked:
             return plain_text(403, NOTICE_EMPTY)
         try:
@@ -564,7 +531,7 @@ class Runs:
         if agent_id.startswith("draft-") or not any(line.kind == "user" for line in self.state.board.thread(agent_id)):
             # Sem conversa não há o que resumir: nada é chamado, o fio não muda e nenhuma run abre.
             return as_json(200, {"summarized": False})
-        prepared, blocked = self._prepare_model(_conversation_model(owned))
+        prepared, blocked = self.model.prepare(conversation_model(owned))
         if blocked:
             return plain_text(403, NOTICE_EMPTY)
         cwd, dirs = self.roots.for_conversation(owned)
@@ -631,7 +598,7 @@ class Runs:
         if key is None:
             return plain_text(409, "Sem chave gravada, uma run local não começa.")
         owned = next((item for item in self.state.board.listed() if item.agent_id == agent_id), None)
-        prepared, blocked = self._prepare_model(_conversation_model(owned))
+        prepared, blocked = self.model.prepare(conversation_model(owned))
         if blocked:
             return plain_text(403, NOTICE_EMPTY)
         first = next(position for position, entry in enumerate(thread) if entry.kind == "user" and entry.state == "")
@@ -656,7 +623,7 @@ class Runs:
         request = RunRequest(key, cwd, prompt, dirs)
         request.model = prepared
         request.account = (owned.account if owned is not None else "") or self.roots.scope.account
-        request.mode = self._sdk_mode(owned.mode if owned is not None else "Agente")
+        request.mode = self.model.sdk_mode(owned.mode if owned is not None else "Agente")
         self.state.inflight.add(agent_id)
         try:
             try:
@@ -700,9 +667,9 @@ class Runs:
             self._seeds.pop(agent_id, None)
             if prompt != expanded:
                 self._seeds[item.agent_id] = (fresh, prompt)
-            for focus_key, focused in list(self._focus.items()):
+            for focus_key, focused in list(self.tabs.focus.items()):
                 if focused == agent_id:
-                    self._set_focus(focus_key, item.agent_id)
+                    self.tabs.set_focus(focus_key, item.agent_id)
             self._prune_pulls()
         finally:
             self.state.inflight.discard(agent_id)
@@ -714,39 +681,11 @@ class Runs:
 
     @_guarded
     def pending_question(self, agent_id: str) -> Outcome:
-        """A pergunta que segura a run deste agente, para o celular. `204` sem pergunta."""
-        if not self.state.board.knows(agent_id):
-            return plain_text(404, "Essa run não existe.")
-        pending = self.questions.pending(agent_id)
-        if pending is None:
-            return plain_text(204, "")
-        return as_json(200, {"id": pending.id, "title": pending.title, "questions": pending.items})
+        return self.asking.pending(agent_id)
 
     @_guarded
     def answer_question(self, agent_id: str, payload: dict[str, object]) -> Outcome:
-        """A resposta do celular. Vale a primeira, do editor ou do celular: o `id` diz qual pergunta é."""
-        if not self.state.board.knows(agent_id):
-            return plain_text(404, "Essa run não existe.")
-        pending = self.questions.pending(agent_id)
-        question_id = payload.get("id")
-        if pending is None or not isinstance(question_id, str) or question_id != pending.id:
-            return plain_text(409, QUESTION_DONE)
-        if payload.get("skip") is True:
-            taken = self.questions.skip_by_id(agent_id, question_id)
-            given: list[str] = []
-        else:
-            raw = payload.get("answers")
-            given = [item.strip() for item in raw if isinstance(item, str)] if isinstance(raw, list) else []
-            if len(given) != len(pending.items) or not all(given):
-                return plain_text(400, QUESTION_INCOMPLETE)
-            taken = self.questions.answer_by_id(agent_id, question_id, given)
-        if taken is None:
-            return plain_text(409, QUESTION_DONE)
-        state = "skipped" if taken.skipped else "answered"
-        self._record_question(agent_id, taken.title, taken.items, given, state, phone=True)
-        self.state.on_lines(agent_id)
-        self.state.changes.bump()
-        return as_json(200, {"id": taken.id, "status": state})
+        return self.asking.answer(agent_id, payload)
 
     @_guarded
     def cancel(self, agent_id: str, run_id: str) -> Outcome:
@@ -767,7 +706,7 @@ class Runs:
             self.state.cancelling.discard(agent_id)
 
     def _cancel(self, agent_id: str, run_id: str, item: LocalRun) -> Outcome:
-        self.questions.skip(agent_id)
+        self.asking.questions.skip(agent_id)
         # A fila sai já, para um fim natural da run durante a espera não a enviar; volta se o cancelar falhar.
         waiting = item.pending_followups
         item.pending_followups = []
@@ -935,14 +874,14 @@ class Runs:
             self._reattach_failed(agent_id, run_id)
 
     def _reattach_request(self, item: LocalRun) -> "RunRequest":
-        """O pedido como o `_continue` o monta, sem o prompt e sem `_prepare_model` (que lê o período de uso)."""
+        """O pedido como o `_continue` o monta, sem o prompt e sem `model.prepare` (que lê o período de uso)."""
         cwd, dirs = self.roots.for_conversation(item)
         request = RunRequest(self.read_key() or "", cwd, "", dirs)
-        model = _conversation_model(item)
+        model = conversation_model(item)
         request.model = model if model is not None else "auto"
         request.account = item.account or self.roots.scope.account
         request.agent_id = item.agent_id
-        request.mode = self._sdk_mode(item.mode)
+        request.mode = self.model.sdk_mode(item.mode)
         request.run_id = item.run_id
         request.offset = item.offset or ""
         return request
@@ -955,7 +894,7 @@ class Runs:
         line = RunLine("status", text=REATTACH_FAILED, state="error", extra={"code": "reattach"})
         self._apply_lines(agent_id, item, [line])
         self.state.board.release(agent_id, run_id)
-        self.questions.skip(agent_id)
+        self.asking.questions.skip(agent_id)
         self._prune_pulls()
         self.state.changes.bump()
         self.state.on_settled(agent_id)
@@ -964,7 +903,7 @@ class Runs:
     def drop_account(self, account_id: str) -> None:
         self.state.board.drop_account(account_id)
         self._prune_pulls()
-        self._focus = {key: value for key, value in self._focus.items() if key[1] != account_id}
+        self.tabs.focus = {key: value for key, value in self.tabs.focus.items() if key[1] != account_id}
 
     @_guarded
     def rescope(self, scope: Scope) -> bool:
@@ -985,22 +924,6 @@ class Runs:
         """O escopo recebido na subida. Não lê `folders.json` nem a conta ativa de `accounts.json`."""
         return self.roots.scope
 
-    def _ensure_tab(self) -> None:
-        folder, account = self.roots.key()
-        items = [
-            item
-            for item in self.state.board.listed()
-            if item.folder == folder and item.account == account
-        ]
-        if any(item.tab_open for item in items):
-            return
-        draft = next((item for item in items if item.agent_id.startswith("draft-")), None)
-        if draft is None:
-            self._new_tab()
-            return
-        draft.tab_open = True
-        self._set_focus((folder, account), draft.agent_id)
-
     @_guarded
     def patch(self, agent: str, since: str) -> object:
         """O sufixo de blocos que mudou depois da revisão `since`. Sob a trava, porque `editor_document` atualiza o mesmo estado."""
@@ -1020,7 +943,7 @@ class Runs:
         if not callable(reader):
             return "", None
         with self.state.lock:
-            focus = self._focused()
+            focus = self.tabs.focused()
             if focus is None:
                 return "", None
             run_id = (self.state.board.active(focus.agent_id) or focus).run_id
@@ -1035,25 +958,25 @@ class Runs:
     def _document(
         self, sources: dict[str, object], context: tuple[str, dict[str, object] | None]
     ) -> dict[str, object]:
-        self._ensure_tab()
+        self.tabs.ensure()
         folder, account = self.roots.key()
         items = [
             item
             for item in self.state.board.listed()
             if item.folder == folder and item.account == account
         ]
-        focus = self._focused(items)
+        focus = self.tabs.focused(items)
         if focus is not None:
             active = self.state.board.active(focus.agent_id)
             if active is not None and active.status == "running":
                 self._take(active.agent_id, active.run_id)
-                focus = self._focused()
+                focus = self.tabs.focused()
         # Depois do pull, para o comando que acabou de voltar já entrar. A leitura de `/proc` solta a trava.
         background: list[terminals.Background] = []
         if focus is not None:
             scanned = focus.agent_id
             background = self._background(focus)
-            focus = self._focused()
+            focus = self.tabs.focused()
             if focus is None or focus.agent_id != scanned:
                 background = []
         opened = [item for item in items if item.tab_open]
@@ -1075,7 +998,7 @@ class Runs:
             current = self.state.board.active(focus.agent_id)
             if current is not None:
                 status = current.status
-        pending = self.questions.pending(focus.agent_id) if focus is not None else None
+        pending = self.asking.questions.pending(focus.agent_id) if focus is not None else None
         slash = self._slash_items(folder, sources)
         waiting: list[RunLine] = []
         if focus is not None:
@@ -1091,8 +1014,8 @@ class Runs:
             waiting=waiting,
         )
         models = list(sources["models"])  # type: ignore[call-overload]
-        prepared, blocked = self._prepare_model(sources=sources)
-        notice = self._notice(blocked)
+        prepared, blocked = self.model.prepare(sources=sources)
+        notice = self.model.shown_notice(blocked)
         bits: dict[str, object] = sources["bits"]  # type: ignore[assignment]
         # Sem mensagem do usuário não há consumo a marcar (as skills e as regras sozinhas não contam como uso).
         started = any(line.kind == "user" for line in lines)
@@ -1143,8 +1066,8 @@ class Runs:
             "summarizing": focus is not None and focus.agent_id in self.state.summarizing,
             "runError": run_error(lines, status),
             "notice": notice,
-            "refused": self._refused,
-            "error": self._error,
+            "refused": self.tabs.refused,
+            "error": self.tabs.error,
         }
         blocks = view["blocks"]
         document["rev"] = self.snapshots.update(document["focused"], blocks, document)  # type: ignore[arg-type]
@@ -1160,27 +1083,27 @@ class Runs:
         return self.editor_document()
 
     def _act(self, action: dict[str, object]) -> None:
-        self._refused = ""
-        self._error = ""
+        self.tabs.refused = ""
+        self.tabs.error = ""
         kind = action.get("action")
         if kind == "new":
-            self._new_tab()
+            self.tabs.new()
         elif kind == "close":
-            self._close_tab(str(action.get("id") or ""))
+            self.tabs.close(str(action.get("id") or ""))
         elif kind == "open":
-            self._reopen(str(action.get("id") or ""))
+            self.tabs.reopen(str(action.get("id") or ""))
         elif kind == "select":
-            self._select_tab(str(action.get("id") or ""))
+            self.tabs.select(str(action.get("id") or ""))
         elif kind == "mode":
-            self._set_mode(str(action.get("mode") or ""))
+            self.tabs.set_mode(str(action.get("mode") or ""))
         elif kind == "model":
-            self._set_model(str(action.get("id") or "auto"), action.get("params"))
+            self.model.choose(str(action.get("id") or "auto"), action.get("params"))
         elif kind == "param":
-            self._set_param(str(action.get("id") or ""), str(action.get("value") or ""))
+            self.model.set_param(str(action.get("id") or ""), str(action.get("value") or ""))
         elif kind == "dismiss":
-            self.notice_hidden = True
+            self.model.notice_hidden = True
         elif kind == "dismissError":
-            self._dismiss_error()
+            self.tabs.dismiss_error()
         elif kind == "retry":
             self._retry()
         elif kind == "send":
@@ -1364,19 +1287,19 @@ class Runs:
             return
         text = pending[0]
         rest = pending[1:]
-        prepared, blocked = self._prepare_model()
+        prepared, blocked = self.model.prepare()
         if blocked:
-            self._error = NOTICE_EMPTY
+            self.tabs.error = NOTICE_EMPTY
             return
         if not marked:
             self.state.inflight.add(agent_id)
         try:
             run_id = self._continue(agent_id, text, prepared, finished)
         except AgentGone:
-            self._error = "O agente salvo não foi encontrado."
+            self.tabs.error = "O agente salvo não foi encontrado."
             return
         except Exception as exc:
-            self._error = explain(exc)
+            self.tabs.error = explain(exc)
             return
         finally:
             if not marked:
@@ -1403,10 +1326,10 @@ class Runs:
             request.model = model
             request.account = (owned.account if owned is not None else "") or self.roots.scope.account
             request.agent_id = agent_id
-            request.mode = self._sdk_mode(owned.mode if owned is not None else "Agente")
+            request.mode = self.model.sdk_mode(owned.mode if owned is not None else "Agente")
             with self.state.io():
                 return self.state.port.resume(request)  # type: ignore[attr-defined]
-        mode = self._sdk_mode(owned.mode if owned is not None else "Agente") or "agent"
+        mode = self.model.sdk_mode(owned.mode if owned is not None else "Agente") or "agent"
         sender = self.state.port.send  # type: ignore[attr-defined]
         try:
             accepted = inspect.signature(sender).parameters
@@ -1425,160 +1348,17 @@ class Runs:
             return False
         return not live(agent_id)
 
-    def _prepare_model(self, wanted: object | None = None, sources: dict[str, object] | None = None) -> tuple[object, bool]:
-        """`wanted` vem do celular (chat novo) ou da conversa; sem ele, a escolha do espaço.
-
-        `sources` traz a escolha gravada, a lista e o consumo já lidos fora da trava (`sources.read`).
-        """
-        if wanted is not None:
-            choice = wanted
-        elif self._model_override is not None:
-            choice = self._model_override
-        else:
-            choice = sources["stored"] if sources is not None else self.sources.read_model()
-        # Fora do documento (enviar, chat novo) vale a última leitura da lista e do consumo: a lista
-        # pode ir à rede, e aqui a trava está presa. A escolha gravada é um arquivo pequeno e segue lida na hora.
-        known = sources if sources is not None else self.sources.known()
-        if known is not None:
-            period, models = known["period"], known["models"]
-        else:
-            period, models = self.sources.read_period(), None
-        model, notice, blocked = decide_model(choice, period, self._composer_id(models))  # type: ignore[arg-type]
-        if notice == NOTICE_LIMIT and not self.notice_hidden:
-            self.notice = notice
-        elif notice == NOTICE_EMPTY:
-            self.notice = notice
-        return model, blocked
-
-    def _composer_id(self, models: list[object] | None = None) -> str:
-        for model in (models if models is not None else self.sources.read_models()) or []:
-            ident = getattr(model, "id", "")
-            name = getattr(model, "display_name", "")
-            if isinstance(ident, str) and is_composer(ident):
-                return ident
-            if isinstance(name, str) and name.lower().startswith("composer"):
-                return ident if isinstance(ident, str) and ident else name
-        return self.composer_fallback
-
-    def _notice(self, blocked: bool) -> dict[str, str] | None:
-        if self.notice_hidden and not blocked:
-            return None
-        if self.notice == NOTICE_EMPTY or blocked:
-            return {"text": NOTICE_EMPTY, "href": ACCOUNT_URL, "link": "Abrir a conta"}
-        if self.notice == NOTICE_LIMIT and not self.notice_hidden:
-            return {"text": NOTICE_LIMIT, "href": SPENDING_URL, "link": "Mais uso"}
-        return None
-
-    def _set_focus(self, key: tuple[str, str], agent_id: str) -> None:
-        """Muda a conversa em foco; vazio é nenhuma."""
-        if agent_id:
-            self._focus[key] = agent_id
-        else:
-            self._focus.pop(key, None)
-
-    def _focused(self, items: list[LocalRun] | None = None) -> LocalRun | None:
-        folder, account = self.roots.key()
-        if items is None:
-            items = [
-                item
-                for item in self.state.board.listed()
-                if item.folder == folder and item.account == account
-            ]
-        focus_id = self._focus.get((folder, account), "")
-        found = next((item for item in items if item.agent_id == focus_id and item.tab_open), None)
-        if found is not None:
-            return found
-        opened = [item for item in items if item.tab_open]
-        if not opened:
-            return None
-        self._set_focus((folder, account), opened[-1].agent_id)
-        return opened[-1]
-
-    def _new_tab(self) -> None:
-        folder, account = self.roots.key()
-        self._drafts += 1
-        agent_id = f"draft-{self._drafts}"
-        item = LocalRun(agent_id, agent_id, "idle", folder, account)
-        item.title = "Novo chat"
-        self.state.board.hold(item)
-        self._set_focus((folder, account), agent_id)
-
-    def _close_tab(self, agent_id: str) -> None:
-        if agent_id.startswith("draft-"):
-            self.state.board.drop_agent(agent_id)
-        for item in self.state.board.listed():
-            if item.agent_id == agent_id:
-                item.tab_open = False
-        folder, account = self.roots.key()
-        if self._focus.get((folder, account)) == agent_id:
-            self._set_focus((folder, account), "")
-
-    def _reopen(self, agent_id: str) -> None:
-        folder, account = self.roots.key()
-        for item in self.state.board.listed():
-            if item.agent_id == agent_id and item.folder == folder and item.account == account:
-                item.tab_open = True
-                self._set_focus((folder, account), agent_id)
-
-    def _select_tab(self, agent_id: str) -> None:
-        folder, account = self.roots.key()
-        if any(item.agent_id == agent_id and item.tab_open for item in self.state.board.listed()):
-            self._set_focus((folder, account), agent_id)
-
-    def _set_mode(self, mode: str) -> None:
-        names = {name for name, _detail in MODES}
-        if mode not in names:
-            return
-        item = self._focused()
-        if item is not None:
-            item.mode = mode
-
-    def _set_model(self, model_id: str, params: object = None) -> None:
-        known = self.sources.known()
-        models = list(known["models"] if known is not None else self.sources.read_models() or [])  # type: ignore[call-overload]
-        if model_id == "auto" and any(getattr(model, "id", None) == AUTO_ROUTER for model in models):
-            model_id = AUTO_ROUTER
-        choice: object = merge_model_choice(model_id, params, models)
-        period = known["period"] if known is not None else self.sources.read_period()
-        model, notice, blocked = decide_model(choice, period, self._composer_id(models))
-        if notice == NOTICE_LIMIT:
-            self.notice_hidden = False
-            self.notice = notice
-            choice = merge_model_choice(str(model_identity(model) or model), None, models)
-        elif blocked:
-            self.notice_hidden = False
-            self.notice = NOTICE_EMPTY
-        else:
-            self.notice = None
-            self.notice_hidden = False
-        self._model_override = choice
-        save = self.save_model
-        if save is not None:
-            save(choice)
-        item = self._focused()
-        if item is not None:
-            item.model_id, item.model_params = _model_record(choice)
-
-    def _set_param(self, param_id: str, value: str) -> None:
-        if not param_id or not value:
-            return
-        prepared, _blocked = self._prepare_model()
-        ident = model_identity(prepared) or "auto"
-        current = choice_param_map(prepared)
-        current[param_id] = value
-        self._set_model(ident, [{"id": key, "value": val} for key, val in current.items()])
-
     def _editor_summarize(self) -> None:
         """`/summarize`, `/compact` e a ação `summarize`: resume a conversa em foco, sem mensagem do usuário."""
-        focus = self._focused()
+        focus = self.tabs.focused()
         if focus is None or focus.agent_id.startswith("draft-"):
             # Aba nova: nada a resumir, e o texto nunca vira uma conversa.
             return
-        self._keep(self.summarize(focus.agent_id))
+        self.tabs.keep(self.summarize(focus.agent_id))
 
     def _editor_edit(self, action: dict[str, object]) -> None:
         """A ação `edit {line, original, text}` da conversa em foco (ou de `agent`, se vier)."""
-        focus = self._focused()
+        focus = self.tabs.focused()
         agent = action.get("agent")
         agent_id = agent if isinstance(agent, str) and agent else (focus.agent_id if focus is not None else "")
         if not agent_id:
@@ -1586,9 +1366,9 @@ class Runs:
         outcome = self.edit(agent_id, action.get("line"), str(action.get("original") or ""), str(action.get("text") or ""))
         if outcome.status == 409:
             # Recusa por regra (run em curso, fio mudou): aviso, sem apagar o que a pessoa digitou.
-            self._refused = outcome.body
+            self.tabs.refused = outcome.body
         else:
-            self._keep(outcome)
+            self.tabs.keep(outcome)
 
     def _editor_send(self, text: str, delivery: str = "steer") -> None:
         if text.strip() in SUMMARY_COMMANDS:
@@ -1599,11 +1379,11 @@ class Runs:
             self._worktree_command(parsed[0], parsed[1])
             return
         folder, account = self.roots.key()
-        focus = self._focused()
+        focus = self.tabs.focused()
         mode = (delivery or "steer").strip().lower()
         if focus is None or focus.agent_id.startswith("draft-"):
             outcome = self.create(folder, text)
-            self._keep(outcome)
+            self.tabs.keep(outcome)
             if outcome.status == 201 and focus is not None and focus.agent_id.startswith("draft-"):
                 self.state.board.drop_agent(focus.agent_id)
             return
@@ -1611,24 +1391,14 @@ class Runs:
             active = self.state.board.active(focus.agent_id)
             if active is not None and active.status == "running":
                 outcome = self.create(folder, text)
-                self._keep(outcome)
+                self.tabs.keep(outcome)
                 return
         outcome = self.send(focus.agent_id, text, delivery=mode)
-        self._keep(outcome)
-
-    def _dismiss_error(self) -> None:
-        """O X do aviso de erro: marca a última linha de erro da conversa em foco como dispensada. Grava com a conversa."""
-        focus = self._focused()
-        if focus is None:
-            return
-        for line in reversed(self.state.board.thread(focus.agent_id)):
-            if line.kind == "status" and line.state == "error":
-                line.extra["dismissed"] = True
-                return
+        self.tabs.keep(outcome)
 
     def _retry(self) -> None:
         """«Tentar de novo»: manda outra vez o último pedido da conversa em foco. O turno que falhou fica no fio."""
-        focus = self._focused()
+        focus = self.tabs.focused()
         if focus is None or focus.agent_id.startswith("draft-"):
             return
         # A linha `user` sem marca guarda o texto digitado, antes de `_for_agent` expandir comando e skill.
@@ -1638,17 +1408,17 @@ class Runs:
         )
         if not prompt.strip():
             return
-        self._keep(self.send(focus.agent_id, prompt))
+        self.tabs.keep(self.send(focus.agent_id, prompt))
 
     def _editor_stop(self) -> None:
-        focus = self._focused()
+        focus = self.tabs.focused()
         if focus is None:
             return
         active = self.state.board.active(focus.agent_id)
         if active is None:
             return
         outcome = self.cancel(focus.agent_id, active.run_id)
-        self._keep(outcome)
+        self.tabs.keep(outcome)
 
     def _terminal_query(self, item: LocalRun) -> tuple[list[tuple[str, str]], list[str]]:
         """Os comandos da conversa que já voltaram, como `(call, comando)`, e os em curso."""
@@ -1691,7 +1461,7 @@ class Runs:
 
     def _stop_terminal(self, ident: str) -> None:
         """«Parar» de um terminal. Em curso: para a run. Em segundo plano: encerra só o processo dele."""
-        focus = self._focused()
+        focus = self.tabs.focused()
         if focus is None:
             return
         if ident.startswith("run:"):
@@ -1702,7 +1472,7 @@ class Runs:
             ):
                 self._editor_stop()
             else:
-                self._refused = TERMINAL_GONE
+                self.tabs.refused = TERMINAL_GONE
             return
         host_of = getattr(self.state.port, "terminal_host", None)
         done, busy = self._terminal_query(focus)
@@ -1721,19 +1491,19 @@ class Runs:
                 stopped = target is not None and terminals.kill(host, target, done=forced)
         self._terminals = None
         if not stopped:
-            self._refused = TERMINAL_GONE
+            self.tabs.refused = TERMINAL_GONE
 
     def _editor_send_now(self, text: str) -> None:
-        focus = self._focused()
+        focus = self.tabs.focused()
         if focus is None:
             return
-        self._keep(self.send_now(focus.agent_id, text))
+        self.tabs.keep(self.send_now(focus.agent_id, text))
 
     def _answer(self, option: str, other: str, answers: list[str] | None = None) -> None:
-        focus = self._focused()
+        focus = self.tabs.focused()
         if focus is None:
             return
-        pending = self.questions.pending(focus.agent_id)
+        pending = self.asking.questions.pending(focus.agent_id)
         if pending is not None:
             given = [item.strip() for item in answers] if answers else []
             if not given:
@@ -1743,57 +1513,26 @@ class Runs:
                 return
             while len(given) < len(pending.items):
                 given.append("")
-            self.questions.answer(focus.agent_id, given)
-            self._record_question(focus.agent_id, pending.title, pending.items, given, "answered")
+            self.asking.questions.answer(focus.agent_id, given)
+            self.asking.record(focus.agent_id, pending.title, pending.items, given, "answered")
             return
         chosen = other.strip() if option == "outro" else option.strip()
         if not chosen:
             return
         if focus.status == "running":
-            self._keep(self.send(focus.agent_id, chosen))
-            self._mark_question(focus.agent_id, chosen)
+            self.tabs.keep(self.send(focus.agent_id, chosen))
+            self.asking.mark(focus.agent_id, chosen)
             return
         target = next(
             (item for item in self.state.board.listed() if item.agent_id == focus.agent_id),
             focus,
         )
         target.lines.append(RunLine("user", text=chosen))
-        self._mark_question(focus.agent_id, chosen)
-
-    def _mark_question(self, agent_id: str, chosen: str) -> None:
-        for line in self.state.board.thread(agent_id):
-            if line.kind == "question" and line.state not in {"answered", "skipped"}:
-                line.state = "answered"
-                line.extra["chosen"] = chosen
-                break
-
-    def _record_question(
-        self,
-        agent_id: str,
-        title: str,
-        items: list[dict[str, object]],
-        answers: list[str],
-        state: str,
-        phone: bool = False,
-    ) -> None:
-        target = self.state.board.active(agent_id) or next(
-            (item for item in self.state.board.listed() if item.agent_id == agent_id), None
-        )
-        if target is None:
-            return
-        first = str(items[0].get("prompt") or "") if items else ""
-        target.lines.append(
-            RunLine(
-                "question",
-                text=title or first,
-                state=state,
-                extra={"items": items, "answers": answers, **({"phone": True} if phone else {})},
-            )
-        )
+        self.asking.mark(focus.agent_id, chosen)
 
     def _build(self) -> None:
         """Construir: a conversa passa para Agente e a run executa o plano."""
-        focus = self._focused()
+        focus = self.tabs.focused()
         if focus is None or focus.agent_id.startswith("draft-"):
             return
         for line in reversed(self.state.board.thread(focus.agent_id)):
@@ -1804,37 +1543,20 @@ class Runs:
         for item in self.state.board.listed():
             if item.agent_id == focus.agent_id:
                 item.mode = "Agente"
-        self._keep(self.send(focus.agent_id, BUILD_PROMPT))
+        self.tabs.keep(self.send(focus.agent_id, BUILD_PROMPT))
 
     def _skip_question(self) -> None:
-        focus = self._focused()
+        focus = self.tabs.focused()
         if focus is None:
             return
-        pending = self.questions.skip(focus.agent_id)
+        pending = self.asking.questions.skip(focus.agent_id)
         if pending is not None:
-            self._record_question(focus.agent_id, pending.title, pending.items, [], "skipped")
+            self.asking.record(focus.agent_id, pending.title, pending.items, [], "skipped")
             return
         for line in self.state.board.thread(focus.agent_id):
             if line.kind == "question" and line.state not in {"answered", "skipped"}:
                 line.state = "skipped"
                 break
-
-    def _keep(self, outcome: Outcome) -> None:
-        if outcome.body == REFUSED:
-            self._refused = REFUSED
-        elif outcome.status >= 400:
-            self._error = outcome.body
-
-    def _next_mode(self) -> str:
-        focus = self._focused()
-        if focus is None:
-            return "Agente"
-        return focus.mode or "Agente"
-
-    def _sdk_mode(self, mode: str) -> str:
-        if mode == "Plan":
-            return "plan"
-        return ""
 
     def _worktree_command(self, command: str, rest: str) -> None:
         roots = self.roots.paths()
@@ -1894,10 +1616,10 @@ class Runs:
         self._note_worktree(f"Cada modelo ficou com um checkout. {len(made)} no total.")
 
     def _note_worktree(self, text: str) -> None:
-        focus = self._focused()
+        focus = self.tabs.focused()
         if focus is None:
-            self._new_tab()
-            focus = self._focused()
+            self.tabs.new()
+            focus = self.tabs.focused()
         if focus is None:
             return
         focus.lines.append(RunLine("assistant", text=text))

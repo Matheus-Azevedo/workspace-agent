@@ -458,7 +458,7 @@ def test_14_3_question_holds_and_answers() -> None:
     runs.questions = questions
     item = LocalRun("agent-1", "run-1", "running", "repo", "pessoal")
     runs.board.hold(item)
-    runs._focus[("repo", "pessoal")] = "agent-1"
+    runs.tabs.focus[("repo", "pessoal")] = "agent-1"
     doc = runs.editor_document()
     assert doc["asking"] is True
     assert "Continuar" in str(doc["threadHtml"]) and "Pular" in str(doc["threadHtml"])
@@ -493,7 +493,7 @@ def test_14_4_plan_counts_by_state_and_build_switches_mode() -> None:
     item.mode = "Plan"
     item.lines = [plan, todos]
     runs.board.hold(item)
-    runs._focus[("repo", "pessoal")] = "agent-1"
+    runs.tabs.focus[("repo", "pessoal")] = "agent-1"
     runs.editor_act({"action": "build"})
     assert item.mode == "Agente"
     assert plan.state == "built"
@@ -581,7 +581,7 @@ def test_14_7_editor_document_pulls_while_running() -> None:
     item = LocalRun("agent-1", "run-1", "running", "repo", "pessoal")
     item.lines = [RunLine("user", text="oi")]
     runs.board.hold(item)
-    runs._focus[("repo", "pessoal")] = "agent-1"
+    runs.tabs.focus[("repo", "pessoal")] = "agent-1"
     doc = runs.editor_document()
     assert doc["working"] is True
     assert "Trabalhando" in str(doc["threadHtml"])
@@ -679,7 +679,7 @@ def _streaming_runs() -> tuple[Runs, "_FakePort"]:
     item = LocalRun("agent-1", "run-1", "running", "repo", "pessoal")
     item.lines = [RunLine("user", text="oi")]
     runs.board.hold(item)
-    runs._focus[("repo", "pessoal")] = "agent-1"
+    runs.tabs.focus[("repo", "pessoal")] = "agent-1"
     return runs, port
 
 
@@ -798,7 +798,7 @@ def test_long_poll_wakes_on_new_conversation_of_the_space() -> None:
         item.tab_open = True
         item.lines = [RunLine("user", text="outra conversa")]
         runs.board.hold(item)
-        runs._focus[("repo", "pessoal")] = "agent-novo"
+        runs.tabs.focus[("repo", "pessoal")] = "agent-novo"
         runs.changes.bump()
 
     threading.Thread(target=later).start()

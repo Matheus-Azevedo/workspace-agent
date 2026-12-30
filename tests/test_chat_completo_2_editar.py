@@ -396,7 +396,7 @@ def test_editar_cursor_aba_historico_celular_seguem() -> None:
     _talk(runs, agent="agent-b", pairs=(("pedido de b", "resposta de b"),))
     _talk(runs)
     _talk(runs, agent="agent-c", pairs=(("pedido de c", "resposta de c"),))
-    runs._focus[("repo", "pessoal")] = "agent-1"
+    runs.tabs.focus[("repo", "pessoal")] = "agent-1"
     outcome = runs.edit("agent-1", _user_at(runs, "agent-1", 1), "segunda pergunta", "segunda reescrita")
     assert outcome.status == 201
     document = runs.editor_document()

@@ -39,7 +39,7 @@ class _Journal:
 def runs() -> Runs:
     made = Runs(space_scope(Folder("repo", "/tmp/repo"), account="pessoal"), KeyGate(KeyRecord("Ana", None)), lambda: "chave", lambda _path: True, _Port(), lambda: "auto")
     made.board.hold(LocalRun("agent-1", "run-1", "running", "repo", "pessoal"))
-    made._focus[("repo", "pessoal")] = "agent-1"
+    made.tabs.focus[("repo", "pessoal")] = "agent-1"
     return made
 
 
