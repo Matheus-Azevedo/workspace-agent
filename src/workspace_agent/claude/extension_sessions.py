@@ -412,6 +412,30 @@ def session_title(config_dir: Path, roots: Iterable[str | Path], ref: SessionRef
     return ""
 
 
+# Quanto do começo do arquivo se lê atrás da origem: ela vem no primeiro registro da conversa.
+ORIGIN_WINDOW = 256 * 1024
+_PHONE_ORIGIN = re.compile(rb'"entrypoint":\s*"([^"]+)"')
+
+
+def began_on_phone(config_dir: Path, roots: Iterable[str | Path], session_id: str) -> bool:
+    """A conversa nasceu pelo celular (`sdk-cli`). A extensão só abre essas numa janela que tem a ponte."""
+    for folder in _project_dirs(config_dir, roots):
+        try:
+            descriptor = _open_regular(folder / f"{session_id}.jsonl")
+        except OSError:
+            continue
+        if descriptor is None:
+            continue
+        try:
+            found = _PHONE_ORIGIN.search(os.read(descriptor, ORIGIN_WINDOW))
+        except OSError:
+            return False
+        finally:
+            os.close(descriptor)
+        return found is not None and found[1] == b"sdk-cli"
+    return False
+
+
 def _last_prompt(raw: bytes) -> str:
     for line in reversed(raw.split(b"\n")):
         if b'"last-prompt"' not in line or len(line) > MAX_TITLE_LINE:

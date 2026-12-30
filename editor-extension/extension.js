@@ -3,6 +3,7 @@ const fs = require("fs");
 const http = require("http");
 const path = require("path");
 const vscode = require("vscode");
+const conversas = require("./conversas");
 const shell = require("./shell.json");
 
 function zoomTo(current, key) {
@@ -701,6 +702,24 @@ function keepChat() {
   return vscode.commands.executeCommand("workspaceAgent.chat.focus");
 }
 
+// O botão Conversas, no topo da aba do Claude.
+async function openConversations() {
+  const base = listenerUrl();
+  const found = base ? await requestJson(base + "espaco") : null;
+  return conversas.showConversations({
+    space: found && found.name,
+    read: () =>
+      base
+        ? requestJson(base + "editor/conversas", null, { timeoutMs: CONEXAO.prazos.padrao })
+        : Promise.resolve(null),
+    linked: () => Boolean(readSetting("claudeCode", "claudeProcessWrapper")),
+    column: () => {
+      const group = editorGroups().find((item) => item.tabs.some(isClaudeTab));
+      return group && group.viewColumn;
+    },
+  });
+}
+
 // «A extensão do Claude não foi instalada.» com Tentar de novo: uma aba da janela, sem o guardião.
 function openMissingTab(state) {
   const panel = vscode.window.createWebviewPanel(
@@ -997,6 +1016,7 @@ function activate(context) {
     vscode.commands.registerCommand("workspaceAgent.linha", () =>
       show("workbench.action.gotoLine"),
     ),
+    vscode.commands.registerCommand(conversas.COMMAND, openConversations),
     vscode.commands.registerCommand(MISSING_TAB, async () => {
       const base = listenerUrl();
       const state = base ? await requestJson(base + "extensao") : null;

@@ -14,7 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from workspace_agent.core.domain import EXTENSION_AGENT_PREFIX, RunLine, Scope
-from workspace_agent.claude.extension_sessions import Note, SessionRef, list_sessions, open_sessions, read_thread, session_title
+from workspace_agent.claude.extension_sessions import Note, SessionRef, began_on_phone, list_sessions, open_sessions, read_thread, session_title
 from workspace_agent.agent.run_types import Outcome
 from workspace_agent.agent.transcript import render_line
 
@@ -46,6 +46,7 @@ class ExtensionReadOnly:
         self._hidden = hidden if hidden is not None else (lambda: [])
         self._note = note
         self._titles: dict[str, tuple[SessionRef, str]] = {}
+        self._phone_born: set[str] = set()
 
     # Leitura
 
@@ -69,6 +70,30 @@ class ExtensionReadOnly:
 
     def list_conversations(self) -> Outcome:
         return _json(200, {"conversations": self._rows()})
+
+    def window_conversations(self) -> list[dict[str, object]]:
+        """A lista do botão Conversas, da mais nova para a mais antiga.
+
+        `phone`: o celular está usando e a janela não. `began`: nasceu no celular.
+        """
+        rows = sorted(self._rows(), key=lambda row: str(row["updatedAt"]), reverse=True)
+        return [
+            {
+                "id": row["runId"],
+                "title": row["title"],
+                "updatedAt": row["updatedAt"],
+                "open": row["open"],
+                "phone": row["status"] == "running" and not row["open"],
+                "began": self._began(str(row["runId"])),
+            }
+            for row in rows
+        ]
+
+    def _began(self, session: str) -> bool:
+        """A origem não muda depois de gravada, mas uma conversa que acabou de nascer pode ainda não ter o registro."""
+        if session not in self._phone_born and self._config_dir is not None and began_on_phone(self._config_dir, self._roots(), session):
+            self._phone_born.add(session)
+        return session in self._phone_born
 
     def _rows(self) -> list[dict[str, object]]:
         if self._config_dir is None:

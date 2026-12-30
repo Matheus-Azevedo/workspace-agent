@@ -720,6 +720,8 @@ class Listener:
         # Espaço com extensão: o estado da instalação e o Tentar de novo da janela (`/extensao`).
         self.on_extension: Callable[[], dict[str, object]] | None = None
         self.read_extension: Callable[[], dict[str, object]] | None = None
+        # Só no espaço com a extensão do Claude: a lista do botão Conversas.
+        self.read_conversations: Callable[[], list[dict[str, object]]] | None = None
         # A lista de modelos lida da conta vai para `modelos.json` do espaço.
         self.on_models: Callable[[list[ModelOption]], None] | None = None
         self.chat_runs = None
@@ -1023,6 +1025,10 @@ class Listener:
                     reader = listener.read_extension
                     answer = reader() if reader is not None else {"state": "missing", "version": ""}
                     self._send(json.dumps(answer).encode("utf-8"), "application/json; charset=utf-8")
+                    return
+                if parsed.path == "/editor/conversas" and listener.read_conversations is not None:
+                    body = json.dumps({"conversations": listener.read_conversations()}, ensure_ascii=False).encode("utf-8")
+                    self._send(body, "application/json; charset=utf-8")
                     return
                 if parsed.path == "/editor/extensoes":
                     with listener._lock:

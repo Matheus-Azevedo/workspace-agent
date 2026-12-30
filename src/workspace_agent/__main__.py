@@ -436,6 +436,8 @@ def _start_locked(
         credential=credential,
     )
     listener.phone_routes = phone_routes
+    if isinstance(runs, ExtensionReadOnly):
+        listener.read_conversations = runs.window_conversations
     if not extension_space:
         listener.chat_runs = runs
         listener.on_models = lambda listed: write_model_list(root / MODEL_LIST, listed)

@@ -64,6 +64,11 @@
       {
         "command": "workspaceAgent.extensaoAusente",
         "title": "Extensão do Claude: instalar"
+      },
+      {
+        "command": "workspaceAgent.conversas",
+        "title": "Conversas",
+        "icon": "$(history)"
       }
     ],
     "configuration": {
@@ -146,6 +151,21 @@
           "id": "workspaceAgent.chat",
           "name": "Chat",
           "when": "!workspaceAgent.extensionSpace"
+        }
+      ]
+    },
+    "menus": {
+      "editor/title": [
+        {
+          "command": "workspaceAgent.conversas",
+          "when": "workspaceAgent.extensionSpace && activeWebviewPanelId == 'claudeVSCodePanel'",
+          "group": "navigation@-100"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "workspaceAgent.conversas",
+          "when": "workspaceAgent.extensionSpace"
         }
       ]
     }
