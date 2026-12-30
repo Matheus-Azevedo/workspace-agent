@@ -96,6 +96,8 @@ HEADLESS = "Sem janela, atendendo o celular"
 STOP_WAIT = 3.0
 # As ações da seção Celular: o Início as entrega ao guia, que é o dono do segredo e do túnel.
 GUIDE_ACTIONS = ("replaceSecret", "tunnelOn", "tunnelOff", "tunnelCheck", "tunnelInstall", "autostart", "stopGuide")
+API_ACTIONS = ("api", "apiClear", "apiTest")
+GUIDE_OLD = "O guia no ar é anterior a esta página. Em Celular, encerre o guia e suba de novo, sem run em curso."
 
 Spawn = Callable[[str], bool]
 Confirmer = Callable[[str], Confirmation]
@@ -337,7 +339,7 @@ class Lobby:
             self.start_notice = ""
         document: dict[str, object] = {
             "previous": self._previous(accounts),
-            "pages": ["Espaços", "Contas", "Celular"],
+            "pages": ["Espaços", "Contas", "Celular", "API"],
             "palette": list(PALETTE),
             "spaces": rows,
             "accounts": [{**self._account_row(item), "usedBy": used.get(str(item["id"]), [])} for item in accounts],
@@ -429,6 +431,7 @@ class Lobby:
                 "startGuide": self._start_guide,
                 "installComputer": self._install_computer,
                 **{name: self._guide_act for name in GUIDE_ACTIONS},
+                **{name: self._api for name in API_ACTIONS},
             }.get(kind)
             if handler is None:
                 return self.document(notice=_notice("Ação desconhecida.", "falha"))
@@ -849,6 +852,20 @@ class Lobby:
         if isinstance(toast, dict) and isinstance(toast.get("text"), str):
             return self.document(notice=_notice(toast["text"], "falha" if toast.get("error") else "ok"), celular=answer)
         return self.document(celular=answer)
+
+    def _api(self, action: dict[str, object]) -> dict[str, object]:
+        """A página API. Só a parte dela volta: a página pergunta a cada poucos segundos."""
+        try:
+            if action.get("action") == "api":
+                found = self.guide.api()  # type: ignore[attr-defined]
+            else:
+                found = self.guide.api_act({"action": action.get("action"), "route": action.get("route")})  # type: ignore[attr-defined]
+        except Exception:
+            found = None
+        if not isinstance(found, dict):
+            alive = self._celular().get("guide") is True
+            found = {"guide": False, "old": alive, "text": GUIDE_OLD if alive else GUIDE_DOWN}
+        return {"only": "api", "api": found}
 
     def _start_guide(self, _action: dict[str, object]) -> dict[str, object]:
         try:

@@ -102,3 +102,10 @@
 - [x] 17.1 A ordem da faixa e os itens ocultos continuam depois de reiniciar, também quando as extensões demoram a registrar ou uma delas sai e volta.
 - [x] 17.2 O tema escolhido continua depois de reiniciar, também com comentário ou vírgula sobrando em `settings.json`. Arquivo que não dá para ler não é regravado.
 - [x] 17.3 Abrir Configurações não troca o tema nem os ícones já escolhidos. Um tema fora da aba aparece pelo nome, e a barra de título dele leva a cor do espaço.
+
+## 18. API no Início
+
+- [x] 18.1 O guia guarda na memória os últimos 200 pedidos do celular: hora, método, rota sem ids, espaço, por onde veio, retorno, tempo e o motivo da falha. Pedido, resposta, segredo, id e endereço do túnel ficam fora. Consultas iguais viram uma linha com contador.
+- [x] 18.2 A página API mostra o estado da casa e do túnel, o último pedido, os totais desde que o guia subiu, os pedidos recentes e as onze rotas. Atualiza sozinha enquanto está à vista, sem desfazer um formulário aberto noutra página.
+- [x] 18.3 Testar existe nas quatro consultas e não sobe o runtime de um espaço fechado. Limpar lista mantém os totais.
+- [x] 18.4 Com o guia fora do ar ou anterior a esta página, a API diz o que fazer.

@@ -526,6 +526,118 @@
       .work.form-largo {
         margin-bottom: 14px;
       }
+      /* API: o estado em quatro cartões, os pedidos e as rotas lado a lado. */
+      .api-estado {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+        gap: 14px;
+        margin-bottom: 14px;
+      }
+      .api-estado .work {
+        margin: 0;
+        padding: 14px 16px;
+      }
+      .api-estado b {
+        display: block;
+        margin: 4px 0;
+        color: #e6e6e6;
+        font-size: 16px;
+      }
+      .api-duas {
+        display: grid;
+        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+        gap: 14px;
+        align-items: start;
+      }
+      @media (max-width: 1240px) {
+        .api-duas {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .api-duas .work {
+        margin: 0;
+        padding: 16px;
+        overflow-x: auto;
+      }
+      .api-duas h2 {
+        font-size: 15px;
+      }
+      .api-tab {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+      }
+      .api-tab th,
+      .api-tab td {
+        height: 32px;
+        padding: 4px 6px;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        white-space: nowrap;
+      }
+      .api-tab th {
+        color: var(--muted);
+        font-weight: 600;
+      }
+      .api-tab th:last-child,
+      .api-tab td:last-child {
+        text-align: right;
+      }
+      .api-tab .api-abre td {
+        padding: 8px 0;
+        text-align: left;
+        white-space: normal;
+      }
+      .api-tab .novo {
+        height: 24px;
+        font-size: 12px;
+      }
+      .api-tab [data-seq] {
+        cursor: pointer;
+      }
+      .api-tab [data-seq]:hover td {
+        background: #2a2d2e;
+      }
+      .api-tab [data-seq].on td {
+        background: #04395e;
+      }
+      .api-tab [data-seq]:focus-visible {
+        outline: 1px solid #007acc;
+        outline-offset: -1px;
+      }
+      .metodo,
+      .retorno {
+        color: #75beff;
+        font:
+          600 11px ui-monospace,
+          monospace;
+      }
+      .metodo.post {
+        color: #d7ba7d;
+      }
+      .retorno {
+        color: #89d185;
+        font-size: 12px;
+      }
+      .retorno.falha {
+        color: var(--falha);
+      }
+      .retorno.nada {
+        color: var(--muted);
+      }
+      .api-det {
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        font-size: 12px;
+        overflow-wrap: anywhere;
+      }
+      .api-det b {
+        color: #e6e6e6;
+      }
+      .api-det small {
+        margin-top: 6px;
+      }
     </style>
   </head>
   <body>
@@ -550,6 +662,11 @@
       let addProvider = DEFAULT_METHOD;
       let addName = "";
       let addKind = "default";
+      let api = null;
+      let apiSeq = 0;
+      let apiToast = null;
+      let apiBusy = false;
+      let foraDoAr = false;
       const nav = document.getElementById("nav");
       const corpo = document.getElementById("corpo");
 
@@ -660,12 +777,19 @@
 
       window.addEventListener("message", (event) => {
         const data = event.data || {};
+        if (data.only === "api") {
+          chegouApi(data.api || {});
+          return;
+        }
         if (data.offline) {
+          foraDoAr = true;
+          apiBusy = false;
           corpo.innerHTML =
             '<div class="aviso falha">O Início não alcançou o processo. Feche esta janela e abra o atalho de novo.</div>';
           return;
         }
         doc = data;
+        foraDoAr = false;
         const wasPick = pendingPick;
         if (doc.picked && pendingPick) {
           const list = view.kind === "folders" ? view.folders : form.folders;
@@ -741,6 +865,7 @@
         else if (view.kind === "tunnelInstall") html += instalarCloudflared();
         else if (page === "Contas") html += contas();
         else if (page === "Celular") html += '<div class="form-largo">' + celular() + "</div>";
+        else if (page === "API") html += paginaApi();
         else html += lista();
         corpo.innerHTML = html;
         ligar();
@@ -1541,13 +1666,264 @@
         if (key) form.key = key.value;
       }
 
+      // A página API: só o que o guia contou dos pedidos. Pedido, resposta e segredo não chegam aqui.
+      function haQuanto(seconds) {
+        const unit = (n, one, many) => "há " + n + " " + (n === 1 ? one : many);
+        if (seconds < 1) return "agora";
+        if (seconds < 60) return unit(seconds, "segundo", "segundos");
+        if (seconds < 3600) return unit(Math.floor(seconds / 60), "minuto", "minutos");
+        if (seconds < 86400) return unit(Math.floor(seconds / 3600), "hora", "horas");
+        return unit(Math.floor(seconds / 86400), "dia", "dias");
+      }
+      function rotaCurta(route) {
+        return String(route).replace(/\{\w+\}/g, "…");
+      }
+      function metodo(name) {
+        return (
+          '<span class="metodo' + (name === "POST" ? " post" : "") + '">' + esc(name) + "</span>"
+        );
+      }
+      function retorno(status, failed) {
+        if (!status) return '<span class="retorno nada">–</span>';
+        return '<span class="retorno' + (failed ? " falha" : "") + '">' + esc(status) + "</span>";
+      }
+      function cartaoApi(title, value, note, dot, id) {
+        return (
+          '<div class="work"><small>' +
+          esc(title) +
+          "</small><b" +
+          (id ? ' id="' + id + '"' : "") +
+          ">" +
+          (dot ? '<i class="ponto ' + dot + '"></i>' : "") +
+          esc(value) +
+          "</b><small>" +
+          esc(note) +
+          "</small></div>"
+        );
+      }
+      // O detalhe abre logo abaixo da linha: com 200 linhas, no fim da lista ficaria fora da vista.
+      function detalheApi(chosen) {
+        return (
+          '<tr class="api-abre"><td colspan="7">' +
+          '<div class="api-det"><b>' +
+          esc(chosen.status + " em " + chosen.method + " " + rotaCurta(chosen.route)) +
+          "</b><br />" +
+          esc(
+            chosen.failed
+              ? chosen.reason || "A resposta não trouxe o motivo em texto."
+              : "Atendido sem falha.",
+          ) +
+          (chosen.count > 1
+            ? "<br />" + esc(chosen.count) + " pedidos iguais. A hora e o tempo são do último."
+            : "") +
+          "<small>O pedido, a resposta do agente e o segredo não aparecem aqui.</small></div>" +
+          "</td></tr>"
+        );
+      }
+      function paginaApi() {
+        const head =
+          '<div class="head-row"><div><h2>API</h2><p class="hint">O que o celular pede a este computador e o que ele responde.</p></div>';
+        if (!api) return head + '</div><div class="espera" role="status">Carregando…</div>';
+        if (!api.guide) {
+          return (
+            head +
+            '</div><div class="aviso ' +
+            (api.old ? "leve" : "falha") +
+            '" role="status">' +
+            esc(api.text || "O guia não está no ar.") +
+            "</div>" +
+            (api.old
+              ? ""
+              : '<div class="acts">' +
+                acao("Subir o guia", { action: "startGuide" }, "acao") +
+                "</div>")
+          );
+        }
+        const last = api.last;
+        const tunnel = {
+          on: ["Túnel ligado", "O endereço está em Celular", "on"],
+          down: ["Túnel caiu", "Ligue de novo em Celular", "falha"],
+          off: ["Túnel desligado", "Ligue em Celular", "off"],
+        }[api.tunnel] || ["Túnel desligado", "Ligue em Celular", "off"];
+        const cards =
+          '<div class="api-estado">' +
+          cartaoApi(
+            "Em casa",
+            api.home ? "No ar" : "Fora do ar",
+            api.home ? api.address || "Sem endereço de rede" : api.homeText,
+            api.home ? "on" : "falha",
+          ) +
+          cartaoApi("Na rua", tunnel[0], tunnel[1], tunnel[2]) +
+          cartaoApi(
+            "Último pedido",
+            last ? haQuanto(last.ago) : "Nenhum",
+            last
+              ? last.method + " " + rotaCurta(last.route) + " · " + last.origin
+              : "Abra o app no celular",
+            "",
+            "api-ago",
+          ) +
+          cartaoApi(
+            "Desde que o guia subiu",
+            api.total + (api.total === 1 ? " pedido" : " pedidos"),
+            api.failures ? api.failures + " com falha" : "Nenhuma falha",
+          ) +
+          "</div>";
+        const entries = api.entries || [];
+        const rows = entries
+          .map(
+            (item) =>
+              '<tr tabindex="0" data-seq="' +
+              esc(item.seq) +
+              '" aria-selected="' +
+              (item.seq === apiSeq) +
+              '" class="' +
+              (item.seq === apiSeq ? "on" : "") +
+              '"><td class="mono">' +
+              esc(item.when) +
+              "</td><td>" +
+              metodo(item.method) +
+              '</td><td class="mono">' +
+              esc(rotaCurta(item.route)) +
+              (item.count > 1 ? '<span class="tag">' + esc(item.count) + "×</span>" : "") +
+              "</td><td>" +
+              esc(item.space || "–") +
+              "</td><td>" +
+              esc(item.origin) +
+              "</td><td>" +
+              retorno(item.status, item.failed) +
+              '</td><td class="mono">' +
+              esc(item.ms) +
+              " ms</td></tr>" +
+              (item.seq === apiSeq ? detalheApi(item) : ""),
+          )
+          .join("");
+        const recent =
+          '<div class="work"><h2>Pedidos recentes</h2>' +
+          (rows
+            ? '<table class="api-tab"><thead><tr><th>Hora</th><th></th><th>Rota</th><th>Espaço</th><th>Por</th><th>Retorno</th><th>Tempo</th></tr></thead><tbody>' +
+              rows +
+              "</tbody></table>" +
+              '<p class="hint" style="margin:12px 0 0">Clique num pedido para ver o motivo.</p>'
+            : '<p class="hint" style="margin:8px 0 0">Nenhum pedido na lista. O que o celular pedir aparece aqui.</p>') +
+          "</div>";
+        const routes = (api.routes || [])
+          .map(
+            (item) =>
+              "<tr><td>" +
+              metodo(item.method) +
+              "</td><td>" +
+              esc(item.label) +
+              '<small class="mono">' +
+              esc(item.route) +
+              "</small></td><td>" +
+              retorno(item.status, item.status >= 400) +
+              "</td><td>" +
+              (item.testable
+                ? '<button class="novo" type="button" data-teste="' +
+                  esc(item.route) +
+                  '" aria-label="Testar ' +
+                  esc(item.route) +
+                  '"' +
+                  (apiBusy ? " disabled" : "") +
+                  ">Testar</button>"
+                : "") +
+              "</td></tr>",
+          )
+          .join("");
+        return (
+          head +
+          '<div class="acts"><button class="novo" type="button" id="api-limpar"' +
+          (entries.length ? "" : " disabled") +
+          ">Limpar lista</button>" +
+          '<button class="acao" type="button" data-teste="/pastas" id="api-testar"' +
+          (apiBusy ? " disabled" : "") +
+          ">Testar conexão</button></div></div>" +
+          (apiToast
+            ? '<div class="aviso' +
+              (apiToast.error ? " falha" : "") +
+              '" role="status">' +
+              esc(apiToast.text) +
+              "</div>"
+            : "") +
+          cards +
+          '<div class="api-duas">' +
+          recent +
+          '<div class="work"><h2>Rotas</h2><table class="api-tab"><thead><tr><th></th><th>O que faz</th><th>Último</th><th></th></tr></thead><tbody>' +
+          routes +
+          "</tbody></table></div></div>"
+        );
+      }
+      function naApi() {
+        return page === "API" && view.kind === "list";
+      }
+      // A resposta da API troca só esta página: um formulário aberto noutra não se perde.
+      function chegouApi(data) {
+        const quiet = (value) =>
+          JSON.stringify({ ...value, toast: null, last: value.last && { ...value.last, ago: 0 } });
+        const same = api && !apiBusy && !data.toast && quiet(api) === quiet(data);
+        api = data;
+        if (data.toast) apiToast = data.toast;
+        apiBusy = false;
+        if (!naApi() || !doc) return;
+        const ago = document.getElementById("api-ago");
+        if (same && (ago || !api.guide) && !foraDoAr) {
+          if (ago && api.last) ago.textContent = haQuanto(api.last.ago);
+          return;
+        }
+        foraDoAr = false;
+        const held = document.activeElement;
+        const key = held && ["data-seq", "data-teste"].find((name) => held.hasAttribute(name));
+        const back = key && "[" + key + '="' + held.getAttribute(key) + '"]';
+        const id = held && held.id;
+        draw();
+        const node = (id && document.getElementById(id)) || (back && corpo.querySelector(back));
+        if (node) node.focus({ preventScroll: true });
+      }
+      function ligarApi() {
+        const limpar = document.getElementById("api-limpar");
+        if (limpar) {
+          limpar.addEventListener("click", () => {
+            apiToast = null;
+            apiSeq = 0;
+            post({ action: "apiClear" });
+          });
+        }
+        corpo.querySelectorAll("[data-teste]").forEach((button) => {
+          button.addEventListener("click", () => {
+            apiToast = null;
+            apiBusy = true;
+            post({ action: "apiTest", route: button.getAttribute("data-teste") });
+            draw();
+          });
+        });
+        corpo.querySelectorAll("[data-seq]").forEach((row) => {
+          const choose = () => {
+            const seq = Number(row.getAttribute("data-seq"));
+            apiSeq = apiSeq === seq ? 0 : seq;
+            draw();
+            const again = corpo.querySelector('[data-seq="' + seq + '"]');
+            if (again) again.focus({ preventScroll: true });
+          };
+          row.addEventListener("click", choose);
+          row.addEventListener("keydown", (event) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            choose();
+          });
+        });
+      }
+
       function ligar() {
+        ligarApi();
         nav.querySelectorAll("[data-page]").forEach((button) => {
           button.addEventListener("click", () => {
             page = button.getAttribute("data-page");
             view = { kind: "list" };
             menu = "";
+            apiToast = null;
             draw();
+            if (naApi()) post({ action: "api" });
           });
         });
         corpo.querySelectorAll("[data-post]").forEach((button) => {
@@ -1776,6 +2152,9 @@
           (install && install.state === "running") || (cel && cel.cloudflared === "installing");
         if (busy && view.kind === "list") post({ action: "load" });
       }, 1000);
+      setInterval(() => {
+        if (naApi() && !document.hidden && !apiBusy) post({ action: "api" });
+      }, 3000);
       post({ action: "load" });
     </script>
   </body>

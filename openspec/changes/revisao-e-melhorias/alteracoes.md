@@ -74,3 +74,7 @@ Entram as tarefas 11 a 14, vistas na janela.
 - Skills: o SDK local não filtra skill por skill e, sem `setting_sources`, a run de hoje não recebe skill nenhuma. As skills ligadas entram por uma ferramenta do processo, sem colar a lista no prompt. Isso cumpre a tarefa 1.1 de `skills-na-run`, que planejava as fontes do SDK.
 - Pergunta: o SDK local recusa a pergunta interativa nativa («Interactive questions are not supported in local SDK runs»). A pergunta que segura a run passa a ser uma ferramenta do processo. A entrega ao celular fica em `skills-na-run`, que passa a ler a pergunta pendente desta change.
 - Fio: a metade do chat não puxava as linhas da run em curso; só a API do celular puxava. A metade passa a perguntar ao processo enquanto a run corre.
+
+## 2026-12-30 — página API no Início
+
+O Início não mostrava o que o celular pedia nem por que um pedido falhava. A página API lê do guia uma lista que fica só na memória (`api_log.py`) e recomeça quando ele sobe. O contrato com o app não muda. Por onde o pedido veio sai do endereço de origem e, em 127.0.0.1, do cabeçalho `Cf-Ray` que o cloudflared acrescenta; é só informação, quem decide a entrada continua a ser o segredo. A distinção entre túnel e cabo ainda não foi conferida com um túnel ligado. O detalhe de um pedido abre logo abaixo da linha, e não no fim da lista como no esboço, porque com 200 linhas ficaria fora da vista.

@@ -14,6 +14,7 @@ from html import escape
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from workspace_agent.api_log import ORIGIN_TEST, TEST_HEADER, ApiLog, origin_of
 from workspace_agent.editor_settings import EditorSettings, machine_skill_roots
 from workspace_agent.folders import Folders
 from workspace_agent.gallery import (
@@ -53,6 +54,8 @@ Pick = Callable[[], str | None]
 OPEN_ROUTES = frozenset({"/mcp/retorno"})
 IMAGE_PREFIX = "/editor/imagem/"
 REFUSED_BODY = "Pedido recusado.".encode("utf-8")
+WRONG_SECRET = "O segredo apresentado não é o atual."
+NO_ROUTE = "O computador não tem essa rota."
 
 
 def credential_accepted(expected: str, header: str, path: str, query: str) -> bool:
@@ -366,10 +369,20 @@ class HomeListener:
         bind: tuple[str, int],
         router: Router | None = None,
         journal: Journal | None = None,
+        *,
+        api: ApiLog | None = None,
+        space_label: Callable[[str, str, bytes, str], str] | None = None,
+        hidden: Callable[[], list[str]] | None = None,
     ) -> None:
         self.phone = phone
         self.router = router
         self.journal = journal
+        # A página API do Início: sem ela, a escuta só guarda o log de sempre.
+        self.api = api
+        self.space_label = space_label
+        self.hidden = hidden if hidden is not None else (lambda: [])
+        # Só o guia conhece este valor: marca o pedido que o botão Testar fez.
+        self.test_token = spaces.new_credential()
         self.log: list[str] = []
         self._lock = threading.Lock()
         self._httpd = ThreadingHTTPServer(bind, self._handler())
@@ -378,6 +391,21 @@ class HomeListener:
     def route(self, method: str, path: str, raw: bytes, query: str = "") -> tuple[int, str, str] | None:
         router = self.router
         return router(method, path, raw, query) if router is not None else None
+
+    def _note_api(
+        self, method: str, path: str, status: int, started: float, origin: str, raw: bytes, query: str, reason: str
+    ) -> None:
+        """Um defeito no registro não muda a resposta ao celular."""
+        api = self.api
+        if api is None:
+            return
+        try:
+            known = status != 401 and self.space_label is not None
+            space = self.space_label(method, path, raw, query) if known and self.space_label is not None else ""
+            ms = int((time.monotonic() - started) * 1000)
+            api.record(method, path, status, ms, origin, space, _hide(reason, self.hidden()) if reason else "")
+        except Exception:  # noqa: BLE001
+            return
 
     def _handler(self) -> type[BaseHTTPRequestHandler]:
         home = self
@@ -389,20 +417,32 @@ class HomeListener:
             def do_POST(self) -> None:
                 self._reply()
 
+            def _origin(self) -> str:
+                if hmac.compare_digest(self.headers.get(TEST_HEADER, "").encode("utf-8", "replace"), home.test_token.encode()):
+                    return ORIGIN_TEST
+                return origin_of(str(self.client_address[0]), self.headers)
+
             def _reply(self) -> None:
+                started = time.monotonic()
                 parsed = urlparse(self.path)
                 header = self.headers.get("Authorization", "")
                 presented = header[7:] if header.startswith("Bearer ") else ""
                 accepted = presented != "" and home.phone.accepts(presented)
                 if not accepted:
                     self._body()
+                    home._note_api(self.command, parsed.path, 401, started, self._origin(), b"", "", WRONG_SECRET)
                     self._finish(parsed.path, 401, "Pedido recusado.".encode("utf-8"))
                     return
-                routed = home.route(self.command, parsed.path, self._body(), parsed.query)
+                raw = self._body()
+                routed = home.route(self.command, parsed.path, raw, parsed.query)
                 if routed is None:
+                    home._note_api(self.command, parsed.path, 204, started, self._origin(), b"", "", NO_ROUTE)
                     self._finish(parsed.path, 204, b"")
                     return
                 status, text, content_type = routed
+                # Só o motivo da recusa, em texto. O corpo de uma resposta boa nunca vai para a lista.
+                reason = text if status >= 400 and content_type.startswith("text/plain") else ""
+                home._note_api(self.command, parsed.path, status, started, self._origin(), raw, parsed.query, reason)
                 self._finish(parsed.path, status, text.encode("utf-8"), content_type)
 
             def _body(self) -> bytes:

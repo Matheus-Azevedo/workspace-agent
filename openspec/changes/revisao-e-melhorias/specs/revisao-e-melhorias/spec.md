@@ -516,3 +516,22 @@ A janela de um espaço SHALL reabrir com o tema de cor, o tema de ícones, a ord
 
 - **WHEN** a pessoa escolhe Monokai no editor, abre Configurações e reinicia
 - **THEN** o tema continua Monokai, com a cor do espaço na barra de título
+
+### Requirement: API no Início
+
+O Início SHALL mostrar os pedidos do celular ao guia, com método, rota sem ids, espaço, origem, retorno, tempo e motivo da falha. A lista SHALL ficar só na memória do guia, com no máximo 200 linhas. O pedido, a resposta do agente, o segredo, os ids e o endereço do túnel SHALL NOT aparecer. Testar SHALL existir só nas consultas e SHALL NOT subir o runtime de um espaço fechado.
+
+#### Scenario: Pedido recusado
+
+- **WHEN** o celular responde a uma pergunta que já foi respondida
+- **THEN** a linha mostra 409, e o clique nela mostra o motivo sem a resposta enviada
+
+#### Scenario: Teste com o espaço fechado
+
+- **WHEN** a pessoa testa os comandos e nenhum espaço está aberto
+- **THEN** a página diz que o teste abriria um espaço, e nenhum runtime sobe
+
+#### Scenario: Guia anterior à página
+
+- **WHEN** o guia no ar é de uma versão sem esta página
+- **THEN** a página pede para encerrar e subir o guia em Celular

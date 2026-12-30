@@ -22,6 +22,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
 from workspace_agent import migration, spaces
+from workspace_agent.api_log import ALL_SPACES, ROUTES, TEST_HEADER, ApiLog
 from workspace_agent.copy_store import adopted_key_path, data_home, read_conversations
 from workspace_agent.domain import RETIRED_NOTE, Space, is_extension, is_retired
 from workspace_agent.editor_settings import CLOUDFLARED_ASK, CLOUDFLARED_COPY
@@ -67,6 +68,8 @@ NO_HOME = "O endereço da casa não está disponível."
 SECRET_HINT = "O segredo vale para todos os espaços. Ele não é a chave da plataforma."
 START_LIMIT = 10.0
 FORWARD_TIMEOUT = 30.0
+# Menor que o prazo do `GuideLink`, para a falha voltar com texto.
+TEST_TIMEOUT = 8.0
 NOT_LISTED = "Essa pasta não está na lista."
 NO_RUN = "Essa run não existe."
 RUN_FAILED = "A run não começou."
@@ -249,6 +252,12 @@ class GuideLink:
 
     def logs(self) -> dict[str, object] | None:
         return self._call("GET", "/guia/logs")
+
+    def api(self) -> dict[str, object] | None:
+        return self._call("GET", "/guia/api")
+
+    def api_act(self, action: dict[str, object]) -> dict[str, object] | None:
+        return self._call("POST", "/guia/api", action)
 
 
 # --- autostart (Subir com a sessão) ----------------------------------------------------------------
@@ -548,6 +557,46 @@ class GuideRoutes:
         reply = self.runtimes.forward(owner.id, method, path, query, raw)
         return reply if reply is not None else _text(502, failure)
 
+    # Página API do Início
+
+    def space_label(self, method: str, path: str, raw: bytes, query: str) -> str:
+        """O espaço de um pedido já respondido, pelo cadastro: nome que não existe não aparece."""
+        if path in {"/pastas", "/conversas", "/modelos"}:
+            return ALL_SPACES
+        if path == "/comandos":
+            space = self._named(parse_qs(query).get("pasta", [""])[0])
+        elif path == "/runs":
+            try:
+                folder = json.loads(raw.decode("utf-8")).get("folder")
+            except (UnicodeError, json.JSONDecodeError, AttributeError):
+                folder = None
+            space = self._named(folder) if isinstance(folder, str) else None
+        else:
+            with self._lock:
+                found = self._agents.get(path.split("/")[2] if path.count("/") >= 2 else "")
+            space = spaces.read_space(self.root, found) if found is not None else None
+        return space.name if space is not None else ""
+
+    def _on_air(self, space: Space) -> bool:
+        stored = self.runtimes.info(space.id)
+        return stored is not None and self.runtimes._answers(stored)
+
+    def test_target(self, path: str) -> tuple[str, str]:
+        """O alvo do teste, ou por que ele não corre. O teste nunca sobe o runtime de um espaço fechado."""
+        visible = self._visible()
+        if path == "/conversas":
+            closed = next((item for item in visible if is_extension(item.provider) and not self._on_air(item)), None)
+            if closed is not None:
+                return "", f"Este teste abriria o espaço {closed.name} sem janela. Abra o espaço antes."
+        if path == "/modelos" and not self._stored_lists():
+            return "", "Nenhum espaço leu a lista de modelos ainda. Abra um espaço do Cursor antes."
+        if path == "/comandos":
+            opened = next((item for item in visible if self._on_air(item)), None)
+            if opened is None:
+                return "", "Nenhum espaço está aberto. Este teste abriria um sem janela."
+            return f"{path}?{urlencode({'pasta': opened.name})}", ""
+        return path, ""
+
     # Modelos (D11): a lista unida dos espaços e a escolha do celular, sem mexer no `model.json` deles.
 
     def _stored_lists(self) -> list[list[ModelOption]]:
@@ -678,6 +727,7 @@ class Guide:
             clock=clock,
         )
         self.routes = GuideRoutes(self.root, self.runtimes, self.journal, self.state)
+        self.api = ApiLog()
         self.script = script
         self.phone: Phone = load_phone(self.root / PHONE_FILE)
         self.lock = SpaceLock(self.root / GUIDE_LOCK)
@@ -703,7 +753,15 @@ class Guide:
             self.phone.ensure()
             bind = self.home_bind if self.home_bind is not None else HOME_BIND
             try:
-                self.home = HomeListener(self.phone, bind, self.routes.route, self.journal)
+                self.home = HomeListener(
+                    self.phone,
+                    bind,
+                    self.routes.route,
+                    self.journal,
+                    api=self.api,
+                    space_label=self.routes.space_label,
+                    hidden=self.hidden,
+                )
             except OSError:
                 # A porta está com outro programa: o guia avisa e continua para o Início.
                 self.home = None
@@ -901,6 +959,53 @@ class Guide:
                 entries.append({"when": note.when, "part": note.part, "text": text, "error": note.error})
         return {"title": "Logs do guia", "entries": entries}
 
+    # página API do Início
+
+    def api_document(self, toast: dict[str, object] | None = None) -> dict[str, object]:
+        view = self.tunnel.view()
+        return {
+            "guide": True,
+            "address": self.address(),
+            "homeText": HOME_BUSY if self.home_busy else ("" if self.home is not None else NO_HOME),
+            "home": self.home is not None,
+            "tunnel": "on" if view.address else "down" if view.down else "off",
+            "toast": toast,
+            **self.api.document(),
+        }
+
+    def api_act(self, action: dict[str, object]) -> dict[str, object]:
+        kind = action.get("action")
+        if kind == "apiClear":
+            self.api.clear()
+        elif kind == "apiTest":
+            text, error = self._test_route(action.get("route"))
+            return self.api_document({"text": text, "error": error})
+        return self.api_document()
+
+    def _test_route(self, route: object) -> tuple[str, bool]:
+        """Faz um GET pela escuta da casa, com o segredo, como o celular. O corpo da resposta é descartado."""
+        path = route if isinstance(route, str) else "/pastas"
+        if not any(item.testable and item.template == path for item in ROUTES):
+            return "Essa rota não tem teste.", True
+        if self.home is None:
+            return HOME_BUSY if self.home_busy else NO_HOME, True
+        target, blocked = self.routes.test_target(path)
+        if blocked:
+            return blocked, True
+        began = time.monotonic()
+        connection = http.client.HTTPConnection("127.0.0.1", self.home.port, timeout=TEST_TIMEOUT)
+        try:
+            headers = {"Authorization": f"Bearer {self.phone.ensure()}", TEST_HEADER: self.home.test_token}
+            connection.request("GET", target, headers=headers)
+            response = connection.getresponse()
+            response.read()
+        except (OSError, http.client.HTTPException):
+            return f"GET {path} não respondeu.", True
+        finally:
+            connection.close()
+        ms = int((time.monotonic() - began) * 1000)
+        return f"GET {path} respondeu {response.status} em {ms} ms.", response.status >= 400
+
 
 class _Control:
     """A escuta de controle em `127.0.0.1`, porta 0, com a credencial do guia. Serve o Início."""
@@ -942,6 +1047,8 @@ class _Control:
                     self._json(guide.celular_document())
                 elif path == "/guia/logs":
                     self._json(guide.logs_document())
+                elif path == "/guia/api":
+                    self._json(guide.api_document())
                 else:
                     self._send(b"", TEXT, 404)
 
@@ -950,13 +1057,16 @@ class _Control:
                 if not self._allowed(path):
                     return
                 raw = self._body()
-                if path != "/guia/celular":
+                if path not in {"/guia/celular", "/guia/api"}:
                     self._send(b"", TEXT, 404)
                     return
                 try:
                     action = json.loads(raw.decode("utf-8"))
                 except (UnicodeError, json.JSONDecodeError):
                     action = {}
+                if path == "/guia/api":
+                    self._json(control.guide.api_act(action if isinstance(action, dict) else {}))
+                    return
                 document = control.guide.act(action if isinstance(action, dict) else {})
                 self._json(document)
                 if document.get("stopping"):
