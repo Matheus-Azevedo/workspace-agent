@@ -1,0 +1,73 @@
+"""O Início ocupa a janela inteira e abre maximizado."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from workspace_agent.copy_store import ensure_editor_dir
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _stored(editor: Path) -> Path:
+    path = editor / "User" / "globalStorage" / "storage.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _state(mode: int) -> dict[str, object]:
+    return {"uiState": {"mode": mode, "x": 16, "y": 10, "width": 1200, "height": 800, "zoomLevel": 2}}
+
+
+def test_inicio_sem_janela_gravada_abre_maximizado(tmp_path: Path) -> None:
+    ensure_editor_dir(tmp_path, lobby=True)
+    settings = json.loads((tmp_path / "User" / "settings.json").read_text(encoding="utf-8"))
+    assert settings["window.newWindowDimensions"] == "maximized"
+    assert not (tmp_path / "User" / "globalStorage" / "storage.json").exists()
+
+
+def test_inicio_troca_so_o_modo_da_janela_gravada(tmp_path: Path) -> None:
+    path = _stored(tmp_path)
+    before = {
+        "telemetry.x": "é",
+        "windowsState": {
+            "lastActiveWindow": _state(1),
+            "lastPluginDevelopmentHostWindow": _state(3),
+            "openedWindows": [],
+        },
+    }
+    path.write_text(json.dumps(before), encoding="utf-8")
+    ensure_editor_dir(tmp_path, lobby=True)
+    before["windowsState"]["lastActiveWindow"]["uiState"]["mode"] = 0  # type: ignore[index]
+    before["windowsState"]["lastPluginDevelopmentHostWindow"]["uiState"]["mode"] = 0  # type: ignore[index]
+    assert json.loads(path.read_text(encoding="utf-8")) == before
+
+
+def test_estado_ilegivel_ou_de_outro_formato_fica_como_esta(tmp_path: Path) -> None:
+    path = _stored(tmp_path)
+    for raw in ("{", "[]", '{"windowsState": 1}', '{"windowsState": {"lastActiveWindow": []}}'):
+        path.write_text(raw, encoding="utf-8")
+        ensure_editor_dir(tmp_path, lobby=True)
+        assert path.read_text(encoding="utf-8") == raw
+
+
+def test_janela_do_espaco_guarda_o_tamanho_dela(tmp_path: Path) -> None:
+    path = _stored(tmp_path)
+    raw = json.dumps({"windowsState": {"lastActiveWindow": _state(1)}})
+    path.write_text(raw, encoding="utf-8")
+    ensure_editor_dir(tmp_path, space_name="Acme")
+    assert path.read_text(encoding="utf-8") == raw
+    assert "newWindowDimensions" not in (tmp_path / "User" / "settings.json").read_text(encoding="utf-8")
+
+
+def test_pagina_e_desenho_usam_cartoes_na_largura_toda() -> None:
+    page = (ROOT / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
+    design = (ROOT / "docs" / "design" / "inicio.html").read_text(encoding="utf-8")
+    columns = "grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));"
+    assert columns in page and columns in design
+    assert "max-width: 880px" not in page
+    assert page.count('<div class="grade">') == 2
+    for name in ("novo", "pastas", "renomear", "celular"):
+        assert f"""'<div class="form-largo">' + {name}() + "</div>\"""" in page
+    assert "Nenhuma conta ainda." in page

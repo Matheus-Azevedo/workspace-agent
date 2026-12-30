@@ -475,7 +475,12 @@ LOBBY_SETTINGS: dict[str, object] = {
     "workbench.editor.showTabs": "none",
     "workbench.secondarySideBar.defaultVisibility": "hidden",
     "window.title": "Início — workspace-agent",
+    # Vale enquanto não há janela gravada; depois disso quem maximiza é `_maximize_lobby`.
+    "window.newWindowDimensions": "maximized",
 }
+# `WindowMode.Maximized` do Code-OSS e as duas entradas que a primeira janela pode restaurar.
+WINDOW_MAXIMIZED = 0
+WINDOW_STATES = ("lastActiveWindow", "lastPluginDevelopmentHostWindow")
 
 
 def _scoped_colors(current: object, title_color: str = "") -> dict[str, object]:
@@ -496,6 +501,33 @@ def _scoped_colors(current: object, title_color: str = "") -> dict[str, object]:
     return kept
 
 
+def _maximize_lobby(user: Path) -> None:
+    """O Início abre maximizado: o editor restaura o último modo gravado, então o modo muda antes de abrir.
+
+    Só o modo muda; posição, tamanho, zoom e o resto do arquivo ficam. Arquivo ausente ou ilegível fica como está.
+    """
+    path = user / "globalStorage" / "storage.json"
+    try:
+        stored = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return
+    windows = stored.get("windowsState") if isinstance(stored, dict) else None
+    if not isinstance(windows, dict):
+        return
+    changed = False
+    for name in WINDOW_STATES:
+        entry = windows.get(name)
+        state = entry.get("uiState") if isinstance(entry, dict) else None
+        if isinstance(state, dict) and state.get("mode") != WINDOW_MAXIMIZED:
+            state["mode"] = WINDOW_MAXIMIZED
+            changed = True
+    if changed:
+        try:
+            _write(path, stored, False)
+        except OSError:
+            return
+
+
 def ensure_editor_dir(
     editor: Path,
     *,
@@ -514,6 +546,7 @@ def ensure_editor_dir(
     window: dict[str, object] = {**WINDOW_SETTINGS}
     if lobby:
         window.update(LOBBY_SETTINGS)
+        _maximize_lobby(user)
     if extension:
         window.update(EXTENSION_SETTINGS)
     if space_name.strip():
