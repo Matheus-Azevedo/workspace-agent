@@ -14,6 +14,7 @@ LIMIT = 200
 # Acompanhar uma run repete o mesmo pedido, às vezes alternado com o da pergunta: junta com as linhas mais novas.
 JOIN_WITHIN = 4
 REASON_MAX = 200
+SECRET_REFUSED = {401, 429}
 UNKNOWN_ROUTE = "Rota desconhecida"
 ALL_SPACES = "todos"
 
@@ -118,7 +119,7 @@ class ApiLog:
             self._total += 1
             self._failures += int(failed)
             self._latest = entry
-            if found is not None and status != 401:
+            if found is not None and status not in SECRET_REFUSED:
                 self._last[(shown, route)] = status
             joined = self._repeated(entry)
             if joined is not None:
@@ -129,7 +130,7 @@ class ApiLog:
 
     def _repeated(self, entry: Entry) -> Entry | None:
         # Um envio repetido é outro envio; só consulta e recusa de segredo se juntam.
-        if entry.method != "GET" and entry.status != 401:
+        if entry.method != "GET" and entry.status not in SECRET_REFUSED:
             return None
         key = (entry.method, entry.route, entry.space, entry.origin, entry.status, entry.reason)
         for item in list(self._entries)[:JOIN_WITHIN]:

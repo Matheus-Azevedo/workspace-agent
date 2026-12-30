@@ -68,4 +68,4 @@ class Phone:
         current = self.secret
         if current is None:
             return False
-        return secrets.compare_digest(presented, current)
+        return secrets.compare_digest(presented.encode("utf-8", "replace"), current.encode("utf-8"))

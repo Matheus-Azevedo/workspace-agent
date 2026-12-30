@@ -8,6 +8,7 @@ import re
 import socket
 import threading
 import time
+from collections import deque
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from html import escape
@@ -26,6 +27,7 @@ from workspace_agent.gallery import (
 )
 from workspace_agent.domain import EXTENSION_AGENT_PREFIX
 from workspace_agent.extension_runs import ExtensionReadOnly
+from workspace_agent.home_server import REFUSAL_WINDOW, REFUSALS, HomeServer, Refusals
 from workspace_agent.journal import Journal
 from workspace_agent import spaces
 from workspace_agent.copy_store import account_of, secrets_in
@@ -56,6 +58,15 @@ IMAGE_PREFIX = "/editor/imagem/"
 REFUSED_BODY = "Pedido recusado.".encode("utf-8")
 WRONG_SECRET = "O segredo apresentado não é o atual."
 NO_ROUTE = "O computador não tem essa rota."
+TOO_MANY = "Muitos pedidos com o segredo errado. Espere um minuto."
+BAD_REQUEST = "O pedido chegou incompleto ou malformado."
+TOO_LARGE = "O pedido passa do tamanho aceito."
+INTERNAL = "O computador não conseguiu atender este pedido."
+# O maior pedido do app é um texto: 1 MB sobra.
+MAX_BODY = 1024 * 1024
+DISCARD_REFUSED = 64 * 1024
+DISCARD_ACCEPTED = 8 * MAX_BODY
+HOME_LOG = 500
 
 
 def credential_accepted(expected: str, header: str, path: str, query: str) -> bool:
@@ -66,7 +77,9 @@ def credential_accepted(expected: str, header: str, path: str, query: str) -> bo
     presented = header[7:] if header.startswith("Bearer ") else ""
     if not presented and path.startswith(IMAGE_PREFIX):
         presented = parse_qs(query).get("credencial", [""])[0]
-    return bool(expected) and bool(presented) and hmac.compare_digest(presented, expected)
+    return bool(expected) and bool(presented) and hmac.compare_digest(
+        presented.encode("utf-8", "replace"), expected.encode("utf-8")
+    )
 
 
 def lan_ipv4() -> str | None:
@@ -242,7 +255,7 @@ class PhoneRoutes:
             return None
         # O lock do celular guarda só o diário. O `Runs` tem a trava própria: uma chamada pendurada ao SDK não segura as outras.
         with self._lock:
-            if prompt.strip():
+            if prompt.strip() and prompt.strip() not in self._hidden:
                 self._hidden.append(prompt.strip())
             self._note_run(method, path, outcome.status, outcome.body, folder)
         return outcome.status, outcome.body, outcome.content_type
@@ -359,7 +372,7 @@ class PhoneRoutes:
 class HomeListener:
     """A escuta da casa: confere o segredo do celular e entrega o pedido ao roteador.
 
-    Sem o segredo atual, 401. Rota que o roteador não conhece, 204 vazio. O log guarda só método,
+    Sem o segredo atual, 401, sem ler o corpo; insistir leva a 429. Rota que o roteador não conhece, 204 vazio. O log guarda só método,
     caminho e status.
     """
 
@@ -383,9 +396,10 @@ class HomeListener:
         self.hidden = hidden if hidden is not None else (lambda: [])
         # Só o guia conhece este valor: marca o pedido que o botão Testar fez.
         self.test_token = spaces.new_credential()
-        self.log: list[str] = []
+        self.log: deque[str] = deque(maxlen=HOME_LOG)
+        self.refusals = Refusals()
         self._lock = threading.Lock()
-        self._httpd = ThreadingHTTPServer(bind, self._handler())
+        self._httpd = HomeServer(bind, self._handler())
         self._thread: threading.Thread | None = None
 
     def route(self, method: str, path: str, raw: bytes, query: str = "") -> tuple[int, str, str] | None:
@@ -422,19 +436,38 @@ class HomeListener:
                     return ORIGIN_TEST
                 return origin_of(str(self.client_address[0]), self.headers)
 
+            def version_string(self) -> str:
+                return "workspace-agent"
+
             def _reply(self) -> None:
                 started = time.monotonic()
                 parsed = urlparse(self.path)
                 header = self.headers.get("Authorization", "")
                 presented = header[7:] if header.startswith("Bearer ") else ""
-                accepted = presented != "" and home.phone.accepts(presented)
-                if not accepted:
-                    self._body()
-                    home._note_api(self.command, parsed.path, 401, started, self._origin(), b"", "", WRONG_SECRET)
-                    self._finish(parsed.path, 401, "Pedido recusado.".encode("utf-8"))
+                length = self._length()
+                # O segredo vem antes do corpo: quem não o tem não faz o guia guardar nada.
+                if presented == "" or not home.phone.accepts(presented):
+                    self._refuse(parsed.path, started, length)
                     return
-                raw = self._body()
-                routed = home.route(self.command, parsed.path, raw, parsed.query)
+                if length is None:
+                    self._reject(parsed.path, started, 400, BAD_REQUEST, 0)
+                    return
+                if length > MAX_BODY:
+                    self._reject(parsed.path, started, 413, TOO_LARGE, length)
+                    return
+                raw = self.rfile.read(length) if length else b""
+                self._read_done()
+                if len(raw) < length:
+                    self._reject(parsed.path, started, 400, BAD_REQUEST, 0)
+                    return
+                try:
+                    routed = home.route(self.command, parsed.path, raw, parsed.query)
+                except Exception as error:  # noqa: BLE001
+                    if home.journal is not None:
+                        # Só o tipo: a mensagem do erro pode trazer o pedido.
+                        home.journal.record(f"Pedido do celular falhou: {type(error).__name__}.", error=True, part="Casa")
+                    self._reject(parsed.path, started, 500, INTERNAL, 0)
+                    return
                 if routed is None:
                     home._note_api(self.command, parsed.path, 204, started, self._origin(), b"", "", NO_ROUTE)
                     self._finish(parsed.path, 204, b"")
@@ -445,11 +478,45 @@ class HomeListener:
                 home._note_api(self.command, parsed.path, status, started, self._origin(), raw, parsed.query, reason)
                 self._finish(parsed.path, status, text.encode("utf-8"), content_type)
 
-            def _body(self) -> bytes:
-                length = int(self.headers.get("Content-Length", "0") or "0")
-                if length <= 0:
-                    return b""
-                return self.rfile.read(length)
+            def _length(self) -> int | None:
+                """O tamanho anunciado do corpo, ou `None` se o cabeçalho não é um número."""
+                text = self.headers.get("Content-Length", "0").strip() or "0"
+                return int(text) if len(text) <= 18 and text.isascii() and text.isdigit() else None
+
+            def _read_done(self) -> None:
+                home._httpd.request_read(self.connection)
+
+            def _refuse(self, path: str, started: float, length: int | None) -> None:
+                peer = str(self.client_address[0])
+                # Pelo túnel todos chegam de 127.0.0.1; o cloudflared diz quem pediu.
+                outside = self.headers.get("Cf-Connecting-Ip", "")[:64] if peer.startswith("127.") else ""
+                count = home.refusals.count(f"{peer} {outside}")
+                if count > REFUSALS:
+                    home._note_api(self.command, path, 429, started, self._origin(), b"", "", TOO_MANY)
+                    self._finish(path, 429, TOO_MANY.encode("utf-8"))
+                    return
+                if home.journal is not None:
+                    home.journal.record(
+                        "Pedido recusado. O valor apresentado não é o segredo atual e não entra neste log.",
+                        error=True,
+                        part="Casa",
+                    )
+                home._note_api(self.command, path, 401, started, self._origin(), b"", "", WRONG_SECRET)
+                self._finish(path, 401, REFUSED_BODY)
+                self._discard(min(length or 0, DISCARD_REFUSED))
+
+            def _reject(self, path: str, started: float, status: int, text: str, length: int) -> None:
+                home._note_api(self.command, path, status, started, self._origin(), b"", "", text)
+                self._finish(path, status, text.encode("utf-8"))
+                self._discard(min(length, DISCARD_ACCEPTED))
+
+            def _discard(self, length: int) -> None:
+                """Lê e joga fora: fechar com corpo por ler derruba a resposta antes de o app a ver."""
+                while length > 0:
+                    piece = self.rfile.read(min(length, 65536))
+                    if not piece:
+                        return
+                    length -= len(piece)
 
             def _finish(
                 self,
@@ -459,16 +526,12 @@ class HomeListener:
                 content_type: str = "text/plain; charset=utf-8",
             ) -> None:
                 with home._lock:
-                    home.log.append(f"{self.command} {path} {status}")
-                    if status == 401 and home.journal is not None:
-                        home.journal.record(
-                            "Pedido recusado. O valor apresentado não é o segredo atual e não entra neste log.",
-                            error=True,
-                            part="Casa",
-                        )
+                    home.log.append(f"{self.command} {path[:200]} {status}")
                 self.send_response(status)
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(body)))
+                if status == 429:
+                    self.send_header("Retry-After", str(int(REFUSAL_WINDOW)))
                 self.end_headers()
                 if body:
                     self.wfile.write(body)

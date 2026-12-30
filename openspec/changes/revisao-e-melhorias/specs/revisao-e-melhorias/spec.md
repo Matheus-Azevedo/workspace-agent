@@ -535,3 +535,22 @@ O Início SHALL mostrar os pedidos do celular ao guia, com método, rota sem ids
 
 - **WHEN** o guia no ar é de uma versão sem esta página
 - **THEN** a página pede para encerrar e subir o guia em Celular
+
+### Requirement: Escuta da casa com tetos
+
+A escuta da casa SHALL conferir o segredo antes de ler o corpo e SHALL limitar o tamanho do corpo, o prazo para receber o pedido, as conexões abertas e os registros na memória. Recusas seguidas da mesma origem SHALL receber 429. O segredo certo SHALL passar mesmo durante o freio.
+
+#### Scenario: Corpo grande sem segredo
+
+- **WHEN** um pedido sem o segredo anuncia um corpo grande
+- **THEN** a resposta 401 sai sem o guia guardar o corpo
+
+#### Scenario: Conexão parada
+
+- **WHEN** um cliente abre a conexão e não termina o pedido em 15 segundos
+- **THEN** a conexão cai e a vaga volta
+
+#### Scenario: Muitas recusas
+
+- **WHEN** uma origem erra o segredo mais de 30 vezes num minuto e depois apresenta o certo
+- **THEN** as recusas a mais recebem 429 e o pedido certo é atendido

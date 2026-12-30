@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass
 from datetime import datetime
+
+# As linhas mais antigas saem: o guia fica no ar por semanas.
+LIMIT = 5000
 
 
 @dataclass(frozen=True)
@@ -19,7 +23,7 @@ class Note:
 
 class Journal:
     def __init__(self) -> None:
-        self._notes: list[Note] = []
+        self._notes: deque[Note] = deque(maxlen=LIMIT)
         self._seq = 0
         self._changed = threading.Condition()
 

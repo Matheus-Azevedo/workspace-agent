@@ -78,3 +78,7 @@ Entram as tarefas 11 a 14, vistas na janela.
 ## 2026-12-30 — página API no Início
 
 O Início não mostrava o que o celular pedia nem por que um pedido falhava. A página API lê do guia uma lista que fica só na memória (`api_log.py`) e recomeça quando ele sobe. O contrato com o app não muda. Por onde o pedido veio sai do endereço de origem e, em 127.0.0.1, do cabeçalho `Cf-Ray` que o cloudflared acrescenta; é só informação, quem decide a entrada continua a ser o segredo. A distinção entre túnel e cabo ainda não foi conferida com um túnel ligado. O detalhe de um pedido abre logo abaixo da linha, e não no fim da lista como no esboço, porque com 200 linhas ficaria fora da vista.
+
+## 2026-12-30 — tetos na escuta da casa
+
+A revisão das rotas do celular mostrou que um pedido sem segredo fazia o guia guardar o corpo inteiro, que uma conexão parada nunca caía e que não havia limite de recusas nem de registros. `home_server.py` põe os tetos. As rotas e as respostas que o app já recebe não mudam; 400, 413, 429 e 500 aparecem só onde antes a conexão caía ou o abuso passava. Ficam para outra change, porque mexem no app: 404 e 405 no lugar do 204, id por envio, versão da API e HTTPS no Wi-Fi.

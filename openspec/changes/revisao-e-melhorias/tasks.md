@@ -109,3 +109,11 @@
 - [x] 18.2 A página API mostra o estado da casa e do túnel, o último pedido, os totais desde que o guia subiu, os pedidos recentes e as onze rotas. Atualiza sozinha enquanto está à vista, sem desfazer um formulário aberto noutra página.
 - [x] 18.3 Testar existe nas quatro consultas e não sobe o runtime de um espaço fechado. Limpar lista mantém os totais.
 - [x] 18.4 Com o guia fora do ar ou anterior a esta página, a API diz o que fazer.
+
+## 19. Escuta da casa exposta à rede
+
+- [x] 19.1 O segredo é conferido antes de ler o corpo. O corpo aceito vai até 1 MB; acima, 413. Tamanho inválido ou corpo cortado, 400.
+- [x] 19.2 O pedido inteiro chega em 15 s ou a conexão cai. No máximo 64 conexões, 48 por endereço.
+- [x] 19.3 Depois de 30 recusas de segredo por minuto da mesma origem, 429 com `Retry-After`. O segredo certo passa sempre.
+- [x] 19.4 Segredo com acento dá 401, e defeito numa rota dá 500 sem o texto do erro. O cabeçalho `Server` não diz a versão do Python.
+- [x] 19.5 O registro de Logs guarda as 5000 linhas mais novas, e o da escuta, 500.
