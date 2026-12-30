@@ -38,7 +38,11 @@ O instalador SHALL montar o editor com a versão do VS Code escrita em `editor/V
 - **WHEN** a pasta do editor tem mudança não guardada
 - **THEN** o passo falha e nada nela muda
 
-#### Scenario: Editor antigo até o novo ficar pronto
+### Requirement: Editor empacotado no GitHub
 
-- **WHEN** a `.editor/` ainda não tem o Electron e existe um `../code-oss` compilado
-- **THEN** as janelas abrem com o `../code-oss`
+A compilação do editor pronto SHALL rodar no GitHub, só quando alguém a acionar, com permissão apenas de leitura. Ela SHALL gravar o SHA-256 ao lado do arquivo e SHALL NOT publicar versão.
+
+#### Scenario: Rotina acionada
+
+- **WHEN** alguém aciona `empacotar-editor.yml`
+- **THEN** o arquivo do editor e o SHA-256 ficam sete dias na execução, com tempo, memória e tamanhos no resumo

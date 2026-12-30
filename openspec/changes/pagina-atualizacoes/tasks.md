@@ -3,9 +3,10 @@
 ## 1. Antes do código
 
 - [x] 1.1 Esboço da página
-- [ ] 1.2 Editor empacotado: tentar e decidir se entra (change `risco-do-fork`)
+- [x] 1.2 Editor empacotado: compila no GitHub e abre com tudo funcionando
 - [ ] 1.3 Decidir a conferência da versão baixada e a versão do app no contrato
 - [ ] 1.4 `code-spec.md`
+- [ ] 1.5 Lançar o editor empacotado: sem modo de desenvolvimento, com perfil do AppArmor no caminho novo e SHA-256 conferido
 
 ## 2. Versões
 
