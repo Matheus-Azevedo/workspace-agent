@@ -12,7 +12,7 @@
 ## 2. Versões
 
 - [x] 2.1 Pacote com programa e editor (`scripts/empacotar`)
-- [ ] 2.2 Publicar a primeira versão numerada, com notas, e pôr no README a instalação pronta
+- [x] 2.2 Publicar a primeira versão numerada, com notas, e pôr no README a instalação pronta
 
 ## 3. Página e troca
 

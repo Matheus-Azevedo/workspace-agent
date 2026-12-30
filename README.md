@@ -21,16 +21,31 @@ Cada projeto vira um **espaço**: uma janela do editor com a própria conta, os 
 
 ## Antes de instalar
 
-| Precisa de                | Observação                                                                                           |
-| ------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Linux com `apt`           | Usado no Ubuntu 24.04. Não há versão para Windows nem macOS.                                         |
-| Python 3.11 ou mais novo  |                                                                                                      |
-| Cerca de 5 GB livres      | O editor é compilado no seu computador. A primeira instalação demora.                                |
-| Uma conta do Cursor       | Com chave de API (`crsr_…`), para os espaços Cursor. As runs gastam o limite dessa conta.            |
-| Ou uma conta do Claude    | Para os espaços Claude. O login é feito na extensão; este projeto não vê nem guarda essa credencial. |
-| Um Android 8 ou mais novo | Só para usar pelo celular.                                                                           |
+| Precisa de                 | Observação                                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Linux de 64 bits           | Usado no Ubuntu 24.04. Não há versão para Windows nem macOS. Compilar pelo código pede também o `apt`. |
+| Python 3.11.4 ou mais novo | E o `curl`, para baixar.                                                                               |
+| 3,5 GB livres              | Para a versão pronta. Compilar pelo código pede cerca de 5 GB.                                         |
+| Uma conta do Cursor        | Com chave de API (`crsr_…`), para os espaços Cursor. As runs gastam o limite dessa conta.              |
+| Ou uma conta do Claude     | Para os espaços Claude. O login é feito na extensão; este projeto não vê nem guarda essa credencial.   |
+| Um Android 8 ou mais novo  | Só para usar pelo celular.                                                                             |
 
 ## Instalar e abrir
+
+```sh
+curl -fLO https://github.com/Matheus-Azevedo/workspace-agent/releases/latest/download/instalar-pronto
+bash instalar-pronto
+```
+
+O script baixa a última [versão publicada](https://github.com/Matheus-Azevedo/workspace-agent/releases), com cerca de 310 MB, confere o arquivo com o resumo publicado e instala em `~/.local/share/workspace-agent`. Rode sem `sudo`: a senha de administrador só é pedida para liberar a sandbox do editor, quando o sistema exige. As próximas versões chegam pelo Início, na página **Atualizações**.
+
+No fim, um atalho aparece na área de trabalho e no menu. No Início, crie uma conta em **Contas**, depois um espaço em **Novo espaço**. Para o celular, siga a página **Celular**.
+
+Se a janela não abrir, o motivo fica em `~/.local/share/workspace-agent/abrir-janela.log`.
+
+### Pelo código
+
+Para mexer no projeto, ou para compilar o editor você mesmo:
 
 ```sh
 git clone https://github.com/Matheus-Azevedo/workspace-agent.git
@@ -39,11 +54,7 @@ scripts/instalar
 scripts/abrir-janela
 ```
 
-O `scripts/instalar` confere cada passo e só faz o que falta, então pode ser repetido. O editor é montado em `.editor/`, dentro da pasta do projeto. A senha de administrador só é pedida para pacotes do sistema que faltem e para liberar a sandbox do editor no Ubuntu. `scripts/instalar --verificar` mostra o estado sem mudar nada.
-
-No fim, um atalho aparece na área de trabalho e no menu. No Início, crie uma conta em **Contas**, depois um espaço em **Novo espaço**. Para o celular, siga a página **Celular**.
-
-Se a janela não abrir, o motivo fica em `~/.local/share/workspace-agent/abrir-janela.log`.
+O `scripts/instalar` confere cada passo e só faz o que falta, então pode ser repetido. O editor é montado em `.editor/`, dentro da pasta do projeto, e a primeira vez demora. A senha de administrador só é pedida para pacotes do sistema que faltem e para a sandbox. `scripts/instalar --verificar` mostra o estado sem mudar nada.
 
 ## O que sai do seu computador
 
@@ -57,7 +68,7 @@ Este projeto não tem servidor próprio nem coleta uso. A chave da conta fica nu
 ## Limites de hoje
 
 - Está na versão 0.1, usado no dia a dia por uma pessoa. Espere arestas.
-- O editor ainda roda em modo de desenvolvimento, não empacotado. Abra só projetos em que você confia.
+- Abra só projetos em que você confia. Na instalação pelo código, o editor ainda roda em modo de desenvolvimento.
 - No Ubuntu, a sandbox do editor depende de um perfil que o instalador grava com a sua senha. Sem ele, o editor pode abrir sem a sandbox.
 - Parte das telas do Cursor (consumo e marketplace) usa rotas que a Cursor não documenta. Podem parar de funcionar sem aviso.
 - No celular, a conversa de um espaço Claude é só de leitura.
@@ -92,7 +103,7 @@ Os testes não usam rede nem gastam conta. Comece por [CONTRIBUTING.md](CONTRIBU
 
 ## In English
 
-An unofficial, personal project: a code editor with AI agents that runs on your Linux computer and that you can also drive from an Android phone. Each project is a _space_ with its own account, folders and conversations. Spaces use either the Cursor SDK, with your own API key, or the official Claude Code extension. It needs Linux with `apt`, Python 3.11+ and about 5 GB, since the editor (official VS Code sources plus a small set of patches) is built on your machine. Clone it, run `scripts/instalar`, then `scripts/abrir-janela`. The interface and documentation are in Portuguese. The editor still runs in development mode, so open only projects you trust.
+An unofficial, personal project: a code editor with AI agents that runs on your Linux computer and that you can also drive from an Android phone. Each project is a _space_ with its own account, folders and conversations. Spaces use either the Cursor SDK, with your own API key, or the official Claude Code extension. It needs 64-bit Linux, Python 3.11.4+, `curl` and 3.5 GB of free space. Download `instalar-pronto` from the [latest release](https://github.com/Matheus-Azevedo/workspace-agent/releases/latest) and run `bash instalar-pronto`. To build it yourself, including the editor (official VS Code sources plus a small set of patches), clone the repository and run `scripts/instalar`. The interface and documentation are in Portuguese. Open only projects you trust.
 
 ## Licença
 
