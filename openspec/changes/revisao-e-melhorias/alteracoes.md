@@ -10,6 +10,8 @@ O tema se perdia por dois caminhos. `ensure_editor_dir` lia `settings.json` como
 
 A página do Início parava em 880 px e deixava o resto da janela vazio. A lista de espaços e a de contas passam a cartões que preenchem a largura, e em tela larga a página inteira aumenta na mesma proporção. Os formulários e a página Celular ficam no centro, em até 760 px, para a leitura. A janela abre maximizada, e não em tela cheia, para a barra de título continuar à mão. O editor restaura o último modo gravado e só usa `window.newWindowDimensions` quando não há nada gravado; por isso o runtime troca o modo em `globalStorage/storage.json` antes de abrir o Início, sem mexer no resto do arquivo. Quem tira a janela do modo maximizado volta a vê-la maximizada na abertura seguinte.
 
+O fork ainda travava essa janela em 1200×800, sem redimensionar nem maximizar (`windowImpl.ts`, de 2026-12-19), e ignorava o modo gravado. A trava saiu: a janela do Início abre maximizada e muda de tamanho como as outras.
+
 ## 2026-12-14 — Node/npx dos MCP stdio
 
 A janela sobe sem Node no PATH (arranque da sessão gráfica). Plugins como `devtools-for-agents` trazem `command: npx` e `${PLUGIN_DATA}`; o probe/run falhavam ou pediam ajuste manual (chrome-devtools). A cópia passa a achar o Node no nvm ou em `~/.local/share/workspace-agent/node/`, gravar caminho absoluto, expandir `${PLUGIN_DATA}` / `${PLUGIN_ROOT}` / `${CLAUDE_PLUGIN_ROOT}`, e meter o `bin` do Node no PATH do env do stdio. Vale ao adicionar servidor, ao registar plugin, no probe (`_check`) e em `run_config` (run e probe). HTTP/OAuth (Atlassian) não muda. Comando, env e segredo continuam fora da tela e do log.
