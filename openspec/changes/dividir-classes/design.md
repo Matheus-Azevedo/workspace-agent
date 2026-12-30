@@ -15,26 +15,27 @@
 
 ## Runs
 
-Hoje são 96 métodos sobre uma trava só (`_State`). Quem entra pela porta pública trava; quem chama o SDK solta a trava em volta da chamada e, ao voltar, confere de novo o estado. O risco da divisão não é o tamanho, é perder essa regra.
+Eram 96 métodos sobre uma trava só (`_State`). Quem entra pela porta pública trava; quem chama o SDK solta a trava em volta da chamada e, ao voltar, confere de novo o estado. O risco da divisão não é o tamanho, é perder essa regra.
 
 ### Partes
 
-Linhas aproximadas, medidas no código de hoje. Cada parte só usa as de cima dela.
+Linhas contadas depois da divisão. Cada parte só usa as de cima dela.
 
-| Módulo em `agent/`   | Classe           | O que faz                                                          | Linhas |
-| -------------------- | ---------------- | ------------------------------------------------------------------ | ------ |
-| `transcript.py`      | funções          | Montar e juntar as linhas do fio, sem estado                       | 330    |
-| `run_state.py`       | `RunState`       | A trava, o quadro, os avisos de mudança e quem está ocupado        | 100    |
-| `run_roots.py`       | `RunRoots`       | Diretórios do espaço e checkouts abertos                           | 45     |
-| `context_sources.py` | `ContextSources` | Skills, regras, modelos e consumo lidos do disco e da rede         | 95     |
-| `chat_tabs.py`       | `ChatTabs`       | Conversa em foco, abrir e fechar abas, avisos da tela              | 100    |
-| `model_choice.py`    | `ModelChoice`    | Modelo, parâmetros e o aviso de troca                              | 85     |
-| `run_questions.py`   | `RunQuestions`   | Perguntas do agente e o registro da resposta                       | 65     |
-| `conversations.py`   | `Conversations`  | Criar, enviar, puxar a resposta, fila, direcionar e cancelar       | 555    |
-| `rewrite.py`         | `Rewriter`       | Editar um pedido e resumir a conversa                              | 165    |
-| `reattach.py`        | `Reattacher`     | Retomar as runs quando o processo sobe                             | 145    |
-| `editor_chat.py`     | `EditorChat`     | O documento do chat do editor, as ações dele, worktree e terminais | 495    |
-| `runs.py`            | `Runs`           | A porta pública: trava e entrega                                   | 200    |
+| Módulo em `agent/`   | Classe           | O que faz                                                           | Linhas |
+| -------------------- | ---------------- | ------------------------------------------------------------------- | ------ |
+| `run_types.py`       | tipos            | O que as partes e a porta do SDK dividem: pedido, resposta e frases | 84     |
+| `transcript.py`      | funções          | Montar e juntar as linhas do fio, sem estado                        | 296    |
+| `run_state.py`       | `RunState`       | A trava, o quadro, os avisos de mudança e quem está ocupado         | 95     |
+| `run_roots.py`       | `RunRoots`       | Diretórios do espaço e checkouts abertos                            | 66     |
+| `context_sources.py` | `ContextSources` | Skills, regras, modelos e consumo lidos do disco e da rede          | 138    |
+| `chat_tabs.py`       | `ChatTabs`       | Conversa em foco, abrir e fechar abas, avisos da tela               | 123    |
+| `model_choice.py`    | `ModelChoice`    | Modelo, parâmetros e o aviso de troca                               | 136    |
+| `run_questions.py`   | `RunQuestions`   | Perguntas do agente e o registro da resposta                        | 84     |
+| `conversations.py`   | `Conversations`  | Criar, enviar, puxar a resposta, fila, direcionar e cancelar        | 631    |
+| `rewrite.py`         | `Rewriter`       | Editar um pedido e resumir a conversa                               | 204    |
+| `reattach.py`        | `Reattacher`     | Retomar as runs quando o processo sobe                              | 187    |
+| `editor_chat.py`     | `EditorChat`     | O documento do chat do editor, as ações dele, worktree e terminais  | 588    |
+| `runs.py`            | `Runs`           | A porta pública: trava e entrega                                    | 263    |
 
 `Conversations` continua grande de propósito. Puxar a resposta esvazia a fila, a fila continua a conversa e continuar volta a puxar: separar isso espalharia um ciclo por três arquivos.
 
