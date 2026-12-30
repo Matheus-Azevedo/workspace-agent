@@ -537,7 +537,7 @@ const vscode = {
   window: {
     tabGroups: { all: [], onDidChangeTabs: () => ({ dispose() {} }), onDidChangeTabGroups: () => ({ dispose() {} }) },
     registerWebviewViewProvider: (id, provider) => { providers[id] = provider; return { dispose() {} }; },
-    createWebviewPanel: () => ({ webview: { postMessage() {}, onDidReceiveMessage() {} } }),
+    createWebviewPanel: () => ({ webview: { cspSource: "origem", asWebviewUri: (uri) => uri.fsPath || String(uri), postMessage() {}, onDidReceiveMessage() {} } }),
     createStatusBarItem: () => ({ text: "", show() {}, dispose() {} }),
     showInformationMessage: () => undefined, showErrorMessage: () => undefined, showTextDocument: () => undefined,
   },
@@ -571,7 +571,7 @@ server.listen(0, "127.0.0.1", async () => {
   let receive = null;
   providers["workspaceAgent.chat"].resolveWebviewView({
     visible: true, onDidDispose() {}, onDidChangeVisibility() {},
-    webview: { options: {}, html: "", postMessage(message) { seen.messages.push(message); }, onDidReceiveMessage(fn) { receive = fn; } },
+    webview: { cspSource: "origem", asWebviewUri: (uri) => uri.fsPath || String(uri), options: {}, html: "", postMessage(message) { seen.messages.push(message); }, onDidReceiveMessage(fn) { receive = fn; } },
   });
   await receive({ action: "load" });
   await sleep(300);

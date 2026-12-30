@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+import telas
 from workspace_agent.agent.chat import (
     ACCOUNT_URL,
     NOTICE_EMPTY,
@@ -29,7 +30,7 @@ from test_espacos import _apply
 from test_run import _Port, _home, _token, _up
 
 ROOT = Path(__file__).resolve().parents[1]
-CHAT_HTML = (ROOT / "editor-extension" / "chat.html").read_text(encoding="utf-8")
+CHAT_HTML = telas.page("chat")
 EXTENSION = (ROOT / "editor-extension" / "extension.js").read_text(encoding="utf-8")
 HTTP = (ROOT / "src" / "workspace_agent" / "space" / "http.py").read_text(encoding="utf-8")
 SHELL = json.loads((ROOT / "editor-extension" / "shell.json").read_text(encoding="utf-8"))

@@ -1,0 +1,102 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--soft);
+  color: var(--fg);
+  font:
+    400 14px/1.45 Inter,
+    ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+[hidden] {
+  display: none !important;
+}
+.ext-search {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.ext-search input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--field);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+}
+.ext-search input::placeholder {
+  color: var(--placeholder);
+}
+.ext-label {
+  margin: 0;
+  padding: 10px 12px 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.ext-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 12px;
+}
+.ext-row:hover {
+  background: var(--hover);
+}
+.ext-mark {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: transparent;
+}
+.ext-mark img {
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.ext-row b {
+  display: block;
+  font-weight: 600;
+}
+.ext-row p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ext-state {
+  color: var(--muted);
+  font-size: 12px;
+}
+.novo {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.novo:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+.notice {
+  margin: 8px 12px;
+  color: var(--muted);
+  font-size: 12px;
+}

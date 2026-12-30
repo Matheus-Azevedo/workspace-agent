@@ -33,7 +33,7 @@ const vscode = {
   window: {
     tabGroups: { all: [], onDidChangeTabs: () => ({ dispose() {} }), onDidChangeTabGroups: () => ({ dispose() {} }) },
     registerWebviewViewProvider: (id, provider) => { providers[id] = provider; return { dispose() {} }; },
-    createWebviewPanel: () => ({ webview: { postMessage() {}, onDidReceiveMessage() {} } }),
+    createWebviewPanel: () => ({ webview: { cspSource: "origem", asWebviewUri: (uri) => uri.fsPath || String(uri), postMessage() {}, onDidReceiveMessage() {} } }),
     createStatusBarItem: () => ({ text: "", show() {}, dispose() {} }),
     showInformationMessage: () => undefined,
     showErrorMessage: (text) => { seen.errors.push(text); },
@@ -107,7 +107,7 @@ server.listen(0, "127.0.0.1", async () => {
     visible: true,
     onDidDispose() {},
     onDidChangeVisibility() {},
-    webview: { options: {}, html: "", postMessage(message) { seen.messages.push({ t: Date.now() - t0, m: message }); }, onDidReceiveMessage(fn) { receive = fn; } },
+    webview: { cspSource: "origem", asWebviewUri: (uri) => uri.fsPath || String(uri), options: {}, html: "", postMessage(message) { seen.messages.push({ t: Date.now() - t0, m: message }); }, onDidReceiveMessage(fn) { receive = fn; } },
   };
   providers["workspaceAgent.chat"].resolveWebviewView(view);
   const chatRequests = () => seen.requests.filter((r) => r.url.includes("editor/chat"));

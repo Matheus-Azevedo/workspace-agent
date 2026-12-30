@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src https://open-vsx.org https://openvsx.eclipsecontent.org data:; style-src {{origem}} 'unsafe-inline'; script-src {{origem}};"
+    />
+    <link rel="stylesheet" href="../comum/cores.css" />
+    <link rel="stylesheet" href="./extensoes.css" />
+  </head>
+  <body>
+    <div class="ext-search">
+      <input
+        id="busca"
+        type="search"
+        placeholder="Buscar extensões no Open VSX"
+        aria-label="Buscar extensões"
+      />
+    </div>
+    <p id="aviso" class="notice" hidden></p>
+    <p class="ext-label">INSTALADAS</p>
+    <div id="instaladas"></div>
+    <p class="ext-label">RECOMENDADAS</p>
+    <div id="recomendadas"></div>
+    <script src="./extensoes.js"></script>
+  </body>
+</html>

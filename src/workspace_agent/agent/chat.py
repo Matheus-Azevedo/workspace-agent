@@ -867,7 +867,7 @@ def _raw_attr(text: str) -> str:
 def _user_row(index: int, text: str, commands: frozenset[str] | None) -> str:
     """A mensagem do usuário editável: o `data-line` (posição da linha no fio) fica no wrapper, nunca no `<p class="user">`.
 
-    `fioTemPedido` e o envio otimista do `chat.html` procuram a string exata `<p class="user">` + texto + `</p>`. O botão
+    `fioTemPedido` e o envio otimista da tela do chat procuram a string exata `<p class="user">` + texto + `</p>`. O botão
     sai sempre habilitado: quem o desabilita com a run em curso ou durante o resumo é a tela, para a run não reescrever
     o HTML (e o patch do fio) de todas as mensagens a cada início e fim.
     """

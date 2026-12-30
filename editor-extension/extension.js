@@ -168,13 +168,26 @@ function requestJson(url, body, options) {
   });
 }
 
+const PAGES = path.join(__dirname, "telas");
+
+// Mostra uma tela de `telas/`: o editor carrega o estilo e o código dela, e nada de fora da pasta.
+function showPage(webview, name) {
+  const folder = path.join(PAGES, name);
+  webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.file(PAGES)] };
+  webview.html = fs
+    .readFileSync(path.join(folder, name + ".html"), "utf8")
+    .replaceAll("{{origem}}", webview.cspSource)
+    .replace(/(href|src)="(\.\.?\/[^"]+)"/g, (_all, attribute, file) => {
+      const address = webview.asWebviewUri(vscode.Uri.file(path.join(folder, file)));
+      return attribute + '="' + address + '"';
+    });
+}
+
 // Chat visível: Configurações avisa a troca de conta/pasta para limpar o fio na hora.
 
 class SettingsPage {
   resolveWebviewView(webviewView) {
-    const html = fs.readFileSync(path.join(__dirname, "configuracoes.html"), "utf8");
-    webviewView.webview.options = { enableScripts: true };
-    webviewView.webview.html = html;
+    showPage(webviewView.webview, "configuracoes");
     let timer = null;
     const recheck = (data) => {
       if (timer) clearTimeout(timer);
@@ -236,9 +249,7 @@ class SettingsPage {
 
 class ExtensionsPage {
   resolveWebviewView(webviewView) {
-    const html = fs.readFileSync(path.join(__dirname, "extensoes.html"), "utf8");
-    webviewView.webview.options = { enableScripts: true };
-    webviewView.webview.html = html;
+    showPage(webviewView.webview, "extensoes");
     webviewView.webview.onDidReceiveMessage(async (message) => {
       const base = listenerUrl();
       if (!base) return;
@@ -276,9 +287,7 @@ function citedUri(file) {
 
 class ChatPage {
   resolveWebviewView(webviewView) {
-    const html = fs.readFileSync(path.join(__dirname, "chat.html"), "utf8");
-    webviewView.webview.options = { enableScripts: true };
-    webviewView.webview.html = html;
+    showPage(webviewView.webview, "chat");
     // O que o webview mostra: a revisão do documento e a conversa. A escuta manda só o
     // sufixo de blocos que mudou depois dessa revisão (patch), ou o fio inteiro (blocks).
     let shown = { rev: "", agent: "" };
@@ -700,7 +709,7 @@ function openMissingTab(state) {
     vscode.ViewColumn.One,
     { enableScripts: true },
   );
-  panel.webview.html = fs.readFileSync(path.join(__dirname, "extensao.html"), "utf8");
+  showPage(panel.webview, "extensao");
   const paint = (data) => panel.webview.postMessage(data || state);
   panel.webview.onDidReceiveMessage(async (message) => {
     const base = listenerUrl();
@@ -833,8 +842,7 @@ function askRuntimeToStop() {
 
 class LogsPage {
   resolveWebviewView(webviewView) {
-    webviewView.webview.options = { enableScripts: true };
-    webviewView.webview.html = fs.readFileSync(path.join(__dirname, "logs.html"), "utf8");
+    showPage(webviewView.webview, "logs");
     const paint = async () => {
       const base = listenerUrl();
       if (!base) return;
@@ -885,7 +893,7 @@ class LobbyPage {
       vscode.ViewColumn.One,
       { enableScripts: true, retainContextWhenHidden: true },
     );
-    panel.webview.html = fs.readFileSync(path.join(__dirname, "inicio.html"), "utf8");
+    showPage(panel.webview, "inicio");
     const send = async (message) => {
       const base = listenerUrl();
       if (!base) {

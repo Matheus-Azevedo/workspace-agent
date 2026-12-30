@@ -1,0 +1,39 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font:
+    400 14px/1.45 Inter,
+    ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+.pane {
+  padding: 14px;
+}
+h2 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.log {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.log b {
+  font-weight: 600;
+}
+.log.falha b {
+  color: var(--falha);
+}
+.log small,
+.hint {
+  color: var(--muted);
+}
+.hint {
+  margin: 0;
+}

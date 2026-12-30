@@ -1,0 +1,39 @@
+:root {
+  color-scheme: dark;
+  --bg: #1e1e1e;
+  --fg: #cccccc;
+  --muted: #858585;
+  --button: #0e639c;
+  --falha: #f48771;
+}
+body {
+  margin: 0;
+  padding: 32px;
+  background: var(--bg);
+  color: var(--fg);
+  font:
+    13px/1.5 -apple-system,
+    "Segoe UI",
+    sans-serif;
+}
+h1 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+p {
+  margin: 0 0 16px;
+  color: var(--muted);
+}
+button {
+  background: var(--button);
+  color: #ffffff;
+  border: 0;
+  border-radius: 2px;
+  padding: 6px 14px;
+  font: inherit;
+  cursor: pointer;
+}
+button[hidden] {
+  display: none;
+}

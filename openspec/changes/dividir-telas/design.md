@@ -19,7 +19,7 @@
 ```
 editor-extension/telas/
   comum/          cores.css, base.js (escapar texto, falar com a extensão)
-  chat/           chat.html, 5 estilos, 11 arquivos de código
+  chat/           chat.html, 8 estilos, 11 arquivos de código
   configuracoes/  configuracoes.html, estilo, um arquivo por aba
   inicio/         inicio.html, estilo, um arquivo por página
   extensoes/  logs/  extensao/
@@ -27,19 +27,19 @@ editor-extension/telas/
 
 | Chat, em `telas/chat/` | O que tem                                                     | Linhas |
 | ---------------------- | ------------------------------------------------------------- | ------ |
-| `estado.js`            | Elementos da página e o que ela guarda                        | 105    |
-| `pedido.js`            | Campo de texto, cursor, desfazer e envio                      | 380    |
-| `rascunhos.js`         | Rascunho por aba, com prazo                                   | 160    |
-| `ditado.js`            | Gravação e onda do microfone                                  | 200    |
-| `comandos.js`          | Menu `/`                                                      | 140    |
-| `modelos.js`           | Menus de modelo, modo e uso de contexto                       | 330    |
-| `fio.js`               | Blocos da conversa e a rolagem                                | 310    |
-| `edicao.js`            | Editar no lugar do balão                                      | 180    |
-| `avisos.js`            | Erro, limite, conexão e terminais                             | 220    |
-| `desenho.js`           | Aplicar o documento que chega: abas, histórico e o resto      | 250    |
-| `ligacoes.js`          | Cliques, teclas e mensagens; é o último e o que inicia a tela | 465    |
+| `estado.js`            | Elementos da página e o que ela guarda                        | 107    |
+| `pedido.js`            | Campo de texto, cursor, desfazer e envio                      | 307    |
+| `rascunhos.js`         | Rascunho por aba, com prazo                                   | 159    |
+| `ditado.js`            | Gravação e onda do microfone                                  | 213    |
+| `comandos.js`          | Menu `/`                                                      | 138    |
+| `modelos.js`           | Menus de modelo, modo e uso de contexto                       | 381    |
+| `fio.js`               | Blocos da conversa e a rolagem                                | 311    |
+| `edicao.js`            | Editar no lugar do balão                                      | 182    |
+| `avisos.js`            | Erro, limite, conexão e terminais                             | 175    |
+| `desenho.js`           | Aplicar o documento que chega: abas, histórico e o resto      | 257    |
+| `ligacoes.js`          | Cliques, teclas e mensagens; é o último e o que inicia a tela | 440    |
 
-Configurações: Conta, Repositórios, MCP, Skills, Temas, Claude e App. Início: Espaços, Novo espaço, Contas, Celular e API. As linhas são aproximadas.
+Configurações: Conta, Repositórios, MCP, Skills, Temas, Claude e App. Início: Espaços, Novo espaço, Contas, Celular e API.
 
 ## Decisões
 
@@ -57,15 +57,14 @@ Configurações: Conta, Repositórios, MCP, Skills, Temas, Claude e App. Início
 - **eslint** passa a ler o código das telas.
 - **Dois testes novos:** toda tela tem a regra de só rodar código da extensão, e todo arquivo da pasta é carregado por alguma tela.
 
-## Ordem
+## Resultado
 
-Um commit por passo, cada um com a suíte completa:
+Os passos entraram num commit só, porque a pasta em uso só podia mudar de uma vez. Conferido em 30/12/2026:
 
-1. O carregamento, as cores comuns e as três telas pequenas.
-2. Início.
-3. Configurações.
-4. Estilo do chat.
-5. Código do chat.
+- Cada função e cada regra de estilo é a mesma de antes; só mudaram de arquivo.
+- 90 comparações de imagem e de estrutura (30 situações das seis telas em três temas): todas iguais. O próprio desenho de letras varia de uma foto para outra, então cada situação foi repetida até seis vezes.
+- As telas Início, chat, Configurações, Extensões e Logs abriram no VS Code 1.151.1 com sandbox e pediram os dados. O aviso da extensão só foi conferido por foto.
+- O eslint achou cinco descuidos sem efeito no código do chat (variáveis sem uso e um bloco vazio), corrigidos.
 
 ## Risco
 

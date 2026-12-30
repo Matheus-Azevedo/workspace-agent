@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import telas
 from workspace_agent.core.copy_store import account_of, account_key, provider_of, put_account, read_accounts
 from workspace_agent.core.domain import Folder, Space
 from workspace_agent.core.spaces import create_space, read_space, space_dir, write_space
@@ -144,13 +145,13 @@ def test_apagar_espaco_claude_legado_remove_a_pasta_claude(tmp_path: Path) -> No
 
 def test_adicionar_conta_sem_login_claude_ai() -> None:
     root = Path(__file__).resolve().parents[1]
-    for path in (root / "editor-extension" / "inicio.html", root / "docs" / "design" / "inicio.html"):
-        page = path.read_text(encoding="utf-8")
-        assert "Claude Code" not in page, path.name
-        assert "claude.ai" not in page.lower(), path.name
-        assert "Entrar com" not in page, path.name
-        assert "Chave da plataforma" in page and "Nome da conta" in page, path.name
-        assert '["claude", "Claude"]' not in page, path.name
+    design = (root / "docs" / "design" / "inicio.html").read_text(encoding="utf-8")
+    for name, page in (("tela", telas.page("inicio")), ("desenho", design)):
+        assert "Claude Code" not in page, name
+        assert "claude.ai" not in page.lower(), name
+        assert "Entrar com" not in page, name
+        assert "Chave da plataforma" in page and "Nome da conta" in page, name
+        assert '["claude", "Claude"]' not in page, name
 
 
 # --- a cópia legada de nome, e-mail e chave no topo do arquivo --------------------------------------------

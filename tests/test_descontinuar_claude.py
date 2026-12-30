@@ -9,6 +9,7 @@ import json
 import sys
 from pathlib import Path
 
+import telas
 import fake_sdk
 import pytest
 
@@ -278,12 +279,12 @@ def test_criar_conta_ou_espaco_claude_recusado(tmp_path: Path, monkeypatch: pyte
 
 def test_telas_sem_o_provedor_claude() -> None:
     pages = ROOT / "editor-extension"
-    chat = (pages / "chat.html").read_text(encoding="utf-8")
+    chat = telas.page("chat")
     assert 'provedor === "claude"' not in chat and "sem-editar" not in chat
-    settings = (pages / "configuracoes.html").read_text(encoding="utf-8")
+    settings = telas.page("configuracoes")
     for gone in ("fichaClaude", "uso-claude", "admin-gravar", "toggleCursorRules"):
         assert gone not in settings, gone
-    home = (pages / "inicio.html").read_text(encoding="utf-8")
+    home = telas.page("inicio")
     assert '["claude", "Claude"]' not in home and "item.discontinued" in home
     assert "modelsLabel" not in (pages / "extension.js").read_text(encoding="utf-8")
 

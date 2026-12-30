@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+import telas
 from workspace_agent.core.domain import Catalog, KeyGate, Process
 from workspace_agent.network.tunnel import (
     RELEASE,
@@ -131,7 +132,7 @@ def test_tunel_endereco_publicado(tmp_path: Path) -> None:
     assert doc["tunnelAddress"] == PUBLIC
     assert doc["tunnelDown"] is False
     assert PUBLIC not in logs
-    page = (Path(__file__).resolve().parents[1] / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
+    page = telas.page("inicio")
     assert '"endereco-tunel",' in page and "readonly" in page.split("function campoCopia", 1)[1].split("function ", 1)[0]
     assert "Copiar endereço de fora" in page
 

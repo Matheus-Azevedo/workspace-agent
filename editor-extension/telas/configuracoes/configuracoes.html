@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src {{origem}} 'unsafe-inline'; script-src {{origem}};"
+    />
+    <link rel="stylesheet" href="../comum/cores.css" />
+    <link rel="stylesheet" href="./configuracoes.css" />
+  </head>
+  <body>
+    <div class="cfg">
+      <div class="cfg-tabs" role="tablist" aria-label="Configurações">
+        <button class="on" type="button" role="tab" data-cfg="conta">Conta</button>
+        <button type="button" role="tab" data-cfg="pastas">Pastas</button>
+        <button type="button" role="tab" data-cfg="repositorios">Repositórios</button>
+        <button type="button" role="tab" data-cfg="mcp">MCP e plugins</button>
+        <button type="button" role="tab" data-cfg="skills">Skills</button>
+        <button type="button" role="tab" data-cfg="temas">Temas</button>
+        <button type="button" role="tab" data-cfg="app">App</button>
+        <button type="button" role="tab" data-cfg="atalho">Área de trabalho</button>
+      </div>
+      <div class="cfg-body" id="painel">
+        <div class="espera" role="status">
+          <span class="giro" aria-hidden="true"></span>Carregando…
+        </div>
+      </div>
+    </div>
+    <script src="../comum/base.js"></script>
+    <script src="./componentes.js"></script>
+    <script src="./conta.js"></script>
+    <script src="./repositorios.js"></script>
+    <script src="./mcp.js"></script>
+    <script src="./skills.js"></script>
+    <script src="./temas.js"></script>
+    <script src="./claude.js"></script>
+    <script src="./app.js"></script>
+    <script src="./configuracoes.js"></script>
+  </body>
+</html>

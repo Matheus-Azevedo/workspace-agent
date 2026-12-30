@@ -9,12 +9,13 @@ from pathlib import Path
 
 import pytest
 
+import telas
 from conftest import CREDENTIAL
 from workspace_agent.core.domain import Catalog, KeyGate, Process
 from workspace_agent.network.phone import Phone
 
 
-PAGE = (Path(__file__).resolve().parents[1] / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
+PAGE = telas.page("inicio")
 
 
 def _home_get(host: str, port: int, path: str, presented: str | None = None) -> tuple[int, str]:

@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+import telas
 from workspace_agent.core.copy_store import account_of, account_ready, account_record, put_account, read_accounts
 from workspace_agent.core.domain import Folder
 from workspace_agent.claude.extension_account import (
@@ -404,7 +405,7 @@ def test_extensao_contas_sem_chave(tmp_path: Path) -> None:
     # Sem campo de chave, e-mail ou Trocar na linha; nada de segredo no documento.
     assert not {"key", "adminKey", "hasKey"} & set(row)
     assert "Plano" in row["name"] and row["email"] == ""
-    page = (Path(__file__).resolve().parents[1] / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
+    page = telas.page("inicio")
     assert "Trocar" not in page
     assert "item.configNote" in page and "item.extension" in page
 
@@ -484,7 +485,7 @@ def test_extensao_apagar_outras_contas_mantem_o_aviso_de_hoje(tmp_path: Path) ->
 
 
 def test_extensao_inicio_oferece_o_metodo_como_padrao() -> None:
-    page = (Path(__file__).resolve().parents[1] / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
+    page = telas.page("inicio")
     assert 'const DEFAULT_METHOD = "claude-extension"' in page
     assert '["claude-extension", "Extensão do Claude"]' in page and '["claude", "Claude"]' not in page
     assert "Conta padrão da máquina (~/.claude)" in page and "Nova conta (pasta própria)" in page

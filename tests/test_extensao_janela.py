@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+import telas
 from workspace_agent.core.copy_store import EXTENSION_SETTINGS, ensure_editor_dir
 from workspace_agent.desktop.window import default_code_oss
 
@@ -86,7 +87,7 @@ const vscode = {
     },
     registerWebviewViewProvider: (id, provider) => { seen.providers.push(id); seen.views[id] = provider; return { dispose() {} }; },
     createWebviewPanel: (type, title) => {
-      const panel = { type, title, webview: { html: "", messages: [], postMessage(m) { this.messages.push(m); }, onDidReceiveMessage(fn) { panel.receive = fn; } } };
+      const panel = { type, title, webview: { cspSource: "origem", asWebviewUri: (uri) => uri.fsPath || String(uri), html: "", messages: [], postMessage(m) { this.messages.push(m); }, onDidReceiveMessage(fn) { panel.receive = fn; } } };
       seen.panels.push(panel);
       return panel;
     },
@@ -168,7 +169,7 @@ server.listen(0, "127.0.0.1", async () => {
     if (mode === "panelempty") lastGroup().tabs.length = 0;
     seen.commands.length = 0;
     let receive = null;
-    const view = { visible: true, onDidDispose() {}, webview: { options: {}, html: "", postMessage() {}, onDidReceiveMessage(fn) { receive = fn; } } };
+    const view = { visible: true, onDidDispose() {}, webview: { cspSource: "origem", asWebviewUri: (uri) => uri.fsPath || String(uri), options: {}, html: "", postMessage() {}, onDidReceiveMessage(fn) { receive = fn; } } };
     seen.views["workspaceAgent.configuracoes"].resolveWebviewView(view);
     await receive({ action: "openClaudePanel" });
     await sleep(100);
@@ -457,7 +458,7 @@ def test_extensao_detalhes_com_aviso(tmp_path: Path) -> None:
     for absent in ("key", "claude", "usage", "link", "keyNotice", "keyAsk", "plan", "email", "composer"):
         assert absent not in detail, absent
     assert "adminKey" not in json.dumps(detail) and "Trocar" not in json.dumps(detail)
-    page = (EXTENSION / "configuracoes.html").read_text(encoding="utf-8")
+    page = telas.page("configuracoes")
     assert "fichaExtensao" in page and "if (detail.extension) return fichaExtensao(detail)" in page
     # O espaço do Cursor segue com a ficha de hoje.
     other, _ = _extension_board(tmp_path / "outro", "cursor")
@@ -499,7 +500,7 @@ def test_extensao_aba_mcp_com_aviso(tmp_path: Path) -> None:
         assert answer == "extension", action
     for absent in ("mcp.json", "skills.json", "plugins"):
         assert not (space / absent).exists(), absent
-    page = (EXTENSION / "configuracoes.html").read_text(encoding="utf-8")
+    page = telas.page("configuracoes")
     assert "if (doc.extension) return mcpClaude();" in page and "if (doc.extension) return skillsClaude();" in page
     # Espaço do Cursor: sem aviso, abas de hoje.
     other, _ = _extension_board(tmp_path / "outro", "cursor")

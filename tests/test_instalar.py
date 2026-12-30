@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+import telas
 from workspace_agent.__main__ import start, stop
 from workspace_agent.desktop import shortcut, window
 from workspace_agent.desktop.installer import DONE, STEPS, Installer
@@ -21,7 +22,7 @@ from conftest import with_credential
 ROOT = Path(__file__).resolve().parents[1]
 INSTALAR = ROOT / "scripts" / "instalar"
 LAUNCHER = ROOT / "scripts" / "abrir-janela"
-PAGE = ROOT / "editor-extension" / "configuracoes.html"
+PAGE = telas.page("configuracoes")
 PUBLIC = "https://casa.trycloudflare.com"
 OLD_LABEL = "Criar" + " atalho"
 
@@ -80,7 +81,7 @@ def _installer(tmp_path: Path, lines, hidden=()) -> tuple[Installer, _Spawn, _La
 
 def _bind(name: str) -> str:
     """O corpo do bind(...) de um botão em configuracoes.html."""
-    text = PAGE.read_text(encoding="utf-8")
+    text = PAGE
     start_at = text.index(f'bind("{name}", () => {{')
     return text[start_at : text.index("\n        });", start_at)]
 

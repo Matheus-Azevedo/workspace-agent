@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+import telas
 from test_espacos import _close, _done_port, _machine, _open_space, _space
 from test_guia import _ask, _guide, _raw
 from workspace_agent.network.api_log import (
@@ -239,7 +240,7 @@ def test_inicio_sem_guia_ou_com_guia_antigo(tmp_path: Path, alive: bool, old: bo
 
 
 def test_pagina_e_desenho_mostram_a_api() -> None:
-    page = (ROOT / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
+    page = telas.page("inicio")
     design = (ROOT / "docs" / "design" / "inicio.html").read_text(encoding="utf-8")
     for text in ("Pedidos recentes", "O que faz", "Limpar lista", "Testar conexão", "Desde que o guia subiu"):
         assert text in page and text in design
@@ -250,7 +251,7 @@ def test_pagina_e_desenho_mostram_a_api() -> None:
 
 
 def test_a_api_cabe_na_janela_e_as_listas_rolam() -> None:
-    page = (ROOT / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
+    page = telas.page("inicio")
     design = (ROOT / "docs" / "design" / "inicio.html").read_text(encoding="utf-8")
     assert ".inicio-body:has(.api-duas) {" in page
     assert page.count('<div class="api-rola">') == design.count('<div class="api-rola">') == 2

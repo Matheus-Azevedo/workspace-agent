@@ -5,10 +5,11 @@ from __future__ import annotations
 import base64
 from pathlib import Path
 
+import telas
 from workspace_agent.space.speech import SpeechError, transcribe_pcm16, transcribe_request
 
 ROOT = Path(__file__).resolve().parents[1]
-CHAT = (ROOT / "editor-extension" / "chat.html").read_text(encoding="utf-8")
+CHAT = telas.page("chat")
 EXTENSION = (ROOT / "editor-extension" / "extension.js").read_text(encoding="utf-8")
 
 

@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="pt">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src http://127.0.0.1:*; style-src {{origem}} 'unsafe-inline'; script-src {{origem}};"
+    />
+    <link rel="stylesheet" href="../comum/cores.css" />
+    <link rel="stylesheet" href="./base.css" />
+    <link rel="stylesheet" href="./fio.css" />
+    <link rel="stylesheet" href="./ferramentas.css" />
+    <link rel="stylesheet" href="./mensagens.css" />
+    <link rel="stylesheet" href="./respostas.css" />
+    <link rel="stylesheet" href="./avisos.css" />
+    <link rel="stylesheet" href="./compositor.css" />
+    <link rel="stylesheet" href="./menus.css" />
+  </head>
+  <body>
+    <section class="chat" aria-label="Chat">
+      <div class="chat-tabs" role="tablist" aria-label="Chats abertos">
+        <div id="chat-abas"></div>
+        <div class="chat-tools">
+          <button class="chat-plus" type="button" id="chat-novo" aria-label="Novo chat">+</button>
+          <button
+            class="chat-hist"
+            type="button"
+            id="chat-hist"
+            aria-expanded="false"
+            aria-label="Histórico"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16">
+              <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6" />
+              <path
+                d="M12 8v4.5l3 2"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="history" id="chat-history" hidden></div>
+      <p class="empty" id="chat-vazio" hidden>Nenhum chat aberto nesta pasta e nesta conta.</p>
+      <p class="chat-loading" id="chat-loading" hidden><i class="spin"></i>Trocando conta…</p>
+      <div class="thread-wrap">
+        <div class="thread" id="chat-fio"></div>
+        <button
+          class="ir-fim"
+          id="chat-ir-fim"
+          type="button"
+          aria-label="Ir para o fim"
+          title="Ir para o fim"
+          hidden
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M8 3.5v9M4 8.5l4 4 4-4"
+            />
+          </svg>
+        </button>
+      </div>
+      <div class="uso-aviso" id="uso-aviso" role="alert" hidden>
+        <div class="aviso-topo">
+          <svg class="aviso-ico" viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              d="M14.831 11.965L9.206 1.714C8.965 1.274 8.503 1 8 1C7.497 1 7.035 1.274 6.794 1.714L1.169 11.965C1.059 12.167 1 12.395 1 12.625C1 13.383 1.617 14 2.375 14H13.625C14.383 14 15 13.383 15 12.625C15 12.395 14.941 12.167 14.831 11.965ZM13.625 13H2.375C2.168 13 2 12.832 2 12.625C2 12.561 2.016 12.5 2.046 12.445L7.671 2.195C7.736 2.075 7.863 2 8 2C8.137 2 8.264 2.075 8.329 2.195L13.954 12.445C13.984 12.501 14 12.561 14 12.625C14 12.832 13.832 13 13.625 13ZM8.75 11.25C8.75 11.664 8.414 12 8 12C7.586 12 7.25 11.664 7.25 11.25C7.25 10.836 7.586 10.5 8 10.5C8.414 10.5 8.75 10.836 8.75 11.25ZM7.5 9V5.5C7.5 5.224 7.724 5 8 5C8.276 5 8.5 5.224 8.5 5.5V9C8.5 9.276 8.276 9.5 8 9.5C7.724 9.5 7.5 9.276 7.5 9Z"
+            />
+          </svg>
+          <b class="aviso-titulo" id="aviso-titulo"></b>
+          <button class="fechar" id="uso-dispensar" type="button" aria-label="Dispensar">×</button>
+        </div>
+        <p class="aviso-msg" id="aviso-msg"></p>
+        <div class="aviso-acoes">
+          <button class="aviso-texto" id="aviso-copiar" type="button" hidden></button>
+          <button class="aviso-primario" id="aviso-retry" type="button"></button>
+        </div>
+      </div>
+      <section class="terminais" id="terminais" aria-label="Terminais" hidden>
+        <button
+          class="terminais-topo"
+          id="terminais-topo"
+          type="button"
+          aria-expanded="true"
+          aria-controls="terminais-lista"
+        ></button>
+        <ul id="terminais-lista"></ul>
+      </section>
+      <form class="composer">
+        <div class="menu mode-menu" id="menu-modo" hidden>
+          <button class="menu-item" type="button" data-mode="Agente">
+            Agente<small>Edita arquivos e executa comandos.</small>
+          </button>
+          <button class="menu-item" type="button" data-mode="Plan">
+            Plan<small>Planeja antes de alterar.</small>
+          </button>
+          <button class="menu-item" type="button" data-mode="Debug">
+            Debug<small>Investiga com a execução.</small>
+          </button>
+          <button class="menu-item" type="button" data-mode="Ask">
+            Ask<small>Responde sem editar.</small>
+          </button>
+        </div>
+        <div class="menu model-menu" id="menu-modelo" hidden>
+          <div class="model-home" id="modelo-home"></div>
+          <div class="model-side" id="modelo-panel" hidden>
+            <label class="menu-search" id="modelo-busca-caixa">
+              <svg viewBox="0 0 16 16" aria-hidden="true" width="13" height="13">
+                <circle
+                  cx="6.5"
+                  cy="6.5"
+                  r="5"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                />
+                <path d="M10.5 10.5 15 15" stroke="currentColor" stroke-width="1.5" />
+              </svg>
+              <input
+                id="modelo-busca"
+                type="text"
+                placeholder="Search models"
+                aria-label="Search models"
+              />
+            </label>
+            <div id="modelos"></div>
+          </div>
+        </div>
+        <div
+          class="menu slash-menu"
+          id="menu-slash"
+          hidden
+          role="listbox"
+          aria-label="Comandos e skills"
+        ></div>
+        <label class="off" for="pedido">Pedido</label>
+        <div
+          id="pedido"
+          class="pedido"
+          contenteditable="true"
+          role="textbox"
+          aria-multiline="true"
+          aria-label="Pedido"
+          data-placeholder="Pedir uma continuação"
+        ></div>
+        <div class="dictation-bar" id="dictacao" hidden>
+          <div class="dictation-wave" id="dictacao-wave" aria-hidden="true">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          </div>
+          <span class="dictation-timer" id="dictacao-timer">0:00</span>
+          <button
+            class="icon-btn"
+            id="dictacao-cancelar"
+            type="button"
+            aria-label="Cancelar"
+            title="Cancelar"
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                d="M4.5 4.5l7 7M11.5 4.5l-7 7"
+              ></path>
+            </svg>
+          </button>
+          <button
+            class="icon-btn"
+            id="dictacao-confirmar"
+            type="button"
+            aria-label="Confirmar"
+            title="Confirmar"
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M3.75 8.25l2.75 2.75 5.75-5.75"
+              ></path>
+            </svg>
+          </button>
+        </div>
+        <div class="menu context-menu" id="menu-contexto" hidden>
+          <div class="context-head">
+            <strong>Context Usage</strong>
+            <a
+              id="contexto-report"
+              href="https://cursor.com/dashboard?tab=usage"
+              target="_blank"
+              rel="noopener"
+              >View Report</a
+            >
+            <button class="context-close" id="contexto-fechar" type="button" aria-label="Fechar">
+              ─
+            </button>
+          </div>
+          <!--
+            Context Usage só diz o que se conta (chat-completo 1.4). Sem documento ainda, «Sem uso
+            ainda»; o resto é preenchido por desenhaContexto. Sem limite (modelo sem o parâmetro
+            `context`) só «~N tokens», sem percentual e sem barra; o anel fica vazio.
+          -->
+          <p class="context-empty" id="contexto-vazio">Sem uso ainda</p>
+          <div class="context-summary" id="contexto-resumo" hidden>
+            <b id="contexto-pct" hidden></b>
+            <span id="contexto-tokens"></span>
+          </div>
+          <div class="context-bar" id="contexto-barra" aria-hidden="true" hidden></div>
+          <div class="context-parts" id="contexto-partes" hidden></div>
+        </div>
+        <div class="composer-row">
+          <button class="chip" id="chip-modo" type="button" aria-expanded="false">Agente</button>
+          <button class="chip" id="chip-modelo" type="button" aria-expanded="false">Auto</button>
+          <div class="composer-actions">
+            <button
+              class="icon-btn context-btn"
+              id="btn-contexto"
+              type="button"
+              aria-label="Context Usage"
+              aria-expanded="false"
+              title="Context Usage"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <circle
+                  cx="8"
+                  cy="8"
+                  r="6"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  opacity="0.28"
+                ></circle>
+                <circle
+                  id="contexto-anel"
+                  cx="8"
+                  cy="8"
+                  r="6"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  transform="rotate(-90 8 8)"
+                  stroke-dasharray="37.7"
+                  stroke-dashoffset="37.7"
+                ></circle>
+              </svg>
+            </button>
+            <button
+              class="icon-btn"
+              id="btn-anexo"
+              type="button"
+              aria-label="Anexar"
+              title="Anexar"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M9.2 3.6L4.4 8.4a2.4 2.4 0 003.4 3.4l5.2-5.2a1.5 1.5 0 00-2.1-2.1L5.7 9.3"
+                ></path>
+              </svg>
+            </button>
+            <button
+              class="icon-btn"
+              id="btn-mic"
+              type="button"
+              aria-label="Voice Input"
+              title="Voice Input"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <rect
+                  x="5.75"
+                  y="2.25"
+                  width="4.5"
+                  height="7.25"
+                  rx="2.25"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                ></rect>
+                <path
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  d="M3.75 8.25a4.25 4.25 0 008.5 0M8 12.5v1.25"
+                ></path>
+              </svg>
+            </button>
+            <button
+              class="send"
+              id="chat-parar"
+              type="button"
+              aria-label="Parar"
+              title="Parar"
+              hidden
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="4.5" y="4.5" width="7" height="7" rx="1" fill="currentColor"></rect>
+              </svg>
+            </button>
+            <button class="send" id="chat-enviar" type="button" aria-label="Enviar" title="Enviar">
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M8 12.25V3.75M4.75 7L8 3.75 11.25 7"
+                ></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </form>
+    </section>
+    <script src="./estado.js"></script>
+    <script src="./pedido.js"></script>
+    <script src="./rascunhos.js"></script>
+    <script src="./ditado.js"></script>
+    <script src="./comandos.js"></script>
+    <script src="./modelos.js"></script>
+    <script src="./fio.js"></script>
+    <script src="./edicao.js"></script>
+    <script src="./avisos.js"></script>
+    <script src="./desenho.js"></script>
+    <script src="./ligacoes.js"></script>
+  </body>
+</html>

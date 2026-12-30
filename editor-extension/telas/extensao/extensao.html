@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="pt">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src {{origem}} 'unsafe-inline'; script-src {{origem}};"
+    />
+    <link rel="stylesheet" href="./extensao.css" />
+  </head>
+  <body>
+    <h1 id="title">A extensão do Claude não foi instalada.</h1>
+    <p id="detail">
+      O espaço funciona sem ela, mas o painel do Claude só aparece depois de instalar.
+    </p>
+    <button id="retry" type="button">Tentar de novo</button>
+    <script src="./extensao.js"></script>
+  </body>
+</html>

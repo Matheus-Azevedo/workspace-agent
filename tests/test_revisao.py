@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+import telas
 from conftest import space_scope
 from workspace_agent.agent.chat import thread_view
 from workspace_agent.agent.runs import Runs
@@ -23,9 +24,9 @@ from workspace_agent.tools.gallery import gallery_view, search_url
 ROOT = Path(__file__).resolve().parents[1]
 CODE = default_code_oss()
 EXTENSION = ROOT / "editor-extension"
-PAGE = (EXTENSION / "extensoes.html").read_text(encoding="utf-8")
-CHAT = (EXTENSION / "chat.html").read_text(encoding="utf-8")
-SETTINGS = (EXTENSION / "configuracoes.html").read_text(encoding="utf-8")
+PAGE = telas.page("extensoes")
+CHAT = telas.page("chat")
+SETTINGS = telas.page("configuracoes")
 SOURCE = (EXTENSION / "extension.js").read_text(encoding="utf-8")
 
 
@@ -120,7 +121,7 @@ def test_files_and_source_control_fill_the_half_and_files_open_in_the_viewer() -
     rail = [item["id"] for item in manifest["contributes"]["viewsContainers"]["activitybar"]]
     assert "wa-visualizador" in rail
     assert "wa-worktree" not in rail
-    assert not (EXTENSION / "worktree.html").exists()
+    assert not (EXTENSION / "telas" / "worktree").exists()
     assert "workbench.view.scm" in SOURCE
     assert "workbench.view.extension.wa-visualizador" in SOURCE
     assert 'const SCM = "workbench.view.scm"' in shell_js
@@ -489,8 +490,8 @@ def test_cursor_themes_ship_with_the_extension() -> None:
     assert light["colors"]["sideBar.background"] == "#fcfcfc"
     for theme in (dark, light):
         assert (EXTENSION / "themes" / theme["include"]).is_file()
-    for page in ("chat.html", "configuracoes.html", "extensoes.html", "logs.html"):
-        html = (EXTENSION / page).read_text(encoding="utf-8")
+    for page in ("chat", "configuracoes", "extensoes", "logs"):
+        html = telas.page(page)
         assert 'body[data-vscode-theme-id="Cursor Light"]' in html
         assert 'body[data-vscode-theme-id="Cursor Dark"]' in html
 
@@ -625,7 +626,7 @@ def test_usage_loads_in_the_background_and_the_detail_shows_it(tmp_path: Path) -
     assert second["detail"]["usage"]["auto"] == 50
     assert second["detail"]["usage"]["loading"] is False
     assert "crsr_ana" not in json.dumps(second)
-    page = (EXTENSION / "configuracoes.html").read_text(encoding="utf-8")
+    page = telas.page("configuracoes")
     assert 'class="giro"' in page
     assert "Lendo o consumo da conta" in page
     assert "Uso sob demanda" in page and "Visão geral" in page

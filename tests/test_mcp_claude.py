@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import telas
 from workspace_agent.core.domain import Folder
 from workspace_agent.core.spaces import create_space, space_dir
 from workspace_agent.space.editor_settings import EditorSettings
@@ -15,7 +16,7 @@ from workspace_agent.space.editor_settings import EditorSettings
 TOKEN = "tok-de-mentira-123"
 HEADER_TOKEN = "Bearer cabecalho-de-mentira-456"
 ENV_VALUE = "valor-de-env-789"
-PAGE = (Path(__file__).resolve().parents[1] / "editor-extension" / "configuracoes.html").read_text(encoding="utf-8")
+PAGE = telas.page("configuracoes")
 
 
 def _make_space(machine: Path, name: str, provider: str) -> tuple[Path, str]:

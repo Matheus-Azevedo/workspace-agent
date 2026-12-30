@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+import telas
 from workspace_agent.core.copy_store import ensure_editor_dir
 from workspace_agent.desktop.window import default_code_oss
 
@@ -66,7 +67,7 @@ def test_janela_do_espaco_guarda_o_tamanho_dela(tmp_path: Path) -> None:
 
 
 def test_pagina_e_desenho_usam_cartoes_na_largura_toda() -> None:
-    page = (ROOT / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
+    page = telas.page("inicio")
     design = (ROOT / "docs" / "design" / "inicio.html").read_text(encoding="utf-8")
     columns = "grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));"
     assert columns in page and columns in design
@@ -78,7 +79,7 @@ def test_pagina_e_desenho_usam_cartoes_na_largura_toda() -> None:
 
 
 def test_so_o_conteudo_rola_em_todas_as_paginas() -> None:
-    page = (ROOT / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
+    page = telas.page("inicio")
     window = page.split("      .inicio {", 1)[1].split("}", 1)[0]
     body = page.split("      .inicio-body {", 1)[1].split("}", 1)[0]
     assert "\n        height: calc(100vh / var(--z));" in window
@@ -88,7 +89,7 @@ def test_so_o_conteudo_rola_em_todas_as_paginas() -> None:
 
 
 def test_celular_tem_titulo_e_cartoes_como_as_outras_paginas() -> None:
-    page = (ROOT / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
+    page = telas.page("inicio")
     design = (ROOT / "docs" / "design" / "inicio.html").read_text(encoding="utf-8")
     assert 'html += celular();' in page
     for text in ("Como o app alcança este computador, em casa e na rua.", '<div class="grade larga">', "Fora do ar", "Desligado"):
@@ -98,7 +99,7 @@ def test_celular_tem_titulo_e_cartoes_como_as_outras_paginas() -> None:
 
 
 def test_espacos_nao_gasta_altura_a_toa() -> None:
-    page = (ROOT / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
+    page = telas.page("inicio")
     # Caminho numa linha só, com o inteiro no `title`; dados antigos sem conversa ocupam uma linha.
     assert 'class="mono caminho" title="' in page
     assert '<section class="vazio" id="dados-antigos">' in page

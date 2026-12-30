@@ -566,7 +566,7 @@ const vscode = {
   window: {
     tabGroups: { all: [], onDidChangeTabs: noop, onDidChangeTabGroups: noop },
     registerWebviewViewProvider: (id, provider) => { providers[id] = provider; return noop(); },
-    createWebviewPanel: () => ({ webview: { postMessage() {}, onDidReceiveMessage() {} } }),
+    createWebviewPanel: () => ({ webview: { cspSource: "origem", asWebviewUri: (uri) => uri.fsPath || String(uri), postMessage() {}, onDidReceiveMessage() {} } }),
     createStatusBarItem: () => ({ text: "", show() {}, dispose() {} }),
     showInformationMessage: () => undefined, showErrorMessage: () => undefined, showTextDocument: () => undefined,
   },
@@ -616,7 +616,7 @@ server.listen(0, "127.0.0.1", async () => {
   let receive = null;
   const view = {
     visible: true, onDidDispose() {}, onDidChangeVisibility() {},
-    webview: { options: {}, html: "", postMessage(m) { seen.messages.push(m); }, onDidReceiveMessage(fn) { receive = fn; } },
+    webview: { cspSource: "origem", asWebviewUri: (uri) => uri.fsPath || String(uri), options: {}, html: "", postMessage(m) { seen.messages.push(m); }, onDidReceiveMessage(fn) { receive = fn; } },
   };
   providers["workspaceAgent.chat"].resolveWebviewView(view);
   await receive({ action: "load" });

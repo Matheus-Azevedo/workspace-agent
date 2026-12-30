@@ -1,5 +1,6 @@
 """Galeria Open VSX. Sem rede e sem o marketplace da Microsoft."""
 
+import telas
 from conftest import space_args
 import inspect
 import json
@@ -41,11 +42,11 @@ from conftest import with_credential
 ROOT = Path(__file__).resolve().parents[1]
 EXTENSION = ROOT / "editor-extension"
 DESIGN = (ROOT / "docs" / "design" / "editor.html").read_text(encoding="utf-8")
-PAGE = (EXTENSION / "extensoes.html").read_text(encoding="utf-8")
+PAGE = telas.page("extensoes")
 SOURCE = (EXTENSION / "extension.js").read_text(encoding="utf-8")
 SHELL = json.loads((EXTENSION / "shell.json").read_text(encoding="utf-8"))
-SETTINGS = (EXTENSION / "configuracoes.html").read_text(encoding="utf-8")
-CHAT = (EXTENSION / "chat.html").read_text(encoding="utf-8")
+SETTINGS = telas.page("configuracoes")
+CHAT = telas.page("chat")
 
 PUBLIC = {
     "name": "material-icon-theme",

@@ -1,0 +1,203 @@
+.steer-mark {
+  margin: 12px 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.steer-mark.fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fila-agora {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+.fila-agora:hover {
+  background: var(--pick);
+  color: var(--strong);
+}
+.user.em-curso {
+  position: relative;
+  padding-right: 40px;
+}
+.user-parar {
+  position: absolute;
+  right: 8px;
+  bottom: 7px;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+.user-parar:hover {
+  color: var(--strong);
+}
+.user-parar svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+/* chat-completo 2.1/2.7: linha `summary`, «Editar» e a edição no lugar do balão (o desenho é o
+   contrato: docs/design/editor.html). O wrapper `.user-linha` leva o `data-line`. */
+.resumo {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  background: var(--soft);
+}
+.resumo-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.resumo-top b {
+  font-size: 13px;
+}
+.resumo-top small {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+.resumo-top::after {
+  content: "›";
+  color: var(--muted);
+}
+.resumo-top[aria-expanded="true"]::after {
+  content: "⌄";
+}
+.resumo-corpo {
+  display: none;
+  margin-top: 10px;
+  color: var(--fg);
+  font-size: 13px;
+}
+.resumo-top[aria-expanded="true"] + .resumo-corpo {
+  display: block;
+}
+.user-linha {
+  position: relative;
+}
+.user-editar {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0;
+}
+.user-linha:hover .user-editar,
+.user-linha:focus-within .user-editar {
+  opacity: 1;
+}
+.user-editar:hover:not(:disabled) {
+  background: var(--pick);
+  color: var(--strong);
+}
+.user-editar:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.user-linha:hover .user-editar:disabled,
+.user-linha:focus-within .user-editar:disabled {
+  opacity: 0.55;
+}
+.user-edicao {
+  margin: 0;
+}
+.user-edit-campo {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  max-height: 200px;
+  padding: 8px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--fg);
+  font: inherit;
+  line-height: 1.4;
+  resize: none;
+}
+.user-edit-campo:focus {
+  outline: none;
+}
+.user-edit-campo::placeholder {
+  color: var(--placeholder);
+}
+.user-edit-campo:disabled {
+  border-color: var(--edge);
+  opacity: 0.6;
+}
+.user-edit-dica {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.shot {
+  margin: 0 0 8px;
+}
+.shot figcaption {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.think,
+.cite {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.think-body {
+  display: none;
+}
+.think[aria-expanded="true"] + .think-body {
+  display: block;
+  margin: 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+.think::after {
+  content: " ›";
+}
+.think[aria-expanded="true"]::after {
+  content: " ⌄";
+}

@@ -1,5 +1,6 @@
 """Cenários das abas de Configurações do editor. Sem rede."""
 
+import telas
 from conftest import space_args
 import json
 import os
@@ -20,7 +21,7 @@ from workspace_agent.network.tunnel import Tunnel
 from conftest import with_credential
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGE = (ROOT / "editor-extension" / "configuracoes.html").read_text(encoding="utf-8")
+PAGE = telas.page("configuracoes")
 
 
 def _tunnel() -> Tunnel:

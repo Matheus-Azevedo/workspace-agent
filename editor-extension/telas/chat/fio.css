@@ -1,0 +1,130 @@
+.user {
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--raised);
+  border-radius: 8px;
+}
+.user .slash-cmd,
+.pedido .slash-cmd {
+  background-color: var(--slash-bg);
+  color: var(--slash-fg);
+  border-radius: 6px;
+  padding: 1px 4px;
+  cursor: pointer;
+  font-weight: 500;
+}
+.user .composer-link,
+.pedido .composer-link {
+  color: var(--cite);
+  text-decoration: none;
+  cursor: pointer;
+}
+.user .composer-link:hover,
+.pedido .composer-link:hover {
+  color: var(--link-active);
+  text-decoration: underline;
+}
+.assistant {
+  margin: 0;
+}
+.tool {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.atividade {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+}
+.atividade-top {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.atividade-top b {
+  display: block;
+  font-size: 13px;
+}
+.atividade-top::after {
+  content: " ›";
+  color: var(--muted);
+}
+.atividade-top[aria-expanded="true"]::after {
+  content: " ⌄";
+}
+.atividade-lista {
+  display: none;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.atividade-top[aria-expanded="true"] + .atividade-lista {
+  display: block;
+}
+.atividade-lista .tool {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.atividade-lista .tool::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+.atividade-lista .tool.now::before {
+  background: var(--accent);
+}
+.atividade-lista .tool.fail::before {
+  background: var(--falha);
+}
+.working {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.diff {
+  margin-left: 6px;
+  color: #89d185;
+  font-variant-numeric: tabular-nums;
+}
+.diff i {
+  color: var(--falha);
+  font-style: normal;
+}
+.tool.fail {
+  color: var(--falha);
+}
+.tool.now {
+  color: var(--fg);
+}
+.spin {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border: 1.5px solid var(--muted);
+  border-top-color: var(--fg);
+  border-radius: 50%;
+  vertical-align: -1px;
+  animation: giro 0.8s linear infinite;
+}
+@keyframes giro {
+  to {
+    transform: rotate(360deg);
+  }
+}

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+import telas
 from test_espacos import _create, _lobby, _machine
 from workspace_agent.agent.worktrees import digest_of
 from workspace_agent.core.domain import Folder, RunLine, Space
@@ -639,7 +640,7 @@ def test_inicio_descartar_recusado_com_adocao_pendente(tmp_path: Path) -> None:
 
 
 def test_inicio_html_tem_a_interface_da_migracao() -> None:
-    html = (Path(__file__).parent.parent / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
+    html = telas.page("inicio")
     for text in ("Dados da versão anterior", "Trazer servidores, plugins e tokens antigos desta conta", "Descartar dados antigos", "bringOld", "discardOld", "data-pair"):
         assert text in html
 

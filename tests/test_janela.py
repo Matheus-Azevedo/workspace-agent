@@ -1,5 +1,6 @@
 """Cenários da janela do editor. Sem rede e sem o binário do Code-OSS."""
 
+import telas
 from conftest import space_args
 import json
 import os
@@ -225,7 +226,7 @@ def test_rail_order_and_colors() -> None:
     assert titles[-1] == "Configurações"
     assert data["extensionSections"] == ["Instaladas", "Recomendadas"]
     source = (EXTENSION / "extension.js").read_text(encoding="utf-8")
-    page = (EXTENSION / "extensoes.html").read_text(encoding="utf-8")
+    page = telas.page("extensoes")
     assert "INSTALADAS" in page
     assert "RECOMENDADAS" in page
     assert "Buscar extensões no Open VSX" in page
@@ -765,7 +766,7 @@ const vscode = {
   window: {
     registerWebviewViewProvider: (id, provider) => { seen.providers.push(id); seen.registered[id] = provider; return { dispose() {} }; },
     createWebviewPanel: (type, title) => {
-      const panel = { type, title, webview: { html: "", messages: [], postMessage(m) { this.messages.push(m); }, onDidReceiveMessage(fn) { panel.receive = fn; } } };
+      const panel = { type, title, webview: { cspSource: "origem", asWebviewUri: (uri) => uri.fsPath || String(uri), html: "", messages: [], postMessage(m) { this.messages.push(m); }, onDidReceiveMessage(fn) { panel.receive = fn; } } };
       seen.panels.push(panel);
       return panel;
     },
@@ -811,7 +812,7 @@ server.listen(0, "127.0.0.1", async () => {
   extension.activate(context);
   const settings = seen.registered["workspaceAgent.configuracoes"];
   if (settings) {
-    const view = { visible: true, webview: { options: {}, html: "", postMessage() {}, onDidReceiveMessage(fn) { view.receive = fn; } }, onDidDispose() {}, onDidChangeVisibility() {} };
+    const view = { visible: true, webview: { cspSource: "origem", asWebviewUri: (uri) => uri.fsPath || String(uri), options: {}, html: "", postMessage() {}, onDidReceiveMessage(fn) { view.receive = fn; } }, onDidDispose() {}, onDidChangeVisibility() {} };
     settings.resolveWebviewView(view);
     await view.receive({ action: "pickFolder" });
   }
