@@ -17,5 +17,8 @@ Eram testes atrasados em relação ao produto, não defeitos. `test_12_5` procur
 
 ## Em aberto, à espera de decisão
 
-- **Ditado.** `src/workspace_agent/speech.py` usa a chave de fala que vem no Chromium, feita para o Chromium. Funciona, mas não é nossa para distribuir. Opções: tirar o ditado, pedir uma chave da própria pessoa, ou transcrever no computador.
 - **Histórico do git** com os nomes antigos.
+
+## Decidido
+
+- **Ditado: fica como está** (30/12/2026). `src/workspace_agent/space/speech.py` usa a chave de fala que vem no Chromium, feita para o Chromium. Se ela parar de funcionar, procura-se outra saída: uma chave da própria pessoa, ou transcrever no computador. O README já diz que o áudio vai para o Google.

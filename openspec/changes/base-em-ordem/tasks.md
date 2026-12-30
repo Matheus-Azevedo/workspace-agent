@@ -19,5 +19,5 @@
 
 ## 4. Decisões da pessoa
 
-- [ ] 4.1 Ditado: o que fazer com a chave de fala do Chromium
+- [x] 4.1 Ditado: a chave de fala do Chromium fica até parar de funcionar
 - [ ] 4.2 Nomes antigos no histórico do git
