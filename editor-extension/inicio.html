@@ -524,13 +524,51 @@
         justify-content: flex-end;
         margin-top: 6px;
       }
-      /* Formulário e Celular: coluna de leitura no centro da janela. */
+      /* Formulário: coluna de leitura no centro da janela. */
       .form-largo {
         max-width: 760px;
         margin: 0 auto;
       }
       .work.form-largo {
         margin-bottom: 14px;
+      }
+      /* Celular: um cartão por assunto, com o estado no alto e os botões no pé. */
+      .grade.larga {
+        grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+      }
+      .grade .cel {
+        display: flex;
+        flex-direction: column;
+      }
+      .inicio-body .cel h2 {
+        font-size: 16px;
+      }
+      .cel .situacao {
+        margin-bottom: 10px;
+        font-size: 13px;
+      }
+      .cel .hint {
+        margin-bottom: 6px;
+      }
+      .cel .aviso {
+        margin: 8px 0;
+      }
+      .cel .field {
+        margin: 8px 0;
+      }
+      .cel .copia {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 6px;
+      }
+      .cel .interruptor {
+        margin: 8px 0;
+      }
+      .cel .acts {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        margin-top: auto;
+        padding-top: 14px;
       }
       /* API: o estado em quatro cartões, os pedidos e as rotas lado a lado. */
       .api-estado {
@@ -916,7 +954,7 @@
         else if (view.kind === "installComputer") html += instalarComputador();
         else if (view.kind === "tunnelInstall") html += instalarCloudflared();
         else if (page === "Contas") html += contas();
-        else if (page === "Celular") html += '<div class="form-largo">' + celular() + "</div>";
+        else if (page === "Celular") html += celular();
         else if (page === "API") html += paginaApi();
         else html += lista();
         const volta = rolagemApi();
@@ -1521,103 +1559,143 @@
           "</button>"
         );
       }
+      function cartaoCelular(title, dot, state, hint, body, buttons) {
+        return (
+          '<section class="work cel"><h2>' +
+          esc(title) +
+          "</h2>" +
+          (state
+            ? '<div class="situacao"><i class="ponto ' + dot + '"></i>' + esc(state) + "</div>"
+            : "") +
+          '<p class="hint">' +
+          esc(hint) +
+          "</p>" +
+          body +
+          '<div class="acts">' +
+          buttons +
+          "</div></section>"
+        );
+      }
+      function campoCopia(label, id, value, button, name) {
+        return (
+          '<div class="field"><label for="' +
+          id +
+          '">' +
+          esc(label) +
+          '</label><div class="copia"><input id="' +
+          id +
+          '" value="' +
+          esc(value) +
+          '" readonly /><button class="novo" type="button" id="' +
+          button +
+          '" aria-label="' +
+          esc(name) +
+          '">Copiar</button></div></div>'
+        );
+      }
+      function avisoCelular(kind, text) {
+        return '<div class="aviso ' + kind + '" role="status">' + esc(text) + "</div>";
+      }
       function celular() {
         const cel = doc.celular || {};
+        const page =
+          '<div class="head-row"><div><h2>Celular</h2><p class="hint">Como o app alcança este computador, em casa e na rua. O endereço e o segredo vão na tela Conectar do app.</p></div></div>' +
+          '<div class="grade larga">';
         if (!cel.guide) {
           return (
-            '<section class="bloco"><h2>Guia</h2><div class="aviso falha" role="status">' +
-            esc(cel.text || "O guia não está no ar.") +
-            '</div><p class="hint">O guia atende o celular por todos os espaços, abertos ou fechados.</p>' +
-            '<div class="acts">' +
-            acao("Subir o guia", { action: "startGuide" }, "acao") +
-            "</div></section>" +
-            instalarBloco()
+            page +
+            cartaoCelular(
+              "Guia",
+              "falha",
+              "Fora do ar",
+              "O guia atende o celular por todos os espaços, abertos ou fechados.",
+              avisoCelular("falha", cel.text || "O guia não está no ar."),
+              acao("Subir o guia", { action: "startGuide" }, "acao"),
+            ) +
+            cartaoCelular(
+              "Este computador",
+              "",
+              "",
+              (doc.desktop || {}).text || "",
+              instalarProgresso(),
+              '<button class="novo" type="button" data-go="installComputer">Instalar este computador</button>',
+            ) +
+            "</div>"
           );
         }
-        const segredo =
-          '<label class="field">Segredo <input id="segredo" value="' +
-          esc(cel.secret) +
-          '" readonly /></label>';
-        let html = "";
-        if (cel.homeBusy) {
-          html +=
-            '<div class="aviso falha" role="status">' +
-            esc(cel.homeText) +
-            " O endereço da casa não está disponível. Os espaços continuam abrindo.</div>" +
-            segredo +
-            '<div class="acts"><button class="novo" type="button" id="copiar-segredo">Copiar segredo</button>' +
-            '<button class="fechar" type="button" data-go="replaceSecret">Gerar outro</button></div>';
-        } else {
-          html +=
-            '<section class="bloco"><h2>Cabo e Wi-Fi</h2><p class="hint">' +
-            "Em casa, informe este endereço no app. O segredo é este e vale para todos os espaços. Ele não é a chave da plataforma." +
-            "</p>" +
-            (cel.address
-              ? '<label class="field">Endereço para o celular <input value="' +
-                esc(cel.address) +
-                '" readonly /></label>'
-              : '<div class="aviso leve" role="status">' + esc(cel.homeText) + "</div>") +
-            segredo +
-            '<div class="acts"><button class="novo" type="button" id="copiar-segredo">Copiar segredo</button>' +
-            '<button class="fechar" type="button" data-go="replaceSecret">Gerar outro</button></div></section>';
-        }
-        const ligado = cel.tunnel === "on";
-        let tunel =
-          '<section class="bloco"><h2>Túnel</h2><p class="hint">Ligar abre um caminho a partir deste computador para o celular na rua. Fechar uma janela de espaço não desliga o túnel.</p>';
-        if (ligado) {
-          tunel +=
-            '<label class="field">Endereço de fora <input id="endereco-tunel" value="' +
-            esc(cel.tunnelAddress) +
-            '" readonly /></label>';
-        } else if (cel.tunnelDown) {
-          tunel +=
-            '<div class="aviso falha" role="status">O caminho de fora caiu. O endereço de fora deixou de valer.</div>';
-        }
-        if (cel.cloudflared === "missing") {
-          tunel +=
-            '<div class="aviso leve" role="status">O cloudflared não está neste computador. Nada foi baixado.</div>';
-        } else if (cel.cloudflared === "installing") {
-          tunel += '<div class="aviso leve" role="status">Instalando o cloudflared…</div>';
-        } else if (cel.cloudflared === "failed") {
-          tunel +=
-            '<div class="aviso falha" role="status">O cloudflared não foi instalado. Nada ficou pela metade.</div>';
-        }
-        tunel +=
-          '<div class="acts">' +
-          (ligado
-            ? '<button class="novo" type="button" id="copiar-endereco">Copiar endereço</button>' +
-              acao("Desligar túnel", { action: "tunnelOff" }, "fechar")
-            : acao("Ligar túnel", { action: "tunnelOn" }, "acao")) +
-          acao("Verificar cloudflared", { action: "tunnelCheck" }) +
-          (cel.cloudflared === "missing"
-            ? '<button class="novo" type="button" data-go="tunnelInstall">Instalar cloudflared</button>'
-            : "") +
-          "</div></section>";
-        if (!cel.homeBusy) html += tunel;
-        html +=
-          '<section class="bloco"><h2>Guia</h2><p class="hint">O guia atende o celular por todos os espaços, abertos ou fechados. Um espaço fechado sobe sem janela quando o celular pede.</p>' +
-          '<button class="interruptor' +
-          (cel.autostart ? " on" : "") +
-          '" type="button" role="switch" aria-checked="' +
-          (cel.autostart ? "true" : "false") +
-          "\" data-post='" +
-          esc(JSON.stringify({ action: "autostart", on: !cel.autostart })) +
-          "'><i></i>Subir com a sessão</button>" +
-          '<div class="acts" style="margin-top: 10px">' +
-          '<button class="novo" type="button" data-go="installComputer">Instalar este computador</button>' +
-          '<button class="fechar" type="button" data-go="stopGuide">Encerrar o guia</button></div>' +
-          instalarProgresso() +
-          "</section>";
-        return html;
-      }
-      function instalarBloco() {
-        return (
-          '<section class="bloco"><h2>Este computador</h2><p class="hint">' +
-          esc((doc.desktop || {}).text || "") +
-          '</p><div class="acts"><button class="novo" type="button" data-go="installComputer">Instalar este computador</button></div>' +
-          instalarProgresso() +
-          "</section>"
+        const casa = cartaoCelular(
+          "Cabo e Wi-Fi",
+          cel.homeBusy || !cel.address ? "falha" : "",
+          cel.homeBusy ? "Fora do ar" : cel.address ? "No ar" : "Sem endereço de rede",
+          "Em casa, informe este endereço e este segredo no app. O segredo vale para todos os espaços e não é a chave da plataforma.",
+          (cel.homeBusy
+            ? avisoCelular(
+                "falha",
+                cel.homeText +
+                  " O endereço da casa não está disponível. Os espaços continuam abrindo.",
+              )
+            : cel.address
+              ? campoCopia(
+                  "Endereço para o celular",
+                  "endereco-casa",
+                  cel.address,
+                  "copiar-casa",
+                  "Copiar endereço da casa",
+                )
+              : avisoCelular("leve", cel.homeText)) +
+            campoCopia("Segredo", "segredo", cel.secret, "copiar-segredo", "Copiar segredo"),
+          '<button class="fechar" type="button" data-go="replaceSecret">Gerar outro</button>',
         );
+        const ligado = cel.tunnel === "on";
+        const caiu = !ligado && cel.tunnelDown;
+        const cloudflared = {
+          missing: ["leve", "O cloudflared não está neste computador. Nada foi baixado."],
+          installing: ["leve", "Instalando o cloudflared…"],
+          failed: ["falha", "O cloudflared não foi instalado. Nada ficou pela metade."],
+        }[cel.cloudflared];
+        const tunel = cartaoCelular(
+          "Túnel",
+          ligado ? "" : caiu ? "falha" : "off",
+          ligado ? "Ligado" : caiu ? "Caiu" : "Desligado",
+          "Abre um caminho deste computador para o celular na rua. Fechar a janela de um espaço não desliga o túnel.",
+          (ligado
+            ? campoCopia(
+                "Endereço de fora",
+                "endereco-tunel",
+                cel.tunnelAddress,
+                "copiar-endereco",
+                "Copiar endereço de fora",
+              )
+            : "") +
+            (caiu
+              ? avisoCelular("falha", "O caminho de fora caiu. O endereço de fora deixou de valer.")
+              : "") +
+            (cloudflared ? avisoCelular(cloudflared[0], cloudflared[1]) : ""),
+          acao("Verificar cloudflared", { action: "tunnelCheck" }) +
+            (cel.cloudflared === "missing"
+              ? '<button class="novo" type="button" data-go="tunnelInstall">Instalar cloudflared</button>'
+              : "") +
+            (ligado
+              ? acao("Desligar túnel", { action: "tunnelOff" }, "fechar")
+              : acao("Ligar túnel", { action: "tunnelOn" }, "acao")),
+        );
+        const guia = cartaoCelular(
+          "Guia",
+          "",
+          "No ar",
+          "Atende o celular por todos os espaços. Um espaço fechado sobe sem janela quando o celular pede.",
+          '<button class="interruptor' +
+            (cel.autostart ? " on" : "") +
+            '" type="button" role="switch" aria-checked="' +
+            (cel.autostart ? "true" : "false") +
+            "\" data-post='" +
+            esc(JSON.stringify({ action: "autostart", on: !cel.autostart })) +
+            "'><i></i>Subir com a sessão</button>" +
+            instalarProgresso(),
+          '<button class="novo" type="button" data-go="installComputer">Instalar este computador</button>' +
+            '<button class="fechar" type="button" data-go="stopGuide">Encerrar o guia</button>',
+        );
+        return page + casa + (cel.homeBusy ? "" : tunel) + guia + "</div>";
       }
       function instalarProgresso() {
         const install = (doc.desktop || {}).install || {};
@@ -2145,6 +2223,7 @@
           post({ action: "tunnelInstall" });
         });
         on("copiar-segredo", () => copiar("segredo"));
+        on("copiar-casa", () => copiar("endereco-casa"));
         on("copiar-endereco", () => copiar("endereco-tunel"));
         on("chave-gravar", () => {
           syncFormFields();

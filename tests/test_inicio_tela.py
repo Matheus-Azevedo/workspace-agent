@@ -70,7 +70,7 @@ def test_pagina_e_desenho_usam_cartoes_na_largura_toda() -> None:
     assert columns in page and columns in design
     assert "max-width: 880px" not in page
     assert page.count('<div class="grade">') == 2
-    for name in ("novo", "pastas", "renomear", "celular"):
+    for name in ("novo", "pastas", "renomear"):
         assert f"""'<div class="form-largo">' + {name}() + "</div>\"""" in page
     assert "Nenhuma conta ainda." in page
 
@@ -80,6 +80,16 @@ def test_o_estado_do_guia_fica_no_mesmo_lugar_em_todas_as_paginas() -> None:
     nav = page.split(".inicio-nav {", 1)[1].split("}", 1)[0]
     for rule in ("position: sticky;", "align-self: start;", "height: calc(100vh / var(--z));"):
         assert rule in nav
+
+
+def test_celular_tem_titulo_e_cartoes_como_as_outras_paginas() -> None:
+    page = (ROOT / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
+    design = (ROOT / "docs" / "design" / "inicio.html").read_text(encoding="utf-8")
+    assert 'html += celular();' in page
+    for text in ("Como o app alcança este computador, em casa e na rua.", '<div class="grade larga">', "Fora do ar", "Desligado"):
+        assert text in " ".join(page.split()) and text in " ".join(design.split())
+    for button, field in (("copiar-casa", "endereco-casa"), ("copiar-segredo", "segredo"), ("copiar-endereco", "endereco-tunel")):
+        assert f'on("{button}", () => copiar("{field}"));' in page
 
 
 def test_o_fork_nao_trava_o_tamanho_do_inicio() -> None:

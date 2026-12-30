@@ -524,6 +524,44 @@
         max-width: 760px;
         margin: 0 auto;
       }
+      /* Celular: um cartão por assunto, com o estado no alto e os botões no pé. */
+      .grade.larga {
+        grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+      }
+      .grade .cel {
+        display: flex;
+        flex-direction: column;
+      }
+      .inicio-body .cel h2 {
+        font-size: 16px;
+      }
+      .cel .situacao {
+        margin-bottom: 10px;
+        font-size: 13px;
+      }
+      .cel .hint {
+        margin-bottom: 6px;
+      }
+      .cel .aviso {
+        margin: 8px 0;
+      }
+      .cel .field {
+        margin: 8px 0;
+      }
+      .cel .copia {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 6px;
+      }
+      .cel .interruptor {
+        margin: 8px 0;
+      }
+      .cel .acts {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        margin-top: auto;
+        padding-top: 14px;
+      }
       /* API: o estado em quatro cartões, os pedidos e as rotas lado a lado. */
       .api-estado {
         display: grid;
@@ -1385,10 +1423,11 @@
           <h2>Celular</h2>
           <p>
             O que era a aba App da janela. Um endereço, um segredo e um túnel para todos os espaços.
-            O guia continua no ar quando as janelas fecham.
+            O guia continua no ar quando as janelas fecham. Cada assunto é um cartão, com o estado
+            no alto e os avisos dele dentro.
           </p>
         </header>
-        <div class="win-frame">
+        <div class="win-frame larga">
           <div class="win-title">
             <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
             <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
@@ -1399,44 +1438,73 @@
               ><span class="guia"><i class="ponto"></i>Guia no ar</span>
             </nav>
             <div class="inicio-body">
-              <section class="bloco">
-                <h2>Cabo e Wi-Fi</h2>
-                <p class="hint">
-                  Em casa, informe este endereço no app. O segredo é este e vale para todos os
-                  espaços. Ele não é a chave da plataforma.
-                </p>
-                <label class="field"
-                  >Endereço para o celular <input value="192.168.0.20:8765" readonly
-                /></label>
-                <label class="field">Segredo <input value="wsa_7f3a-9c21-4b80" readonly /></label>
-                <div class="acts">
-                  <button class="novo" type="button">Copiar segredo</button
-                  ><button class="fechar" type="button">Gerar outro</button>
+              <div class="head-row">
+                <div>
+                  <h2>Celular</h2>
+                  <p class="hint">
+                    Como o app alcança este computador, em casa e na rua. O endereço e o segredo vão
+                    na tela Conectar do app.
+                  </p>
                 </div>
-              </section>
-              <section class="bloco">
-                <h2>Túnel</h2>
-                <p class="hint">
-                  Ligar abre um caminho a partir deste computador para o celular na rua. Fechar uma
-                  janela de espaço não desliga o túnel.
-                </p>
-                <div class="acts">
-                  <button class="acao" type="button">Ligar túnel</button
-                  ><button class="novo" type="button">Verificar cloudflared</button>
-                </div>
-              </section>
-              <section class="bloco">
-                <h2>Guia</h2>
-                <p class="hint">
-                  O guia atende o celular por todos os espaços, abertos ou fechados. Um espaço
-                  fechado sobe sem janela quando o celular pede.
-                </p>
-                <label class="interruptor"><i></i>Subir com a sessão</label>
-                <div class="acts" style="margin-top: 10px">
-                  <button class="novo" type="button">Instalar este computador</button
-                  ><button class="fechar" type="button">Encerrar o guia</button>
-                </div>
-              </section>
+              </div>
+              <div class="grade larga">
+                <section class="work cel">
+                  <h2>Cabo e Wi-Fi</h2>
+                  <div class="situacao"><i class="ponto"></i>No ar</div>
+                  <p class="hint">
+                    Em casa, informe este endereço e este segredo no app. O segredo vale para todos
+                    os espaços e não é a chave da plataforma.
+                  </p>
+                  <div class="field">
+                    Endereço para o celular
+                    <div class="copia">
+                      <input value="192.168.0.20:8765" readonly /><button
+                        class="novo"
+                        type="button"
+                      >
+                        Copiar
+                      </button>
+                    </div>
+                  </div>
+                  <div class="field">
+                    Segredo
+                    <div class="copia">
+                      <input value="wsa_7f3a-9c21-4b80" readonly /><button
+                        class="novo"
+                        type="button"
+                      >
+                        Copiar
+                      </button>
+                    </div>
+                  </div>
+                  <div class="acts"><button class="fechar" type="button">Gerar outro</button></div>
+                </section>
+                <section class="work cel">
+                  <h2>Túnel</h2>
+                  <div class="situacao"><i class="ponto off"></i>Desligado</div>
+                  <p class="hint">
+                    Abre um caminho deste computador para o celular na rua. Fechar a janela de um
+                    espaço não desliga o túnel.
+                  </p>
+                  <div class="acts">
+                    <button class="novo" type="button">Verificar cloudflared</button
+                    ><button class="acao" type="button">Ligar túnel</button>
+                  </div>
+                </section>
+                <section class="work cel">
+                  <h2>Guia</h2>
+                  <div class="situacao"><i class="ponto"></i>No ar</div>
+                  <p class="hint">
+                    Atende o celular por todos os espaços. Um espaço fechado sobe sem janela quando
+                    o celular pede.
+                  </p>
+                  <label class="interruptor"><i></i>Subir com a sessão</label>
+                  <div class="acts">
+                    <button class="novo" type="button">Instalar este computador</button
+                    ><button class="fechar" type="button">Encerrar o guia</button>
+                  </div>
+                </section>
+              </div>
             </div>
           </div>
         </div>
@@ -1450,7 +1518,7 @@
             Outro programa está na 8765. O guia não encerra esse programa e não fica em silêncio.
           </p>
         </header>
-        <div class="win-frame">
+        <div class="win-frame larga">
           <div class="win-title">
             <b>workspace-agent</b><span class="sep"></span><span class="where">Início</span>
             <div class="ctl"><span>–</span><span>□</span><span>✕</span></div>
@@ -1461,11 +1529,54 @@
               ><span class="guia"><i class="ponto falha"></i>Sem escuta da casa</span>
             </nav>
             <div class="inicio-body">
-              <div class="aviso falha">
-                A porta 8765 está ocupada por outro programa. O endereço da casa não está
-                disponível. Os espaços continuam abrindo.
+              <div class="head-row">
+                <div>
+                  <h2>Celular</h2>
+                  <p class="hint">
+                    Como o app alcança este computador, em casa e na rua. O endereço e o segredo vão
+                    na tela Conectar do app.
+                  </p>
+                </div>
               </div>
-              <label class="field">Segredo <input value="wsa_7f3a-9c21-4b80" readonly /></label>
+              <div class="grade larga">
+                <section class="work cel">
+                  <h2>Cabo e Wi-Fi</h2>
+                  <div class="situacao"><i class="ponto falha"></i>Fora do ar</div>
+                  <p class="hint">
+                    Em casa, informe este endereço e este segredo no app. O segredo vale para todos
+                    os espaços e não é a chave da plataforma.
+                  </p>
+                  <div class="aviso falha">
+                    A porta 8765 está ocupada por outro programa. O endereço da casa não está
+                    disponível. Os espaços continuam abrindo.
+                  </div>
+                  <div class="field">
+                    Segredo
+                    <div class="copia">
+                      <input value="wsa_7f3a-9c21-4b80" readonly /><button
+                        class="novo"
+                        type="button"
+                      >
+                        Copiar
+                      </button>
+                    </div>
+                  </div>
+                  <div class="acts"><button class="fechar" type="button">Gerar outro</button></div>
+                </section>
+                <section class="work cel">
+                  <h2>Guia</h2>
+                  <div class="situacao"><i class="ponto"></i>No ar</div>
+                  <p class="hint">
+                    Atende o celular por todos os espaços. Um espaço fechado sobe sem janela quando
+                    o celular pede.
+                  </p>
+                  <label class="interruptor"><i></i>Subir com a sessão</label>
+                  <div class="acts">
+                    <button class="novo" type="button">Instalar este computador</button
+                    ><button class="fechar" type="button">Encerrar o guia</button>
+                  </div>
+                </section>
+              </div>
             </div>
           </div>
         </div>

@@ -92,3 +92,7 @@ Entram os quatro pontos que a revisão das rotas deixou para depois, junto com a
 Com a lista cheia, a página API passava da altura do monitor. Ela passa a ter a altura da janela, e quem rola são as duas listas, com o cabeçalho parado. As linhas de Rotas ficam mais baixas, para as onze caberem num monitor de 1920×1080. Abaixo de 1240 px de largura os cartões ficam um embaixo do outro e a página rola.
 
 O menu lateral do Início também passa a ter a altura da janela e fica parado quando a página rola. Antes ele crescia com o conteúdo, e «Guia no ar» mudava de altura entre Espaços e as outras páginas.
+
+## 2026-12-30 — a página Celular no padrão do Início
+
+Celular era a única página sem título, numa coluna central e com os botões à esquerda. Passa a ter o cabeçalho das outras e três cartões: Cabo e Wi-Fi, Túnel e Guia. Cada um mostra o estado dele, e os avisos aparecem dentro do cartão a que se referem. As ações e as confirmações não mudam. O endereço da casa ganha Copiar.

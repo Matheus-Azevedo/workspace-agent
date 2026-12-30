@@ -80,9 +80,9 @@ def test_celular_primeira_leitura(tmp_path: Path) -> None:
     assert path.stat().st_mode & 0o777 == 0o600
     assert "src" not in path.parts
     # Só leitura: o segredo aparece num campo `readonly`, com Copiar segredo e Gerar outro.
-    assert '<label class="field">Segredo <input id="segredo" value="\' +' in PAGE
-    assert '" readonly /></label>' in PAGE
-    assert "Ele não é a chave da plataforma." in PAGE
+    assert 'campoCopia("Segredo", "segredo", cel.secret, "copiar-segredo", "Copiar segredo")' in PAGE
+    assert "readonly" in PAGE.split("function campoCopia", 1)[1].split("function ", 1)[0]
+    assert "não é a chave da plataforma." in PAGE
     assert "Copiar segredo" in PAGE
     assert "Gerar outro" in PAGE
 

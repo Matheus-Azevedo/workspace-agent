@@ -132,8 +132,8 @@ def test_tunel_endereco_publicado(tmp_path: Path) -> None:
     assert doc["tunnelDown"] is False
     assert PUBLIC not in logs
     page = (Path(__file__).resolve().parents[1] / "editor-extension" / "inicio.html").read_text(encoding="utf-8")
-    assert 'id="endereco-tunel"' in page and "readonly" in page
-    assert "Copiar endereço" in page
+    assert '"endereco-tunel",' in page and "readonly" in page.split("function campoCopia", 1)[1].split("function ", 1)[0]
+    assert "Copiar endereço de fora" in page
 
 
 def test_tunel_fechar_um_espaco_com_o_tunel_ligado(tmp_path: Path) -> None:
