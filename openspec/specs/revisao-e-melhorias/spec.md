@@ -401,7 +401,7 @@ A aba Área de trabalho SHALL explicar e oferecer o botão Instalar, que verific
 
 #### Scenario: Já feito
 
-- **WHEN** o code-oss está clonado no ramo `workspace-agent`, o Node da `.nvmrc` existe e o editor está compilado
+- **WHEN** o code-oss está clonado em dia, o Node da `.nvmrc` existe e o editor está compilado
 - **THEN** esses passos saem como já feitos e nada é instalado
 
 #### Scenario: Editor aberto

@@ -11,7 +11,11 @@
 
 - [x] 2.1 Checagem de tipos sem erro
 - [x] 2.2 Rotina de atualização, só para versões estáveis
-- [ ] 2.3 Aplicar a 1.151.1, com o editor fechado
+- [x] 2.3 Mudanças em `editor/`, com `scripts/editor` para montar, refazer e gerar
+- [x] 2.4 Instalador monta o editor da versão oficial e recompila quando as mudanças mudam
+- [x] 2.5 Montar do zero, compilar e abrir numa pasta separada
+- [ ] 2.6 Trocar o editor em uso, com as janelas fechadas
+- [ ] 2.7 Aposentar o repositório do fork (pede autorização)
 
 ## 3. Editor empacotado
 

@@ -20,6 +20,12 @@ O Ubuntu só deixa criar _user namespace_ a programa com perfil do AppArmor, e a
 
 `git merge-tree` com a base `689f4929`: contra a 1.151.1, nenhum conflito; contra o `main` do dia, dois arquivos. Por isso a rotina usa versões estáveis. Está em [docs/ATUALIZAR-EDITOR.md](../../../docs/ATUALIZAR-EDITOR.md).
 
+## O fork vira uma pasta
+
+Decisão no [ADR-010](../../../docs/adr/ADR-010-editor-por-mudancas.md). O arquivo que é todo nosso fica inteiro em `editor/novos/`; o que altera arquivo da Microsoft fica em três _patches_ por assunto. O último commit da pasta montada leva a marca (resumo do conteúdo de `editor/`), e cada passo do instalador anota para qual marca foi feito. Sem isso, um editor atualizado continuaria com a compilação velha.
+
+A pasta com trabalho não guardado não é tocada. O fork de antes, sem marca, continua aceito.
+
 ## Achado
 
 Em modo de desenvolvimento o editor abre portas de depuração em `127.0.0.1`. Some com o editor empacotado.

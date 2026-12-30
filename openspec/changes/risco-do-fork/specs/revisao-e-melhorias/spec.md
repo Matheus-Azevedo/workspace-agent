@@ -18,3 +18,22 @@ A janela SHALL abrir com a sandbox do Electron sempre que ela funcionar neste co
 
 - **WHEN** o sistema exige perfil e ele não existe
 - **THEN** o passo `sandbox` pede a senha de administrador e grava o perfil só para o Electron desta cópia
+
+### Requirement: Editor montado da versão oficial
+
+O instalador SHALL montar o editor com a versão do VS Code escrita em `editor/VERSAO`, conferida pelo commit, e com as mudanças de `editor/`. Quando elas mudarem, SHALL refazer a pasta e compilar de novo. SHALL NOT tocar numa pasta com trabalho não guardado, nem trocar o editor com o aplicativo aberto.
+
+#### Scenario: Primeira instalação
+
+- **WHEN** a pasta do editor não existe
+- **THEN** o instalador baixa a versão oficial, confere o commit e aplica as mudanças
+
+#### Scenario: Mudanças novas
+
+- **WHEN** `editor/` mudou desde que a pasta foi montada
+- **THEN** o instalador refaz a pasta e a compilação deixa de valer
+
+#### Scenario: Trabalho não guardado
+
+- **WHEN** a pasta do editor tem mudança não guardada
+- **THEN** o passo falha e nada nela muda
