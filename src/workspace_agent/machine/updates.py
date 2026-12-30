@@ -59,6 +59,8 @@ class Release:
     file: str
     size: int
     notes: str
+    sha256: str
+    tag: str
 
 
 def version_key(text: object) -> tuple[int, int, int] | None:
@@ -106,10 +108,13 @@ def latest_release(get: Fetch) -> Release:
         raise SearchFailed(INCOMPLETE)
     manifest = _document(get(address))
     file = manifest.get("arquivo")
+    sha256 = manifest.get("sha256")
     size = assets.get(file, {}).get("size") if isinstance(file, str) else None
-    if version_key(manifest.get("programa")) != version or version_key(manifest.get("editor")) is None or type(size) is not int:
-        raise SearchFailed(INCOMPLETE)
     name = ".".join(str(part) for part in version)
+    if manifest.get("programa") != name or version_key(manifest.get("editor")) is None or type(size) is not int:
+        raise SearchFailed(INCOMPLETE)
+    if not isinstance(sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", sha256):
+        raise SearchFailed(INCOMPLETE)
     notes = found.get("body")
     return Release(
         version=name,
@@ -117,7 +122,27 @@ def latest_release(get: Fetch) -> Release:
         file=str(file),
         size=size,
         notes=notes[:MAX_NOTES] if isinstance(notes, str) else "",
+        sha256=sha256,
+        tag=str(found["tag_name"]),
     )
+
+
+def read_state(root: Path) -> dict[str, object]:
+    try:
+        found = json.loads((root / STATE_FILE).read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def read_latest(root: Path) -> Release | None:
+    """A versão que a última busca achou, como ficou gravada."""
+    found = read_state(root).get("latest")
+    try:
+        release = Release(**found) if isinstance(found, dict) else None
+    except TypeError:
+        return None
+    return release if release is not None and version_key(release.version) is not None else None
 
 
 def when_text(moment: float, today: date | None = None) -> str:
@@ -152,16 +177,9 @@ class Updates:
 
     # --- o que está gravado --------------------------------------------------------------------
 
-    def _read(self) -> dict[str, object]:
-        try:
-            found = json.loads((self.root / STATE_FILE).read_text(encoding="utf-8"))
-        except (OSError, UnicodeError, json.JSONDecodeError):
-            return {}
-        return found if isinstance(found, dict) else {}
-
     def _put(self, **changes: object) -> None:
         with self._lock:
-            payload = {**self._read(), **changes}
+            payload = {**read_state(self.root), **changes}
             raw = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
             spaces._atomic(self.root / STATE_FILE, raw.encode("utf-8"), 0o644)
 
@@ -203,7 +221,7 @@ class Updates:
 
     def due(self) -> bool:
         """A busca do dia venceu. Uma busca que falhou também conta: não insiste sozinha."""
-        state = self._read()
+        state = read_state(self.root)
         tried = state.get("tried")
         if state.get("daily") is False:
             return False
@@ -264,14 +282,13 @@ class Updates:
 
     def document(self) -> dict[str, object]:
         searching = self._searching
-        state = self._read()
+        state = read_state(self.root)
         program, editor, development = self._installed()
-        latest = state.get("latest")
-        latest = latest if isinstance(latest, dict) and version_key(latest.get("version")) else None
+        latest = read_latest(self.root)
         done = state.get("done")
         done = done if isinstance(done, (int, float)) else None
         failure = state.get("failure") if isinstance(state.get("failure"), str) else ""
-        newer = latest is not None and (version_key(latest["version"]) or ()) > (version_key(program) or ())
+        newer = latest is not None and (version_key(latest.version) or ()) > (version_key(program) or ())
         if development:
             status = "development"
         elif failure:
@@ -284,13 +301,14 @@ class Updates:
             status = "current"
         return {
             "status": status,
+            "newer": newer and not development,
             "searching": searching,
             "daily": state.get("daily") is not False,
             "when": when_text(done) if done is not None else "",
             "failure": failure,
             "program": program,
             "editor": editor,
-            "latest": latest,
+            "latest": asdict(latest) if latest is not None else None,
             "claude": self._claude(),
             "appPage": APP_PAGE,
         }

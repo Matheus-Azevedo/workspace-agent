@@ -1,4 +1,4 @@
-# Compila o editor já pronto para usar (VS Code oficial com as mudanças de editor/).
+# Compila o editor (VS Code oficial com as mudanças de editor/) e o junta ao programa no pacote de uma versão.
 # Só roda quando alguém aciona. O resultado fica na própria execução por alguns dias; não publica versão.
 name: Empacotar editor
 
@@ -41,20 +41,20 @@ jobs:
           (cd .editor && npm run gulp -- vscode-linux-x64-min)
           duracao=$((SECONDS - inicio))
           kill "$medidor"
-          tar -czf workspace-agent-editor-linux-x64.tar.gz VSCode-linux-x64
-          sha256sum workspace-agent-editor-linux-x64.tar.gz > workspace-agent-editor-linux-x64.tar.gz.sha256
+          python3 -m venv "$RUNNER_TEMP/uv" && "$RUNNER_TEMP/uv/bin/pip" install --quiet uv==0.13.7
+          PATH="$RUNNER_TEMP/uv/bin:$PATH" scripts/empacotar VSCode-linux-x64 pacote
           {
             echo "| Medida | Valor |"
             echo "| --- | --- |"
             echo "| Tempo da compilação | $((duracao / 60)) min $((duracao % 60)) s |"
             echo "| Pico de memória da máquina | $(sort -n "$RUNNER_TEMP/memoria" | tail -1) MB |"
             echo "| Pasta pronta | $(du -sm VSCode-linux-x64 | cut -f1) MB |"
-            echo "| Arquivo para baixar | $(du -m workspace-agent-editor-linux-x64.tar.gz | cut -f1) MB |"
+            echo "| Arquivo para baixar | $(du -m pacote/*.tar.gz | cut -f1) MB |"
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: workspace-agent-editor-linux-x64
-          path: workspace-agent-editor-linux-x64.tar.gz*
+          name: workspace-agent-linux-x64
+          path: pacote/
           if-no-files-found: error
           retention-days: 7
           compression-level: 0

@@ -598,6 +598,26 @@ small {
 .cel .versoes b {
   color: #ffffff;
 }
+.cel .versoes .depois {
+  color: var(--muted);
+}
+.cel progress {
+  display: block;
+  width: 100%;
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+  background: #3c3c3c;
+  appearance: none;
+}
+.cel progress::-webkit-progress-bar {
+  border-radius: 2px;
+  background: #3c3c3c;
+}
+.cel progress::-webkit-progress-value {
+  border-radius: 2px;
+  background: #0e639c;
+}
 .cel .notas {
   max-height: 240px;
   overflow: auto;

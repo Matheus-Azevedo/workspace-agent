@@ -42,7 +42,51 @@ function cartaoDeVersao(title, dot, state, hint, body, buttons) {
   );
 }
 
+const PASSOS = [
+  ["baixar", "Baixar"],
+  ["conferir", "Conferir o arquivo"],
+  ["preparar", "Preparar ao lado da atual"],
+];
+
+function megas(bytes) {
+  return Math.max(0, Math.round(bytes / 1e6));
+}
+
+// Os três passos: feito, em curso ou por fazer. A barra é só do download, o único que se mede.
+function passosDaVersao(step, size) {
+  const at = step.state === "ready" ? PASSOS.length : PASSOS.findIndex(([id]) => id === step.step);
+  const rows = PASSOS.map(([, label], index) => {
+    if (index < at)
+      return "<tr><td>" + label + '</td><td><i class="ponto" title="Feito"></i></td></tr>';
+    if (index > at) return '<tr class="depois"><td>' + label + "</td><td></td></tr>";
+    const now = index === 0 ? megas(step.got) + " de " + megas(size) + " MB" : "Em curso";
+    return "<tr><td><b>" + label + "</b></td><td>" + now + "</td></tr>";
+  });
+  const bar =
+    at === 0
+      ? '<progress aria-label="Download" max="' + size + '" value="' + step.got + '"></progress>'
+      : "";
+  return '<table class="mig versoes">' + rows.join("") + "</table>" + bar;
+}
+
+function cartaoPreparando() {
+  const { latest, prepare: step } = atualiza;
+  const ready = step.state === "ready";
+  return cartaoDeVersao(
+    "workspace-agent",
+    "nova",
+    ready ? latest.version + " pronta" : "Preparando a " + latest.version,
+    ready
+      ? "A versão nova está ao lado da atual. Nada em uso mudou."
+      : "Pode continuar trabalhando, e até fechar o Início. Nada em uso muda.",
+    passosDaVersao(step, latest.size),
+    ready ? "" : '<button class="novo" type="button" id="cancelar-versao">Cancelar</button>',
+  );
+}
+
 function cartaoPrograma() {
+  const step = atualiza.prepare || { state: "idle" };
+  if (step.state === "running" || step.state === "ready") return cartaoPreparando();
   const found = atualiza;
   const latest = found.latest;
   const development = found.status === "development";
@@ -54,8 +98,7 @@ function cartaoPrograma() {
     ],
     ["Editor", found.editor, found.status === "new" ? latest.editor : ""],
   ];
-  if (found.status === "new")
-    rows.push(["Para baixar", Math.max(1, Math.round(latest.size / 1e6)) + " MB"]);
+  if (found.status === "new") rows.push(["Para baixar", Math.max(1, megas(latest.size)) + " MB"]);
   else if (development || !latest)
     rows.push([
       "Última publicada",
@@ -74,19 +117,27 @@ function cartaoPrograma() {
       (found.failure
         ? '<div class="aviso falha" role="status">' + esc(found.failure) + "</div>"
         : "") +
+      (step.failure
+        ? '<div class="aviso falha" role="status">' + esc(step.failure) + "</div>"
+        : "") +
       '<button class="interruptor ' +
       (found.daily ? "on" : "") +
       '" type="button" role="switch" aria-checked="' +
       found.daily +
       '" id="procurar-diario"><i></i>Procurar todo dia</button>' +
       (notes && notasAbertas ? '<pre class="notas" tabindex="0">' + esc(notes) + "</pre>" : ""),
-    notes
+    (notes
       ? '<button class="novo" type="button" id="ver-notas" aria-expanded="' +
-          notasAbertas +
-          '">' +
-          (notasAbertas ? "Esconder o que mudou" : "O que mudou") +
+        notasAbertas +
+        '">' +
+        (notasAbertas ? "Esconder o que mudou" : "O que mudou") +
+        "</button>"
+      : "") +
+      (found.status === "new"
+        ? '<button class="acao" type="button" id="preparar-versao">' +
+          (step.state === "failed" ? "Tentar de novo" : "Atualizar") +
           "</button>"
-      : "",
+        : ""),
   );
 }
 
@@ -164,6 +215,8 @@ function ligarAtualizacoes() {
   };
   ao("procurar-agora", () => post({ action: "updatesSearch" }));
   ao("procurar-diario", () => post({ action: "updatesDaily", on: !atualiza.daily }));
+  ao("preparar-versao", () => post({ action: "updatesPrepare" }));
+  ao("cancelar-versao", () => post({ action: "updatesCancel" }));
   ao("ver-notas", () => {
     notasAbertas = !notasAbertas;
     redesenharAtualizacoes();

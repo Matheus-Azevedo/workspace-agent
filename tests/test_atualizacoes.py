@@ -33,7 +33,7 @@ def _release(**changes: object) -> dict[str, object]:
 
 def _github(release: dict[str, object] | None = None, manifest: dict[str, object] | None = None):
     asked: list[str] = []
-    file = manifest if manifest is not None else {"programa": "0.2.0", "editor": "1.152.0", "arquivo": FILE}
+    file = manifest if manifest is not None else {"programa": "0.2.0", "editor": "1.152.0", "arquivo": FILE, "sha256": "a" * 64}
 
     def get(url: str) -> bytes:
         asked.append(url)
@@ -124,8 +124,9 @@ def test_nada_publicado_nao_e_falha(tmp_path: Path) -> None:
         (_release(tag_name="ontem"), None),
         (_release(assets=[]), None),
         (_release(assets=[{"name": "versao.json", "browser_download_url": "https://exemplo.test/versao.json"}]), None),
-        (None, {"programa": "0.3.0", "editor": "1.152.0", "arquivo": FILE}),
-        (None, {"programa": "0.2.0", "editor": "1.152.0", "arquivo": "outro.tar.gz"}),
+        (None, {"programa": "0.3.0", "editor": "1.152.0", "arquivo": FILE, "sha256": "a" * 64}),
+        (None, {"programa": "0.2.0", "editor": "1.152.0", "arquivo": "outro.tar.gz", "sha256": "a" * 64}),
+        (None, {"programa": "0.2.0", "editor": "1.152.0", "arquivo": FILE, "sha256": "curto"}),
         (None, {"programa": "0.2.0", "editor": "", "arquivo": FILE}),
     ],
 )

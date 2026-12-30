@@ -14,6 +14,8 @@ from workspace_agent.core.spaces import space_dir
 
 EDITORS = ("code-oss",)
 ELECTRON = Path(".build") / "electron" / "code-oss"
+# O editor já pronto, dentro de uma versão publicada. Abre sem o modo de desenvolvimento.
+PACKED = Path("VSCode-linux-x64") / "code-oss"
 # O que o `scripts/code.sh` do editor exporta antes de lançar o Electron.
 DEV_ENV = {
     "NODE_ENV": "development",
@@ -104,6 +106,14 @@ def default_code_oss() -> Path:
     return Path(__file__).resolve().parents[3] / ".editor"
 
 
+def packed_editor() -> Path | None:
+    """O editor pronto desta cópia. `WORKSPACE_AGENT_CODE_OSS` continua a vencer."""
+    if os.environ.get("WORKSPACE_AGENT_CODE_OSS", "").strip():
+        return None
+    binary = Path(__file__).resolve().parents[3] / PACKED
+    return binary if binary.is_file() and os.access(binary, os.X_OK) else None
+
+
 def built_electron(code_oss: Path) -> Path | None:
     binary = code_oss / ELECTRON
     if binary.is_file() and os.access(binary, os.X_OK):
@@ -131,12 +141,17 @@ def find_editor(which: Which) -> str | None:
     return None
 
 
-def _dev_env(extra: Mapping[str, str] | None = None, unset: tuple[str, ...] = ()) -> dict[str, str]:
+def _editor_env(extra: Mapping[str, str] | None, unset: tuple[str, ...], *, packed: bool) -> dict[str, str]:
     env = dict(os.environ)
     env.pop("ELECTRON_RUN_AS_NODE", None)
     for name in unset:
         env.pop(name, None)
-    env.update(DEV_ENV)
+    if packed:
+        # Quem abre pode ter sido um editor de desenvolvimento: o modo dele não passa para este.
+        for name in DEV_ENV:
+            env.pop(name, None)
+    else:
+        env.update(DEV_ENV)
     if extra:
         env.update(extra)
     icon = repo_icon()
@@ -160,7 +175,7 @@ def open_window(
     unset: tuple[str, ...] = (),
     sandbox: Sandbox = sandbox_works,
 ) -> tuple[bool, object | None]:
-    """Lança o Electron já compilado, sem `node`; o `code-oss` do PATH fica como alternativa.
+    """Lança o editor pronto ou o Electron já compilado, sem `node`; o `code-oss` do PATH fica como alternativa.
 
     Com `prepare=False` não grava nada no diretório do editor e não espera: é o relançamento que
     entrega o pedido à janela já aberta com o mesmo `--user-data-dir`, que vem para a frente.
@@ -170,7 +185,8 @@ def open_window(
     quando não funciona a janela abre sem ela.
     """
     root = code_oss if code_oss is not None else default_code_oss()
-    electron = built_electron(root)
+    packed = packed_editor() if code_oss is None else None
+    electron = packed if packed is not None else built_electron(root)
     editor = None if electron is not None else find_editor(which)
     if electron is None and editor is None:
         return False, None
@@ -192,8 +208,11 @@ def open_window(
     if folder and folder.strip():
         tail.append(folder.strip())
     if electron is not None:
-        args = [str(electron), *DEV_ARGS, *([] if sandbox(electron) else [NO_SANDBOX]), *tail]
-        return True, launch(args, cwd=str(root), env=_dev_env(env, unset))
+        mode = () if packed is not None else DEV_ARGS
+        args = [str(electron), *mode, *([] if sandbox(electron) else [NO_SANDBOX]), *tail]
+        # O pronto abre na pasta da pessoa: a dele pode ser trocada por outra versão.
+        where = str(Path.home()) if packed is not None else str(root)
+        return True, launch(args, cwd=where, env=_editor_env(env, unset, packed=packed is not None))
     # O `code-oss` do PATH herda o ambiente do processo, onde o runtime já pôs a escuta e a credencial.
     if not unset:
         return True, launch([str(editor), *tail])

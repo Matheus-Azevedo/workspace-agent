@@ -25,7 +25,7 @@ from urllib.parse import urlparse
 
 from workspace_agent.core import spaces
 from workspace_agent.desktop import shortcut
-from workspace_agent.machine import migration
+from workspace_agent.machine import migration, prepare
 from workspace_agent.machine.updates import Updates
 from workspace_agent.core.copy_store import (
     account_ready,
@@ -100,7 +100,7 @@ STOP_WAIT = 3.0
 # As ações da seção Celular: o Início as entrega ao guia, que é o dono do segredo e do túnel.
 GUIDE_ACTIONS = ("replaceSecret", "tunnelOn", "tunnelOff", "tunnelCheck", "tunnelInstall", "autostart", "stopGuide")
 API_ACTIONS = ("api", "apiClear", "apiTest")
-UPDATE_ACTIONS = ("updates", "updatesSearch", "updatesDaily")
+UPDATE_ACTIONS = ("updates", "updatesSearch", "updatesDaily", "updatesPrepare", "updatesCancel")
 GUIDE_OLD = "O guia no ar é anterior a esta página. Em Celular, encerre o guia e suba de novo, sem run em curso."
 
 Spawn = Callable[[str], bool]
@@ -194,9 +194,12 @@ class Lobby:
         home: Path | None = None,
         extension_client: GalleryClient | None = None,
         updates: Updates | None = None,
+        prepare_version: Callable[[str], object] = prepare.spawn,
     ) -> None:
         self.root = root
         self.updates = updates if updates is not None else Updates(root)
+        self.prepare_version = prepare_version
+        self._prepare_asked = 0.0
         # O Open VSX do Início; os testes injetam o deles, nunca o real.
         self._extension_client = extension_client
         # A pasta da conta padrão é `<home>/.claude`; o app nunca escreve nela.
@@ -876,7 +879,23 @@ class Lobby:
 
     def _updates(self, action: dict[str, object]) -> dict[str, object]:
         """A página Atualizações. Só a parte dela volta, para não desmanchar um formulário aberto noutra."""
-        return {"only": "updates", "updates": self.updates.act(action)}
+        found = self.updates.act(action)
+        latest = found["latest"]
+        if found["status"] in ("new", "failed") and isinstance(latest, dict) and found["newer"]:
+            version = str(latest["version"])
+            step = prepare.progress(self.root, version, self._prepare_asked)
+            if action.get("action") == "updatesPrepare" and step["state"] in ("idle", "failed"):
+                self._prepare_asked = time.time()
+                try:
+                    self.prepare_version(version)
+                    step = {"state": "running", "step": prepare.STEPS[0], "got": 0, "failure": ""}
+                except OSError:
+                    self._prepare_asked = 0.0
+                    step = {**step, "state": "failed", "failure": prepare.INTERRUPTED}
+            elif action.get("action") == "updatesCancel":
+                prepare.cancel(self.root)
+            found["prepare"] = step
+        return {"only": "updates", "updates": found}
 
     def _start_guide(self, _action: dict[str, object]) -> dict[str, object]:
         try:

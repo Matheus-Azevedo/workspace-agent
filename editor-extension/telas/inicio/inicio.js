@@ -417,7 +417,9 @@ setInterval(() => {
   const busy =
     (install && install.state === "running") || (cel && cel.cloudflared === "installing");
   if (busy && view.kind === "list") post({ action: "load" });
-  if (atualiza && atualiza.searching && naAtualizacoes()) post({ action: "updates" });
+  const preparing = atualiza && atualiza.prepare && atualiza.prepare.state === "running";
+  if (atualiza && (atualiza.searching || preparing) && naAtualizacoes())
+    post({ action: "updates" });
 }, 1000);
 setInterval(() => {
   if (naApi() && !document.hidden && !apiBusy) post({ action: "api" });

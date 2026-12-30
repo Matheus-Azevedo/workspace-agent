@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Junta o programa e o editor pronto no arquivo de uma versão publicada.
+#
+#   scripts/empacotar EDITOR SAIDA
+#
+# EDITOR é a pasta VSCode-linux-x64 compilada; SAIDA recebe o pacote e a ficha versao.json.
+# O programa vem do último commit: o que não foi guardado fica de fora. Precisa do uv.
+
+set -euo pipefail
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+die() { echo "$1" >&2; exit 1; }
+[ $# = 2 ] || { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+EDITOR_DIR="$(realpath -- "$1")"
+OUT="$(realpath -m -- "$2")"
+[ -x "$EDITOR_DIR/code-oss" ] || die "Falta o editor compilado em $EDITOR_DIR."
+command -v uv >/dev/null || die "Falta o uv."
+
+VERSION="$(git -C "$ROOT" show HEAD:pyproject.toml | sed -n 's/^version = "\([0-9.]*\)"$/\1/p')"
+read -r EDITOR_VERSION _ < <(git -C "$ROOT" show HEAD:editor/VERSAO)
+[ -n "$VERSION" ] && [ -n "$EDITOR_VERSION" ] || die "Não achei as versões do programa e do editor."
+NAME="workspace-agent-$VERSION"
+FILE="$NAME-linux-x64.tar.gz"
+WORK="$(mktemp -d)"
+trap 'rm -rf -- "$WORK"' EXIT
+TOP="$WORK/$NAME"
+mkdir -p "$TOP" "$OUT"
+
+git -C "$ROOT" archive HEAD -- src editor-extension scripts editor/VERSAO pyproject.toml \
+  docs/design/icone.png docs/design/icone.jpg README.md LICENSE NOTICE | tar -x -C "$TOP"
+# As bibliotecas, com o resumo de cada arquivo: quem instala recebe exatamente estas.
+uv pip compile "$TOP/pyproject.toml" --universal --python-version 3.11 --generate-hashes --no-header --quiet \
+  -o "$TOP/requisitos.txt" >/dev/null
+# O pip que instala as bibliotecas vai junto: o do sistema pode não existir.
+uv run --quiet --no-project --with pip python -m pip download pip --no-deps --quiet --disable-pip-version-check -d "$WORK/pip"
+mv "$WORK"/pip/pip-*.whl "$TOP/pip.whl"
+printf '{\n  "programa": "%s",\n  "editor": "%s"\n}\n' "$VERSION" "$EDITOR_VERSION" > "$TOP/versao.json"
+cp -a "$EDITOR_DIR" "$TOP/VSCode-linux-x64"
+
+tar -C "$WORK" --owner=0 --group=0 --numeric-owner --sort=name -czf "$OUT/$FILE" "$NAME"
+printf '{\n  "programa": "%s",\n  "editor": "%s",\n  "arquivo": "%s",\n  "sha256": "%s"\n}\n' \
+  "$VERSION" "$EDITOR_VERSION" "$FILE" "$(sha256sum "$OUT/$FILE" | cut -d' ' -f1)" > "$OUT/versao.json"
+echo "$OUT/$FILE"

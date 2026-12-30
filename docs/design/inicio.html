@@ -580,6 +580,26 @@
       .cel .versoes b {
         color: #ffffff;
       }
+      .cel .versoes .depois {
+        color: var(--muted);
+      }
+      .cel progress {
+        display: block;
+        width: 100%;
+        height: 4px;
+        border: 0;
+        border-radius: 2px;
+        background: #3c3c3c;
+        appearance: none;
+      }
+      .cel progress::-webkit-progress-bar {
+        border-radius: 2px;
+        background: #3c3c3c;
+      }
+      .cel progress::-webkit-progress-value {
+        border-radius: 2px;
+        background: #0e639c;
+      }
       .cel .notas {
         max-height: 240px;
         overflow: auto;
@@ -2000,7 +2020,10 @@
                     </tr>
                   </table>
                   <button class="interruptor on" type="button"><i></i>Procurar todo dia</button>
-                  <div class="acts"><button class="novo" type="button">O que mudou</button></div>
+                  <div class="acts">
+                    <button class="novo" type="button">O que mudou</button
+                    ><button class="acao" type="button">Atualizar</button>
+                  </div>
                 </section>
                 <section class="work cel">
                   <h2>Extensão do Claude</h2>

@@ -26,4 +26,20 @@ Cada versão publicada traz `versao.json`:
 | `arquivo`  | o nome do arquivo a baixar, na mesma lista |
 | `sha256`   | o resumo desse arquivo                     |
 
+## Preparar ao lado
+
+`scripts/empacotar` junta num arquivo o programa do último commit, o editor pronto, a lista das bibliotecas do Python com o resumo de cada uma e o `pip` que as instala. O `pip` vai junto porque no Ubuntu ele depende de um pacote do sistema.
+
+A preparação corre num processo próprio (`machine/prepare.py`): abrir um espaço fecha o Início, e isso não pode parar o download. Ela escreve em `versoes/`, na pasta de dados:
+
+1. **Baixar**, sem passar do tamanho publicado.
+2. **Conferir** o SHA-256. Se não bater, o arquivo é apagado sem ser aberto.
+3. **Preparar**: extrair, recusando caminho para fora da pasta; instalar as bibliotecas; e ver se o programa e o editor respondem.
+
+A versão só vale com o arquivo `pronta`, o último a ser escrito. Falha ou cancelamento apaga o que ficou pela metade. Medido com o pacote de verdade, sem contar o download: 15 s, 322 MB para baixar e 1,1 GB em disco. As bibliotecas (o `cursor-sdk` é a maior) vêm do PyPI, à parte do pacote.
+
+O editor pronto abre sem o modo de desenvolvimento, e por isso sem portas de depuração.
+
+## A ficha na cópia instalada
+
 A mesma ficha fica na raiz de uma cópia instalada. Sem ela, ou com `.git`, a cópia é de desenvolvimento e não tem botão de atualizar.

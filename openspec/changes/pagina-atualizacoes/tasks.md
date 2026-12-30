@@ -6,16 +6,20 @@
 - [x] 1.2 Editor empacotado: compila no GitHub e abre com tudo funcionando
 - [x] 1.3 Decidir a conferência da versão baixada e a versão do app no contrato
 - [x] 1.4 `code-spec.md`
-- [ ] 1.5 Lançar o editor empacotado: sem modo de desenvolvimento, com perfil do AppArmor no caminho novo e SHA-256 conferido
+- [x] 1.5 Lançar o editor empacotado sem o modo de desenvolvimento
+- [ ] 1.6 Perfil do AppArmor que valha para todas as versões instaladas
 
 ## 2. Versões
 
-- [ ] 2.1 Publicar a primeira versão numerada, com notas
+- [x] 2.1 Pacote com programa e editor (`scripts/empacotar`)
+- [ ] 2.2 Publicar a primeira versão numerada, com notas
 
-## 3. Página
+## 3. Página e troca
 
 - [x] 3.1 Buscar e comparar versões
 - [x] 3.2 Página no Início: o que está instalado, a busca e as notas
-- [ ] 3.3 Preparar ao lado, trocar e voltar
+- [x] 3.3 Baixar, conferir e preparar ao lado
 - [ ] 3.4 Testes de cada cenário e uma atualização de verdade
 - [ ] 3.5 O app do celular diz a versão dele (contrato e `cloud-agent`)
+- [ ] 3.6 Trocar, com volta se a nova não abrir, e só sem run em curso
+- [ ] 3.7 Primeira instalação a partir de uma versão publicada
