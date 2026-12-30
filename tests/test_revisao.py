@@ -4,8 +4,10 @@ import json
 import subprocess
 from pathlib import Path
 
-from workspace_agent.chat import thread_view
+import pytest
+
 from conftest import space_scope
+from workspace_agent.chat import thread_view
 from workspace_agent.domain import Catalog, Folder, KeyGate, RunLine
 from workspace_agent.editor_settings import EditorSettings
 from workspace_agent.folders import Folders
@@ -20,21 +22,18 @@ from workspace_agent.worktrees import Worktrees
 ROOT = Path(__file__).resolve().parents[1]
 CODE = ROOT.parent / "code-oss"
 EXTENSION = ROOT / "editor-extension"
-SHELL_JS = (
-    CODE
-    / "out/vs/workbench/contrib/workspaceAgent/browser/shell.contribution.js"
-).read_text(encoding="utf-8")
-TITLE_JS = (CODE / "out/vs/workbench/browser/parts/titlebar/windowTitle.js").read_text(
-    encoding="utf-8"
-)
-SEARCH_JS = (
-    CODE / "out/vs/workbench/contrib/search/browser/searchQuickAccess.contribution.js"
-).read_text(encoding="utf-8")
-THEME_JS = (CODE / "out/vs/workbench/common/theme.js").read_text(encoding="utf-8")
 PAGE = (EXTENSION / "extensoes.html").read_text(encoding="utf-8")
 CHAT = (EXTENSION / "chat.html").read_text(encoding="utf-8")
 SETTINGS = (EXTENSION / "configuracoes.html").read_text(encoding="utf-8")
 SOURCE = (EXTENSION / "extension.js").read_text(encoding="utf-8")
+
+
+def _compiled(path: str) -> str:
+    """O JavaScript compilado do fork. Num clone sem `../code-oss` compilado, o teste é pulado."""
+    source = CODE / "out/vs/workbench" / path
+    if not source.is_file():
+        pytest.skip("sem o fork compilado em ../code-oss")
+    return source.read_text(encoding="utf-8")
 
 
 class _Gallery:
@@ -115,6 +114,7 @@ def test_checkout_stays_out_of_the_main_folder_until_apply(tmp_path: Path) -> No
 
 
 def test_files_and_source_control_fill_the_half_and_files_open_in_the_viewer() -> None:
+    shell_js = _compiled("contrib/workspaceAgent/browser/shell.contribution.js")
     manifest = json.loads((EXTENSION / "package.json").read_text(encoding="utf-8"))
     rail = [item["id"] for item in manifest["contributes"]["viewsContainers"]["activitybar"]]
     assert "wa-visualizador" in rail
@@ -122,21 +122,21 @@ def test_files_and_source_control_fill_the_half_and_files_open_in_the_viewer() -
     assert not (EXTENSION / "worktree.html").exists()
     assert "workbench.view.scm" in SOURCE
     assert "workbench.view.extension.wa-visualizador" in SOURCE
-    assert 'const SCM = "workbench.view.scm"' in SHELL_JS
-    assert 'const VIEWER = "workbench.view.extension.wa-visualizador"' in SHELL_JS
-    assert "onWillOpenEditor" in SHELL_JS
-    assert "this.layout.setPartHidden(!viewer, Parts.EDITOR_PART)" in SHELL_JS
-    assert "this.layout.setPartHidden(false, Parts.SIDEBAR_PART)" in SHELL_JS
-    assert "markViewerRail" in SHELL_JS
-    assert "placeRail" in SHELL_JS
-    assert "position: fixed" in SHELL_JS
-    assert "justify-content: center" in SHELL_JS
-    assert 'workbench.activityBar.location", "top"' in SHELL_JS
-    assert "wa-viewer-rail" in SHELL_JS
-    assert "width: leftWidth, height: editor.height" in SHELL_JS
+    assert 'const SCM = "workbench.view.scm"' in shell_js
+    assert 'const VIEWER = "workbench.view.extension.wa-visualizador"' in shell_js
+    assert "onWillOpenEditor" in shell_js
+    assert "this.layout.setPartHidden(!viewer, Parts.EDITOR_PART)" in shell_js
+    assert "this.layout.setPartHidden(false, Parts.SIDEBAR_PART)" in shell_js
+    assert "markViewerRail" in shell_js
+    assert "placeRail" in shell_js
+    assert "position: fixed" in shell_js
+    assert "justify-content: center" in shell_js
+    assert 'workbench.activityBar.location", "top"' in shell_js
+    assert "wa-viewer-rail" in shell_js
+    assert "width: leftWidth, height: editor.height" in shell_js
     # placeRail reagenda se o editor ainda não tem largura
-    assert "attempt" in SHELL_JS
-    assert "visibility: visible" in SHELL_JS
+    assert "attempt" in shell_js
+    assert "visibility: visible" in shell_js
     SIDEBAR_JS = (
         CODE / "out/vs/workbench/browser/parts/sidebar/sidebarPart.js"
     ).read_text(encoding="utf-8")
@@ -222,59 +222,67 @@ def test_extension_icon_is_the_open_vsx_image(tmp_path: Path) -> None:
 
 
 def test_title_search_and_folder_path(tmp_path: Path) -> None:
+    search_js = _compiled("contrib/search/browser/searchQuickAccess.contribution.js")
+    title_js = _compiled("browser/parts/titlebar/windowTitle.js")
+    shell_js = _compiled("contrib/workspaceAgent/browser/shell.contribution.js")
     folder = tmp_path / "app"
     folder.mkdir()
     from workspace_agent.domain import Space, scope_of
 
     assert scope_of(Space("app", "App", "ana", (Folder("app", str(folder)),))).main.path == str(folder)
-    assert "Pesquisar arquivos por nome" in SEARCH_JS
-    assert "Search files by name" not in SEARCH_JS
-    decorations = TITLE_JS[TITLE_JS.find("getTitleDecorations") : TITLE_JS.find("updateProperties")]
+    assert "Pesquisar arquivos por nome" in search_js
+    assert "Search files by name" not in search_js
+    decorations = title_js[title_js.find("getTitleDecorations") : title_js.find("updateProperties")]
     assert "isExtensionDevelopment" not in decorations
-    assert 'chat.agentsControl.enabled", "hidden"' in SHELL_JS
+    assert 'chat.agentsControl.enabled", "hidden"' in shell_js
 
 
 def test_shell_boots_with_cover_and_early_settings() -> None:
-    assert "wa-booting" in SHELL_JS
-    assert "beginBootCover" in SHELL_JS
-    assert "endBootCover" in SHELL_JS
-    assert "applySettings" in SHELL_JS
-    assert "WorkbenchPhase.BlockRestore" in SHELL_JS
-    assert "setTimeout(() => this.arrange(), 300)" not in SHELL_JS
-    assert "wa-boot-spin" in SHELL_JS
-    assert "4.5vmin" in SHELL_JS
-    assert "html.wa-booting::after" in SHELL_JS
+    shell_js = _compiled("contrib/workspaceAgent/browser/shell.contribution.js")
+    assert "wa-booting" in shell_js
+    assert "beginBootCover" in shell_js
+    assert "endBootCover" in shell_js
+    assert "applySettings" in shell_js
+    assert "WorkbenchPhase.BlockRestore" in shell_js
+    assert "setTimeout(() => this.arrange(), 300)" not in shell_js
+    assert "wa-boot-spin" in shell_js
+    assert "4.5vmin" in shell_js
+    assert "html.wa-booting::after" in shell_js
 
 
 def test_terminal_tab_stays_open_when_last_instance_closes() -> None:
-    assert 'terminal.integrated.hideOnLastClosed", false' in SHELL_JS
-    assert "ensureTerminalAlive" in SHELL_JS
-    assert "onDidChangeInstances" in SHELL_JS
+    shell_js = _compiled("contrib/workspaceAgent/browser/shell.contribution.js")
+    assert 'terminal.integrated.hideOnLastClosed", false' in shell_js
+    assert "ensureTerminalAlive" in shell_js
+    assert "onDidChangeInstances" in shell_js
     from workspace_agent.copy_store import WINDOW_SETTINGS
 
     assert WINDOW_SETTINGS["terminal.integrated.hideOnLastClosed"] is False
 
 
 def test_native_extensions_view_is_hidden_for_open_vsx() -> None:
-    assert 'const NATIVE_EXTENSIONS = "workbench.view.extensions"' in SHELL_JS
-    assert "hideNativeExtensions" in SHELL_JS
-    assert "workbench.view.extension.wa-extensoes" in SHELL_JS
-    assert "ViewContainerLocation.Panel" in SHELL_JS
+    shell_js = _compiled("contrib/workspaceAgent/browser/shell.contribution.js")
+    assert 'const NATIVE_EXTENSIONS = "workbench.view.extensions"' in shell_js
+    assert "hideNativeExtensions" in shell_js
+    assert "workbench.view.extension.wa-extensoes" in shell_js
+    assert "ViewContainerLocation.Panel" in shell_js
 
 
 def test_rail_pins_respect_saved_order_and_flags() -> None:
-    assert "coreInsertIndex" in SHELL_JS
+    shell_js = _compiled("contrib/workspaceAgent/browser/shell.contribution.js")
+    assert "coreInsertIndex" in shell_js
     # Não força mais todos os itens como pinned:true na montagem da lista.
-    assert "pinned: true,\n      visible: true,\n      order: index" not in SHELL_JS
+    assert "pinned: true,\n      visible: true,\n      order: index" not in shell_js
     # O item gravado passa inteiro: ordem, oculto e o que ainda não foi registrado.
-    assert "const rail = stored.filter(" in SHELL_JS
+    assert "const rail = stored.filter(" in shell_js
 
 
 def test_ctrl_plus_minus_use_workbench_ui_zoom() -> None:
+    shell_js = _compiled("contrib/workspaceAgent/browser/shell.contribution.js")
     """Ctrl+/− devem seguir o Cursor/VS Code: zoom de UI, não redimensionar a janela."""
-    assert "workspaceAgent.zoomIn" not in SHELL_JS
-    assert "positionWindow" not in SHELL_JS
-    assert "applyWindowZoom" not in SHELL_JS
+    assert "workspaceAgent.zoomIn" not in shell_js
+    assert "positionWindow" not in shell_js
+    assert "applyWindowZoom" not in shell_js
     actions = (
         CODE / "src/vs/workbench/electron-browser/actions/windowActions.ts"
     ).read_text(encoding="utf-8")
@@ -299,12 +307,14 @@ def test_logs_list_the_newest_first_without_secrets() -> None:
 
 
 def test_status_bar_is_blue_and_problems_open_on_the_left() -> None:
-    assert '"statusBar.noFolderBackground"' in THEME_JS
-    start = THEME_JS.find("statusBar.noFolderBackground")
-    assert "#007ACC" in THEME_JS[start : start + 120]
-    assert "#68217A" not in THEME_JS[start : start + 120]
-    assert "id === PROBLEMS" in SHELL_JS
-    assert "ViewContainerLocation.Sidebar" in SHELL_JS
+    theme_js = _compiled("common/theme.js")
+    shell_js = _compiled("contrib/workspaceAgent/browser/shell.contribution.js")
+    assert '"statusBar.noFolderBackground"' in theme_js
+    start = theme_js.find("statusBar.noFolderBackground")
+    assert "#007ACC" in theme_js[start : start + 120]
+    assert "#68217A" not in theme_js[start : start + 120]
+    assert "id === PROBLEMS" in shell_js
+    assert "ViewContainerLocation.Sidebar" in shell_js
     shell = json.loads((EXTENSION / "shell.json").read_text(encoding="utf-8"))
     assert shell["statusPx"] == 22
     assert shell["statusColor"] == "#007ACC"
@@ -341,10 +351,11 @@ def test_modes_stay_closed_and_the_thread_shows_the_drawing_types() -> None:
 
 
 def test_editor_bar_has_open_changes_without_the_collapse() -> None:
-    assert "workspaceAgent.openChanges" in SHELL_JS
-    assert "Open Changes" in SHELL_JS
-    assert "workspaceAgent.toggleFilesTree" not in SHELL_JS
-    assert "workspaceAgent.filesTreeWidth" not in SHELL_JS
+    shell_js = _compiled("contrib/workspaceAgent/browser/shell.contribution.js")
+    assert "workspaceAgent.openChanges" in shell_js
+    assert "Open Changes" in shell_js
+    assert "workspaceAgent.toggleFilesTree" not in shell_js
+    assert "workspaceAgent.filesTreeWidth" not in shell_js
 
 
 def test_account_detail_has_the_key_block_without_the_key(tmp_path: Path) -> None:
@@ -451,14 +462,15 @@ def test_window_settings_keep_the_user_watcher_exclude(tmp_path: Path) -> None:
 
 
 def test_shell_trims_titles_files_and_status_bar() -> None:
-    assert "wa-untitled" in SHELL_JS
-    assert ".part.auxiliarybar > .title" in SHELL_JS
-    assert ".part.sidebar.wa-untitled > .title" in SHELL_JS
+    shell_js = _compiled("contrib/workspaceAgent/browser/shell.contribution.js")
+    assert "wa-untitled" in shell_js
+    assert ".part.auxiliarybar > .title" in shell_js
+    assert ".part.sidebar.wa-untitled > .title" in shell_js
     aux = (CODE / "out/vs/workbench/browser/parts/auxiliarybar/auxiliaryBarPart.js").read_text(encoding="utf-8")
     assert "titleHeight: () => 0" in aux
-    assert '"outline"' in SHELL_JS and '"timeline"' in SHELL_JS
+    assert '"outline"' in shell_js and '"timeline"' in shell_js
     for entry in ("status.host", "chat.statusBarEntry", "status.windowZoom", "status.notifications"):
-        assert entry in SHELL_JS
+        assert entry in shell_js
     assert "Pedido</label>" in CHAT and 'class="off"' in CHAT
     assert ".codehead" in CHAT
 
@@ -619,7 +631,7 @@ def test_usage_loads_in_the_background_and_the_detail_shows_it(tmp_path: Path) -
 
 
 def test_saved_color_theme_wins_over_the_extension_under_development() -> None:
-    service = (CODE / "out/vs/workbench/services/themes/browser/workbenchThemeService.js").read_text(encoding="utf-8")
+    service = _compiled("services/themes/browser/workbenchThemeService.js")
     start = service.find("const initializeColorTheme = async")
     block = service[start : service.find("const initializeFileIconTheme", start)]
     assert start >= 0

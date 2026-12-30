@@ -359,17 +359,20 @@ def test_12_5_run_gets_only_enabled_servers_of_active_account(tmp_path: Path) ->
     put_account(tmp_path / "accounts.json", "pessoal", "Ana", None, "crsr")
     document = {
         "servers": [
-            {"account": "pessoal", "name": "Ligado", "enabled": True, "command": "echo", "args": [], "secret": "x"},
-            {"account": "pessoal", "name": "Desligado", "enabled": False, "command": "echo", "args": []},
+            {"account": "pessoal", "name": "Ligado", "enabled": True, "command": "comando-ligado", "args": [], "secret": "segredo-ligado"},
+            {"account": "pessoal", "name": "Desligado", "enabled": False, "command": "comando-desligado", "args": []},
             {"account": "empresa", "name": "Outro", "enabled": True, "url": "https://mcp.example", "secret": "y"},
         ],
         "plugins": [],
     }
     (tmp_path / "mcp.json").write_text(json.dumps(document), encoding="utf-8")
     board, _folders, _phone = _settings(tmp_path)
-    assert set(board.servers_for_run("pessoal")) == {"Ligado"}
-    assert "echo" not in json.dumps(board.servers_for_run("pessoal"))
-    assert "x" not in json.dumps(board.servers_for_run("pessoal"))
+    sent = board.servers_for_run("pessoal")
+    assert set(sent) == {"Ligado"}
+    assert sent["Ligado"]["command"] == "comando-ligado"
+    # O segredo é do servidor por endereço; o de comando não o recebe.
+    for absent in ("comando-desligado", "mcp.example", "segredo-ligado"):
+        assert absent not in json.dumps(sent)
     assert servers_for_run(document, "empresa")[0]["name"] == "Outro"
     assert run_servers(document, "empresa") == {
         "Outro": {"type": "http", "url": "https://mcp.example", "headers": {"Authorization": "Bearer y"}}

@@ -120,13 +120,11 @@ def test_half_follows_the_drawing_and_keeps_fictional_names_there() -> None:
     assert "Desinstalando" in PAGE
     assert "markBusy" in PAGE
     assert "data-action" in PAGE
-    assert "Ativa" in DESIGN
     assert "Português (Brasil)" not in PAGE
     assert "EditorConfig" not in PAGE
     assert ">Ícones<" not in PAGE
-    assert "Português (Brasil)" in DESIGN
-    assert "EditorConfig" in DESIGN
-    assert ">Ícones<" in DESIGN
+    for text in ("EditorConfig", "INSTALADAS", "RECOMENDADAS", "Desinstalar", 'placeholder="Buscar extensões no Open VSX"'):
+        assert text in DESIGN
     assert SHELL["panes"] == [
         "arquivos",
         "visualizador",

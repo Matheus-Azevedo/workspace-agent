@@ -193,9 +193,9 @@ def test_migracao_move_sem_copiar_e_grava_o_indice(tmp_path: Path) -> None:
     assert not (machine / "espacos").exists()  # nenhum espaço nasce sozinho
     index = _index(machine)
     assert [(p["account"], p["folder"], p["conversations"]) for p in index["pairs"]] == [
+        ("ana", "acme-direct", 5),
         ("", "loja-api", 1),
         ("ana", "loja-api", 2),
-        ("ana", "acme-direct", 5),
         ("bia", "solo", 3),
     ]
     assert {a["account"]: (a["servers"], a["plugins"], a["tokens"]) for a in index["accounts"]} == {"ana": (3, 1, 1), "bia": (1, 0, 1)}

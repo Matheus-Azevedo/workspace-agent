@@ -423,6 +423,10 @@ const Module = require("module");
 const path = require("path");
 const spawned = [];
 const load = Module._load;
+// O `.venv` da cópia pode não existir (CI): só interessa o que a extensão mandaria subir.
+const fs = require("fs");
+const exists = fs.existsSync;
+fs.existsSync = (file) => String(file).endsWith(path.join(".venv", "bin", "python")) || exists(file);
 Module._load = function (request, parent, isMain) {
   if (request === "vscode") return {};
   if (request === "child_process") {

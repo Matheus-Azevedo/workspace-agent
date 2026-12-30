@@ -11,6 +11,8 @@ import socket
 from pathlib import Path
 from urllib.parse import urlencode
 
+import pytest
+
 from conftest import CREDENTIAL, saved_text
 from test_espacos import _close, _done_port, _machine, _open_space, _space, _until
 from workspace_agent.spaces import space_dir
@@ -95,7 +97,7 @@ def _extension_asks_to_stop(editor: Path) -> None:
     assert 'Authorization: "Bearer " + credential' in text
     node = shutil.which("node")
     if node is None:
-        return
+        pytest.skip("sem node no PATH")
     subprocess.run([node, "-e", STOP_PROBE, str(source), str(editor)], check=True, timeout=30, capture_output=True)
 
 
