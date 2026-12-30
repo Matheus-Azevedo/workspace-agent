@@ -14,7 +14,8 @@ Use [Report a vulnerability](https://github.com/Matheus-Azevedo/workspace-agent/
 ## O que ele não protege
 
 - **O agente roda comandos com a sua permissão.** Quem tem o segredo do celular consegue pedir isso ao agente. Trate o segredo como uma senha do computador.
-- **O editor roda em modo de desenvolvimento**, com portas de depuração em `127.0.0.1` que outros programas deste computador alcançam. No Ubuntu, sem o perfil que o instalador grava, ele também pode abrir sem a sandbox do Electron. Abra só projetos em que confia.
+- **O editor abre o que você mandar.** Abra só projetos em que confia. No Ubuntu, sem o perfil que o instalador grava, ele pode abrir sem a sandbox do Electron.
+- **Na instalação pelo código, o editor roda em modo de desenvolvimento**, com portas de depuração em `127.0.0.1` que outros programas deste computador alcançam. A versão pronta não abre essas portas.
 - **O guia escuta a rede local na porta 8765.** Em rede que não é sua, prefira o cabo.
 - **O túnel passa pela Cloudflare**, que consegue ver o conteúdo. Desligue quando não usar.
 - **O `cloudflared` instalado pela tela** vem do endereço oficial por HTTPS, sem conferência de assinatura.
