@@ -476,6 +476,8 @@ LOBBY_SETTINGS: dict[str, object] = {
     "workbench.statusBar.visible": False,
     "window.commandCenter": False,
     "workbench.editor.showTabs": "none",
+    # Sem abas, os botões do editor (dividir, fechar, mais ações) iriam para a barra de título.
+    "workbench.editor.editorActionsLocation": "hidden",
     "workbench.secondarySideBar.defaultVisibility": "hidden",
     "window.title": "Início — workspace-agent",
     # Vale enquanto não há janela gravada; depois disso quem maximiza é `_maximize_lobby`.

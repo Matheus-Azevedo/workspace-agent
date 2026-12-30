@@ -837,6 +837,7 @@ def test_espaco_lancador_geral(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
         settings = json.loads((machine / "inicio" / "editor" / "User" / "settings.json").read_text(encoding="utf-8"))
         assert settings["workbench.activityBar.location"] == "hidden"
         assert settings["workbench.statusBar.visible"] is False
+        assert settings["workbench.editor.editorActionsLocation"] == "hidden"
         with pytest.raises(SpaceBusy):
             start_lobby(root=machine, launch=launches, which=lambda _name: None)
         assert len(launches.calls) == 1
