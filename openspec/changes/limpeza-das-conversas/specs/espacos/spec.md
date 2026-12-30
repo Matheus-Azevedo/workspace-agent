@@ -33,3 +33,17 @@ A limpeza SHALL vir desligada. Com `conversasDias` de 1 a 3650 em `guia.json`, c
 
 - **WHEN** o guia faz a limpeza com o espaço aberto
 - **THEN** ele não mexe nesse espaço
+
+### Requirement: Prazo no Início
+
+A página Espaços SHALL mostrar o prazo das conversas antigas e SHALL oferecer guardar sempre, 7, 15, 30, 60 e 90 dias. Ligar a limpeza ou encurtar o prazo SHALL pedir confirmação com o número de conversas que já passaram dele, do Cursor e do Claude. Aumentar o prazo ou voltar a guardar sempre SHALL valer sem perguntar. Voltar a guardar sempre SHALL tirar das contas Claude só o prazo que o guia pôs. Com o guia fora do ar, a opção SHALL NOT aparecer.
+
+#### Scenario: Encurtar o prazo
+
+- **WHEN** a pessoa escolhe um prazo menor que o atual
+- **THEN** nada é apagado até ela confirmar, e a pergunta diz quantas conversas saem
+
+#### Scenario: Guardar sempre
+
+- **WHEN** a pessoa escolhe guardar sempre
+- **THEN** a limpeza para, e um prazo que ela mesma pôs no Claude continua

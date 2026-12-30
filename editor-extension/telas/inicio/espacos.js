@@ -15,7 +15,63 @@ function lista() {
     '<div class="grade">' +
     rows.map(linha).join("") +
     "</div>" +
+    limpeza() +
     migracao()
+  );
+}
+
+const PRAZOS = [
+  [0, "Guardar sempre"],
+  [7, "Apagar após 7 dias"],
+  [15, "Apagar após 15 dias"],
+  [30, "Apagar após 30 dias"],
+  [60, "Apagar após 60 dias"],
+  [90, "Apagar após 90 dias"],
+];
+
+// O guia é quem limpa. Fora do ar, ou de antes desta versão, a linha não aparece.
+function limpeza() {
+  const now = (doc.celular || {}).retention;
+  if (typeof now !== "number") return "";
+  const list = PRAZOS.some((item) => item[0] === now)
+    ? PRAZOS
+    : [...PRAZOS, [now, "Apagar após " + now + " dias"]];
+  return (
+    '<section class="vazio" id="limpeza"><div><b>Conversas antigas</b><p class="hint">' +
+    (now
+      ? "Conversa sem atividade há mais de " + now + " dias é apagada sozinha, em todos os espaços."
+      : "Nenhuma conversa é apagada por aqui. O Claude apaga as dele pelo prazo próprio, que costuma ser de 30 dias.") +
+    '</p></div><select id="prazo" aria-label="Prazo das conversas antigas">' +
+    list
+      .map(
+        (item) =>
+          '<option value="' +
+          item[0] +
+          '"' +
+          (item[0] === now ? " selected" : "") +
+          ">" +
+          esc(item[1]) +
+          "</option>",
+      )
+      .join("") +
+    "</select></section>"
+  );
+}
+
+function confirmarLimpeza() {
+  const count = view.count;
+  return (
+    '<div class="dialogo"><h2>Apagar conversas paradas há mais de ' +
+    esc(view.days) +
+    ' dias?</h2><p class="hint" style="margin-top:8px">' +
+    (count
+      ? count === 1
+        ? "1 conversa já passou desse prazo e será apagada."
+        : esc(count) + " conversas já passaram desse prazo e serão apagadas."
+      : "Nenhuma conversa passou desse prazo ainda.") +
+    ' Daqui em diante, a limpeza é automática e não pergunta de novo.</p><p class="hint" style="margin-top:8px">Vale para todos os espaços. Espaço aberto limpa quando for aberto de novo. Não dá para desfazer.</p>' +
+    '<div class="acts"><button class="novo" type="button" id="cancelar">Cancelar</button>' +
+    '<button class="fechar" type="button" id="confirmar-limpeza">Apagar e ligar</button></div></div>'
   );
 }
 

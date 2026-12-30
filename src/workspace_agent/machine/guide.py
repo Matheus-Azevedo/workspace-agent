@@ -17,6 +17,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
@@ -75,6 +76,8 @@ NO_HOME = "O endereço da casa não está disponível."
 SECRET_HINT = "O segredo vale para todos os espaços. Ele não é a chave da plataforma."
 START_LIMIT = 10.0
 TIDY_EVERY = 6 * 3600.0
+# Dias sem atividade; 0 guarda sempre.
+RETENTION_CHOICES = (0, 7, 15, 30, 60, 90)
 FORWARD_TIMEOUT = 30.0
 # Menor que o prazo do `GuideLink`, para a falha voltar com texto.
 TEST_TIMEOUT = 8.0
@@ -539,6 +542,17 @@ class GuideRoutes:
             found[agent] = {**_described(merged), "open": window and merged.get("open") is not False}
         return found
 
+    def old_conversations(self, days: int) -> int:
+        """Quantas conversas, do Cursor e do Claude, já passam do prazo."""
+        limit = datetime.now(timezone.utc) - timedelta(days=days)
+        count = 0
+        for item in json.loads(self._conversations()[1])["conversations"]:
+            try:
+                count += item.get("status") != "running" and datetime.fromisoformat(item["updatedAt"]) < limit
+            except (KeyError, TypeError, ValueError):
+                continue
+        return count
+
     def _conversations(self) -> Reply:
         rows: list[dict[str, object]] = []
         for space, listed in self._collect():
@@ -881,6 +895,33 @@ class Guide:
             raise
         return self
 
+    def _set_retention(self, days: object, confirmed: bool) -> dict[str, int] | None:
+        """Muda o prazo das conversas. Um prazo que passa a apagar mais pede confirmação, com a conta do que sai."""
+        if not isinstance(days, int) or isinstance(days, bool) or days not in RETENTION_CHOICES:
+            self.toast = {"text": "Esse prazo não está na lista.", "error": True}
+            return None
+        before = retention.retention_days(self.root)
+        if days == (before or 0):
+            return None
+        if days and (before is None or days < before) and not confirmed:
+            return {"days": days, "count": self.routes.old_conversations(days)}
+        self.state.update(conversasDias=days or None)
+        for folder in self._claude_accounts():
+            retention.set_claude_days(folder, days or None, before)
+        if not days:
+            self._announce("Limpeza das conversas desligada.", "Conversas")
+            return None
+        gone = self.tidy_conversations()
+        done = f" {gone} apagada{'s' if gone != 1 else ''} agora." if gone else ""
+        self._announce(f"Conversas paradas há mais de {days} dias passam a ser apagadas.{done}", "Conversas")
+        return None
+
+    def _claude_accounts(self) -> list[Path]:
+        accounts = self.root / CONFIG_ROOT
+        if not accounts.is_dir() or accounts.is_symlink():
+            return []
+        return [folder for folder in accounts.iterdir() if folder.is_dir() and not folder.is_symlink()]
+
     def _keep_tidy(self) -> None:
         """A limpeza das conversas antigas, na subida e a cada 6 horas."""
         while not self._down:
@@ -896,11 +937,8 @@ class Guide:
         days = retention.retention_days(self.root)
         if days is None:
             return 0
-        accounts = self.root / CONFIG_ROOT
-        if accounts.is_dir() and not accounts.is_symlink():
-            for folder in accounts.iterdir():
-                if folder.is_dir() and not folder.is_symlink():
-                    retention.set_claude_days(folder, days)
+        for folder in self._claude_accounts():
+            retention.set_claude_days(folder, days)
         total = 0
         for space in spaces.list_spaces(self.root):
             folder = spaces.space_dir(self.root, space.id)
@@ -1007,6 +1045,7 @@ class Guide:
             "cloudflaredText": CLOUDFLARED_COPY,
             "autostart": autostart_path().is_file(),
             "claudePhone": spaces.claude_phone_on(self.root),
+            "retention": retention.retention_days(self.root) or 0,
             "toast": toast,
         }
 
@@ -1054,6 +1093,10 @@ class Guide:
             else:
                 self.state.update(claudeNoCelular=True)
                 self._announce("Claude pelo celular ligado.", "Celular")
+        elif kind == "retention":
+            ask = self._set_retention(action.get("days"), action.get("confirm") is True)
+            if ask is not None:
+                return {**self.celular_document(), "retentionAsk": ask}
         elif kind == "stopGuide":
             if action.get("confirm") is not True:
                 self.toast = {"text": "Confirme para encerrar o guia.", "error": False}

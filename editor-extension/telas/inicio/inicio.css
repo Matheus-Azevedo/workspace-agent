@@ -111,6 +111,7 @@ p {
 #dados-antigos {
   margin-top: 28px;
 }
+#limpeza.vazio,
 #dados-antigos.vazio {
   display: flex;
   align-items: center;
@@ -118,6 +119,18 @@ p {
   gap: 14px;
   margin-top: 20px;
 }
+#limpeza.vazio select {
+  flex: none;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid #454545;
+  border-radius: 8px;
+  background: #3c3c3c;
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+}
+#limpeza.vazio .hint,
 #dados-antigos.vazio .hint {
   margin: 0;
 }

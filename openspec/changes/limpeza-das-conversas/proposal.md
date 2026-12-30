@@ -8,7 +8,7 @@ Conversas velhas se acumulam na lista, no computador e no celular. E, nos espaç
 
 - Cada conversa do Cursor guarda a data da última mudança. As de antes desta versão recebem a data do arquivo do próprio Cursor.
 - Regravar o mesmo conteúdo não toca o arquivo nem a data.
-- `conversasDias` em `guia.json` liga a limpeza: conversa parada há mais dias que isso é apagada, sem perguntar. Vem desligada.
+- Em Espaços, no Início, **Conversas antigas** escolhe o prazo: guardar sempre, 7, 15, 30, 60 ou 90 dias. Vem em guardar sempre. Encurtar o prazo mostra quantas conversas saem e pede confirmação; depois a limpeza não pergunta mais. O valor fica em `conversasDias`, no `guia.json`.
 - Nas contas Claude do workspace-agent, o mesmo prazo vai para a limpeza do próprio Claude (`cleanupPeriodDays`).
 
 ## Capacidades
@@ -17,5 +17,4 @@ Conversas velhas se acumulam na lista, no computador e no celular. E, nos espaç
 
 ## Fora desta change
 
-- Controle na tela do Início para escolher o prazo.
 - A pasta `~/.claude` da conta padrão e os arquivos do Cursor em `~/.cursor`.

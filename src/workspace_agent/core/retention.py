@@ -98,8 +98,11 @@ def has_old(space_dir: Path, days: int, *, now: datetime | None = None, home: Pa
     return False
 
 
-def set_claude_days(config_dir: Path, days: int) -> bool:
-    """Põe o prazo nas configurações do Claude de uma conta do workspace-agent. O resto do arquivo fica como está."""
+def set_claude_days(config_dir: Path, days: int | None, before: int | None = None) -> bool:
+    """Põe o prazo nas configurações do Claude de uma conta do workspace-agent. O resto do arquivo fica como está.
+
+    Com `days` vazio, tira o prazo que este programa pôs (`before`); um que a pessoa escolheu lá fica.
+    """
     path = config_dir / "settings.json"
     try:
         found = json.loads(path.read_text(encoding="utf-8"))
@@ -109,7 +112,10 @@ def set_claude_days(config_dir: Path, days: int) -> bool:
         return False
     if not isinstance(found, dict) or found.get(CLAUDE_DAYS) == days:
         return False
-    raw = (json.dumps({**found, CLAUDE_DAYS: days}, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    if days is None and (before is None or found.get(CLAUDE_DAYS) != before):
+        return False
+    kept = {key: value for key, value in found.items() if key != CLAUDE_DAYS}
+    raw = (json.dumps({**kept, **({CLAUDE_DAYS: days} if days is not None else {})}, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     _replace(path, raw)
     return True
 

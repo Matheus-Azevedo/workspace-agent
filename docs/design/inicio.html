@@ -782,6 +782,13 @@
       .api-det small {
         margin-top: 6px;
       }
+      .limpeza {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        margin-top: 20px;
+      }
     </style>
   </head>
   <body>
@@ -908,6 +915,24 @@
                   </div>
                 </div>
               </div>
+              <!-- Encurtar o prazo pergunta antes: "Apagar conversas paradas há mais de 15 dias?", com quantas saem. -->
+              <section class="vazio limpeza">
+                <div>
+                  <b>Conversas antigas</b>
+                  <p class="hint">
+                    Conversa sem atividade há mais de 15 dias é apagada sozinha, em todos os
+                    espaços.
+                  </p>
+                </div>
+                <select aria-label="Prazo das conversas antigas">
+                  <option>Guardar sempre</option>
+                  <option>Apagar após 7 dias</option>
+                  <option selected>Apagar após 15 dias</option>
+                  <option>Apagar após 30 dias</option>
+                  <option>Apagar após 60 dias</option>
+                  <option>Apagar após 90 dias</option>
+                </select>
+              </section>
             </div>
           </div>
         </div>

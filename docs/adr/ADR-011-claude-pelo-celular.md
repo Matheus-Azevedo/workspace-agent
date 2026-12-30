@@ -21,9 +21,12 @@ O [ADR-007](ADR-007-extensao-claude.md) deixou o espaço Claude só de leitura n
 
 - O formato `stream-json` da extensão pode mudar. A ponte repassa o que não conhece: o envio pelo celular falha, e a janela continua.
 - A janela não mostra ao vivo a run que o celular começou com a conversa fechada. Abrir a conversa depois traz tudo.
-- As regras da Anthropic não dizem se este uso é permitido. A função só é divulgada depois da resposta dela.
+- As regras públicas da Anthropic, lidas em 2026-12-30, não respondem a este caso e pesam contra divulgar a função. A favor: a pessoa pode entrar com a própria assinatura no programa do Claude Code sem mudança, e esta função não o muda nem toca na credencial. Contra: ferramenta de terceiros, inclusive de código aberto, deve usar chave de API; quem desenvolve não pode encaminhar pedidos pela assinatura dos usuários; e o acesso automático exige chave ou permissão explícita. Nenhuma página diz em qual dos dois lados cai abrir o programa no computador da própria pessoa.
+- A função continua desligada de fábrica, com aviso, e só é divulgada com a autorização da Anthropic, que atende essa dúvida pelo contato de vendas.
 
 ## Referências
 
 - [Regras de uso do Claude Code](https://code.claude.com/docs/en/legal-and-compliance)
+- [Entrar na conta do Claude](https://support.claude.com/en/articles/13189465-logging-in-to-your-claude-account)
+- [Termos para pessoas físicas](https://www.anthropic.com/legal/consumer-terms)
 - `openspec/changes/claude-no-celular/`

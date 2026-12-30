@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import hashlib
 import http.client
 import json
@@ -10,6 +11,7 @@ import socket
 import ssl
 import threading
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -72,6 +74,16 @@ def test_v1_devolve_o_mesmo_corpo_e_o_erro_em_json(guide) -> None:
     assert _send(guide, "GET", "/v1/v1/pastas")[0] == 404
 
 
+@pytest.fixture
+def sem_coleta() -> Iterator[None]:
+    """O corpo com 100 mil níveis esgota a pilha. Uma coleta nesse instante faria falhar o fim de objetos de outros testes."""
+    gc.collect()
+    gc.disable()
+    yield
+    gc.enable()
+
+
+@pytest.mark.usefixtures("sem_coleta")
 @pytest.mark.parametrize("prefix", ["", "/v1"])
 def test_rota_metodo_e_corpo_invalidos(guide, prefix: str) -> None:
     assert _send(guide, "GET", f"{prefix}/outra")[0] == 404

@@ -96,6 +96,8 @@ window.addEventListener("message", (event) => {
     addKind = "default";
   }
   const stay = wasPick || doc.refused || (doc.notice && doc.notice.kind === "falha");
+  const ask = (doc.celular || {}).retentionAsk;
+  if (ask) view = { kind: "retention", days: ask.days, count: ask.count };
   if (doc.confirmAccount) {
     view = { kind: "confirmAccount", ...doc.confirmAccount };
     doc.notice = null;
@@ -140,6 +142,7 @@ function draw() {
   else if (view.kind === "replaceSecret") html += gerarOutro();
   else if (view.kind === "stopGuide") html += encerrarGuia();
   else if (view.kind === "claudePhone") html += ligarClaude();
+  else if (view.kind === "retention") html += confirmarLimpeza();
   else if (view.kind === "installComputer") html += instalarComputador();
   else if (view.kind === "tunnelInstall") html += instalarCloudflared();
   else if (page === "Contas") html += contas();
@@ -332,6 +335,17 @@ function ligar() {
   on("confirmar-encerrar", () => {
     view = { kind: "list" };
     post({ action: "stopGuide", confirm: true });
+  });
+  const prazo = document.getElementById("prazo");
+  if (prazo)
+    prazo.addEventListener("change", () => {
+      prazo.disabled = true;
+      post({ action: "retention", days: Number(prazo.value) });
+    });
+  on("confirmar-limpeza", () => {
+    const days = view.days;
+    view = { kind: "list" };
+    post({ action: "retention", days, confirm: true });
   });
   on("confirmar-claude", () => {
     view = { kind: "list" };

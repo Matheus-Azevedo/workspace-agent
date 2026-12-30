@@ -138,3 +138,46 @@ def test_guia_limpa_o_espaco_fechado_e_pula_o_aberto(tmp_path: Path) -> None:
     finally:
         lock.release()
         guide.stop()
+
+
+def test_inicio_muda_o_prazo_e_pede_confirmacao(tmp_path: Path) -> None:
+    from test_espacos import _machine, _space
+    from test_guia import _guide
+
+    machine = _machine(tmp_path)
+    acme = _space(machine, "workspace-acme", "ana", "acme-direct")
+    config = machine / "contas-claude" / "ana"
+    config.mkdir(parents=True)
+    fresh = datetime.now(timezone.utc) - timedelta(days=20)
+    _store(
+        space_dir(machine, acme.id),
+        {"agentId": "velha", "updatedAt": "2020-01-01T00:00:00+00:00"},
+        {"agentId": "de-20-dias", "updatedAt": fresh.isoformat()},
+    )
+    guide = _guide(machine)
+    folder = space_dir(machine, acme.id)
+    try:
+        assert guide.celular_document()["retention"] == 0
+        asked = guide.act({"action": "retention", "days": 30})
+        assert asked["retentionAsk"] == {"days": 30, "count": 1}
+        assert asked["retention"] == 0 and len(_ids(folder)) == 2
+        done = guide.act({"action": "retention", "days": 30, "confirm": True})
+        assert done["retention"] == 30 and "1 apagada agora." in done["toast"]["text"]
+        assert _ids(folder) == ["de-20-dias"]
+        # Aumentar o prazo não apaga nada: não pergunta.
+        assert guide.act({"action": "retention", "days": 60})["retention"] == 60
+        assert "retentionAsk" in guide.act({"action": "retention", "days": 15})
+        for wrong in (1, -1, True, "15", None):
+            assert guide.act({"action": "retention", "days": wrong})["retention"] == 60
+        assert json.loads((config / "settings.json").read_text(encoding="utf-8")) == {"cleanupPeriodDays": 60}
+        assert guide.act({"action": "retention", "days": 0})["retention"] == 0
+        assert json.loads((config / "settings.json").read_text(encoding="utf-8")) == {}
+        assert _ids(folder) == ["de-20-dias"]
+    finally:
+        guide.stop()
+
+
+def test_desligar_mantem_o_prazo_que_a_pessoa_pos_no_claude(tmp_path: Path) -> None:
+    (tmp_path / "settings.json").write_text('{"cleanupPeriodDays": 365}', encoding="utf-8")
+    assert not retention.set_claude_days(tmp_path, None, 15)
+    assert json.loads((tmp_path / "settings.json").read_text(encoding="utf-8")) == {"cleanupPeriodDays": 365}

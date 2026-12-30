@@ -98,7 +98,7 @@ HEADLESS = "Sem janela, atendendo o celular"
 # Quanto o Início espera o lock de um espaço que ele mandou encerrar.
 STOP_WAIT = 3.0
 # As ações da seção Celular: o Início as entrega ao guia, que é o dono do segredo e do túnel.
-GUIDE_ACTIONS = ("replaceSecret", "tunnelOn", "tunnelOff", "tunnelCheck", "tunnelInstall", "autostart", "claudePhone", "stopGuide")
+GUIDE_ACTIONS = ("replaceSecret", "tunnelOn", "tunnelOff", "tunnelCheck", "tunnelInstall", "autostart", "claudePhone", "retention", "stopGuide")
 API_ACTIONS = ("api", "apiClear", "apiTest")
 UPDATE_ACTIONS = ("updates", "updatesSearch", "updatesDaily", "updatesPrepare", "updatesCancel", "updatesSwitch")
 GUIDE_OLD = "O guia no ar é anterior a esta página. Em Celular, encerre o guia e suba de novo, sem run em curso."
