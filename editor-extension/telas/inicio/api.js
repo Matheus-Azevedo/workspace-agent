@@ -21,6 +21,22 @@ function retorno(status, failed) {
   return '<span class="retorno' + (failed ? " falha" : "") + '">' + esc(status) + "</span>";
 }
 
+function etiqueta(name) {
+  return '<span class="agente">' + esc(name) + "</span>";
+}
+
+// Um guia anterior aos grupos não os manda: a lista sai corrida, como antes.
+function grupoApi(item, before) {
+  if (!item.group || (before && before.group === item.group)) return "";
+  return (
+    '<tr class="api-grupo"><th colspan="4" scope="colgroup"><div><span>' +
+    esc(item.group) +
+    '</span><span class="agentes">' +
+    (item.agents || []).map(etiqueta).join("") +
+    "</span></div></th></tr>"
+  );
+}
+
 function cartaoApi(title, value, note, dot, id) {
   return (
     '<div class="work"><small>' +
@@ -122,6 +138,7 @@ function paginaApi() {
         (item.count > 1 ? '<span class="tag">' + esc(item.count) + "×</span>" : "") +
         "</td><td>" +
         esc(item.space || "–") +
+        (item.agent ? etiqueta(item.agent) : "") +
         "</td><td>" +
         esc(item.origin) +
         "</td><td>" +
@@ -143,7 +160,8 @@ function paginaApi() {
     "</div>";
   const routes = (api.routes || [])
     .map(
-      (item) =>
+      (item, index, all) =>
+        grupoApi(item, all[index - 1]) +
         "<tr><td>" +
         metodo(item.method) +
         "</td><td>" +

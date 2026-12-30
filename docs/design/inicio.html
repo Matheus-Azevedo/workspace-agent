@@ -699,6 +699,34 @@
       .api-tab td:last-child {
         text-align: right;
       }
+      .api-rotas small {
+        font-size: 11px;
+        overflow-wrap: anywhere;
+        white-space: normal;
+      }
+      .api-rotas .api-grupo th {
+        padding-top: 14px;
+        color: var(--fg);
+        font-weight: 600;
+        text-align: left;
+      }
+      .api-grupo div {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .agente {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 0 6px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 400;
+        white-space: nowrap;
+      }
       .api-tab .api-abre td {
         padding: 8px 0;
         text-align: left;
@@ -1782,12 +1810,13 @@
             O que o celular pede ao guia e o que ele responde. A lista fica só na memória do guia,
             com os últimos 200, e recomeça quando ele sobe. A rota aparece sem os ids; o pedido, a
             resposta do agente, o segredo e o endereço do túnel não aparecem. Consultas iguais em
-            sequência viram uma linha com o contador. Clicar numa linha mostra o motivo da falha.
-            Testar existe só nas quatro consultas e não abre um espaço fechado. Com o guia fora do
-            ar, a página mostra o aviso e Subir o guia; com um guia anterior a ela, pede para
-            encerrar e subir o guia em Celular. A página cabe na janela: as duas listas rolam dentro
-            do cartão, com o cabeçalho parado. Em janela estreita, elas ficam uma embaixo da outra e
-            a página rola.
+            sequência viram uma linha com o contador. Clicar numa linha mostra o motivo da falha. As
+            rotas vêm agrupadas por assunto, e a etiqueta do grupo diz para qual agente ele vale. Em
+            Pedidos recentes, a etiqueta diz o agente do espaço. Testar existe só nas quatro
+            consultas e não abre um espaço fechado. Com o guia fora do ar, a página mostra o aviso e
+            Subir o guia; com um guia anterior a ela, pede para encerrar e subir o guia em Celular.
+            A página cabe na janela: as duas listas rolam dentro do cartão, com o cabeçalho parado.
+            Em janela estreita, elas ficam uma embaixo da outra e a página rola.
           </p>
         </header>
         <div class="win-frame larga">
@@ -1846,10 +1875,19 @@
                       </thead>
                       <tbody>
                         <tr>
+                          <td class="mono">14:32:11</td>
+                          <td><span class="metodo post">POST</span></td>
+                          <td class="mono">/runs/…/permissao</td>
+                          <td>estudos<span class="agente">Claude</span></td>
+                          <td>Wi-Fi</td>
+                          <td><span class="retorno">200</span></td>
+                          <td class="mono">23 ms</td>
+                        </tr>
+                        <tr>
                           <td class="mono">14:32:08</td>
                           <td><span class="metodo">GET</span></td>
                           <td class="mono">/runs/…/…<span class="tag">12×</span></td>
-                          <td>pessoal</td>
+                          <td>pessoal<span class="agente">Cursor</span></td>
                           <td>Wi-Fi</td>
                           <td><span class="retorno">200</span></td>
                           <td class="mono">41 ms</td>
@@ -1858,7 +1896,7 @@
                           <td class="mono">14:32:05</td>
                           <td><span class="metodo post">POST</span></td>
                           <td class="mono">/runs/…/pergunta</td>
-                          <td>pessoal</td>
+                          <td>pessoal<span class="agente">Cursor</span></td>
                           <td>Wi-Fi</td>
                           <td><span class="retorno falha">409</span></td>
                           <td class="mono">12 ms</td>
@@ -1878,7 +1916,7 @@
                           <td class="mono">14:31:50</td>
                           <td><span class="metodo post">POST</span></td>
                           <td class="mono">/runs/…</td>
-                          <td>pessoal</td>
+                          <td>pessoal<span class="agente">Cursor</span></td>
                           <td>Wi-Fi</td>
                           <td><span class="retorno">201</span></td>
                           <td class="mono">380 ms</td>
@@ -1927,6 +1965,17 @@
                         </tr>
                       </thead>
                       <tbody>
+                        <tr class="api-grupo">
+                          <th colspan="4" scope="colgroup">
+                            <div>
+                              <span>Espaços e conversas</span
+                              ><span class="agentes"
+                                ><span class="agente">Cursor</span
+                                ><span class="agente">Claude</span></span
+                              >
+                            </div>
+                          </th>
+                        </tr>
                         <tr>
                           <td><span class="metodo">GET</span></td>
                           <td>Lista os espaços<small class="mono">/pastas</small></td>
@@ -1938,6 +1987,102 @@
                           <td>Lista as conversas<small class="mono">/conversas</small></td>
                           <td><span class="retorno">200</span></td>
                           <td><button class="novo" type="button">Testar</button></td>
+                        </tr>
+                        <tr class="api-grupo">
+                          <th colspan="4" scope="colgroup">
+                            <div>
+                              <span>Conversa</span
+                              ><span class="agentes"
+                                ><span class="agente">Cursor</span
+                                ><span class="agente">Claude</span></span
+                              >
+                            </div>
+                          </th>
+                        </tr>
+                        <tr>
+                          <td><span class="metodo post">POST</span></td>
+                          <td>Abre uma conversa<small class="mono">/runs</small></td>
+                          <td><span class="retorno">201</span></td>
+                          <td></td>
+                        </tr>
+                        <tr>
+                          <td><span class="metodo post">POST</span></td>
+                          <td>Continua a conversa<small class="mono">/runs/{conversa}</small></td>
+                          <td><span class="retorno">201</span></td>
+                          <td></td>
+                        </tr>
+                        <tr>
+                          <td><span class="metodo">GET</span></td>
+                          <td>Acompanha a run<small class="mono">/runs/{conversa}/{run}</small></td>
+                          <td><span class="retorno">200</span></td>
+                          <td></td>
+                        </tr>
+                        <tr>
+                          <td><span class="metodo post">POST</span></td>
+                          <td>
+                            Para a run<small class="mono">/runs/{conversa}/{run}/cancel</small>
+                          </td>
+                          <td><span class="retorno">200</span></td>
+                          <td></td>
+                        </tr>
+                        <tr class="api-grupo">
+                          <th colspan="4" scope="colgroup">
+                            <div>
+                              <span>Perguntas</span
+                              ><span class="agentes"
+                                ><span class="agente">Cursor</span
+                                ><span class="agente">Claude</span></span
+                              >
+                            </div>
+                          </th>
+                        </tr>
+                        <tr>
+                          <td><span class="metodo">GET</span></td>
+                          <td>
+                            Pergunta pendente<small class="mono">/runs/{conversa}/pergunta</small>
+                          </td>
+                          <td><span class="retorno">200</span></td>
+                          <td></td>
+                        </tr>
+                        <tr>
+                          <td><span class="metodo post">POST</span></td>
+                          <td>
+                            Responde à pergunta<small class="mono">/runs/{conversa}/pergunta</small>
+                          </td>
+                          <td><span class="retorno falha">409</span></td>
+                          <td></td>
+                        </tr>
+                        <tr class="api-grupo">
+                          <th colspan="4" scope="colgroup">
+                            <div>
+                              <span>Permissões</span
+                              ><span class="agentes"><span class="agente">Claude</span></span>
+                            </div>
+                          </th>
+                        </tr>
+                        <tr>
+                          <td><span class="metodo">GET</span></td>
+                          <td>
+                            Permissão pendente<small class="mono">/runs/{conversa}/permissao</small>
+                          </td>
+                          <td><span class="retorno">200</span></td>
+                          <td></td>
+                        </tr>
+                        <tr>
+                          <td><span class="metodo post">POST</span></td>
+                          <td>
+                            Permite ou nega<small class="mono">/runs/{conversa}/permissao</small>
+                          </td>
+                          <td><span class="retorno">200</span></td>
+                          <td></td>
+                        </tr>
+                        <tr class="api-grupo">
+                          <th colspan="4" scope="colgroup">
+                            <div>
+                              <span>Modelos e comandos</span
+                              ><span class="agentes"><span class="agente">Cursor</span></span>
+                            </div>
+                          </th>
                         </tr>
                         <tr>
                           <td><span class="metodo">GET</span></td>
@@ -1956,64 +2101,6 @@
                           <td>Comandos do espaço<small class="mono">/comandos</small></td>
                           <td><span class="retorno">200</span></td>
                           <td><button class="novo" type="button">Testar</button></td>
-                        </tr>
-                        <tr>
-                          <td><span class="metodo post">POST</span></td>
-                          <td>Abre uma conversa<small class="mono">/runs</small></td>
-                          <td><span class="retorno">201</span></td>
-                          <td></td>
-                        </tr>
-                        <tr>
-                          <td><span class="metodo post">POST</span></td>
-                          <td>Continua a conversa<small class="mono">/runs/{conversa}</small></td>
-                          <td><span class="retorno">201</span></td>
-                          <td></td>
-                        </tr>
-                        <tr>
-                          <td><span class="metodo">GET</span></td>
-                          <td>
-                            Pergunta pendente<small class="mono">/runs/{conversa}/pergunta</small>
-                          </td>
-                          <td><span class="retorno">200</span></td>
-                          <td></td>
-                        </tr>
-                        <tr>
-                          <td><span class="metodo post">POST</span></td>
-                          <td>
-                            Responde à pergunta<small class="mono">/runs/{conversa}/pergunta</small>
-                          </td>
-                          <td><span class="retorno falha">409</span></td>
-                          <td></td>
-                        </tr>
-                        <tr>
-                          <td><span class="metodo">GET</span></td>
-                          <td>
-                            Permissão pendente<small class="mono">/runs/{conversa}/permissao</small>
-                          </td>
-                          <td></td>
-                          <td></td>
-                        </tr>
-                        <tr>
-                          <td><span class="metodo post">POST</span></td>
-                          <td>
-                            Permite ou nega<small class="mono">/runs/{conversa}/permissao</small>
-                          </td>
-                          <td></td>
-                          <td></td>
-                        </tr>
-                        <tr>
-                          <td><span class="metodo">GET</span></td>
-                          <td>Acompanha a run<small class="mono">/runs/{conversa}/{run}</small></td>
-                          <td><span class="retorno">200</span></td>
-                          <td></td>
-                        </tr>
-                        <tr>
-                          <td><span class="metodo post">POST</span></td>
-                          <td>
-                            Para a run<small class="mono">/runs/{conversa}/{run}/cancel</small>
-                          </td>
-                          <td><span class="retorno">200</span></td>
-                          <td></td>
                         </tr>
                       </tbody>
                     </table>

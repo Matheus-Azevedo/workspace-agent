@@ -28,35 +28,48 @@ TEST_HEADER = "X-Workspace-Agent-Teste"
 TUNNEL_HEADER = "Cf-Ray"
 
 
+CURSOR = "Cursor"
+CLAUDE = "Claude"
+# Os grupos da página API, na ordem em que aparecem, e os agentes que cada um atende.
+GROUPS = {
+    "Espaços e conversas": (CURSOR, CLAUDE),
+    "Conversa": (CURSOR, CLAUDE),
+    "Perguntas": (CURSOR, CLAUDE),
+    "Permissões": (CLAUDE,),
+    "Modelos e comandos": (CURSOR,),
+}
+
+
 @dataclass(frozen=True)
 class Route:
     method: str
     template: str
     pattern: re.Pattern[str]
     label: str
+    group: str
     testable: bool = False
 
 
-def _route(method: str, template: str, label: str, testable: bool = False) -> Route:
+def _route(method: str, template: str, label: str, group: str, testable: bool = False) -> Route:
     pattern = re.sub(r"\\\{\w+\\\}", "[^/]+", re.escape(template))
-    return Route(method, template, re.compile(pattern), label, testable)
+    return Route(method, template, re.compile(pattern), label, group, testable)
 
 
 # Na ordem em que casam: `pergunta` e `permissao` vêm antes de `{run}`.
 ROUTES = (
-    _route("GET", "/pastas", "Lista os espaços", True),
-    _route("GET", "/conversas", "Lista as conversas", True),
-    _route("GET", "/modelos", "Modelos e o escolhido", True),
-    _route("POST", "/modelos", "Escolhe o modelo"),
-    _route("GET", "/comandos", "Comandos do espaço", True),
-    _route("POST", "/runs", "Abre uma conversa"),
-    _route("POST", "/runs/{conversa}", "Continua a conversa"),
-    _route("GET", "/runs/{conversa}/pergunta", "Pergunta pendente"),
-    _route("POST", "/runs/{conversa}/pergunta", "Responde à pergunta"),
-    _route("GET", "/runs/{conversa}/permissao", "Permissão pendente"),
-    _route("POST", "/runs/{conversa}/permissao", "Permite ou nega"),
-    _route("GET", "/runs/{conversa}/{run}", "Acompanha a run"),
-    _route("POST", "/runs/{conversa}/{run}/cancel", "Para a run"),
+    _route("GET", "/pastas", "Lista os espaços", "Espaços e conversas", True),
+    _route("GET", "/conversas", "Lista as conversas", "Espaços e conversas", True),
+    _route("GET", "/modelos", "Modelos e o escolhido", "Modelos e comandos", True),
+    _route("POST", "/modelos", "Escolhe o modelo", "Modelos e comandos"),
+    _route("GET", "/comandos", "Comandos do espaço", "Modelos e comandos", True),
+    _route("POST", "/runs", "Abre uma conversa", "Conversa"),
+    _route("POST", "/runs/{conversa}", "Continua a conversa", "Conversa"),
+    _route("GET", "/runs/{conversa}/pergunta", "Pergunta pendente", "Perguntas"),
+    _route("POST", "/runs/{conversa}/pergunta", "Responde à pergunta", "Perguntas"),
+    _route("GET", "/runs/{conversa}/permissao", "Permissão pendente", "Permissões"),
+    _route("POST", "/runs/{conversa}/permissao", "Permite ou nega", "Permissões"),
+    _route("GET", "/runs/{conversa}/{run}", "Acompanha a run", "Conversa"),
+    _route("POST", "/runs/{conversa}/{run}/cancel", "Para a run", "Conversa"),
 )
 
 
@@ -155,7 +168,9 @@ class ApiLog:
         with self._lock:
             self._entries.clear()
 
-    def document(self) -> dict[str, object]:
+    def document(self, agents: Mapping[str, str] | None = None) -> dict[str, object]:
+        """`agents` diz o agente de cada espaço pelo nome; o que não está nele fica sem agente."""
+        known = agents or {}
         with self._lock:
             latest = self._latest
             return {
@@ -178,6 +193,7 @@ class ApiLog:
                         "method": item.method,
                         "route": item.route,
                         "space": item.space,
+                        "agent": known.get(item.space, ""),
                         "origin": item.origin,
                         "status": item.status,
                         "ms": item.ms,
@@ -192,9 +208,11 @@ class ApiLog:
                         "method": item.method,
                         "route": item.template,
                         "label": item.label,
+                        "group": item.group,
+                        "agents": list(GROUPS[item.group]),
                         "status": self._last.get((item.method, item.template)),
                         "testable": item.testable,
                     }
-                    for item in ROUTES
+                    for item in sorted(ROUTES, key=lambda route: list(GROUPS).index(route.group))
                 ],
             }

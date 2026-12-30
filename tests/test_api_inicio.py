@@ -8,9 +8,12 @@ from pathlib import Path
 import pytest
 
 import telas
-from test_espacos import _close, _done_port, _machine, _open_space, _space
+from test_espacos import _close, _dirs, _done_port, _machine, _open_space, _space
 from test_guia import _ask, _guide, _raw
+from workspace_agent.core.copy_store import put_extension_account
+from workspace_agent.core.spaces import create_space
 from workspace_agent.network.api_log import (
+    GROUPS,
     LIMIT,
     ORIGIN_CABLE,
     ORIGIN_TEST,
@@ -247,7 +250,38 @@ def test_pagina_e_desenho_mostram_a_api() -> None:
     for item in ROUTES:
         assert item.template in design and item.label in design
     assert design.count('class="inicio-nav"') == design.count("<span>API</span") + design.count('class="on">API</span')
+    for group in GROUPS:
+        assert f"<span>{group}</span" in design
+    assert design.count('class="api-grupo"') == len(GROUPS) and 'class="api-grupo"' in page
     assert "document.hidden" in page
+
+
+def test_rotas_saem_agrupadas_com_os_agentes() -> None:
+    routes = ApiLog().document()["routes"]
+    assert len(routes) == len(ROUTES)
+    seen = list(dict.fromkeys(item["group"] for item in routes))
+    assert seen == list(GROUPS)
+    # Cada grupo aparece uma vez só, sem voltar depois.
+    assert [item["group"] for item in routes] == sorted((item["group"] for item in routes), key=seen.index)
+    agents = {item["route"]: item["agents"] for item in routes}
+    assert agents["/runs"] == ["Cursor", "Claude"]
+    assert agents["/runs/{conversa}/permissao"] == ["Claude"]
+    assert agents["/modelos"] == agents["/comandos"] == ["Cursor"]
+
+
+def test_pedido_diz_o_agente_do_espaco(tmp_path: Path) -> None:
+    machine = _machine(tmp_path)
+    _space(machine, "pessoal", "ana", "loja")
+    put_extension_account(machine / "accounts.json", "empresa", "Empresa", "contas-claude/empresa")
+    space, error = create_space(machine, "estudos", "empresa", _dirs(machine, "estudos"), provider="claude-extension")
+    assert space is not None, error
+    guide = _guide(machine)
+    try:
+        for name in ("pessoal", "estudos", "todos", "apagado", ""):
+            guide.api.record("GET", "/runs/a/r", 200, 1, ORIGIN_WIFI, name)
+        assert {row["space"]: row["agent"] for row in _entries(guide)} == {"pessoal": "Cursor", "estudos": "Claude", "todos": "", "apagado": "", "": ""}
+    finally:
+        guide.stop()
 
 
 def test_a_api_cabe_na_janela_e_as_listas_rolam() -> None:

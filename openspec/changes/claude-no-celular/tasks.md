@@ -15,6 +15,7 @@
 - [x] 2.4 Pergunta, permissão e parar, com a primeira resposta valendo
 - [x] 2.5 Interruptor e aviso na página Celular
 - [x] 2.6 Contrato em `docs/` e um teste por cenário
+- [x] 2.7 Página API com as rotas agrupadas e a etiqueta do agente
 
 ## 3. Celular e fechamento
 

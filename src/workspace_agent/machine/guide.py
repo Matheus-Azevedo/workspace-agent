@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 from workspace_agent.core import spaces
 from workspace_agent.machine import migration
-from workspace_agent.network.api_log import ALL_SPACES, ROUTES, TEST_HEADER, ApiLog, route_of
+from workspace_agent.network.api_log import ALL_SPACES, CLAUDE, CURSOR, ROUTES, TEST_HEADER, ApiLog, route_of
 from workspace_agent.claude.extension_sessions import scrub
 from workspace_agent.core.copy_store import adopted_key_path, conversation_file, data_home, read_conversations
 from workspace_agent.core.domain import RETIRED_NOTE, Space, is_extension, is_retired
@@ -634,6 +634,10 @@ class GuideRoutes:
             space = spaces.read_space(self.root, found) if found is not None else None
         return space.name if space is not None else ""
 
+    def agent_labels(self) -> dict[str, str]:
+        """O agente de cada espaço, pelo nome. O descontinuado e o nome igual a «todos» ficam sem."""
+        return {item.name: CLAUDE if is_extension(item.provider) else CURSOR for item in self._visible() if item.name != ALL_SPACES}
+
     def _on_air(self, space: Space) -> bool:
         stored = self.runtimes.info(space.id)
         return stored is not None and self.runtimes._answers(stored)
@@ -1072,7 +1076,7 @@ class Guide:
             "home": self.home is not None,
             "tunnel": "on" if view.address else "down" if view.down else "off",
             "toast": toast,
-            **self.api.document(),
+            **self.api.document(self.routes.agent_labels()),
         }
 
     def api_act(self, action: dict[str, object]) -> dict[str, object]:

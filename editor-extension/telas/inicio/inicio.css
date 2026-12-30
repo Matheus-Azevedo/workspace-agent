@@ -717,6 +717,34 @@ a.novo {
 .api-tab td:last-child {
   text-align: right;
 }
+.api-rotas small {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.api-rotas .api-grupo th {
+  padding-top: 14px;
+  color: var(--fg);
+  font-weight: 600;
+  text-align: left;
+}
+.api-grupo div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.agente {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
+}
 .api-tab .api-abre td {
   padding: 8px 0;
   text-align: left;
