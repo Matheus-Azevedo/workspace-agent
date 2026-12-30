@@ -1582,6 +1582,15 @@
                   </div>
                 </section>
                 <section class="work cel">
+                  <h2>Claude pelo celular</h2>
+                  <div class="situacao"><i class="ponto off"></i>Desligado</div>
+                  <p class="hint">
+                    Com isto ligado, o celular envia mensagens, responde perguntas, permite ações e
+                    para o Claude nos espaços Claude. Desligado, ele só lê.
+                  </p>
+                  <label class="interruptor"><i></i>Aceitar pedidos do celular</label>
+                </section>
+                <section class="work cel">
                   <h2>Guia</h2>
                   <div class="situacao"><i class="ponto"></i>No ar</div>
                   <p class="hint">
@@ -1974,6 +1983,22 @@
                             Responde à pergunta<small class="mono">/runs/{conversa}/pergunta</small>
                           </td>
                           <td><span class="retorno falha">409</span></td>
+                          <td></td>
+                        </tr>
+                        <tr>
+                          <td><span class="metodo">GET</span></td>
+                          <td>
+                            Permissão pendente<small class="mono">/runs/{conversa}/permissao</small>
+                          </td>
+                          <td></td>
+                          <td></td>
+                        </tr>
+                        <tr>
+                          <td><span class="metodo post">POST</span></td>
+                          <td>
+                            Permite ou nega<small class="mono">/runs/{conversa}/permissao</small>
+                          </td>
+                          <td></td>
                           <td></td>
                         </tr>
                         <tr>

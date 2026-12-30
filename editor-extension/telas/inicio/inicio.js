@@ -138,6 +138,7 @@ function draw() {
   else if (view.kind === "confirmAccount") html += confirmarConta();
   else if (view.kind === "replaceSecret") html += gerarOutro();
   else if (view.kind === "stopGuide") html += encerrarGuia();
+  else if (view.kind === "claudePhone") html += ligarClaude();
   else if (view.kind === "installComputer") html += instalarComputador();
   else if (view.kind === "tunnelInstall") html += instalarCloudflared();
   else if (page === "Contas") html += contas();
@@ -328,6 +329,10 @@ function ligar() {
   on("confirmar-encerrar", () => {
     view = { kind: "list" };
     post({ action: "stopGuide", confirm: true });
+  });
+  on("confirmar-claude", () => {
+    view = { kind: "list" };
+    post({ action: "claudePhone", on: true, confirm: true });
   });
   on("confirmar-instalar", () => {
     view = { kind: "list" };

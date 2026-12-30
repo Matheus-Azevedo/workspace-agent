@@ -30,6 +30,7 @@ from workspace_agent.tools.gallery import (
 )
 from workspace_agent.core.domain import EXTENSION_AGENT_PREFIX
 from workspace_agent.claude.extension_runs import ExtensionReadOnly
+from workspace_agent.claude.permission import PERMISSION_DONE
 from workspace_agent.network.home_server import REFUSAL_WINDOW, REFUSALS, HomeServer, Refusals
 from workspace_agent.network.house_tls import NONCE, HouseTls, proof
 from workspace_agent.core.journal import Journal
@@ -108,6 +109,7 @@ def lan_ipv4() -> str | None:
 _RUN = re.compile(r"^/runs/([^/]+)/([^/]+)$")
 _RUN_CANCEL = re.compile(r"^/runs/([^/]+)/([^/]+)/cancel$")
 _QUESTION = re.compile(r"^/runs/([^/]+)/pergunta$")
+_PERMISSION = re.compile(r"^/runs/([^/]+)/permissao$")
 _AGENT = re.compile(r"^/runs/([^/]+)$")
 
 _TUNNEL_URL = re.compile(r"https://[^\s\"']*trycloudflare\.com[^\s\"']*")
@@ -243,6 +245,8 @@ class PhoneRoutes:
         if method in {"GET", "POST"} and (match := _QUESTION.fullmatch(path)):
             # Antes de `/runs/{a}/{r}`, que também casa. Fora do diário comum: o texto da pergunta não entra em Logs.
             return self._question(runs, method, match.group(1), raw)
+        if method in {"GET", "POST"} and (match := _PERMISSION.fullmatch(path)):
+            return self._permission(runs, method, match.group(1), raw)
         folder = ""
         prompt = ""
         if method == "GET" and path == "/pastas":
@@ -295,6 +299,19 @@ class PhoneRoutes:
             if outcome.status == 200 and self.journal is not None:
                 done = "pulada" if payload.get("skip") is True else "respondida"
                 self.journal.record(f"Pergunta {done} pelo celular.", part="Run")
+        return outcome.status, outcome.body, outcome.content_type
+
+    def _permission(self, runs: Runs | ExtensionReadOnly, method: str, agent_id: str, raw: bytes) -> tuple[int, str, str]:
+        """O pedido de licença do Claude. O texto dele não entra em Logs. O Cursor não pede: responde sempre que não há."""
+        if not isinstance(runs, ExtensionReadOnly):
+            outcome = Outcome(204, "", "text/plain; charset=utf-8") if method == "GET" else Outcome(409, PERMISSION_DONE, "text/plain; charset=utf-8")
+        elif method == "GET":
+            outcome = runs.pending_permission(agent_id)
+        else:
+            payload = _json_payload(raw)
+            outcome = runs.answer_permission(agent_id, payload)
+            if outcome.status == 200 and self.journal is not None:
+                self.journal.record(f"Ação {'permitida' if payload.get('allow') is True else 'negada'} pelo celular.", part="Run")
         return outcome.status, outcome.body, outcome.content_type
 
     def _own_name(self, space_id: object) -> str:

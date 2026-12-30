@@ -149,7 +149,53 @@ function celular() {
     '<button class="novo" type="button" data-go="installComputer">Instalar este computador</button>' +
       '<button class="fechar" type="button" data-go="stopGuide">Encerrar o guia</button>',
   );
-  return page + baixarApp() + casa + (cel.homeBusy ? "" : tunel) + guia + "</div>";
+  return (
+    page +
+    baixarApp() +
+    casa +
+    (cel.homeBusy ? "" : tunel) +
+    claudePeloCelular(cel) +
+    guia +
+    "</div>"
+  );
+}
+
+// Um guia de antes desta versão não manda o campo: o cartão não aparece.
+function claudePeloCelular(cel) {
+  if (typeof cel.claudePhone !== "boolean") return "";
+  const on = cel.claudePhone;
+  return cartaoCelular(
+    "Claude pelo celular",
+    on ? "" : "off",
+    on ? "Ligado" : "Desligado",
+    "Com isto ligado, o celular envia mensagens, responde perguntas, permite ações e para o Claude nos espaços Claude. Desligado, ele só lê.",
+    (on
+      ? avisoCelular(
+          "leve",
+          "Espaços abertos passam a aceitar o celular depois de fechados e abertos de novo.",
+        )
+      : "") +
+      '<button class="interruptor' +
+      (on ? " on" : "") +
+      '" type="button" role="switch" aria-checked="' +
+      on +
+      '" ' +
+      (on
+        ? "data-post='" + esc(JSON.stringify({ action: "claudePhone", on: false })) + "'"
+        : 'data-go="claudePhone"') +
+      "><i></i>Aceitar pedidos do celular</button>",
+    "",
+  );
+}
+
+function ligarClaude() {
+  return (
+    '<div class="dialogo"><h2>Ligar o Claude pelo celular?</h2>' +
+    '<p class="hint" style="margin-top:8px">Quem tem o segredo do celular passa a poder pedir ao Claude que mexa nos arquivos e rode comandos neste computador, com o seu plano.</p>' +
+    '<p class="hint" style="margin-top:8px">O login continua só na extensão do Claude. Esta função não é da Anthropic, e as regras dela não deixam claro se este uso é permitido. Ligue por sua conta.</p>' +
+    '<div class="acts"><button class="novo" type="button" id="cancelar">Cancelar</button>' +
+    '<button class="acao" type="button" id="confirmar-claude">Ligar</button></div></div>'
+  );
 }
 
 function instalarProgresso() {

@@ -90,6 +90,8 @@ Este processo não lê nem retoma a conversa já aberta no Cursor. Não implemen
 
 **Emenda ([ADR-007](adr/ADR-007-extensao-claude.md)):** só no espaço `claude-extension`, o runtime lê, sem escrever, os `*.jsonl` de sessão da extensão do Claude em `<pasta da conta>/projects/`, do diretório do espaço, para o celular listar e ler a conversa (só leitura, `409` ao criar, mandar ou cancelar). Não lê credencial.
 
+**Emenda ([ADR-011](adr/ADR-011-claude-pelo-celular.md)):** com «Claude pelo celular» ligado, o celular também cria, continua, responde, permite e para nesse espaço. Quem escreve a sessão continua sendo o Claude da extensão. Vem desligado.
+
 ### RNF-004 — Log
 
 A escuta da casa do guia registra método, caminho e status. A aba Logs registra a ação e a falha. Nenhum dos dois traz chave, segredo, token da bridge, URL pública do túnel nem o texto do prompt. A mensagem de erro da run sai cortada e sem a chave nem o último prompt. Falha de escrita ao gravar conversas entra no log só com o tipo do erro, sem o conteúdo.

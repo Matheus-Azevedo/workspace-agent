@@ -44,7 +44,9 @@ from workspace_agent.claude import extension_install
 from workspace_agent.claude.extension_install import ExtensionInstaller, UpdateLoop
 from workspace_agent.claude.extension_runs import ExtensionReadOnly
 from workspace_agent.claude.extension_sessions import default_folder_warning
-from workspace_agent.tools.gallery import GalleryClient, OpenVsxClient
+from workspace_agent.claude.launcher import bridges_dir, write_launcher
+from workspace_agent.claude.phone_runs import ExtensionPhone
+from workspace_agent.tools.gallery import GalleryClient, OpenVsxClient, installed_folder
 from workspace_agent.space.http import HomeListener, Listener, PhoneRoutes
 from workspace_agent.core.journal import Journal
 from workspace_agent.accounts.keys import load_gate, PlatformKeys, read_platform_key
@@ -59,7 +61,7 @@ from workspace_agent.agent.models import (
 from workspace_agent.network.phone import load_phone
 from workspace_agent.agent.runs import Runs
 from workspace_agent.agent.sdk_run import SdkPort, skills_listing, tools_listing_text
-from workspace_agent.core.spaces import SpaceBusy, SpaceLock, SpaceMissing, SpaceRetired
+from workspace_agent.core.spaces import claude_phone_on, SpaceBusy, SpaceLock, SpaceMissing, SpaceRetired
 from workspace_agent.network.tunnel import Link, Tunnel
 from workspace_agent.desktop.window import Launch, Which, open_window, window_environment, window_unset
 
@@ -161,6 +163,19 @@ def _extension_window(machine: Path, accounts: Path, found: Space) -> tuple[str,
     return (str(folder) if folder is not None else ""), window_unset(found.provider, standard), refused
 
 
+def _claude_wrapper(machine: Path, root: Path, found: Space) -> str:
+    """O lançador da ponte, só no espaço Claude e com «Claude pelo celular» ligado."""
+    return write_launcher(root) if is_extension(found.provider) and claude_phone_on(machine) else ""
+
+
+def _claude_binary(extensions_dir: Path) -> Path | None:
+    """O programa que veio na extensão deste espaço, na versão mais nova em disco."""
+    version = ExtensionInstaller(extensions_dir, OpenVsxClient()).installed_version()
+    folder = installed_folder(extensions_dir, extension_install.NAMESPACE, extension_install.NAME, version) if version else None
+    binary = folder / "resources" / "native-binary" / "claude" if folder is not None else None
+    return binary if binary is not None and binary.is_file() else None
+
+
 def _is_default_account(record: dict[str, object] | None) -> bool:
     return record is not None and record.get("configDir") == DEFAULT_CONFIG
 
@@ -200,6 +215,11 @@ def show_window(running: Running) -> dict[str, object]:
             else None
         ),
         unset=window_config[1],
+        claude_wrapper=(
+            _claude_wrapper(running.machine_root, running.copy_root, running.space)
+            if running.space is not None and running.machine_root is not None
+            else ""
+        ),
     )
     if opened:
         running.editor = editor
@@ -341,12 +361,17 @@ def _start_locked(
     credential = spaces.new_credential()
     runs: Runs | ExtensionReadOnly
     if extension_space:
-        # Espaço com extensão: sem porta de run, sem `Runs`, sem `conversations.json` e sem modelos (D6). O celular só lê.
-        runs = ExtensionReadOnly(
+        # Espaço com extensão: sem porta de run, sem `Runs`, sem `conversations.json` e sem modelos (D6). O celular só lê,
+        # a não ser que a pessoa ligue «Claude pelo celular» (ADR-011).
+        runs = ExtensionPhone(
             scope,
             config_dir_of(machine, account_record(stored_key, account), Path.home()),
             hidden=lambda: [phone.secret or "", credential],
             note=lambda text: journal.record(text, error=True, part="Extensão"),
+            enabled=lambda: claude_phone_on(machine),
+            binary=lambda: _claude_binary(profile / "extensions"),
+            bridges=bridges_dir(root),
+            standard=_is_default_account(account_record(stored_key, account)),
         )
         phone_routes = PhoneRoutes(runs, journal, hidden=lambda: [phone.secret or "", credential])
     else:
@@ -534,6 +559,7 @@ def _start_locked(
                     else None
                 ),
                 unset=window_config[1],
+                claude_wrapper=_claude_wrapper(machine, root, found),
             )
     else:
         window_open, editor = False, None

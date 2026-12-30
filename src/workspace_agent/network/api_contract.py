@@ -53,6 +53,11 @@ BY_TEXT = {
     "Essa run já não pode ser cancelada.": "not_running",
     "Essa pergunta já foi respondida.": "question_done",
     "Responda todas as perguntas.": "question_incomplete",
+    "Esse pedido já foi respondido.": "permission_done",
+    "Esta conversa está aberta no computador sem ligação com o celular. Feche-a lá e envie de novo.": "open_elsewhere",
+    "A extensão do Claude ainda não está instalada. Abra este espaço no computador uma vez.": "claude_not_ready",
+    "O Claude ainda não confia na pasta deste espaço. Abra uma conversa no computador e confirme.": "claude_not_ready",
+    "A conta deste espaço está sem login. Entre pela extensão do Claude, no computador.": "claude_not_ready",
     "O espaço não respondeu.": "space_unreachable",
     "A run não começou.": "run_not_started",
 }

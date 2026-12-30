@@ -31,6 +31,7 @@ from workspace_agent.core.domain import RETIRED_NOTE, Space, is_extension, is_re
 from workspace_agent.space.settings.texts import CLOUDFLARED_ASK, CLOUDFLARED_COPY
 from workspace_agent.space.http import (
     _AGENT,
+    _PERMISSION,
     _QUESTION,
     _RUN,
     _RUN_CANCEL,
@@ -63,7 +64,7 @@ from workspace_agent.core.spaces import SpaceLock
 from workspace_agent.network.tunnel import Opener, Tunnel, open_cloudflared
 
 GUIDE_LOCK = "guia.lock"
-GUIDE_FILE = "guia.json"
+GUIDE_FILE = spaces.GUIDE_FILE
 GUIDE_CREDENTIAL = "guia-credencial.json"
 PHONE_FILE = "phone-secret.json"
 # Lido na hora de subir: os testes trocam por `127.0.0.1` e porta 0.
@@ -443,7 +444,7 @@ class GuideRoutes:
             return self._commands(query)
         if method == "POST" and path == "/runs":
             return self._create(raw)
-        if method in {"GET", "POST"} and (match := _QUESTION.fullmatch(path)):
+        if method in {"GET", "POST"} and (match := _QUESTION.fullmatch(path) or _PERMISSION.fullmatch(path)):
             return self._agent(match.group(1), method, path, query, raw, SPACE_FAILED)
         if method == "GET" and (match := _RUN.fullmatch(path)):
             return self._agent(match.group(1), method, path, query, raw, SPACE_FAILED)
@@ -467,7 +468,11 @@ class GuideRoutes:
         return next((item for item in self._spaces() if item.name == cleaned), None)
 
     def _folders(self) -> Reply:
-        return _json(200, {"folders": [{"name": item.name, "path": item.main.path} for item in self._visible()]})
+        return _json(200, {"folders": [{"name": item.name, "path": item.main.path, **self._can_send(item)} for item in self._visible()]})
+
+    def _can_send(self, space: Space) -> dict[str, object]:
+        """Só no espaço Claude: falso com «Claude pelo celular» desligado, e o app mostra só a leitura."""
+        return {"canSend": spaces.claude_phone_on(self.root)} if is_extension(space.provider) else {}
 
     def _space_conversations(self, space: Space) -> list[dict[str, object]]:
         """O runtime no ar responde pelo quadro dele; o espaço fechado, pelo `conversations.json`.
@@ -533,6 +538,7 @@ class GuideRoutes:
         for space, listed in self._collect():
             if is_retired(space.provider):
                 continue
+            can_send = self._can_send(space)
             details = {} if is_extension(space.provider) else self._details(space, listed)
             for item in listed:
                 rows.append(
@@ -541,6 +547,7 @@ class GuideRoutes:
                         "runId": item.get("runId"),
                         "folder": space.name,
                         "status": item.get("status"),
+                        **can_send,
                         **(details.get(str(item.get("agentId"))) or _described(item)),
                     }
                 )
@@ -944,6 +951,7 @@ class Guide:
             "cloudflaredAsk": CLOUDFLARED_ASK,
             "cloudflaredText": CLOUDFLARED_COPY,
             "autostart": autostart_path().is_file(),
+            "claudePhone": spaces.claude_phone_on(self.root),
             "toast": toast,
         }
 
@@ -981,6 +989,15 @@ class Guide:
             self._install_cloudflared()
         elif kind == "autostart":
             self._autostart(action.get("on") is True)
+        elif kind == "claudePhone":
+            if action.get("on") is not True:
+                self.state.update(claudeNoCelular=None)
+                self._announce("Claude pelo celular desligado. O celular só lê.", "Celular")
+            elif action.get("confirm") is not True:
+                self.toast = {"text": "Confirme para ligar o Claude pelo celular.", "error": False}
+            else:
+                self.state.update(claudeNoCelular=True)
+                self._announce("Claude pelo celular ligado.", "Celular")
         elif kind == "stopGuide":
             if action.get("confirm") is not True:
                 self.toast = {"text": "Confirme para encerrar o guia.", "error": False}

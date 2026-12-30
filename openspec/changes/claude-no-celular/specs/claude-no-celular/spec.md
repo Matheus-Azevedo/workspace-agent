@@ -33,6 +33,11 @@ Com a função ligada, o celular SHALL poder começar uma conversa, continuar um
 - **WHEN** a conversa está em outro processo do Claude que o espaço não alcança
 - **THEN** a resposta é 409 com a frase que diz onde continuar, e a mensagem não é enviada
 
+#### Scenario: Janela aberta no meio da run do celular
+
+- **WHEN** a janela abre a conversa com uma run do celular em curso, a run termina e o celular envia outra mensagem
+- **THEN** a resposta é 409 até a conversa ser fechada e aberta de novo na janela
+
 #### Scenario: Parar
 
 - **WHEN** a run está em curso e o celular para

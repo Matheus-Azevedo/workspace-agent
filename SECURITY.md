@@ -7,13 +7,13 @@ Use [Report a vulnerability](https://github.com/Matheus-Azevedo/workspace-agent/
 ## O que o projeto protege
 
 - **Chave da conta.** Fica em `~/.local/share/workspace-agent/accounts.json`, com permissão `0600`. Não vai ao celular, à tela nem aos Logs.
-- **Conta do Claude.** O login é da extensão Claude Code. Este projeto não lê nem guarda essa credencial.
+- **Conta do Claude.** O login é da extensão Claude Code. Este projeto não lê nem guarda essa credencial, nem com «Claude pelo celular» ligado.
 - **Celular.** Todo pedido precisa do segredo gerado no computador. No Wi-Fi, o app só manda o segredo por HTTPS e depois de o computador provar que o conhece ([ADR-009](docs/adr/ADR-009-wifi-cifrado.md)).
 - **Logs.** Não trazem chave, segredo, endereço do túnel nem o texto do pedido.
 
 ## O que ele não protege
 
-- **O agente roda comandos com a sua permissão.** Quem tem o segredo do celular consegue pedir isso ao agente. Trate o segredo como uma senha do computador.
+- **O agente roda comandos com a sua permissão.** Quem tem o segredo do celular consegue pedir isso ao agente. Num espaço Claude isso só vale com «Claude pelo celular» ligado, e ele vem desligado. Trate o segredo como uma senha do computador.
 - **O editor abre o que você mandar.** Abra só projetos em que confia. No Ubuntu, sem o perfil que o instalador grava, ele pode abrir sem a sandbox do Electron.
 - **Na instalação pelo código, o editor roda em modo de desenvolvimento**, com portas de depuração em `127.0.0.1` que outros programas deste computador alcançam. A versão pronta não abre essas portas.
 - **O guia escuta a rede local na porta 8765.** Em rede que não é sua, prefira o cabo.

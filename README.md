@@ -71,7 +71,7 @@ Este projeto não tem servidor próprio nem coleta uso. A chave da conta fica nu
 - Abra só projetos em que você confia. Na instalação pelo código, o editor ainda roda em modo de desenvolvimento.
 - No Ubuntu, a sandbox do editor depende de um perfil que o instalador grava com a sua senha. Sem ele, o editor pode abrir sem a sandbox.
 - Parte das telas do Cursor (consumo e marketplace) usa rotas que a Cursor não documenta. Podem parar de funcionar sem aviso.
-- No celular, a conversa de um espaço Claude é só de leitura.
+- No celular, a conversa de um espaço Claude vem só de leitura. Para enviar, responder, permitir e parar pelo celular, ligue «Claude pelo celular» na página Celular do Início e leia o aviso. A função é experimental.
 - A interface e os documentos estão em português.
 
 ## Como as partes se ligam

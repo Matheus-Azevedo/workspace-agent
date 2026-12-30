@@ -438,6 +438,10 @@ EXTENSION_SETTINGS: dict[str, object] = {
     "workspaceAgent.rightHalf": "claudeEditor",
 }
 
+# Configuração da extensão: o programa que ela chama no lugar do binário do Claude. O nome diz que a chave é nossa.
+CLAUDE_WRAPPER = "claudeCode.claudeProcessWrapper"
+CLAUDE_LAUNCHER = "ponte-do-claude"
+
 DARK_PLUS = "Dark+"
 
 
@@ -565,10 +569,12 @@ def ensure_editor_dir(
     space_color: str = "",
     lobby: bool = False,
     extension: bool = False,
+    claude_wrapper: str = "",
 ) -> None:
     """Prepara o `--user-data-dir`. Com o espaço: `window.title` com o nome e a cor na barra de título.
 
     Com `extension` (espaço do método «Extensão do Claude») soma as chaves da extensão; o resto do arquivo fica.
+    `claude_wrapper` liga a ponte do celular; vazio, a chave sai, se foi este programa que a pôs.
     """
     user = editor / "User"
     user.mkdir(parents=True, exist_ok=True)
@@ -579,6 +585,8 @@ def ensure_editor_dir(
         _maximize_lobby(user)
     if extension:
         window.update(EXTENSION_SETTINGS)
+        if claude_wrapper:
+            window[CLAUDE_WRAPPER] = claude_wrapper
     if space_name.strip():
         window["window.title"] = space_name.strip()
     settings = user / "settings.json"
@@ -588,6 +596,9 @@ def ensure_editor_dir(
             return
         if current:
             merged = {**current, **window}
+            ours = current.get(CLAUDE_WRAPPER)
+            if not claude_wrapper and isinstance(ours, str) and Path(ours).name == CLAUDE_LAUNCHER:
+                merged.pop(CLAUDE_WRAPPER)
             excluded = current.get("files.watcherExclude")
             if isinstance(excluded, dict):
                 merged["files.watcherExclude"] = {**WATCHER_EXCLUDE, **excluded}

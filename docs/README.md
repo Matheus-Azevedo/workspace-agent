@@ -19,7 +19,8 @@ Ordem de leitura:
 13. [ADR-008 — descontinuar o provedor claude](adr/ADR-008-descontinuar-provedor-claude.md)
 14. [ADR-009 — Wi-Fi cifrado e contrato na versão 1](adr/ADR-009-wifi-cifrado.md)
 15. [ADR-010 — editor por mudanças sobre o VS Code](adr/ADR-010-editor-por-mudancas.md)
-16. [Atualizar o editor](ATUALIZAR-EDITOR.md)
-17. [Janela](design/README.md)
+16. [ADR-011 — Claude pelo celular](adr/ADR-011-claude-pelo-celular.md)
+17. [Atualizar o editor](ATUALIZAR-EDITOR.md)
+18. [Janela](design/README.md)
 
 O app irmão está em [`../../cloud-agent`](../../cloud-agent/README.md).

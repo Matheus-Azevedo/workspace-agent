@@ -7,6 +7,7 @@ import subprocess
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
+from workspace_agent.core.claude_env import inherited_from_claude
 from workspace_agent.core.copy_store import data_home, ensure_editor_dir
 from workspace_agent.core.domain import Space, is_extension
 from workspace_agent.desktop.shortcut import repo_icon
@@ -87,11 +88,7 @@ def window_unset(
     """
     if not is_extension(provider):
         return ()
-    source = os.environ if environ is None else environ
-    names = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE"]
-    names += sorted(name for name in source if name.startswith("CLAUDE_CODE_"))
-    names.append("CLAUDE_CONFIG_DIR")
-    return tuple(names)
+    return inherited_from_claude(os.environ if environ is None else environ)
 
 
 def default_extension_dir() -> Path:
@@ -174,6 +171,7 @@ def open_window(
     env: Mapping[str, str] | None = None,
     unset: tuple[str, ...] = (),
     sandbox: Sandbox = sandbox_works,
+    claude_wrapper: str = "",
 ) -> tuple[bool, object | None]:
     """Lança o editor pronto ou o Electron já compilado, sem `node`; o `code-oss` do PATH fica como alternativa.
 
@@ -182,7 +180,7 @@ def open_window(
     Com `space`, a janela leva o nome e a cor do espaço; com `lobby`, é o Início, sem faixa nem barra.
     `env` acrescenta ao ambiente do Electron o espaço, a escuta local e a credencial; `unset` tira nomes do que
     seria herdado (antes de `env`, que vence), nos dois ramos. `sandbox` diz se a do Electron funciona aqui; só
-    quando não funciona a janela abre sem ela.
+    quando não funciona a janela abre sem ela. `claude_wrapper` é o lançador da ponte do Claude, ou vazio.
     """
     root = code_oss if code_oss is not None else default_code_oss()
     packed = packed_editor() if code_oss is None else None
@@ -197,6 +195,7 @@ def open_window(
             space_color=space.color if space is not None else "",
             lobby=lobby,
             extension=space is not None and is_extension(space.provider),
+            claude_wrapper=claude_wrapper,
         )
     extension = extension_dir if extension_dir is not None else default_extension_dir()
     tail = [

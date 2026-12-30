@@ -201,9 +201,9 @@ def test_extensao_celular_lista(tmp_path: Path) -> None:
         assert spawns.calls == [world.space.id]
         assert _conversations(body) == [
             {"agentId": "ext-recente", "runId": "recente", "folder": "Acme", "status": "finished"}
-            | {"open": False, "updatedAt": "1970-01-24T03:33:20+00:00"},
+            | {"canSend": False, "open": False, "updatedAt": "1970-01-24T03:33:20+00:00"},
             {"agentId": "ext-antiga", "runId": "antiga", "folder": "Acme", "status": "finished"}
-            | {"open": False, "updatedAt": "1970-01-12T13:46:40+00:00"},
+            | {"canSend": False, "open": False, "updatedAt": "1970-01-12T13:46:40+00:00"},
         ]
         assert not (world.machine / "espacos" / world.space.id / "conversations.json").exists()
         # O fio, pelo mesmo caminho: o texto das duas pontas e o status final que o celular espera.

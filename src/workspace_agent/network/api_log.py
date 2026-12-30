@@ -42,7 +42,7 @@ def _route(method: str, template: str, label: str, testable: bool = False) -> Ro
     return Route(method, template, re.compile(pattern), label, testable)
 
 
-# Na ordem em que casam: `pergunta` vem antes de `{run}`.
+# Na ordem em que casam: `pergunta` e `permissao` vêm antes de `{run}`.
 ROUTES = (
     _route("GET", "/pastas", "Lista os espaços", True),
     _route("GET", "/conversas", "Lista as conversas", True),
@@ -53,6 +53,8 @@ ROUTES = (
     _route("POST", "/runs/{conversa}", "Continua a conversa"),
     _route("GET", "/runs/{conversa}/pergunta", "Pergunta pendente"),
     _route("POST", "/runs/{conversa}/pergunta", "Responde à pergunta"),
+    _route("GET", "/runs/{conversa}/permissao", "Permissão pendente"),
+    _route("POST", "/runs/{conversa}/permissao", "Permite ou nega"),
     _route("GET", "/runs/{conversa}/{run}", "Acompanha a run"),
     _route("POST", "/runs/{conversa}/{run}/cancel", "Para a run"),
 )

@@ -18,7 +18,18 @@ LOCK_FILE = "espaco.lock"
 RUNTIME_FILE = "runtime.json"
 CREDENTIAL_PREFIX = "wsi_"
 
+GUIDE_FILE = "guia.json"
+
 IsDir = Callable[[str], bool]
+
+
+def claude_phone_on(root: Path) -> bool:
+    """«Claude pelo celular», ligado na página Celular do Início. Vale para a máquina e vem desligado."""
+    try:
+        found = json.loads((root / GUIDE_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(found, dict) and found.get("claudeNoCelular") is True
 
 
 class SpaceBusy(Exception):

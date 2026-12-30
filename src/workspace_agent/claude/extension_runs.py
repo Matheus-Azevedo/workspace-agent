@@ -68,28 +68,29 @@ class ExtensionReadOnly:
         return _json(200, {"commands": []})
 
     def list_conversations(self) -> Outcome:
+        return _json(200, {"conversations": self._rows()})
+
+    def _rows(self) -> list[dict[str, object]]:
         if self._config_dir is None:
-            return _json(200, {"conversations": []})
+            return []
         listed = list_sessions(self._config_dir, self._roots(), note=self._note)
-        opened = open_sessions(self._config_dir)
-        return _json(
-            200,
+        opened = self._open_now()
+        return [
             {
-                "conversations": [
-                    {
-                        "agentId": EXTENSION_AGENT_PREFIX + item.session_id,
-                        "runId": item.session_id,
-                        "folder": self._scope.space_name,
-                        # Nada roda por aqui: a extensão, no computador, é quem conversa.
-                        "status": "finished",
-                        "title": self._title(item),
-                        "updatedAt": datetime.fromtimestamp(item.modified, timezone.utc).isoformat(timespec="seconds"),
-                        "open": item.session_id in opened,
-                    }
-                    for item in listed
-                ]
-            },
-        )
+                "agentId": EXTENSION_AGENT_PREFIX + item.session_id,
+                "runId": item.session_id,
+                "folder": self._scope.space_name,
+                # Nada roda por aqui: a extensão, no computador, é quem conversa.
+                "status": "finished",
+                "title": self._title(item),
+                "updatedAt": datetime.fromtimestamp(item.modified, timezone.utc).isoformat(timespec="seconds"),
+                "open": item.session_id in opened,
+            }
+            for item in listed
+        ]
+
+    def _open_now(self) -> set[str]:
+        return open_sessions(self._config_dir) if self._config_dir is not None else set()
 
     def _title(self, item: SessionRef) -> str:
         """Lê o arquivo só quando ele mudou desde a última lista."""
@@ -116,7 +117,13 @@ class ExtensionReadOnly:
         """A pergunta da extensão fica na janela dela: para o celular não há pergunta."""
         return _text(204, "")
 
+    def pending_permission(self, agent_id: str) -> Outcome:
+        return _text(204, "")
+
     # Escrita: sempre recusada
+
+    def answer_permission(self, agent_id: str, payload: dict[str, object]) -> Outcome:
+        return _text(409, READ_ONLY)
 
     def answer_question(self, agent_id: str, payload: dict[str, object]) -> Outcome:
         return _text(409, READ_ONLY)

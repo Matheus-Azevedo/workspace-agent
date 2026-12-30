@@ -329,6 +329,20 @@ def _readable(config_dir: Path, roots: Iterable[str | Path], session_id: str, no
     return False
 
 
+def session_root(config_dir: Path, roots: Iterable[str | Path], session_id: str) -> str:
+    """O diretório do espaço em que a sessão nasceu: é nele que o Claude a encontra de novo. Vazio se não há."""
+    if not _SESSION_ID.match(session_id):
+        return ""
+    for root in roots:
+        for folder in _project_dirs(config_dir, [root]):
+            try:
+                if stat.S_ISREG(os.lstat(folder / f"{session_id}.jsonl").st_mode):
+                    return str(root)
+            except OSError:
+                continue
+    return ""
+
+
 def read_thread(
     config_dir: Path,
     roots: Iterable[str | Path],
@@ -366,7 +380,10 @@ def read_thread(
 
 
 def session_title(config_dir: Path, roots: Iterable[str | Path], ref: SessionRef, secrets: Iterable[str] = ()) -> str:
-    """O título que a extensão deu à sessão, ou vazio. Ela o regrava de tempos em tempos: basta o fim do arquivo."""
+    """O título que a extensão deu à sessão, ou vazio. Ela o regrava de tempos em tempos: basta o fim do arquivo.
+
+    A conversa que o celular começou não tem título: vale a última mensagem da pessoa, como na lista da extensão.
+    """
     for folder in _project_dirs(config_dir, roots):
         try:
             descriptor = _open_regular(folder / f"{ref.session_id}.jsonl")
@@ -375,15 +392,32 @@ def session_title(config_dir: Path, roots: Iterable[str | Path], ref: SessionRef
         if descriptor is None:
             continue
         try:
+            prompt = ""
             for window in TITLE_WINDOWS:
                 os.lseek(descriptor, 0, os.SEEK_SET)
-                found = _last_title(_tail(descriptor, window))
-                if found or ref.size <= window:
+                tail = _tail(descriptor, window)
+                prompt = prompt or _last_prompt(tail)
+                last = ref.size <= window or window == TITLE_WINDOWS[-1]
+                found = _last_title(tail) or (prompt if last else "")
+                if found or last:
                     return scrub(" ".join(found.split()), secrets)[:MAX_TITLE]
         except OSError:
             return ""
         finally:
             os.close(descriptor)
+    return ""
+
+
+def _last_prompt(raw: bytes) -> str:
+    for line in reversed(raw.split(b"\n")):
+        if b'"last-prompt"' not in line or len(line) > MAX_TITLE_LINE:
+            continue
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(record, dict) and record.get("type") == "last-prompt" and isinstance(record.get("lastPrompt"), str):
+            return str(record["lastPrompt"])
     return ""
 
 
@@ -406,18 +440,20 @@ def _last_title(raw: bytes) -> str:
     return generated
 
 
-def open_sessions(config_dir: Path, proc: Path = Path("/proc")) -> set[str]:
+def open_sessions(config_dir: Path, proc: Path = Path("/proc"), ignore: Iterable[int] = ()) -> set[str]:
     """As sessões com um processo do Claude no ar agora, pelo registro que ele mantém em `sessions/<pid>.json`.
 
     O registro de um processo que caiu fica para trás: o pid tem de estar vivo e ter começado na hora anotada.
+    `ignore` traz os processos que o próprio runtime abriu para o celular.
     """
     found: set[str] = set()
+    skipped = {str(pid) for pid in ignore}
     try:
         entries = sorted((config_dir / "sessions").glob("*.json"))
     except OSError:
         return found
     for entry in entries:
-        if not entry.stem.isdigit():
+        if not entry.stem.isdigit() or entry.stem in skipped:
             continue
         try:
             record = json.loads(entry.read_text(encoding="utf-8"))
