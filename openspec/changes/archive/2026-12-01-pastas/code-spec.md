@@ -43,26 +43,26 @@ Rastreio: RF-002 / tasks `1.1`–`3.3`
 
 ## 4. Testes
 
-| Task | Teste | Setup | Ação | Esperado |
-| ---- | ----- | ----- | ---- | -------- |
-| 1.1 | `test_domain_rejects_duplicate_without_socket` | catálogo com um nome; socket recusado | cadastrar o mesmo nome | lista igual e nenhum socket |
-| 2.1 | `test_register_existing_directory` | diretório temporário | cadastrar nome novo | lista tem o nome e o caminho, e o JSON também |
-| 2.2 | `test_register_duplicate_name_keeps_list` | nome já gravado | cadastrar de novo | lista igual e a página contém `Nada foi gravado.` |
-| 2.2 | `test_register_empty_name_keeps_list` | diretório que existe | nome vazio | lista igual e a página contém `Nada foi gravado.` |
-| 2.2 | `test_register_relative_path_keeps_list` | caminho relativo | cadastrar | lista igual |
-| 2.2 | `test_register_missing_path_keeps_list` | caminho absoluto ausente | cadastrar | lista igual e a página contém `Nada foi gravado.` |
-| 2.3 | `test_remove_keeps_directory` | pasta cadastrada | confirmar retirada | nome some da lista e o diretório continua |
-| 2.4 | `test_list_survives_new_start` | JSON já gravado | subir de novo com o mesmo arquivo | a lista lida é a gravada |
-| 3.1 | `test_root_names_process_without_product_fields` | lista vazia | `GET /` | 200, `workspace-agent`, abas Chave e Túnel, sem segredo |
-| 3.1 | `test_empty_list_says_none` | lista vazia | `GET /` | corpo contém `Nenhuma pasta ainda.` e `Escolher pasta` |
-| 3.2 | `test_choose_shows_path_and_suggests_name` | seletor devolve um diretório | `POST /pastas/escolher` e ler `GET /` | a página mostra o caminho e sugere o nome do diretório |
-| 3.2 | `test_choose_without_path_skips_register` | seletor não devolve caminho | `POST /pastas/escolher` | lista igual e a página não contém `Cadastrar pasta` |
-| 3.3 | `test_page_remove_confirmed` | pasta cadastrada | `POST /pastas/retirar` | a lista deixa de ter o nome |
-| 4.1 | `test_stylesheet_is_the_design` | processo no ar | `GET /base.css` | 200, corpo contém `.topbar` e `.screen { min-height: 100%` |
-| 4.2 | `test_root_uses_design_screen` | lista vazia | `GET /` | `class="screen"`, `class="topbar"`, `/base.css`, abas Chave, Celular e Túnel, sem segredo |
-| 4.3 | `test_register_dialog_uses_design_copy` | seletor devolve um diretório | `POST /pastas/escolher` | `Cadastrar pasta`, `Único nesta máquina.` e `Escolhido no computador.` |
-| 4.4 | `test_duplicate_name_uses_design_error` | nome já gravado | cadastrar de novo | `Já existe uma pasta com esse nome.` e `Nada foi gravado.` |
-| 4.5 | `test_remove_dialog_uses_design_copy` | pasta cadastrada | `GET /retirar?nome=` | a pergunta, `Cancelar` e `O celular deixa de ver essa pasta.` |
+| Task | Teste                                            | Setup                                 | Ação                                  | Esperado                                                                                  |
+| ---- | ------------------------------------------------ | ------------------------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------- |
+| 1.1  | `test_domain_rejects_duplicate_without_socket`   | catálogo com um nome; socket recusado | cadastrar o mesmo nome                | lista igual e nenhum socket                                                               |
+| 2.1  | `test_register_existing_directory`               | diretório temporário                  | cadastrar nome novo                   | lista tem o nome e o caminho, e o JSON também                                             |
+| 2.2  | `test_register_duplicate_name_keeps_list`        | nome já gravado                       | cadastrar de novo                     | lista igual e a página contém `Nada foi gravado.`                                         |
+| 2.2  | `test_register_empty_name_keeps_list`            | diretório que existe                  | nome vazio                            | lista igual e a página contém `Nada foi gravado.`                                         |
+| 2.2  | `test_register_relative_path_keeps_list`         | caminho relativo                      | cadastrar                             | lista igual                                                                               |
+| 2.2  | `test_register_missing_path_keeps_list`          | caminho absoluto ausente              | cadastrar                             | lista igual e a página contém `Nada foi gravado.`                                         |
+| 2.3  | `test_remove_keeps_directory`                    | pasta cadastrada                      | confirmar retirada                    | nome some da lista e o diretório continua                                                 |
+| 2.4  | `test_list_survives_new_start`                   | JSON já gravado                       | subir de novo com o mesmo arquivo     | a lista lida é a gravada                                                                  |
+| 3.1  | `test_root_names_process_without_product_fields` | lista vazia                           | `GET /`                               | 200, `workspace-agent`, abas Chave e Túnel, sem segredo                                   |
+| 3.1  | `test_empty_list_says_none`                      | lista vazia                           | `GET /`                               | corpo contém `Nenhuma pasta ainda.` e `Escolher pasta`                                    |
+| 3.2  | `test_choose_shows_path_and_suggests_name`       | seletor devolve um diretório          | `POST /pastas/escolher` e ler `GET /` | a página mostra o caminho e sugere o nome do diretório                                    |
+| 3.2  | `test_choose_without_path_skips_register`        | seletor não devolve caminho           | `POST /pastas/escolher`               | lista igual e a página não contém `Cadastrar pasta`                                       |
+| 3.3  | `test_page_remove_confirmed`                     | pasta cadastrada                      | `POST /pastas/retirar`                | a lista deixa de ter o nome                                                               |
+| 4.1  | `test_stylesheet_is_the_design`                  | processo no ar                        | `GET /base.css`                       | 200, corpo contém `.topbar` e `.screen { min-height: 100%`                                |
+| 4.2  | `test_root_uses_design_screen`                   | lista vazia                           | `GET /`                               | `class="screen"`, `class="topbar"`, `/base.css`, abas Chave, Celular e Túnel, sem segredo |
+| 4.3  | `test_register_dialog_uses_design_copy`          | seletor devolve um diretório          | `POST /pastas/escolher`               | `Cadastrar pasta`, `Único nesta máquina.` e `Escolhido no computador.`                    |
+| 4.4  | `test_duplicate_name_uses_design_error`          | nome já gravado                       | cadastrar de novo                     | `Já existe uma pasta com esse nome.` e `Nada foi gravado.`                                |
+| 4.5  | `test_remove_dialog_uses_design_copy`            | pasta cadastrada                      | `GET /retirar?nome=`                  | a pergunta, `Cancelar` e `O celular deixa de ver essa pasta.`                             |
 
 ## 5. Riscos
 

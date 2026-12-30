@@ -79,7 +79,7 @@ A lista abre no centro da barra de título, no mesmo lugar do seletor do Cursor.
 
 O produto só cadastra pastas. O cadastro fica em Configurações, aba Pastas: nome, caminho, Retirar e Escolher pasta. Não se navega o disco inteiro em Arquivos.
 
-Escolher uma pasta nessa lista é a pasta aberta. Arquivos mostra só os arquivos dela. Worktree mostra só as árvores dela. A barra de título mostra o nome dessa pasta ao lado de `workspace-agent`. No desenho, `loja-api` começa escolhida, com `health.ts` e `app.ts`. Farmácia digital troca para `estoque.ts`, `pedido.ts` e as árvores `Farmácia digital` e `farmacia-estoque`.
+Escolher uma pasta nessa lista é a pasta aberta. Arquivos mostra só os arquivos dela. Worktree mostra só as árvores dela. A barra de título mostra o nome dessa pasta ao lado de `workspace-agent`. No desenho, `loja-api` começa escolhida, com `health.ts` e `app.ts`. Farmácia digital troca para `estoque.ts`, `pedido.ts` e as árvores `Farmácia digital` e `loja-estoque`.
 
 ### Configurações
 

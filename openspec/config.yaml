@@ -9,8 +9,8 @@ context: |
   Em casa usa o endereço da rede local. Fora de casa, com o túnel ligado, usa o endereço do túnel.
   A conversa já aberta no editor fica de fora. Sem Remote Control.
 
-  Repositório público, Apache-2.0. Caderno em docs/. Código futuro em
-  src/workspace_agent/. Ainda não há código. Pacote workspace_agent.
+  Repositório público, Apache-2.0. Caderno em docs/. Código em
+  src/workspace_agent/. Pacote workspace_agent.
   A fundacao não espera a fundacao de ../cloud-agent.
 
   Fonte da verdade, nesta ordem:

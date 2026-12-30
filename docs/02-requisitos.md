@@ -86,7 +86,7 @@ A bridge do SDK escuta em `127.0.0.1`. Em casa, o cliente alcança o guia pelo e
 
 ### RNF-003 — Conversa do editor
 
-Este processo não lê nem retoma a conversa já aberta no Grok Build. Não implementa Remote Control.
+Este processo não lê nem retoma a conversa já aberta no Cursor. Não implementa Remote Control.
 
 **Emenda ([ADR-007](adr/ADR-007-extensao-claude.md)):** só no espaço `claude-extension`, o runtime lê, sem escrever, os `*.jsonl` de sessão da extensão do Claude em `<pasta da conta>/projects/`, do diretório do espaço, para o celular listar e ler a conversa (só leitura, `409` ao criar, mandar ou cancelar). Não lê credencial.
 
