@@ -220,7 +220,7 @@ def _initialize(ident: int) -> dict[str, object]:
         {
             "protocolVersion": PROTOCOL,
             "capabilities": {},
-            "clientInfo": {"name": "workspace-agent", "version": "0.1.0"},
+            "clientInfo": {"name": "workspace-agent", "version": "0.2.0"},
         },
     )
 

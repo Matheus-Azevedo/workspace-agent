@@ -2,7 +2,7 @@
   "name": "workspace-agent-shell",
   "displayName": "workspace-agent",
   "description": "Casca da janela: chat, faixa e comandos que o workbench não desenha.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "workspace-agent",
   "engines": {
     "vscode": "^1.85.0"
