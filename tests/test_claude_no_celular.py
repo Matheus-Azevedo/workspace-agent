@@ -211,7 +211,7 @@ def test_conversa_nova(phone: _Phone) -> None:
     assert phone.texts(agent) == ["bom dia", "mensagens até aqui: 1"]
     rows = _conversations(phone.ask("GET", "/conversas")[1])
     assert [row["agentId"] for row in rows].count(agent) == 1
-    assert next(row for row in rows if row["agentId"] == agent)["canSend"] is True
+    assert json.loads(phone.ask("GET", "/pastas")[1])["folders"][0]["canSend"] is True
     opened = phone.log("abriu")[0]
     assert opened["cwd"] == phone.world.root
     # A pasta da conta vai; chave, sessão herdada e credencial do runtime não.
@@ -222,7 +222,7 @@ def test_conversa_nova(phone: _Phone) -> None:
 
 def test_conversa_fechada_continua_com_o_que_foi_dito(phone: _Phone) -> None:
     for count in (2, 3):
-        assert phone.ask("POST", "/runs/ext-abc", {"folder": "Acme", "prompt": "segue"})[0] == 200
+        assert phone.ask("POST", "/runs/ext-abc", {"folder": "Acme", "prompt": "segue"})[0] == 201
         assert _until(lambda: phone.texts("ext-abc")[-1] == f"mensagens até aqui: {count}")
     # Um processo por vez: o segundo só abre depois de o primeiro sair.
     assert _until(lambda: len(phone.log("saiu")) == len(phone.log("abriu")))
@@ -231,7 +231,7 @@ def test_conversa_fechada_continua_com_o_que_foi_dito(phone: _Phone) -> None:
 def test_dois_envios_seguidos_ficam_no_mesmo_claude(phone: _Phone) -> None:
     agent = _start(phone, "PERMITIR")
     first = phone.waiting(agent, "permissao")
-    assert phone.ask("POST", f"/runs/{agent}", {"folder": "Acme", "prompt": "mais uma"})[0] == 200
+    assert phone.ask("POST", f"/runs/{agent}", {"folder": "Acme", "prompt": "mais uma"})[0] == 201
     assert len(phone.log("abriu")) == 1
     assert phone.ask("POST", f"/runs/{agent}/permissao", {"id": first["id"], "allow": True})[0] == 200
     assert _until(lambda: phone.texts(agent)[-1] == "mensagens até aqui: 2")
@@ -240,7 +240,7 @@ def test_dois_envios_seguidos_ficam_no_mesmo_claude(phone: _Phone) -> None:
 
 def test_conversa_aberta_aparece_dos_dois_lados(phone: _Phone) -> None:
     window = phone.window("abc")
-    assert phone.ask("POST", "/runs/ext-abc", {"folder": "Acme", "prompt": "do celular"})[0] == 200
+    assert phone.ask("POST", "/runs/ext-abc", {"folder": "Acme", "prompt": "do celular"})[0] == 201
     assert _until(lambda: bool(window.got("result")))
     assert window.got("assistant")[0]["message"]["content"][0]["text"] == "mensagens até aqui: 2"  # type: ignore[index]
     assert _until(lambda: phone.state("ext-abc") == "finished")
@@ -261,7 +261,7 @@ def test_aberta_em_outro_lugar_recusa(phone: _Phone) -> None:
 
 
 def test_janela_aberta_no_meio_da_run_do_celular(phone: _Phone) -> None:
-    assert phone.ask("POST", "/runs/ext-abc", {"folder": "Acme", "prompt": "PERMITIR"})[0] == 200
+    assert phone.ask("POST", "/runs/ext-abc", {"folder": "Acme", "prompt": "PERMITIR"})[0] == 201
     asked = phone.waiting("ext-abc", "permissao")
     window = phone.window("abc")
     # Quem responde continua sendo o Claude que o celular abriu.
@@ -273,7 +273,7 @@ def test_janela_aberta_no_meio_da_run_do_celular(phone: _Phone) -> None:
     phone.windows.remove(window)
     window.close()
     phone.window("abc")
-    assert phone.ask("POST", "/runs/ext-abc", {"folder": "Acme", "prompt": "segue"})[0] == 200
+    assert phone.ask("POST", "/runs/ext-abc", {"folder": "Acme", "prompt": "segue"})[0] == 201
 
 
 def test_conversa_do_celular_leva_a_ultima_mensagem_no_titulo(phone: _Phone) -> None:
@@ -286,7 +286,7 @@ def test_conversa_do_celular_leva_a_ultima_mensagem_no_titulo(phone: _Phone) -> 
 @pytest.mark.parametrize("opened", [False, True])
 def test_parar(phone: _Phone, opened: bool) -> None:
     window = phone.window("abc") if opened else None
-    assert phone.ask("POST", "/runs/ext-abc", {"folder": "Acme", "prompt": "ESPERE"})[0] == 200
+    assert phone.ask("POST", "/runs/ext-abc", {"folder": "Acme", "prompt": "ESPERE"})[0] == 201
     assert _until(lambda: phone.texts("ext-abc")[-1] == "ESPERE")
     assert phone.state("ext-abc") == "running"
     status, body = phone.ask("POST", "/runs/ext-abc/abc/cancel", {})
@@ -398,7 +398,7 @@ def test_janela_responde_primeiro_e_o_celular_recebe_409(phone: _Phone) -> None:
 def test_pergunta(phone: _Phone, opened: bool) -> None:
     if opened:
         phone.window("abc")
-    assert phone.ask("POST", "/runs/ext-abc", {"folder": "Acme", "prompt": "PERGUNTA"})[0] == 200
+    assert phone.ask("POST", "/runs/ext-abc", {"folder": "Acme", "prompt": "PERGUNTA"})[0] == 201
     asked = phone.waiting("ext-abc", "pergunta")
     assert asked["questions"] == [{"prompt": "Qual cor?", "options": ["Azul", "Verde"], "multiple": False}]
     assert phone.ask("GET", "/runs/ext-abc/permissao")[0] == 204
@@ -428,7 +428,7 @@ def test_a_ponte_morta_a_forca_leva_o_claude_junto(phone: _Phone) -> None:
     assert _until(lambda: not Path("/proc", str(claude)).exists())
     # O socket que sobrou não atrapalha: a conversa está fechada e o celular continua nela.
     shutil.rmtree(phone.world.config / "sessions", ignore_errors=True)
-    assert phone.ask("POST", "/runs/ext-abc", {"folder": "Acme", "prompt": "segue"})[0] == 200
+    assert phone.ask("POST", "/runs/ext-abc", {"folder": "Acme", "prompt": "segue"})[0] == 201
     assert _until(lambda: phone.state("ext-abc") == "finished")
     assert list(bridges_dir(phone.folder).glob("*.sock")) == []
 

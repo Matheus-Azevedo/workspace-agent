@@ -538,7 +538,6 @@ class GuideRoutes:
         for space, listed in self._collect():
             if is_retired(space.provider):
                 continue
-            can_send = self._can_send(space)
             details = {} if is_extension(space.provider) else self._details(space, listed)
             for item in listed:
                 rows.append(
@@ -547,7 +546,6 @@ class GuideRoutes:
                         "runId": item.get("runId"),
                         "folder": space.name,
                         "status": item.get("status"),
-                        **can_send,
                         **(details.get(str(item.get("agentId"))) or _described(item)),
                     }
                 )

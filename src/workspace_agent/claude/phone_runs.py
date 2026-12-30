@@ -208,7 +208,7 @@ class ExtensionPhone(ExtensionReadOnly):
             live = self._process(session)
             if live is not None and not live.ended.is_set():
                 if live.ask({"op": "send", "text": prompt.strip()}).get("ok") is True:
-                    return self._running(200, session)
+                    return self._running(201, session)
                 # Já respondeu e está saindo: espera, para não haver dois ao mesmo tempo.
                 if not live.ended.wait(12.0):
                     return plain_text(502, NOT_STARTED)
@@ -217,14 +217,14 @@ class ExtensionPhone(ExtensionReadOnly):
                 return plain_text(409, ELSEWHERE)
             if bridge is not None:
                 sent = (ask(bridge[0], {"op": "send", "text": prompt.strip()}) or {}).get("ok") is True
-                return self._running(200, session) if sent else plain_text(502, NOT_STARTED)
+                return self._running(201, session) if sent else plain_text(502, NOT_STARTED)
             if session in self._open_now():
                 return plain_text(409, ELSEWHERE)
             root = session_root(self._config_dir, self._roots(), session)
             if not root:
                 return plain_text(404, NO_RUN)
             refused = self._start(session, prompt.strip(), root, new=False)
-            return refused if refused is not None else self._running(200, session)
+            return refused if refused is not None else self._running(201, session)
 
     def _start(self, session: str, prompt: str, cwd: str, new: bool) -> Outcome | None:
         assert self._config_dir is not None
