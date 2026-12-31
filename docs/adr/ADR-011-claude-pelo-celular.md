@@ -29,4 +29,4 @@ O [ADR-007](ADR-007-extensao-claude.md) deixou o espaço Claude só de leitura n
 - [Regras de uso do Claude Code](https://code.claude.com/docs/en/legal-and-compliance)
 - [Entrar na conta do Claude](https://support.claude.com/en/articles/13189465-logging-in-to-your-claude-account)
 - [Termos para pessoas físicas](https://www.anthropic.com/legal/consumer-terms)
-- `openspec/changes/claude-no-celular/`
+- `openspec/changes/archive/2026-12-30-claude-no-celular/`

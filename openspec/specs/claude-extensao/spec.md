@@ -314,7 +314,7 @@ O leitor SHALL ser tolerante a mudança de formato. Um campo desconhecido SHALL 
 
 ### Requirement: Envio recusado como somente leitura
 
-No espaço com extensão, `POST /runs` com esse espaço, `POST /runs/<agente>` e `POST /runs/<agente>/<run>/cancel` SHALL responder `409` em texto, «Este espaço é somente leitura no celular. Continue a conversa na extensão do Claude, no computador.», sem abrir run, sem escrever em disco e sem chamar SDK. As rotas e os corpos dos outros espaços SHALL continuar iguais.
+No espaço com extensão e com «Claude pelo celular» desligado, `POST /runs` com esse espaço, `POST /runs/<agente>` e `POST /runs/<agente>/<run>/cancel` SHALL responder `409` em texto, «Este espaço é somente leitura no celular. Continue a conversa na extensão do Claude, no computador.», sem abrir run, sem escrever em disco e sem chamar SDK. As rotas e os corpos dos outros espaços SHALL continuar iguais.
 
 #### Scenario: Chat novo recusado
 

@@ -23,3 +23,5 @@
 - [x] 3.2 Teste de verdade com a janela aberta e com ela fechada, no aparelho
 - [x] 3.3 README e SECURITY.md
 - [ ] 3.4 Pergunta à Anthropic antes de divulgar a função
+
+Arquivada com a 3.4 em aberto, por decisão da pessoa. A função continua desligada por padrão, e a pergunta à Anthropic vem antes de divulgá-la.

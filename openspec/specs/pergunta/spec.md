@@ -66,7 +66,7 @@ A pergunta pendente SHALL ser a mesma para o editor e para o celular. A primeira
 
 ### Requirement: Espaço com extensão
 
-Num espaço com a extensão do Claude, que é só leitura no celular, `GET /runs/{agentId}/pergunta` SHALL responder 204 e `POST /runs/{agentId}/pergunta` SHALL responder 409 com a frase de só leitura.
+Num espaço com a extensão do Claude e com «Claude pelo celular» desligado, `GET /runs/{agentId}/pergunta` SHALL responder 204 e `POST /runs/{agentId}/pergunta` SHALL responder 409 com a frase de só leitura.
 
 #### Scenario: Espaço com extensão
 
